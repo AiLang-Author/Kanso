@@ -20,33 +20,30 @@ set(RENKU_SOURCE_DIR ${CMAKE_SOURCE_DIR}/src/renku)
 # Global include path for ported headers
 include_directories(${RENKU_SOURCE_DIR}/libs/include)
 
-# Kits, servers, and apps compile as objects but do not link yet.
-# The hw bring-up layer builds with this option left OFF.
-option(RENKU_BUILD_KITS "Build Haiku kits, servers, and apps" OFF)
+# Kits are static libraries. Shared libraries and final linking come later;
+# a static archive does not need stub symbols resolved.
+include(${CMAKE_SOURCE_DIR}/cmake/RenkuKit.cmake)
+option(RENKU_BUILD_KITS "Build Haiku kits, servers, and apps" ON)
 if(RENKU_BUILD_KITS)
-    # --- Support Kit (no dependencies) ---
+    # support, then storage, then app: app records a dependency on both.
     add_subdirectory(src/renku/kits/support)
-
-    # --- Storage Kit (depends on support) ---
     add_subdirectory(src/renku/kits/storage)
-
-    # --- App Kit (depends on support; IPC-001 is critical path) ---
     add_subdirectory(src/renku/kits/app)
 
-    # --- Interface Kit (depends on app, support) ---
+    # --- Interface Kit (depends on app) ---
     add_subdirectory(src/renku/kits/interface)
 
-    # --- Media Kit ---
+    # --- Media Kit (depends on interface) ---
     add_subdirectory(src/renku/kits/media)
 
-    # --- Network Kit ---
-    add_subdirectory(src/renku/kits/network)
+    # --- Locale Kit (depends on app, ICU) ---
+    add_subdirectory(src/renku/kits/locale)
 
-    # --- Translation Kit ---
+    # --- Translation Kit (depends on interface) ---
     add_subdirectory(src/renku/kits/translation)
 
-    # --- Locale Kit ---
-    add_subdirectory(src/renku/kits/locale)
+    # --- Network Kit (placeholder; another task fills it) ---
+    add_subdirectory(src/renku/kits/network)
 
     # --- Servers ---
     add_subdirectory(src/renku/servers/app_server)
