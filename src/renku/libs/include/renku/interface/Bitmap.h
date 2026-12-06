@@ -6,6 +6,8 @@
 #define	_BITMAP_H
 
 
+#include <cstddef>
+
 #include <Archivable.h>
 #include <InterfaceDefs.h>
 #include <Rect.h>

@@ -9,6 +9,7 @@
 
 #include <limits.h>
 #include <stdarg.h>
+#include <stdio.h>
 #include <sys/types.h>
 
 #include <SupportDefs.h>
@@ -197,6 +198,9 @@ extern nanotime_t	system_time_nsecs(void);
 extern void			debugger(const char *message);
 extern int			disable_debugger(int state);
 
+/* Haiku debug trace. Stub prints to stderr until a real log sink exists. */
+#define debug_printf(fmt, ...) fprintf(stderr, fmt, ##__VA_ARGS__)
+
 /* System info (subset needed for compilation) */
 typedef struct {
 	bigtime_t	active_time;
@@ -264,6 +268,7 @@ extern area_id		find_area(const char *name);
 extern area_id		area_for(void *address);
 extern status_t		delete_area(area_id id);
 extern status_t		resize_area(area_id id, size_t newSize);
+extern status_t		set_area_protection(area_id id, uint32 newProtection);
 
 /* Area constants */
 #define B_NO_LOCK			0
@@ -307,6 +312,14 @@ extern status_t		_get_next_area_info(team_id team, ssize_t *cookie,
 #define get_next_area_info(team, cookie, areaInfo) \
 	_get_next_area_info((team), (cookie), (areaInfo), sizeof(*(areaInfo)))
 
+/* Haiku experimental port message metadata. */
+typedef struct port_message_info {
+	size_t		size;
+	uid_t		sender;
+	gid_t		sender_group;
+	team_id		sender_team;
+} port_message_info;
+
 /* Port API stubs — to be replaced by socket IPC per IPC-001 */
 extern port_id		create_port(int32 capacity, const char *name);
 extern port_id		find_port(const char *name);
@@ -318,6 +331,13 @@ extern status_t		close_port(port_id port);
 extern status_t		delete_port(port_id port);
 extern ssize_t		port_buffer_size(port_id port);
 extern ssize_t		port_count(port_id port);
+extern ssize_t		port_buffer_size_etc(port_id port, uint32 flags,
+						bigtime_t timeout);
+extern ssize_t		read_port_etc(port_id port, int32 *code, void *buffer,
+						size_t bufferSize, uint32 flags, bigtime_t timeout);
+extern status_t		write_port_etc(port_id port, int32 code, const void *buffer,
+						size_t bufferSize, uint32 flags, bigtime_t timeout);
+extern status_t		set_port_owner(port_id port, team_id team);
 
 /* Signal */
 int		send_signal(thread_id threadID, unsigned int signal);

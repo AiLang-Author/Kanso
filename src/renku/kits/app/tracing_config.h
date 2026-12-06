@@ -1,0 +1,7 @@
+#ifndef KERNEL_TRACING_CONFIG_H
+#define KERNEL_TRACING_CONFIG_H
+
+#define ENABLE_TRACING 0
+#define BMESSAGE_TRACING 0
+
+#endif
