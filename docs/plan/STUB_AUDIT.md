@@ -21,99 +21,114 @@ is left unchecked that has been sitting for more than one milestone.
 These are `extern` declarations in `src/renku/libs/include/renku/kernel/OS.h`
 with no corresponding `.cpp` body anywhere.
 
-### Threading (10) — replace with pthreads per TX-016
-- [ ] `spawn_thread`
-- [ ] `kill_thread`
-- [ ] `resume_thread`
-- [ ] `suspend_thread`
-- [ ] `rename_thread`
-- [ ] `set_thread_priority`
-- [ ] `exit_thread`
-- [ ] `wait_for_thread`
-- [ ] `find_thread`
-- [ ] `send_signal`
+### Threading (10) → `clone3` + `pidfd` + `tgkill`
+Haiku threads start suspended; Linux threads don't. Use `clone3` with
+`CLONE_PIDFD` to get a pidfd for each thread, plus a futex gate to
+emulate start-suspended. `prctl(PR_SET_NAME)` for rename.
+- [ ] `spawn_thread` → `clone3(CLONE_VM|CLONE_FS|CLONE_FILES|CLONE_SIGHAND|CLONE_THREAD|CLONE_PIDFD)` + futex gate
+- [ ] `kill_thread` → `tgkill(pid, tid, SIGKILL)`
+- [ ] `resume_thread` → futex wake on the gate
+- [ ] `suspend_thread` → futex wait (cooperative; true suspend needs SIGSTOP)
+- [ ] `rename_thread` → `prctl(PR_SET_NAME)`
+- [ ] `set_thread_priority` → `sched_setparam` or `setpriority`
+- [ ] `exit_thread` → `syscall(SYS_exit, status)` (thread exit, not process)
+- [ ] `wait_for_thread` → `pidfd_poll` or `waitid(P_PID, tid, ...)`
+- [ ] `find_thread` → thread-local TID + name→TID registry
+- [ ] `send_signal` → `tgkill`
 
-### Thread/team info (7) — replace with /proc reads or drop
-- [ ] `_get_thread_info` / `get_thread_info` macro
-- [ ] `_get_next_thread_info` / `get_next_thread_info` macro
-- [ ] `_get_team_info` / `get_team_info` macro
-- [ ] `_get_next_team_info` / `get_next_team_info` macro
-- [ ] `kill_team`
-- [ ] `send_data` / `receive_data` / `has_data`
+### Thread/team info (7) → `/proc` reads
+- [ ] `_get_thread_info` → read `/proc/self/task/<tid>/stat`
+- [ ] `_get_next_thread_info` → iterate `/proc/<pid>/task/`
+- [ ] `_get_team_info` → read `/proc/<pid>/stat` + `/proc/<pid>/status`
+- [ ] `_get_next_team_info` → iterate `/proc/`
+- [ ] `kill_team` → `kill(pid, SIGKILL)`
+- [ ] `send_data` / `receive_data` / `has_data` → per-thread `eventfd` + ring buffer, or fold into IPC layer
 
-### Semaphores (7) — replace with pthreads mutexes+condvars per TX-004/TX-005
-- [ ] `create_sem`
-- [ ] `delete_sem`
-- [ ] `acquire_sem`
-- [ ] `acquire_sem_etc`
-- [ ] `release_sem`
-- [ ] `release_sem_etc`
-- [ ] `get_sem_count`
+### Semaphores (7) → `futex` (FUTEX_WAIT / FUTEX_WAKE / FUTEX_WAIT_BITSET)
+Atomic int32 + futex. `acquire_sem_etc` timeout maps to
+`FUTEX_WAIT_BITSET` with `CLOCK_MONOTONIC` abs timeout.
+`get_sem_count` reads the atomic.
+- [ ] `create_sem` → allocate atomic int32 (mmap anon or heap) + metadata
+- [ ] `delete_sem` → wake all waiters, free
+- [ ] `acquire_sem` → atomic decrement, `futex(FUTEX_WAIT)` if contended
+- [ ] `acquire_sem_etc` → `futex(FUTEX_WAIT_BITSET, ..., &timeout)` for timed; `B_CAN_INTERRUPT` maps to SA_RESTART off
+- [ ] `release_sem` → atomic increment, `futex(FUTEX_WAKE, 1)`
+- [ ] `release_sem_etc` → `futex(FUTEX_WAKE, count)`; `B_RELEASE_ALL` → `FUTEX_WAKE(INT_MAX)`
+- [ ] `get_sem_count` → `atomic_load`
 
 ### Sem info (2)
-- [ ] `_get_sem_info`
-- [ ] `_get_next_sem_info`
+- [ ] `_get_sem_info` → read from sem metadata struct
+- [ ] `_get_next_sem_info` → iterate sem registry
 
-### Areas (8) — replace with shm_open/mmap per TX-015
-- [ ] `create_area`
-- [ ] `clone_area`
-- [ ] `find_area`
-- [ ] `area_for`
-- [ ] `delete_area`
-- [ ] `resize_area`
-- [ ] `set_area_protection`
-- [ ] `_get_area_info` / `_get_next_area_info`
+### Areas (8) → `memfd_create` + `mmap` + `mprotect`
+Anonymous shared memory via `memfd_create` (no filesystem path, fd-passable
+via `SCM_RIGHTS`). `clone_area` = receive fd + `mmap`. Area registry tracks
+name→fd+addr mapping.
+- [ ] `create_area` → `memfd_create(name)` + `ftruncate` + `mmap`
+- [ ] `clone_area` → receive fd via `SCM_RIGHTS` + `mmap`
+- [ ] `find_area` → name lookup in area registry
+- [ ] `area_for` → address lookup in area registry (walk /proc/self/maps or internal table)
+- [ ] `delete_area` → `munmap` + `close(fd)`
+- [ ] `resize_area` → `ftruncate` + `mremap`
+- [ ] `set_area_protection` → `mprotect`
+- [ ] `_get_area_info` / `_get_next_area_info` → read from area registry
 
-### Ports (12) — replace with Unix domain sockets per IPC-001
-- [ ] `create_port`
-- [ ] `find_port`
-- [ ] `read_port`
-- [ ] `write_port`
-- [ ] `close_port`
-- [ ] `delete_port`
-- [ ] `port_buffer_size`
-- [ ] `port_count`
-- [ ] `port_buffer_size_etc`
-- [ ] `read_port_etc`
-- [ ] `write_port_etc`
-- [ ] `set_port_owner`
+### Ports (12) → `io_uring` or `eventfd` + `epoll`
+This is IPC-001, the critical path. Ports become either io_uring SQ/CQ pairs
+(zero-copy, kernel-batched) or eventfd+epoll+Unix socket (simpler, still fast).
+Decision: start with eventfd+epoll, graduate to io_uring once stable.
+- [ ] `create_port` → `eventfd(0, EFD_NONBLOCK)` + ring buffer in shared mem
+- [ ] `find_port` → name lookup in port registry (Unix socket namespace)
+- [ ] `read_port` → `read(eventfd)` + dequeue from ring buffer
+- [ ] `write_port` → enqueue to ring buffer + `write(eventfd, 1)`
+- [ ] `close_port` → mark closed, wake waiters
+- [ ] `delete_port` → `close(eventfd)` + free ring buffer
+- [ ] `port_buffer_size` → peek ring buffer head
+- [ ] `port_count` → atomic read of ring buffer count
+- [ ] `port_buffer_size_etc` → peek with timeout via `epoll_wait`
+- [ ] `read_port_etc` → `epoll_wait` with timeout + dequeue
+- [ ] `write_port_etc` → enqueue with timeout via `epoll_wait` on writable
+- [ ] `set_port_owner` → update metadata (access control check)
 
 ### Port info (2)
-- [ ] `_get_port_info`
-- [ ] `_get_next_port_info`
+- [ ] `_get_port_info` → read from port registry
+- [ ] `_get_next_port_info` → iterate port registry
 
-### Time (5) — replace with clock_gettime per TX-017
-- [ ] `real_time_clock`
-- [ ] `set_real_time_clock`
-- [ ] `real_time_clock_usecs`
-- [ ] `system_time`
-- [ ] `system_time_nsecs`
+### Time (5) → `clock_gettime` (vDSO, zero syscall overhead)
+These are trivial. `clock_gettime(CLOCK_MONOTONIC)` for system_time,
+`clock_gettime(CLOCK_REALTIME)` for real_time_clock. The vDSO makes
+these userspace reads with no kernel transition.
+- [ ] `real_time_clock` → `clock_gettime(CLOCK_REALTIME)` → tv_sec
+- [ ] `set_real_time_clock` → `clock_settime(CLOCK_REALTIME)` (needs CAP_SYS_TIME)
+- [ ] `real_time_clock_usecs` → `clock_gettime(CLOCK_REALTIME)` → µs
+- [ ] `system_time` → `clock_gettime(CLOCK_MONOTONIC)` → µs
+- [ ] `system_time_nsecs` → `clock_gettime(CLOCK_MONOTONIC)` → ns
 
-### Sleep (3) — replace with nanosleep per TX-017
-- [ ] `snooze`
-- [ ] `snooze_etc`
-- [ ] `snooze_until`
+### Sleep (3) → `clock_nanosleep`
+- [ ] `snooze` → `clock_nanosleep(CLOCK_MONOTONIC, 0, &relative_ts)`
+- [ ] `snooze_etc` → `clock_nanosleep` with `TIMER_ABSTIME` flag when `B_ABSOLUTE_TIMEOUT`
+- [ ] `snooze_until` → `clock_nanosleep(timeBase, TIMER_ABSTIME, &abs_ts)`
 
 ### Debugger (2)
-- [ ] `debugger`
-- [ ] `disable_debugger`
+- [ ] `debugger` → `raise(SIGTRAP)` or `abort()` with message to stderr
+- [ ] `disable_debugger` → `prctl(PR_SET_DUMPABLE, 0)`
 
-### System info (1)
-- [ ] `get_system_info`
+### System info (1) → `/proc` + `sysinfo`
+- [ ] `get_system_info` → `sysinfo()` + `/proc/cpuinfo` + `/proc/meminfo` + `uname()`
 
-### Wait (2) — replace with epoll per TX-022
-- [ ] `wait_for_objects`
-- [ ] `wait_for_objects_etc`
+### Wait (2) → `epoll_create1` + `epoll_wait`
+- [ ] `wait_for_objects` → build `epoll` set from object_wait_info array, `epoll_wait(-1)`
+- [ ] `wait_for_objects_etc` → `epoll_wait(timeout_ms)` with flag translation
 
 ### Alarm (1)
-- [ ] `set_alarm`
+- [ ] `set_alarm` → `timer_create(CLOCK_REALTIME)` + `timer_settime`
 
-### Misc (2) — delete, these are jokes from BeOS
-- [ ] `is_computer_on`
-- [ ] `is_computer_on_fire`
+### Misc (2) — delete outright
+- [ ] `is_computer_on` → delete; return 1 inline if anything still calls it
+- [ ] `is_computer_on_fire` → delete; return 0.0 inline
 
 ### Other (1)
-- [ ] `get_stack_frame` (in SupportDefs.h)
+- [ ] `get_stack_frame` (in SupportDefs.h) → `__builtin_frame_address(0)`
 
 ---
 
@@ -125,61 +140,64 @@ These are Haiku kernel syscall wrappers. Every one must be either replaced
 by a POSIX call at the call site, or wrapped into a shim that does the
 POSIX equivalent.
 
-### Area syscalls (7) — same as area stubs above
-- [ ] `_kern_reserve_address_range`
-- [ ] `_kern_transfer_area`
-- [ ] `_kern_set_area_protection`
-- [ ] `_kern_create_area`
-- [ ] `_kern_delete_area`
-- [ ] `_kern_area_for`
-- [ ] `_kern_get_area_info`
+### Area syscalls (7) → same `memfd_create`+`mmap` layer as OS.h area stubs
+- [ ] `_kern_reserve_address_range` → `mmap(MAP_ANONYMOUS|MAP_NORESERVE)` to reserve VA range
+- [ ] `_kern_transfer_area` → `SCM_RIGHTS` fd pass + `mmap` in target
+- [ ] `_kern_set_area_protection` → `mprotect`
+- [ ] `_kern_create_area` → `memfd_create` + `ftruncate` + `mmap`
+- [ ] `_kern_delete_area` → `munmap` + `close(fd)`
+- [ ] `_kern_area_for` → address lookup in area registry
+- [ ] `_kern_get_area_info` → read from area registry
 
-### Port syscalls (8) — same as port stubs above
-- [ ] `_kern_create_port`
-- [ ] `_kern_close_port`
-- [ ] `_kern_delete_port`
-- [ ] `_kern_writev_port_etc`
-- [ ] `_kern_read_port_etc`
-- [ ] `_kern_port_buffer_size_etc`
-- [ ] `_kern_port_count`
+### Port syscalls (8) → same `eventfd`+`epoll` layer as OS.h port stubs
+- [ ] `_kern_create_port` → delegates to port layer
+- [ ] `_kern_close_port` → delegates to port layer
+- [ ] `_kern_delete_port` → delegates to port layer
+- [ ] `_kern_writev_port_etc` → `writev` semantics into port ring buffer
+- [ ] `_kern_read_port_etc` → dequeue from port ring buffer
+- [ ] `_kern_port_buffer_size_etc` → peek with timeout
+- [ ] `_kern_port_count` → atomic read
 
-### Messaging service (2)
-- [ ] `_kern_register_messaging_service`
-- [ ] `_kern_unregister_messaging_service`
+### Messaging service (2) → Unix socket listener
+- [ ] `_kern_register_messaging_service` → bind a well-known Unix socket + register with daemon
+- [ ] `_kern_unregister_messaging_service` → close socket + deregister
 
-### VFS (32) — replace with POSIX file ops when the storage runtime lands
-- [ ] `_kern_open`
-- [ ] `_kern_open_entry_ref`
-- [ ] `_kern_open_dir`
-- [ ] `_kern_open_dir_entry_ref`
-- [ ] `_kern_open_parent_dir`
-- [ ] `_kern_open_attr_dir`
-- [ ] `_kern_open_query`
-- [ ] `_kern_close`
-- [ ] `_kern_dup`
-- [ ] `_kern_fsync`
-- [ ] `_kern_seek`
-- [ ] `_kern_read`
-- [ ] `_kern_write`
-- [ ] `_kern_read_dir`
-- [ ] `_kern_rewind_dir`
-- [ ] `_kern_read_stat`
-- [ ] `_kern_write_stat`
-- [ ] `_kern_read_link`
-- [ ] `_kern_create_symlink`
-- [ ] `_kern_create_dir`
-- [ ] `_kern_remove_dir`
-- [ ] `_kern_unlink`
-- [ ] `_kern_rename`
-- [ ] `_kern_remove_attr`
-- [ ] `_kern_rename_attr`
-- [ ] `_kern_lock_node`
-- [ ] `_kern_unlock_node`
-- [ ] `_kern_entry_ref_to_path`
-- [ ] `_kern_write_fs_info`
-- [ ] `_kern_start_watching`
-- [ ] `_kern_stop_watching`
-- [ ] `_kern_stop_notifying`
+### VFS (32) → glibc/POSIX file ops (these are plain I/O, no need for raw syscalls)
+Haiku's _kern_* VFS calls are thin wrappers around its kernel's VFS.
+On Linux, glibc's `openat`, `readlinkat`, `mkdirat`, etc. are the direct
+equivalent — `*at` variants for safety with fd-relative paths.
+- [ ] `_kern_open` → `openat`
+- [ ] `_kern_open_entry_ref` → resolve dev+ino to path via `/proc/self/fd/` or `name_to_handle_at`, then `openat`
+- [ ] `_kern_open_dir` → `openat(O_DIRECTORY)`
+- [ ] `_kern_open_dir_entry_ref` → same resolution + `openat(O_DIRECTORY)`
+- [ ] `_kern_open_parent_dir` → `openat(dirfd, "..", O_DIRECTORY)`
+- [ ] `_kern_open_attr_dir` → list xattrs via `flistxattr`
+- [ ] `_kern_open_query` → inotify + walk, or userspace index (Haiku queries have no Linux equivalent; approximate with `find`-style logic or a SQLite index)
+- [ ] `_kern_close` → `close`
+- [ ] `_kern_dup` → `dup`
+- [ ] `_kern_fsync` → `fsync`
+- [ ] `_kern_seek` → `lseek`
+- [ ] `_kern_read` → `pread`
+- [ ] `_kern_write` → `pwrite`
+- [ ] `_kern_read_dir` → `getdents64`
+- [ ] `_kern_rewind_dir` → `lseek(dirfd, 0, SEEK_SET)`
+- [ ] `_kern_read_stat` → `fstatat`
+- [ ] `_kern_write_stat` → `fchmodat` / `utimensat` / `fchownat` depending on fields
+- [ ] `_kern_read_link` → `readlinkat`
+- [ ] `_kern_create_symlink` → `symlinkat`
+- [ ] `_kern_create_dir` → `mkdirat`
+- [ ] `_kern_remove_dir` → `unlinkat(AT_REMOVEDIR)`
+- [ ] `_kern_unlink` → `unlinkat`
+- [ ] `_kern_rename` → `renameat2`
+- [ ] `_kern_remove_attr` → `fremovexattr`
+- [ ] `_kern_rename_attr` → `fgetxattr` + `fsetxattr` + `fremovexattr` (no atomic rename for xattrs)
+- [ ] `_kern_lock_node` → `flock(LOCK_EX)`
+- [ ] `_kern_unlock_node` → `flock(LOCK_UN)`
+- [ ] `_kern_entry_ref_to_path` → `readlink(/proc/self/fd/<fd>)` or `name_to_handle_at` reverse
+- [ ] `_kern_write_fs_info` → no direct equivalent; most fields read-only on Linux. Stub or drop.
+- [ ] `_kern_start_watching` → `inotify_add_watch`
+- [ ] `_kern_stop_watching` → `inotify_rm_watch`
+- [ ] `_kern_stop_notifying` → `inotify_rm_watch` (reverse direction)
 
 ---
 
@@ -206,25 +224,25 @@ These have bodies but are wrong/incomplete for production.
 
 Declared by copied Haiku headers. The storage kit calls them. No `.cpp` body yet.
 
-### Attributes and volumes
-- [ ] `fs_read_attr`
-- [ ] `fs_write_attr`
-- [ ] `fs_stat_attr`
-- [ ] `fs_stat_dev`
-- [ ] `next_dev`
-- [ ] `dev_for_path`
+### Attributes and volumes → `xattr` + `statvfs`
+- [ ] `fs_read_attr` → `fgetxattr` (xattr values are the attribute data)
+- [ ] `fs_write_attr` → `fsetxattr`
+- [ ] `fs_stat_attr` → `fgetxattr` to get size + store type in xattr naming convention
+- [ ] `fs_stat_dev` → `fstatvfs`
+- [ ] `next_dev` → iterate `/proc/mounts` or `/etc/mtab`
+- [ ] `dev_for_path` → `stat(path)` → `st_dev`
 
-### stat conversion
-- [ ] `convert_to_stat_beos`
-- [ ] `convert_from_stat_beos`
+### stat conversion — delete or trivialize
+- [ ] `convert_to_stat_beos` → identity or field-width narrowing (BeOS stat was 32-bit)
+- [ ] `convert_from_stat_beos` → identity or field-width widening
 
 ### Driver settings, umask, safemode
-- [ ] `load_driver_settings`
-- [ ] `unload_driver_settings`
-- [ ] `parse_driver_settings_string`
-- [ ] `get_driver_settings`
-- [ ] `__gUmask` (data, not a function)
-- [ ] `__get_safemode_boolean`
+- [ ] `load_driver_settings` → parse a config file from `/etc/renku/` or XDG config
+- [ ] `unload_driver_settings` → free the parsed struct
+- [ ] `parse_driver_settings_string` → same parser on a string buffer
+- [ ] `get_driver_settings` → return parsed struct
+- [ ] `__gUmask` (data) → `umask(0); umask(old)` to read, or just track in a global
+- [ ] `__get_safemode_boolean` → check a boot param or env var; hardcode false initially
 
 ---
 
@@ -241,13 +259,13 @@ Declared by copied Haiku headers. The storage kit calls them. No `.cpp` body yet
 
 Declared by copied Haiku headers. The interface kit calls them. No `.cpp` body yet.
 
-### Catalog and ABI
-- [ ] `gSystemCatalog` (`BPrivate::BCatalog`, SystemCatalog.h) — data. Used by AboutWindow, ColorControl, ColumnTypes, DecorInfo, Dragger, Menu, PrintJob, TextView, ZombieReplicantView
-- [ ] `__gABIVersion` (libroot_private.h) — data. TabView.cpp compares it to `B_HAIKU_ABI_GCC_2_HAIKU`
+### Catalog and ABI → implement in librenku
+- [ ] `gSystemCatalog` → instantiate a `BPrivate::BCatalog` global backed by locale kit's ICU catalogs
+- [ ] `__gABIVersion` → hardcode `B_HAIKU_ABI_GCC_4` (we're GCC 13, always GCC4+ ABI); single `int32` global
 
-### Color conversion
-- [ ] `hsl_color::from_rgb` (HSL.h) — TextControl.cpp
-- [ ] `hsl_color::to_rgb` (HSL.h) — TextControl.cpp
+### Color conversion → implement directly (pure math, ~20 lines each)
+- [ ] `hsl_color::from_rgb` → standard RGB→HSL conversion
+- [ ] `hsl_color::to_rgb` → standard HSL→RGB conversion
 
 AGG was not referenced. No interface source included `<ft2build.h>`. No new `_kern_*` declarations.
 
@@ -255,30 +273,34 @@ AGG was not referenced. No interface source included `<ft2build.h>`. No new `_ke
 
 ## Media kit calls with no body (13)
 
-Declared by Haiku headers. The media kit calls them. No `.cpp` body yet. Area, port, semaphore, thread, and time calls are already listed under OS.h.
+Declared by Haiku headers. The media kit calls them. No `.cpp` body yet.
+Area, port, semaphore, thread, and time calls already listed under OS.h.
 
-### Scheduler
-- [ ] `suggest_thread_priority` (scheduler.h) — MediaClientNode.cpp, MediaRecorderNode.cpp
-- [ ] `estimate_max_scheduling_latency` (scheduler.h) — MediaEventLooper.cpp
+### Scheduler → `sched_setattr` / `sched_getattr`
+- [ ] `suggest_thread_priority` → return mapped nice/sched_priority based on media role; policy table, no kernel equivalent
+- [ ] `estimate_max_scheduling_latency` → `sched_rr_get_interval` or hardcode conservative value; real-time media uses `SCHED_FIFO`
 
-### Add-on images
-- [ ] `load_add_on` (image.h) — AddOnManager.cpp, PluginManager.cpp, DormantNodeManager.cpp
-- [ ] `unload_add_on` (image.h) — same files
-- [ ] `get_image_symbol` (image.h) — same files
-- [ ] `_get_image_info` (image.h, via `get_image_info`) — Controllable.cpp
+### Add-on images → `dlopen` / `dlsym` / `dlclose`
+Haiku's image loading is its own dynamic linker. Linux uses libdl.
+- [ ] `load_add_on` → `dlopen(path, RTLD_NOW|RTLD_LOCAL)`
+- [ ] `unload_add_on` → `dlclose`
+- [ ] `get_image_symbol` → `dlsym`
+- [ ] `_get_image_info` → `dlinfo` + `/proc/self/maps` to fill the struct
 
 ### Paths and locks
-- [ ] `find_paths_etc` (FindDirectory.h) — AddOnManager.cpp. Storage PathFinder.cpp calls it too
-- [ ] `__mutex_init` (locks.h) — RealtimeAlloc.cpp, TimedEventQueue.cpp
-- [ ] `__mutex_init_etc` (locks.h) — RealtimeAlloc.cpp
-- [ ] `__mutex_destroy` (locks.h) — RealtimeAlloc.cpp
-- [ ] `__mutex_lock` (locks.h) — `MutexLocker` in MediaRoster.cpp, MediaTheme.cpp, RealtimeAlloc.cpp, TimedEventQueue.cpp
-- [ ] `__mutex_unlock` (locks.h) — same `MutexLocker` sites
+- [ ] `find_paths_etc` → XDG base dirs (`$XDG_DATA_DIRS`, etc.) + hardcoded Renku paths
+- [ ] `__mutex_init` → `pthread_mutex_init` (or futex init to 0)
+- [ ] `__mutex_init_etc` → same with attributes
+- [ ] `__mutex_destroy` → `pthread_mutex_destroy` (or no-op for futex)
+- [ ] `__mutex_lock` → `pthread_mutex_lock` (or futex acquire)
+- [ ] `__mutex_unlock` → `pthread_mutex_unlock` (or futex release)
 
-### Reader/writer lock
-- [ ] `RWLocker` (RWLocker.h) — constructor, destructor, `ReadLock`, `ReadUnlock`, `WriteLock`, `WriteUnlock`. AdapterIO.cpp. No `RWLocker.cpp`
+### Reader/writer lock → `pthread_rwlock_*`
+- [ ] `RWLocker` → wrapper around `pthread_rwlock_init/rdlock/wrlock/unlock/destroy`
 
-`get_architecture` is defined in `libs/libroot/Architecture.cpp`. `ServerInterface.h` and `DataExchange.h` matched the copies already under support. Flat `Notifications.h` is the media header. The notification kit includes `<notification/Notifications.h>`.
+Notes: `get_architecture` defined in `libs/libroot/Architecture.cpp`.
+`ServerInterface.h` and `DataExchange.h` match support copies.
+Flat `Notifications.h` is the media header; notification kit uses `<notification/Notifications.h>`.
 
 ---
 

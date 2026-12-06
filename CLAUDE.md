@@ -39,13 +39,37 @@ Never commit changes inside them. Read from them, write to `src/renku/`.
 - glibc, not musl, not libroot
 - Native ELF, standard dynamic linker
 - x86-64 only (ARM64 is deferred, out of scope)
-- Unix domain sockets replace Haiku ports
-- POSIX shm_open/mmap + SCM_RIGHTS replace areas
-- pthreads replace Haiku threading primitives
+- Linux syscalls for the performance spine (see below), glibc for everything else
 - CMake replaces Jam (all Jamfiles deleted)
 - xattr replaces typed filesystem attributes
 - inotify replaces node monitoring
 - AOS Init (AILang PID 1) — not systemd, not OpenRC
+
+### Linux syscall strategy — prefer direct syscalls over POSIX wrappers
+
+Use Linux syscalls directly for the performance-critical substrate.
+Use glibc normally for file I/O, networking, strings, math — no need to go raw there.
+
+The goal is not to emulate Haiku's kernel API. It is to map each Haiku
+primitive to the best Linux mechanism, which is often a syscall that has
+no POSIX wrapper.
+
+| Haiku primitive | Linux replacement | Why not POSIX |
+|-----------------|-------------------|---------------|
+| Ports (IPC) | `io_uring` SQ/CQ or `eventfd` + `epoll` | Socket sendmsg/recvmsg adds copies and context switches; io_uring batches submissions |
+| Semaphores | `futex` (FUTEX_WAIT/WAKE/WAIT_BITSET) | pthread mutex+condvar is two kernel objects and can't do timed acquire with the same semantics |
+| Areas (shared mem) | `memfd_create` + `mmap` + `process_vm_readv` | shm_open needs a filesystem path and cleanup; memfd is anonymous and fd-passable via SCM_RIGHTS |
+| Threads | `clone3` | Full control over flags (CLONE_VM, CLONE_FILES, stack); can emulate Haiku's start-suspended |
+| Teams | `pidfd_open` + `pidfd_send_signal` | Raceless process management; no PID reuse bugs |
+| wait_for_objects | `epoll_create1` + `eventfd` | Maps almost 1:1 to Haiku's wait model |
+| Time | `clock_gettime` (vDSO, no syscall) | This one IS the POSIX call — it's already optimal |
+| Sleep | `clock_nanosleep` | Same — POSIX is fine here |
+| Node monitoring | `inotify_init1` + `inotify_add_watch` | Direct replacement, well-supported |
+| Filesystem attrs | `fsetxattr` / `fgetxattr` / `flistxattr` | Direct replacement for Haiku's typed attributes |
+
+Stubs in `OS.h` and `syscalls.h` become a thin translation layer to the
+appropriate Linux syscall, not a recreation of Haiku's kernel semantics.
+See `docs/plan/STUB_AUDIT.md` for the full mapping.
 
 ### How to pick up a task
 1. Read `docs/plan/MASTER_PLAN.md` for the milestone and task table
@@ -57,13 +81,14 @@ Never commit changes inside them. Read from them, write to `src/renku/`.
 
 ### Code conventions
 - C++17 for all kit/server/app code
-- POSIX.1-2017 for all system interfaces
+- Linux syscalls for the substrate, glibc for everything else
 - `#include` paths: `<renku/kits/app/BLooper.h>` not Haiku-style `<app/Looper.h>`
 - Use glibc headers directly — no libroot shims
 - Error codes: map Haiku status_t to errno where needed; see RT-013
-- Threading: pthreads only; no Haiku semaphore or thread APIs
-- IPC: Unix domain sockets (SOCK_STREAM); no port_id anywhere
-- Shared memory: shm_open + mmap; no area_id anywhere
+- Threading: `clone3` for creation, futex for synchronization
+- IPC: `io_uring` or `eventfd`+`epoll`; no port_id anywhere
+- Shared memory: `memfd_create` + `mmap`; no area_id anywhere
+- Semaphores: `futex` directly; no Haiku sem API anywhere
 
 ### Build system
 CMake 3.20+. The top-level CMakeLists.txt defines the project.
