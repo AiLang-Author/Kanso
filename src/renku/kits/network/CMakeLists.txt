@@ -1,2 +1,22 @@
-# network — stub, replace when implementing
-# See docs/plan/MASTER_PLAN.md for tasks
+file(GLOB_RECURSE SOURCES CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/*.cpp")
+add_library(renku_network STATIC ${SOURCES})
+target_include_directories(renku_network PRIVATE
+	${RENKU_SOURCE_DIR}/libs/include/flat
+	${CMAKE_CURRENT_SOURCE_DIR}
+	${CMAKE_CURRENT_SOURCE_DIR}/libnetapi
+	${RENKU_SOURCE_DIR}/kits/support
+	${RENKU_SOURCE_DIR}/kits/app
+)
+renku_configure_kit(renku_network)
+find_package(OpenSSL REQUIRED)
+target_compile_definitions(renku_network PRIVATE
+	OPENSSL_ENABLED
+	OPENSSL_API_COMPAT=10101
+	OPENSSL_NO_DEPRECATED=1
+)
+target_link_libraries(renku_network PUBLIC
+	renku_app
+	renku_shared
+	OpenSSL::SSL
+	OpenSSL::Crypto
+)

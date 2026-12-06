@@ -8,7 +8,7 @@ cd "$root"
 
 cmake -S . -B build
 
-kits=(support app storage interface media locale textencoding translation shared)
+kits=(support app storage interface media locale textencoding translation shared network)
 targets=()
 for kit in "${kits[@]}"; do
 	targets+=(renku_"${kit}")
