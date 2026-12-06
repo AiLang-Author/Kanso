@@ -255,12 +255,12 @@ Declared by copied Haiku headers. The storage kit calls them. No `.cpp` body yet
 
 ---
 
-## Interface kit calls with no body (4)
+## Interface kit calls with no body (3)
 
-Declared by copied Haiku headers. The interface kit calls them. No `.cpp` body yet.
+Declared by copied Haiku headers. The interface kit calls them. No `.cpp` body yet, except `gSystemCatalog`.
 
 ### Catalog and ABI → implement in librenku
-- [ ] `gSystemCatalog` → instantiate a `BPrivate::BCatalog` global backed by locale kit's ICU catalogs
+- [x] `gSystemCatalog` → defined in `kits/locale/InitLocaleKit.cpp`
 - [ ] `__gABIVersion` → hardcode `B_HAIKU_ABI_GCC_4` (we're GCC 13, always GCC4+ ABI); single `int32` global
 
 ### Color conversion → implement directly (pure math, ~20 lines each)
@@ -301,6 +301,23 @@ Haiku's image loading is its own dynamic linker. Linux uses libdl.
 Notes: `get_architecture` defined in `libs/libroot/Architecture.cpp`.
 `ServerInterface.h` and `DataExchange.h` match support copies.
 Flat `Notifications.h` is the media header; notification kit uses `<notification/Notifications.h>`.
+
+---
+
+## Locale kit calls with no body (4)
+
+Declared by Haiku headers. The locale kit calls them. No `.cpp` body yet.
+`load_add_on`, `unload_add_on`, and `get_image_symbol` are already listed
+under the media kit; `LocaleRosterData.cpp` calls them too.
+ICU symbols resolve to libicu 74.2.
+
+### Attribute indexes
+- [ ] `fs_stat_index` → no live attribute index on Linux; return not-found until a catalog index exists. InitLocaleKit.cpp. Roster.cpp calls it too
+- [ ] `fs_create_index` → no-op success, or record the index name. InitLocaleKit.cpp
+
+### Images and one-time init
+- [ ] `_get_next_image_info` → `dl_iterate_phdr` or walk `/proc/self/maps`. LocaleRoster.cpp, MutableLocaleRoster.cpp
+- [ ] `__init_once` → `pthread_once`. LocaleRoster.cpp. Roster.cpp calls it too
 
 ---
 

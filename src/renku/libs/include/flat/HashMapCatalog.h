@@ -1,0 +1,1 @@
+../renku/locale/HashMapCatalog.h
