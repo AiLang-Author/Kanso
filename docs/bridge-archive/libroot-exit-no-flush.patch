@@ -1,0 +1,24 @@
+--- a/src/system/libroot/posix/unistd/_exit.c
++++ b/src/system/libroot/posix/unistd/_exit.c
+@@ -6,17 +6,13 @@
+ 
+ 
+-#include <stdlib.h>
+ #include <unistd.h>
+ #include <syscalls.h>
+ 
+ 
+-extern void _IO_cleanup(void);
+-
+ void
+ _exit(int status)
+ {
+-	// close all open files
+-	_IO_cleanup();
+-
+-	// exit with status code
++	/* POSIX: _exit and _Exit must not flush stdio, and _exit must
++	 * stay async-signal-safe. exit() still runs _IO_cleanup. */
+ 	_kern_exit_team(status);
+ }
+ 
