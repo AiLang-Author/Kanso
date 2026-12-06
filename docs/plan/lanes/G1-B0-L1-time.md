@@ -25,6 +25,11 @@ for those commits. Then:
    unresolved-symbol baseline the other lanes measure against, so push it as soon
    as it's green.
 
+4. **libshared's deferred `ExpressionParser.cpp`** needs MAPM
+   (`<m_apm.h>`), which Haiku vendors as plain C in `src/haiku-upstream/src/libs/mapm`
+   (38 files). Build it as a static lib `src/renku/libs/mapm/` from upstream
+   source, un-defer `ExpressionParser.cpp`, and update STUB_AUDIT's libshared section.
+
 ## Part 2: L1 time and misc runtime (`librenku/time/`)
 
 Port from upstream where it exists: `src/system/libroot/os/time.cpp`,
@@ -76,6 +81,15 @@ Port from upstream where it exists: `src/system/libroot/os/time.cpp`,
   codes → upstream `strerror.c`'s table, unknown → "Unknown error %d".
   Test that `strerror(B_ENTRY_NOT_FOUND)` and `strerror(ENOENT)` both read
   "No such file or directory".
+
+
+## Shims you own (docs/plan/SHIM_REGISTER.md)
+- **S-08** `kernel/OS.h`: make `debug_printf` a real librenku function (stderr,
+  printf-format checked) instead of a macro; keep `B_PAGE_SIZE`/`PAGESIZE` but
+  check it against `sysconf(_SC_PAGESIZE)` at load and abort with a clear
+  message if they differ.
+- Platform guards in `libs/libroot/driver_settings.cpp` and `KMessage.cpp`
+  (moving into `librenku/compat/`): keep one path each, delete the guards.
 
 ## Acceptance
 - Probe: B0 = 0, L1 = 0 (or each leftover explained).

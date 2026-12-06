@@ -1,0 +1,50 @@
+# Applied on top of x86_64_defconfig.
+
+# Display: DRM drivers for QEMU's std VGA (bochs) and virtio-gpu, plus
+# simpledrm, all with fbdev emulation so /dev/fb0 exists (GFX-001). KMS stays
+# available for GFX-012.
+CONFIG_DRM=y
+CONFIG_DRM_FBDEV_EMULATION=y
+CONFIG_DRM_BOCHS=y
+CONFIG_DRM_VIRTIO_GPU=y
+CONFIG_DRM_SIMPLEDRM=y
+CONFIG_FB=y
+CONFIG_FB_DEVICE=y
+CONFIG_VT=y
+CONFIG_VT_CONSOLE=y
+CONFIG_FRAMEBUFFER_CONSOLE=y
+
+# Input: evdev nodes for virtio and USB HID (GFX-002)
+CONFIG_INPUT_EVDEV=y
+CONFIG_VIRTIO_INPUT=y
+CONFIG_HID_GENERIC=y
+CONFIG_USB_HID=y
+CONFIG_USB_XHCI_HCD=y
+
+# Virtio block/net/console
+CONFIG_VIRTIO_PCI=y
+CONFIG_VIRTIO_BLK=y
+CONFIG_VIRTIO_NET=y
+CONFIG_VIRTIO_CONSOLE=y
+
+# Filesystems: ext4 with xattrs (Haiku attributes, L5), tmpfs with xattrs
+CONFIG_EXT4_FS=y
+CONFIG_EXT4_FS_POSIX_ACL=y
+CONFIG_EXT4_FS_SECURITY=y
+CONFIG_TMPFS=y
+CONFIG_TMPFS_XATTR=y
+CONFIG_DEVTMPFS=y
+CONFIG_DEVTMPFS_MOUNT=y
+
+# Substrate librenku relies on (CLAUDE.md "Linux syscall strategy")
+CONFIG_FUTEX=y
+CONFIG_SHMEM=y
+CONFIG_MEMFD_CREATE=y
+CONFIG_EVENTFD=y
+CONFIG_EPOLL=y
+CONFIG_INOTIFY_USER=y
+CONFIG_FANOTIFY=y
+CONFIG_IO_URING=y
+CONFIG_UNIX=y
+CONFIG_SIGNALFD=y
+CONFIG_TIMERFD=y

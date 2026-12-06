@@ -82,6 +82,14 @@ Per `IPC_TRANSPORT.md` section 5. `IdTable<Area>`; each area owns a memfd.
   sending): the hooks L6 uses for cross-process sharing. Declare them in a Renku
   header under `librenku/area/`.
 
+
+## Shims you own (docs/plan/SHIM_REGISTER.md)
+- **S-07** `storage/Elf.h` redefines `ELFCLASS*`/`ELFDATA*`: include `<elf.h>`
+  and delete the duplicates.
+- **S-12** `kits/app/InitTerminateLibBe.cpp` `static atfork()` wrapper: call
+  `pthread_atfork` directly and delete the wrapper (you're editing that file
+  for the init hooks anyway).
+
 ## Acceptance
 - Probe: L4 = 0 (or each leftover explained).
 - Tests: load a test add-on built in the test tree (a tiny .so target in your

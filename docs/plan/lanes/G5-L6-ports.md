@@ -73,6 +73,13 @@ published service name.
 ## Not in this lane
 ServerLink over sockets (phase C, lands with app_server), the media kit.
 
+
+## Shims you own (docs/plan/SHIM_REGISTER.md)
+- **S-11** (with L5): delete the port/area `_kern_*` declarations from
+  `system/syscalls.h` as their callers move to `SendToPort`/memfd.
+- Platform guards in `kits/app/RegistrarDefs.cpp` and `kits/interface/Window.cpp`
+  (messaging paths): keep one path each.
+
 ## Acceptance
 - Probe: L6 = 0, except what phase C owns (`_kern_reserve_address_range` if
   still referenced by ServerMemoryAllocator), explained.

@@ -1,0 +1,7 @@
+Renku OS dev image
+
+  Tests:    for t in /usr/lib/renku/tests/*; do $t || echo "FAIL $t"; done
+  Display:  renku-fbtest --info ; renku-fbtest ; renku-hwdemo   (on the QEMU window, tty1)
+  Input:    renku-evtest            (add --grab only inside this VM)
+  Compare:  evtest, fbset, getfattr/setfattr
+

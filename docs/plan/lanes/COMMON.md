@@ -56,6 +56,15 @@ config). Never `git stash` (the stash is shared). Use WIP commits on your branch
   every such case in your report with the reason.
 - No stub bodies that only exist to make the linker happy. If you can't
   implement a symbol properly, leave it undefined and explain why in your report.
+- **No shoehorning** (CLAUDE.md, same heading). Port the code to the native
+  Linux API; don't make Linux look like Haiku or BSD. No shadow headers, no
+  redefined system names or numbers, no copied BSD headers, no
+  `#ifdef __HAIKU__` bodies left in place. If you find yourself writing a shim,
+  stop. Either port the caller, or register the shim in
+  `docs/plan/SHIM_REGISTER.md` with an exit plan and say so in your report.
+- Your lane file has a "Shims you own" section. Removing those shims is part of
+  your lane, not optional cleanup. Delete each register row in the same commit
+  that removes the shim.
 - Thread safety: every API here is called from many threads at once.
 
 ## 4. Tests
@@ -77,6 +86,7 @@ config). Never `git stash` (the stash is shared). Use WIP commits on your branch
 ```bash
 git fetch -q origin && git rebase origin/main
 cmake --build build -j"$(nproc)" && ctest --test-dir build
+scripts/shim_audit.sh                           # must report 0 unregistered
 scripts/link_probe.sh build --update-baseline   # in the same commit
 git push origin HEAD:main
 ```
@@ -111,3 +121,5 @@ Numbers only, no "percent complete":
    reports it. If it isn't available, say "unknown"; don't estimate.
 6. **Deliberate gaps**: every unsupported operation and its error code, every
    case that returns B_OK without doing the work, every remaining symbol.
+7. **Shims**: `scripts/shim_audit.sh` findings before → after, register rows
+   removed, any row added (with why).

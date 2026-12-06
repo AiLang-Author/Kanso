@@ -1,0 +1,62 @@
+# Renku OS: QEMU x86_64 development image
+# Build: scripts/renku-buildroot.sh   (out-of-tree in ~/renku-br)
+# Run:   config/buildroot/board/renku/qemu-x86_64/run-qemu.sh
+#
+# Versions match the AILang OS build in ~/buildroot (GCC 12.3, glibc 2.38,
+# Linux 6.6.18), so the sources come from the shared ~/buildroot/dl cache.
+
+# Architecture
+BR2_x86_64=y
+
+# Toolchain: built by Buildroot (not the AOS host dir, whose sysroot holds
+# AOS's own target libraries). ccache makes rebuilds cheap.
+BR2_TOOLCHAIN_BUILDROOT_GLIBC=y
+BR2_TOOLCHAIN_BUILDROOT_CXX=y
+BR2_GCC_VERSION_12_X=y
+BR2_KERNEL_HEADERS_6_6=y
+BR2_CCACHE=y
+
+# System
+BR2_TARGET_GENERIC_HOSTNAME="renku"
+BR2_TARGET_GENERIC_ISSUE="Renku OS (dev)"
+# Bring-up only: BusyBox init until AOS Init lands (INIT-001). Registered in
+# docs/plan/SHIM_REGISTER.md.
+BR2_INIT_BUSYBOX=y
+# devtmpfs only: no udev, no mdev (Renku watches /dev/input with inotify).
+BR2_ROOTFS_DEVICE_CREATION_DYNAMIC_DEVTMPFS=y
+BR2_SYSTEM_DHCP="eth0"
+BR2_TARGET_GENERIC_GETTY_PORT="ttyS0"
+# Empty root password: serial console login only. SSH is key-only (dropbear
+# refuses empty passwords); post-build.sh installs your public key.
+BR2_TARGET_GENERIC_ROOT_PASSWD=""
+BR2_ROOTFS_OVERLAY="$(BR2_EXTERNAL_RENKU_PATH)/board/renku/qemu-x86_64/rootfs_overlay"
+BR2_ROOTFS_POST_BUILD_SCRIPT="$(BR2_EXTERNAL_RENKU_PATH)/board/renku/qemu-x86_64/post-build.sh"
+
+# Kernel
+BR2_LINUX_KERNEL=y
+BR2_LINUX_KERNEL_CUSTOM_VERSION=y
+BR2_LINUX_KERNEL_CUSTOM_VERSION_VALUE="6.6.18"
+BR2_LINUX_KERNEL_USE_ARCH_DEFAULT_CONFIG=y
+BR2_LINUX_KERNEL_CONFIG_FRAGMENT_FILES="$(BR2_EXTERNAL_RENKU_PATH)/board/renku/qemu-x86_64/linux.fragment"
+BR2_LINUX_KERNEL_NEEDS_HOST_LIBELF=y
+
+# Renku
+BR2_PACKAGE_RENKU=y
+BR2_PACKAGE_RENKU_TESTS=y
+# BR2_PACKAGE_RENKU_KITS is not set
+
+# Dev access and debugging
+BR2_PACKAGE_DROPBEAR=y
+BR2_PACKAGE_STRACE=y
+BR2_PACKAGE_GDB=y
+# Cross-checks for our own tools: evtest vs renku-evtest, BusyBox fbset vs
+# renku-fbtest, getfattr/setfattr for the L5 xattr attribute format.
+BR2_PACKAGE_EVTEST=y
+BR2_PACKAGE_ATTR=y
+BR2_PACKAGE_E2FSPROGS=y
+
+# Root filesystem: ext4 (user xattrs on by default) for attribute tests
+BR2_TARGET_ROOTFS_EXT2=y
+BR2_TARGET_ROOTFS_EXT2_4=y
+BR2_TARGET_ROOTFS_EXT2_SIZE="1G"
+# BR2_TARGET_ROOTFS_TAR is not set

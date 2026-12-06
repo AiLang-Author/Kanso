@@ -205,6 +205,9 @@ equivalent — `*at` variants for safety with fd-relative paths.
 
 ## Inline shims (10)
 
+Superseded by `docs/plan/SHIM_REGISTER.md` (checked by `scripts/shim_audit.sh`).
+This table is kept for history; the register is authoritative.
+
 These have bodies but are wrong/incomplete for production.
 
 | Shim | File | What it does | Correct replacement |
@@ -389,6 +392,9 @@ Not compiled. Each one needs a subsystem that is not ported. The subsystem was n
 - `kits/shared/_deferred/RWLockManager.cpp` — writes `get_user_thread()->wait_status`. That is Haiku's libroot thread-block path (`private/libroot/user_thread.h`), not a one-line shim.
 
 ## Network: BSD → Linux
+
+Being replaced by a native Linux port (lane NET, `docs/plan/lanes/G6-NET-libnetapi-native.md`,
+register rows S-09/S-10). The notes below describe the interim compiled-but-unsupported state.
 
 `kits/network/libnetapi/` (20) compiles into `renku_network`. OpenSSL 3
 implements `BCertificate` and `BSecureSocket`. TCP, UDP, and

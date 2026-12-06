@@ -128,6 +128,25 @@ it never switches to 32 bpp, and it assumes BGRA.
 - Shared memory: `memfd_create` + `mmap`; no area_id anywhere
 - Semaphores: `futex` directly; no Haiku sem API anywhere
 
+### No shoehorning: port to Linux, don't fake Haiku or BSD
+When Haiku code doesn't fit Linux, change the code to use the native Linux API.
+Don't make Linux look like Haiku (or BSD) so the old code compiles unchanged.
+- **Never**: a header that shadows a glibc/kernel header (same relative path,
+  e.g. `dirent.h`, `sys/types.h`); a `#define` or typedef of a name glibc or the
+  kernel owns (`E*`, `O_*`, `SIOC*`, `AF_*`, `dev_t` ...); copied BSD headers
+  (`net/if_dl.h`, `net/if_media.h`, `sys/sockio.h` ...); code kept behind
+  `#ifdef __HAIKU__` or a `RENKU-TODO` instead of ported; stubs that return
+  success without doing the work.
+- Renku does **not** define `__HAIKU__`. Resolve each Haiku platform guard by
+  keeping exactly one code path.
+- Allowed: Haiku's public API implemented on Linux (that's the product), and
+  boundary conversions where a Haiku format meets a Linux one (wire formats,
+  on-disk attribute encoding), in one named `*compat*` file.
+- Every shim that exists anyway is listed in `docs/plan/SHIM_REGISTER.md` with
+  its exit plan. `scripts/shim_audit.sh` must report 0 unregistered findings; a
+  new finding without a register entry doesn't land. Removing a shim means
+  deleting its register row in the same commit.
+
 ### Build system
 CMake 3.20+. The top-level CMakeLists.txt defines the project.
 Each kit/server/app has its own CMakeLists.txt under `src/renku/`.
@@ -172,6 +191,10 @@ it blocks 7 milestones. Prioritize it above all else.
 - `src/renku/libs/librenku/` — libroot replacement; one subdirectory per lane
 - `docs/plan/IPC_TRANSPORT.md` — ports/messaging/cross-process memory design.
   Read it before touching ports, areas, BMessenger or ServerLink
+- `scripts/shim_audit.sh` + `docs/plan/SHIM_REGISTER.md` — every compatibility shim,
+  why it exists and how it goes away; the audit fails on unregistered shims
+- `scripts/renku-buildroot.sh`, `config/buildroot/` — QEMU dev image (br2-external);
+  boot with `config/buildroot/board/renku/qemu-x86_64/run-qemu.sh`, SSH on port 2223
 - `docs/plan/MASTER_PLAN.md` — full plan with all 84 tasks
 - `docs/plan/TASK_GRAPH.json` — machine-readable task graph
 - `docs/plan/DEPENDENCY_GRAPH.json` — dependency edges

@@ -118,6 +118,19 @@ rw-lock reader concurrency and writer exclusion.
 `RWLocker` belongs to B0 (libshared); if it's still undefined when you finish,
 note it rather than implementing it here.
 
+
+## L3: libshared's deferred `RWLockManager.cpp`
+
+It parks waiters with Haiku's libroot thread-block path
+(`get_user_thread()->wait_status`, `_kern_block_thread`,
+`_kern_unblock_thread`). Port it to a futex per waiter (the same pattern as
+your semaphores), don't recreate the Haiku calls. Then un-defer it in
+`src/renku/kits/shared/` and update STUB_AUDIT's libshared section.
+
+## Shims you own (docs/plan/SHIM_REGISTER.md)
+None registered today. Don't add any: thread and sync semantics are product
+code (Haiku public API on Linux), not shims.
+
 ## Acceptance
 - Probe: L2 = 0 and L3 = 0 (or each leftover explained).
 - A stress test: 32 threads × 10k acquire/release on one sem; final count

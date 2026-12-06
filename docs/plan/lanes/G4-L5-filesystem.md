@@ -81,6 +81,31 @@ build-tool shim gets away with and a desktop runtime can't:
   interface; test translation with a fake sink. Wiring the real BMessenger sink
   happens after L6 phase A lands. Leave a clearly named TODO there and list it.
 
+
+## Shims you own (docs/plan/SHIM_REGISTER.md)
+These are part of L5, not optional cleanup:
+- **S-01** `posix/sys/types.h` (shadows `<sys/types.h>`, dev_t/ino_t overlay):
+  delete, as described above.
+- **S-02** `posix/dirent.h` shadows glibc `<dirent.h>` with Haiku's
+  `struct dirent` (`d_dev`, `d_pdev`, `d_pino`). **Live bug**:
+  `kits/locale/LocaleRosterData.cpp` calls glibc `readdir()` against the Haiku
+  layout. Delete the header and its `flat/dirent.h` link; `_kern_read_dir` and
+  `BDirectory::GetNextDirents` return the native glibc `struct dirent`. Callers
+  that read `d_dev`/`d_pdev`/`d_pino` (`kits/storage/Directory.cpp`,
+  `MergedDirectory.cpp`, `Query.cpp`) take device and parent from the
+  directory's `node_ref` instead.
+- **S-03** `posix/compat/sys/stat.h` (`struct stat_beos`): delete with the
+  `convert_*_stat_beos` callers if they only serve BeOS binaries; otherwise a
+  boundary in `fs/compat_types.h`.
+- **S-04/S-05** `storage/Statable.h`, `storage/StorageDefs.h`: `st_crtime` →
+  `statx`; `O_NOTRAVERSE` (0x2000, which the kernel reads as a different flag)
+  → `O_NOFOLLOW` at call sites, delete the define; one definition of the
+  remaining Haiku constants, none colliding with glibc names.
+- **S-06** `drivers/fs_interface.h`: move the few constants to their users,
+  delete the header.
+- Platform guards in `kits/storage/CopyEngine.cpp`, `Resources.cpp`,
+  `mime/database_support.cpp`: keep one path each.
+
 ## Acceptance
 - Probe: L5 = 0, or only the node-monitor delivery sink left, explained.
 - Tests in a temp directory: create/read/write/rename/unlink through the
