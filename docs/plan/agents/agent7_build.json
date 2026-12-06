@@ -1,0 +1,253 @@
+{
+  "agent": "build-deployment",
+  "investigation_date": "2026-12-05",
+  "source_tree": "/home/bob/Haiku-Linux-bridge/downloads/haiku_sources",
+
+  "verified_counts": {
+    "jam_build_files": 1342,
+    "generated_config_headers": 6,
+    "resource_definition_files_rdef": 340,
+    "arch_specific_files_total": 1152,
+    "arch_specific_x86_userland": 16,
+    "arch_specific_x86_64_userland": 8,
+    "arch_specific_arm64_userland": 1,
+    "arch_specific_note": "1127 of 1152 arch files are in kernel/boot/runtime_loader — deleted for Renku. 25 userland arch files are almost entirely in src/kits/debugger (not needed for Renku).",
+    "third_party_libs_in_src_libs": 21,
+    "linker_scripts": 32,
+    "linker_scripts_note": "All 32 are for Haiku kernel/bootloader — deleted for Renku. Linux uses system ld scripts."
+  },
+
+  "build_system": {
+    "current": "Jam (Haiku-patched fork of Perforce Jam) with 1342 Jamfile/Jamrules/*.jam files",
+    "target": "CMake",
+    "migration_complexity": "Renku does NOT port the Jam build. It creates a fresh CMake project that compiles only the retained kits, servers, and apps. The AILang components (init, service daemon, display server, apps) already build via build_image.sh using the AILang compiler — they stay on that toolchain. CMake is only for the C++ Haiku-derived code (Interface Kit, Support Kit, registrar, Tracker, Deskbar, etc.).",
+    "retained_build_artifacts": [
+      "build_image.sh (AOS image builder — adapt for Renku)",
+      "run_aos.sh (QEMU launcher — adapt for Renku)"
+    ],
+    "deleted_build_artifacts": [
+      "All 1342 Jamfile/Jamrules/*.jam files",
+      "All 32 linker scripts in src/system/ldscripts/",
+      "All 340 .rdef resource definition files (Haiku resource format)",
+      "build/config_headers/ (Haiku-specific debug/paranoia/tracing config)"
+    ]
+  },
+
+  "ailang_compiler": {
+    "location": "/home/bob/Ailang-Self-Hosting-/ailang.x",
+    "also_at": ["/home/bob/Ailang-VSCode/ailang.x", "/home/bob/Ailang-cad-studies/ailang.x"],
+    "arm64_support": false,
+    "arm64_evidence": "No arm64/aarch64 references found in AILang compiler sources or Self-Hosting repo. Current compiler targets x86-64 only via direct syscall emission.",
+    "arm64_work_required": "AILang compiler needs an ARM64 code generation backend (register allocation, instruction selection, ABI compliance). This is a significant engineering task — estimated weeks, not days.",
+    "required_libraries_for_init": [
+      "Arena (memory allocator)",
+      "StringUtils (string operations)",
+      "Socket (TCP/Unix socket)",
+      "Hash (hash map)",
+      "Arrays (dynamic arrays)",
+      "PostgreSQL_Complete (libpq wrapper)",
+      "Display.Render.Framebuffer (login screen only)",
+      "TermFont (login screen only)"
+    ],
+    "required_libraries_for_svc_daemon": [
+      "Arena",
+      "StringUtils",
+      "Socket",
+      "Hash",
+      "Arrays",
+      "PostgreSQL_Complete"
+    ],
+    "compiled_binaries": [
+      {"source": "OS/Init.ailang", "output": "ailang_init", "role": "PID 1"},
+      {"source": "OS/ServiceDaemon.ailang", "output": "svc_daemon.x", "role": "service manager"},
+      {"source": "Main.ailang", "output": "display.x", "role": "display server / compositor"},
+      {"source": "OS/Login.ailang", "output": "login.x", "role": "login screen"},
+      {"source": "Applications/*_ipc.ailang", "output": "various .x", "role": "17 IPC window clients"}
+    ]
+  },
+
+  "deployment": {
+    "existing_base": "Buildroot 2024.02 (~/buildroot/)",
+    "base_system": "Buildroot — already in use for AOS. Provides BusyBox, PostgreSQL 16, OpenSSH, wpa_supplicant, kernel 6.6.18, glibc. Renku extends this with Haiku-derived userland packages.",
+    "image_layout": "GPT: EFI System (FAT32, 200MB) + rootfs (ext4, 16GB sparse). UEFI boot via EFI stub kernel as BOOTX64.EFI.",
+    "qemu_config": {
+      "command": "qemu-system-x86_64 -enable-kvm -m 2G -smp 2 -drive if=pflash (OVMF) -drive virtio-blk (disk image, snapshot=on) -device bochs-display 1152x864 -device usb-kbd/usb-mouse -nic user,virtio-net,hostfwd 2222→22 and 15432→5432",
+      "serial_log": "/tmp/qemu_serial.log",
+      "note": "Existing AOS QEMU setup works for Renku x86-64 testing with no changes."
+    },
+    "arm64_qemu": {
+      "command": "qemu-system-aarch64 -M virt -cpu cortex-a72 -m 2G -drive if=pflash (AAVMF) ...",
+      "blockers": ["AILang compiler has no ARM64 backend", "Buildroot config needs ARM64 target"],
+      "note": "ARM64 validation (M11) is blocked on AILang ARM64 codegen. The C++ Renku components can cross-compile trivially."
+    },
+    "hardware_testing": "Flash to USB via build_image.sh --flash /dev/sdX. Currently tested on bare metal (x86-64 with mt7921e WiFi, PCI GPU)."
+  },
+
+  "third_party": [
+    {"name": "agg", "path": "src/libs/agg/", "files": 28, "linux_package": "libagg-dev (Anti-Grain Geometry — used by Interface Kit)"},
+    {"name": "icon", "path": "src/libs/icon/", "files": 52, "linux_package": "must bundle (Haiku HVIF icon renderer)"},
+    {"name": "iconv", "path": "src/libs/iconv/", "files": 197, "linux_package": "glibc provides iconv — delete"},
+    {"name": "bsd", "path": "src/libs/bsd/", "files": 27, "linux_package": "glibc provides — delete most, audit strlcpy/strlcat"},
+    {"name": "compat", "path": "src/libs/compat/", "files": 359, "linux_package": "FreeBSD compat for network drivers — delete (Linux kernel has its own)"},
+    {"name": "glut", "path": "src/libs/glut/", "files": 41, "linux_package": "freeglut3-dev or delete if no GL apps retained"},
+    {"name": "libsolv", "path": "src/libs/libsolv/", "files": 71, "linux_package": "libsolv-dev (package dependency solver)"},
+    {"name": "mapm", "path": "src/libs/mapm/", "files": 39, "linux_package": "must bundle or find equivalent (arbitrary precision math)"},
+    {"name": "linprog", "path": "src/libs/linprog/", "files": 8, "linux_package": "must bundle (ALM layout linear programming — used by Interface Kit)"},
+    {"name": "alm", "path": "src/libs/alm/", "files": 11, "linux_package": "must bundle (Auckland Layout Model — used by Interface Kit)"},
+    {"name": "print", "path": "src/libs/print/", "files": 29, "linux_package": "CUPS replaces — delete"},
+    {"name": "stdc++", "path": "src/libs/stdc++/", "files": 6, "linux_package": "libstdc++ from system GCC — delete"},
+    {"name": "uuid", "path": "src/libs/uuid/", "files": 13, "linux_package": "libuuid-dev — delete"},
+    {"name": "posix_error_mapper", "path": "src/libs/posix_error_mapper/", "files": 15, "linux_package": "delete (maps Haiku→POSIX errors, unnecessary on Linux)"},
+    {"name": "x86emu", "path": "src/libs/x86emu/", "files": 8, "linux_package": "delete (VESA BIOS emulation for boot)"},
+    {"name": "zydis", "path": "src/libs/zydis/", "files": 22, "linux_package": "delete (x86 disassembler, debugger only)"},
+    {"name": "libfdt", "path": "src/libs/libfdt/", "files": 10, "linux_package": "delete (device tree for boot)"},
+    {"name": "libtelnet", "path": "src/libs/libtelnet/", "files": 21, "linux_package": "delete (telnet terminal)"},
+    {"name": "nvmm", "path": "src/libs/nvmm/", "files": 2, "linux_package": "delete (NetBSD VM monitor, not used on Linux)"},
+    {"name": "gnu", "path": "src/libs/gnu/", "files": 4, "linux_package": "delete (GNU regex compat, glibc provides)"},
+    {"name": "util", "path": "src/libs/util/", "files": 4, "linux_package": "delete (kernel-only utility)"}
+  ],
+
+  "third_party_summary": {
+    "delete": ["iconv", "bsd", "compat", "glut", "print", "stdc++", "uuid", "posix_error_mapper", "x86emu", "zydis", "libfdt", "libtelnet", "nvmm", "gnu", "util"],
+    "system_package": ["agg", "libsolv"],
+    "must_bundle": ["icon", "mapm", "linprog", "alm"],
+    "delete_count": 15,
+    "bundle_count": 4,
+    "system_count": 2
+  },
+
+  "tasks": [
+    {
+      "id": "BUILD-001",
+      "title": "Establish Renku source tree and directory structure",
+      "milestone": "M0",
+      "prerequisites": [],
+      "effort_days": 1,
+      "description": "Create ~/RenkuOS/src/ with subdirectories: kits/, servers/, apps/, init/, build/. Copy retained Haiku sources per DELETE/RETAIN manifests. Copy AOS init sources. Initialize git repo.",
+      "acceptance": "Directory tree exists, git initialized, all retained source files present, no deleted files included.",
+      "source_paths": ["/home/bob/Haiku-Linux-bridge/downloads/haiku_sources/src/kits/", "/home/bob/Haiku-Linux-bridge/downloads/haiku_sources/src/servers/", "/home/bob/Ailang-OS/"],
+      "rollback": "rm -rf ~/RenkuOS (fresh start)"
+    },
+    {
+      "id": "BUILD-002",
+      "title": "Create CMake build system for retained C++ sources",
+      "milestone": "M0",
+      "prerequisites": ["BUILD-001"],
+      "effort_days": 3,
+      "description": "Write CMakeLists.txt for each retained kit (support, interface, app, storage, media, translation) and each retained server (registrar, app_server if C++ parts exist). Link against system glibc and system libraries. Define include paths that point to Renku compat headers instead of Haiku kernel headers.",
+      "acceptance": "cmake --build produces .so/.a files for retained kits without Haiku kernel headers. Build targets both Debug and Release.",
+      "source_paths": ["new CMakeLists.txt files"],
+      "rollback": "Delete CMakeLists.txt files, restore to BUILD-001 state"
+    },
+    {
+      "id": "BUILD-003",
+      "title": "Create Renku compat header set",
+      "milestone": "M1",
+      "prerequisites": ["BUILD-002", "RT-001"],
+      "effort_days": 2,
+      "description": "Write minimal Renku headers that provide the type definitions (status_t, bigtime_t, area_id, etc.) and function declarations needed by retained kit code. These headers typedef to native Linux types and declare the Renku runtime functions. This replaces headers/os/kernel/OS.h and related.",
+      "acceptance": "Retained kit sources compile with Renku headers. No #include of Haiku kernel headers remains.",
+      "source_paths": ["renku/headers/"],
+      "rollback": "Delete renku/headers/, revert CMakeLists.txt include paths"
+    },
+    {
+      "id": "BUILD-004",
+      "title": "First native Renku executable linked against glibc",
+      "milestone": "M1",
+      "prerequisites": ["BUILD-003"],
+      "effort_days": 2,
+      "description": "Compile a minimal test program that includes Renku Support Kit headers, creates a BString, creates a BLocker (using the new pthread_mutex implementation), and exits. Link against glibc and the Renku runtime library. This is the M1 gate: proof that Haiku-derived C++ code runs on Linux.",
+      "acceptance": "Binary runs on Linux, creates BString and BLocker, exits 0. ldd shows only glibc/libstdc++/libpthread deps.",
+      "source_paths": ["tests/m1_smoke_test.cpp"],
+      "rollback": "N/A — test program only"
+    },
+    {
+      "id": "BUILD-005",
+      "title": "Adapt build_image.sh for Renku",
+      "milestone": "M9",
+      "prerequisites": ["BUILD-002", "INIT-001"],
+      "effort_days": 2,
+      "description": "Fork AOS build_image.sh for Renku. Remove AOS-specific application list. Add CMake-built Renku C++ binaries to rootfs overlay. Retain Buildroot base, PostgreSQL, OpenSSH, kernel config. Update PARTUUID and hostname.",
+      "acceptance": "build_image.sh produces bootable Renku QEMU image. Init boots, services start, display server renders.",
+      "source_paths": ["/home/bob/Ailang-OS/build_image.sh"],
+      "rollback": "Restore original build_image.sh from AOS"
+    },
+    {
+      "id": "BUILD-006",
+      "title": "Buildroot defconfig for Renku x86-64",
+      "milestone": "M0",
+      "prerequisites": [],
+      "effort_days": 1,
+      "description": "Create Renku-specific Buildroot defconfig. Start from AOS defconfig. Add packages needed by Renku C++ components: libstdc++, agg (if not statically linked), freetype, fontconfig. Remove AOS-only packages if any.",
+      "acceptance": "make with Renku defconfig produces rootfs with glibc, PostgreSQL, OpenSSH, required dev libraries.",
+      "source_paths": ["/home/bob/buildroot/"],
+      "rollback": "Restore original AOS defconfig"
+    },
+    {
+      "id": "BUILD-007",
+      "title": "ARM64 Buildroot defconfig",
+      "milestone": "M11",
+      "prerequisites": ["BUILD-006"],
+      "effort_days": 2,
+      "description": "Create ARM64 Buildroot defconfig targeting aarch64 with Cortex-A72 (QEMU virt) or Raspberry Pi 4. Cross-compile all C++ Renku components. This does NOT cover AILang binaries (blocked on AILang ARM64 backend).",
+      "acceptance": "ARM64 rootfs builds. C++ Renku test program runs on qemu-system-aarch64.",
+      "source_paths": [],
+      "rollback": "Delete ARM64 defconfig"
+    },
+    {
+      "id": "BUILD-008",
+      "title": "AILang ARM64 code generation backend",
+      "milestone": "M11",
+      "prerequisites": [],
+      "effort_days": 21,
+      "description": "Add ARM64 target to AILang compiler: AArch64 register allocation, instruction selection (ADRP/ADD for addresses, BL for calls, SVC #0 for syscalls), LP64 ABI, NEON for FP if needed. All AILang libraries (Arena, Socket, PostgreSQL_Complete, etc.) must compile for ARM64.",
+      "acceptance": "ailang.x compiles Init.ailang to an ARM64 ELF binary that boots as PID 1 on qemu-system-aarch64.",
+      "source_paths": ["/home/bob/Ailang-Self-Hosting-/"],
+      "rollback": "Compiler changes on a branch; revert branch",
+      "effort_note": "ESTIMATE — 21 days is a rough guess. This is the single largest risk item for M11. Consider whether ARM64 Renku can ship with init/display compiled as C instead."
+    },
+    {
+      "id": "BUILD-009",
+      "title": "CI/CD pipeline for Renku builds",
+      "milestone": "M9",
+      "prerequisites": ["BUILD-005"],
+      "effort_days": 2,
+      "description": "GitHub Actions or local script: compile AILang binaries, cmake build C++ components, Buildroot image, QEMU boot test (serial console check for '[INIT] AILang OS is running').",
+      "acceptance": "Automated build from clean checkout to bootable image. Fail on compile error or boot timeout.",
+      "source_paths": [],
+      "rollback": "Delete CI config"
+    },
+    {
+      "id": "BUILD-010",
+      "title": "Delete Haiku-only build infrastructure from Renku tree",
+      "milestone": "M0",
+      "prerequisites": ["BUILD-001"],
+      "effort_days": 0.5,
+      "description": "Remove all Jamfile/Jamrules/*.jam (1342 files), all .rdef resource files (340), all linker scripts in src/system/ldscripts/ (32), build/config_headers/. These are Haiku build artifacts with no Renku use.",
+      "acceptance": "find -name Jamfile -o -name '*.jam' -o -name '*.rdef' -o -name '*.ld' returns nothing in Renku tree.",
+      "source_paths": [],
+      "rollback": "Re-copy from Haiku source tree"
+    }
+  ],
+
+  "open_questions": [
+    {
+      "id": "BUILD-Q1",
+      "question": "Should Renku C++ components link against Haiku's libbe.so pattern (one monolithic shared library) or split into per-kit libraries (librenku_support.so, librenku_interface.so, etc.)?",
+      "recommendation": "Per-kit libraries. Reduces coupling, enables incremental porting. Haiku's libbe.so is a build convenience, not an architectural requirement.",
+      "blocks": ["BUILD-002"]
+    },
+    {
+      "id": "BUILD-Q2",
+      "question": "ARM64 strategy: port the AILang compiler (weeks of work) or rewrite Init/ServiceDaemon in C for ARM64 and keep AILang x86-64 only?",
+      "recommendation": "Port the AILang compiler. The init system, display server, and all 17 IPC apps are AILang — rewriting them all in C defeats the purpose. But it's the critical path for M11.",
+      "blocks": ["BUILD-008"]
+    },
+    {
+      "id": "BUILD-Q3",
+      "question": "Package format: Haiku's hpkg, .deb, .rpm, or something simpler?",
+      "recommendation": "Start with a flat rootfs overlay (no package manager) for M0-M9. Add .deb packaging for M10+ if distribution is planned. Haiku hpkg is deleted.",
+      "blocks": []
+    }
+  ]
+}

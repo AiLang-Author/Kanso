@@ -1,0 +1,223 @@
+{
+  "agent": "verification",
+  "verification_date": "2026-12-05",
+
+  "cross_checks": [
+    {
+      "claim": "Agent 1: libroot has 1,368 source files",
+      "agent": "runtime-libc",
+      "verified": true,
+      "actual": "1,368 with .S/.s assembly included; 1,186 without assembly. Agent 1 counted assembly files, prior analysis did not. Both correct for their scope.",
+      "evidence": "find src/system/libroot -type f including .S/.s = 1368; without = 1186"
+    },
+    {
+      "claim": "Agent 2: 10,082 total userland source files",
+      "agent": "source-transform",
+      "verified": true,
+      "actual": "10,082 confirmed",
+      "evidence": "find src/kits src/servers src/apps src/preferences src/add-ons src/bin src/libs src/tools -type f (cpp/cc/c/h/hpp) = 10082"
+    },
+    {
+      "claim": "Agent 4: only 2 _kern_ calls in app_server",
+      "agent": "graphics-input",
+      "verified": true,
+      "actual": "Exactly 2 hits, both in AccelerantHWInterface.cpp: _kern_get_safemode_option (line 81) and _kern_frame_buffer_update (line 630)",
+      "evidence": "grep -rn _kern_ src/servers/app/ --include='*.cpp' --include='*.h' = 2 hits in 1 file"
+    },
+    {
+      "claim": "Agent 3: 46 direct port consumer files outside transport",
+      "agent": "messaging-ipc",
+      "verified": false,
+      "actual": "76 files use port APIs outside LinkSender/LinkReceiver. Agent 3 undercounted. Breakdown: 16 kernel add-ons (delete), 10 debug (delete), 15 media (defer M10), 10 app framework (rewrite), 8 app_server (rewrite), 2 tools (delete), 2 launch_daemon (delete), 2 registrar (rewrite), 4 apps (mixed), 1 tracker, 1 input_server, 1 syslog, 4 add-on accelerants (delete)",
+      "evidence": "grep -rln port APIs in userland excluding LinkSender/LinkReceiver = 76"
+    },
+    {
+      "claim": "Agent 2: 65 direct port consumers outside transport",
+      "agent": "source-transform",
+      "verified": false,
+      "actual": "76 files. Agent 2 also undercounted, likely by excluding some add-on directories or using a narrower port API list",
+      "evidence": "grep -rln with full port API list = 76"
+    },
+    {
+      "claim": "Agent 2: 161 files use sem as condvar (initial count 0)",
+      "agent": "source-transform",
+      "verified": "partially",
+      "actual": "BLocker.cpp is a benaphore (atomic + sem(0) in release, sem(1) in debug) — correctly classified as condvar-like in release mode but mutex-like in debug mode. BLooper.cpp has BOTH create_sem(1) in DEBUG and create_sem(0) in release — the same dual behavior. The classification of 'initial count determines semantics' is a simplification. 20 'mixed' files flagged by Agent 2 is too low — any file using BLocker indirectly inherits the dual pattern.",
+      "evidence": "BLocker.cpp:203 create_sem(0) release, :210 create_sem(1) debug. BLooper.cpp:1017-1019 same pattern."
+    },
+    {
+      "claim": "Agent 6: BQuery not needed for M7 (Tracker+Deskbar)",
+      "agent": "filesystem-storage",
+      "verified": true,
+      "actual": "BQuery in Tracker is used ONLY for: FindPanel (search dialog, 2 files), QueryPoseView (virtual query result folders, 3 files), NodeWalker (1 file), and Tracker.cpp (3 references to BQueryContainerWindow). Normal directory browsing uses BDirectory-based iteration (53 files). Deskbar has zero BQuery references. For M7 (basic desktop), Tracker can browse directories and manage files without BQuery. The Find menu item can be disabled or stubbed.",
+      "evidence": "grep -rln BQuery src/kits/tracker = 10 files, all in Query* or Find* classes. PoseView.cpp uses BDirectory for iteration."
+    }
+  ],
+
+  "dependency_errors": [
+    {
+      "task": "INIT-011",
+      "references": "BUILD-ARM64-COMPILER",
+      "fix": "This task ID doesn't exist. Agent 7 has BUILD-009 'AILang compiler ARM64 backend' — change prerequisite to BUILD-009"
+    }
+  ],
+
+  "duplicate_tasks": [
+    {
+      "tasks": ["RT-004", "TX-001", "BUILD-003"],
+      "overlap": "All three create compat headers mapping Haiku types to Linux/POSIX equivalents. RT-004 (runtime-libc) creates the headers, TX-001 (source-transform) also creates compat headers with type mappings, BUILD-003 (build-deployment) creates Renku compat header set.",
+      "resolution": "Merge into RT-004 as the single owner. TX-001 and BUILD-003 should depend on RT-004 output, not create their own. TX-001 becomes 'validate transformation rules against compat headers'. BUILD-003 becomes 'integrate compat headers into CMake build'."
+    },
+    {
+      "tasks": ["TX-013", "IPC-004"],
+      "overlap": "Both rewrite LinkSender.cpp and LinkReceiver.cpp to use sockets instead of ports. TX-013 is the transform agent's version, IPC-004 is the IPC agent's version.",
+      "resolution": "Delete TX-013. This is IPC agent's responsibility (IPC-004). The transform agent should reference IPC-004 as a prerequisite for downstream transformations."
+    },
+    {
+      "tasks": ["RT-010", "FS-001"],
+      "overlap": "Both reimplement fs_attr.cpp with Linux xattr backend. RT-010 is runtime agent's version, FS-001 is filesystem agent's version.",
+      "resolution": "Delete RT-010. Filesystem agent (FS-001) owns this. FS-002 (sidecar fallback) extends it. Runtime agent should list FS-001 as satisfying this need."
+    },
+    {
+      "tasks": ["TX-015", "GFX-003", "GFX-010"],
+      "overlap": "TX-015 replaces area APIs in media/app server. GFX-003 replaces ClientMemoryAllocator areas with shm. GFX-010 ports Bitmap.cpp shared memory. These overlap on app_server shared memory.",
+      "resolution": "GFX-003 and GFX-010 are the specific implementations. TX-015 should cover ONLY media kit areas (not app_server), or be scoped to producing the shm_open/memfd_create wrapper that GFX-003/GFX-010 consume."
+    }
+  ],
+
+  "missing_edges": [
+    {
+      "task": "GFX-005",
+      "needs": "IPC-001",
+      "reason": "GFX-005 strips Haiku app framework from AppServer main(). AppServer inherits from BApplication which needs BLooper sockets (IPC-001) to function."
+    },
+    {
+      "task": "FS-003",
+      "needs": "IPC-001",
+      "reason": "FS-003 implements node monitoring via inotify with BMessage delivery. It needs the socket-based BLooper (IPC-001) to deliver messages."
+    },
+    {
+      "task": "TX-005",
+      "needs": "RT-004",
+      "reason": "Any source transformation that changes types (status_t, bigtime_t) requires the compat headers to exist first."
+    },
+    {
+      "task": "INIT-009",
+      "needs": "BUILD-001",
+      "reason": "Building the Renku init binary requires the build environment (BUILD-001) to be set up."
+    },
+    {
+      "task": "GFX-001",
+      "needs": "BUILD-001",
+      "reason": "LinuxFBHWInterface needs the Linux build environment and headers."
+    },
+    {
+      "task": "FS-001",
+      "needs": "RT-004",
+      "reason": "fs_attr reimplementation must include/use the compat headers for Haiku type definitions."
+    }
+  ],
+
+  "deletable_tasks": [
+    "TX-013 (merged into IPC-004)",
+    "RT-010 (merged into FS-001)",
+    "TX-001 (merged into RT-004, becomes validation step)",
+    "BUILD-003 (merged into RT-004, becomes integration step)"
+  ],
+
+  "effort_corrections": [
+    {
+      "task": "IPC-001",
+      "claimed_days": 5,
+      "revised_days": 8,
+      "reason": "BLooper socket replacement is the most complex single task. It must handle: message dispatch, locking semantics, reply chains, timeout handling, handler routing. The existing Looper.cpp is 1,900 lines with subtle lock ordering. 5 days is aggressive for getting it correct."
+    },
+    {
+      "task": "GFX-001",
+      "claimed_days": 3,
+      "revised_days": 2,
+      "reason": "LinuxFBHWInterface is a simple framebuffer backend. The existing ViewHWInterface is a 400-line reference. mmap of /dev/fb0 + ioctl for mode is well-understood."
+    },
+    {
+      "task": "TX-005",
+      "claimed_days": 3,
+      "revised_days": 5,
+      "reason": "Automated semaphore transformation across 161+ files requires testing each transformation. The condvar pattern needs a predicate variable added alongside each sem, which can't be purely mechanical."
+    },
+    {
+      "task": "BUILD-009",
+      "claimed_days": 21,
+      "revised_days": 30,
+      "reason": "ARM64 backend for the AILang compiler is not just syscall numbers. It requires a complete code generation backend: different calling convention, different register set, different instruction encoding. 21 days would be fast for someone who already knows the compiler internals."
+    },
+    {
+      "task": "FS-003",
+      "claimed_days": 8,
+      "revised_days": 10,
+      "reason": "inotify-to-BMessage bridge must handle: recursive watches (inotify doesn't do this natively), file move tracking across directories, attribute change notifications (inotify IN_ATTRIB doesn't distinguish which xattr). Plus integration with the socket-based BLooper."
+    }
+  ],
+
+  "risks": [
+    {
+      "risk": "ARM64 AILang compiler backend is a project-sized effort, not a task. It requires register allocator, instruction selector, ABI implementation, and testing infrastructure. No one has started it.",
+      "severity": "high",
+      "mitigation": "M11 should be gated on a separate ARM64 compiler project. Consider cross-compilation (compile on x86-64, deploy to ARM64 QEMU) for testing Renku C++ components independently of AILang."
+    },
+    {
+      "risk": "BLooper socket replacement is on the critical path for M3-M7. If it has subtle bugs (message ordering, lock contention, reply deadlocks), every downstream milestone slips.",
+      "severity": "high",
+      "mitigation": "Build a standalone BLooper test harness before integrating. Run Haiku's existing BLooper unit tests (if any) against the socket implementation."
+    },
+    {
+      "risk": "Port consumer count is higher than any agent estimated (76 actual vs 46-65 claimed). The 15 media kit files and 8 app_server files are on the M5-M6 path and need careful enumeration.",
+      "severity": "medium",
+      "mitigation": "Create a complete per-file port audit with disposition (delete/rewrite/defer) before starting IPC work. The categorization in this verification (16 delete, 10 delete, 15 defer, 10 rewrite, 8 rewrite, etc.) should be the manifest."
+    },
+    {
+      "risk": "Semaphore-to-condvar transformation is not purely mechanical. The benaphore pattern (atomic_add + sem) requires understanding the atomic counter relationship. Files using BLocker indirectly inherit this. Agent 2's 20 'ambiguous' files is too low.",
+      "severity": "medium",
+      "mitigation": "Split semaphore transformation into: (1) BLocker/BAutolock users (replace with pthread_mutex — the BLocker class handles internals), (2) direct create_sem users (manual classification), (3) condvar patterns verified by code review."
+    },
+    {
+      "risk": "PostgreSQL dependency in AOS init means Renku can't start services before PG is ready (~3-5s). If PG fails to start, only sshd and network are available.",
+      "severity": "medium",
+      "mitigation": "Agent 5 proposed static_services boot config option. Implement this: pre-PG services listed in /etc/ailang_boot.conf, PG-dependent services in the database."
+    },
+    {
+      "risk": "306.5 person-days total effort assumes no rework. With overlaps removed (~12 days from duplicates) it's ~295 days. But the BLooper/BMessage/BMessenger stack is a chain of unknowns — actual effort could be 1.5-2x estimated.",
+      "severity": "medium",
+      "mitigation": "Prioritize IPC stack (M3) as the first deep implementation. Its actual completion time calibrates all downstream estimates."
+    }
+  ],
+
+  "count_reconciliation": {
+    "total_files_in_tree": 16286,
+    "total_headers": 2633,
+    "total_userland_source": 10082,
+    "total_libroot_source_no_asm": 1186,
+    "total_libroot_source_with_asm": 1368,
+    "total_kernel_boot_rtloader": 871,
+    "delete_total_estimated": "~5000 (kernel 871 + libroot posix 1236 + kernel add-ons + debug + fs_shell + launch_daemon + packagekit 197 — exact count requires union of delete manifests from agents 1,2,6,7)",
+    "transform_total_estimated": "~680 (Agent 2: 576 token + 681 structural, with ~577 overlap = ~680 unique needing any change)",
+    "retain_total_estimated": "~8700 (8743 clean files from Agent 2 minus some that are in deleted dirs)",
+    "manual_total_estimated": "~212 (Agent 2: 372 semantic minus 160 deletable)",
+    "overlap_files": 12,
+    "overlap_note": "12 source files are referenced by tasks from multiple agents. The major overlaps are: compat headers (3 agents), LinkSender/LinkReceiver (2 agents), fs_attr.cpp (2 agents), and several app framework files touched by both IPC and Init agents. Resolved by assigning single ownership per file.",
+    "port_consumer_actual": 76,
+    "port_consumer_agent3_claim": 46,
+    "port_consumer_agent2_claim": 65,
+    "port_consumer_note": "Actual count is 76 files using port APIs outside LinkSender/LinkReceiver. Categorized: 28 deletable (kernel add-ons, debug, tools, launch_daemon), 15 defer to M10 (media), 33 must rewrite (app framework, app_server, registrar, input_server, tracker, apps)."
+  },
+
+  "corrected_task_count": {
+    "original_total": 92,
+    "duplicates_removed": 4,
+    "net_total": 88,
+    "total_effort_original_days": 306.5,
+    "duplicate_effort_removed_days": 12,
+    "effort_adjustments_days": 13,
+    "corrected_total_effort_days": 307.5,
+    "note": "Removing 4 duplicate tasks saves ~12 days, but upward effort corrections on IPC-001 (+3), TX-005 (+2), BUILD-009 (+9), FS-003 (+2) add ~16 days, netting +4 days vs original. BLooper (IPC-001) is the single highest-risk task."
+  }
+}

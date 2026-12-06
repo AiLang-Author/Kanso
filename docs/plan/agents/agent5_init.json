@@ -1,0 +1,711 @@
+{
+  "agent": "init-services",
+  "investigation_date": "2026-12-05",
+  "source_files_examined": [
+    "~/Ailang-OS/Init.ailang",
+    "~/Ailang-OS/ServiceDaemon.ailang",
+    "~/Ailang-OS/TestInit.ailang",
+    "~/Ailang-OS/Schema.ailang",
+    "~/Ailang-OS/config/ailang_boot.conf",
+    "~/Haiku-Linux-bridge/downloads/haiku_sources/src/servers/launch/*.cpp",
+    "~/Haiku-Linux-bridge/downloads/haiku_sources/src/servers/launch/*.h",
+    "~/Haiku-Linux-bridge/downloads/haiku_sources/data/launch/system",
+    "~/Haiku-Linux-bridge/downloads/haiku_sources/data/launch/user",
+    "~/Haiku-Linux-bridge/downloads/haiku_sources/headers/private/app/LaunchRoster.h",
+    "~/Ailang-Self-Hosting-/docs/compiler/03_EMIT_LAYER.md",
+    "~/Ailang-Self-Hosting-/docs/compiler/EMIT_MIGRATION.md"
+  ],
+  "verified_findings": {
+    "arm64_compatible": false,
+    "arm64_blockers": [
+      "AILang compiler has ARM64 target defined (Emit.target=2) but NO ARM64 emit bodies exist — docs state: 'Arch.ARM64 is defined (Initialize=2) but no ARM_* bodies exist. Every wrapper is if target == 1 only.'",
+      "Init.ailang hardcodes x86-64 syscall numbers as FixedPool constants (SYS_READ=0, SYS_FORK=57, SYS_MOUNT=165 etc). ARM64 syscall numbers differ (e.g. openat=56, fork doesn't exist — use clone=220).",
+      "Init.ailang also uses bare syscall numbers inline: 217 (getdents64), 88 (symlink), 92 (chown), 33 (dup2). These are scattered through the code, not centralized.",
+      "ARM64 Linux has no fork(2) — only clone(2). Init_RunCommand, Init_StartPostgres, Init_StartServiceDaemon, Init_StartSSHD all use SYS_FORK=57.",
+      "The AILang compiler emits x86-64 'syscall' instruction. ARM64 needs 'svc #0' with different register conventions (x8=syscall number, x0-x5=args vs rax=number, rdi/rsi/rdx/r10/r8/r9=args)."
+    ],
+    "arm64_syscall_remap": {
+      "x86_64_to_arm64": {
+        "SYS_READ(0)": "read(63)",
+        "SYS_WRITE(1)": "write(64)",
+        "SYS_OPEN(2)": "NO DIRECT — use openat(56) with AT_FDCWD",
+        "SYS_CLOSE(3)": "close(57)",
+        "SYS_NANOSLEEP(35)": "nanosleep(101)",
+        "SYS_GETPID(39)": "getpid(172)",
+        "SYS_SOCKET(41)": "socket(198)",
+        "SYS_CONNECT(42)": "connect(203)",
+        "SYS_FORK(57)": "NO FORK — clone(220)",
+        "SYS_EXECVE(59)": "execve(221)",
+        "SYS_EXIT(60)": "exit(93)",
+        "SYS_WAIT4(61)": "wait4(260)",
+        "SYS_KILL(62)": "kill(129)",
+        "SYS_MKDIR(83)": "NO DIRECT — mkdirat(34) with AT_FDCWD",
+        "SYS_SETUID(105)": "setuid(146)",
+        "SYS_SETGID(106)": "setgid(144)",
+        "SYS_SETSID(112)": "setsid(157)",
+        "SYS_MOUNT(165)": "mount(40)",
+        "SYS_SETHOSTNAME(170)": "sethostname(161)",
+        "SYS_GETDENTS64(217)": "getdents64(61)",
+        "SYS_CLOCK_GETTIME(228)": "clock_gettime(113)",
+        "88(symlink)": "symlinkat(36) with AT_FDCWD",
+        "92(chown)": "fchownat(54) with AT_FDCWD",
+        "33(dup2)": "dup3(24)"
+      },
+      "note": "ARM64 Linux removed many *at-less syscalls (open, mkdir, symlink, chown). Must use *at variants with AT_FDCWD. fork() must become clone()."
+    },
+    "pg_free_services": [
+      "filesystem mounts (Step 1)",
+      "boot config parser (Step 1a)",
+      "hostname setup (Step 1b)",
+      "kernel module loading (Step 1c)",
+      "network setup — lo, NIC discovery, DHCP/static (Step 1d)",
+      "WiFi auto-connect (Step 1e)",
+      "sshd (Step 1f)"
+    ],
+    "pg_dependent_services": [
+      "schema bootstrap (Step 5)",
+      "login screen (Step 5b — validates credentials against PG bcrypt)",
+      "service daemon (Step 6 — queries services table)",
+      "all autostart services (launched by service daemon from PG)",
+      "first-boot wizard (checked via PG settings table)"
+    ],
+    "pg_boot_timing": "PG starts at Step 3, ready by Step 4 (~3-5s). Services that need PG wait until Step 6. sshd is available within ~5s of kernel boot, well before PG.",
+    "pg_free_boot_recommendation": "Current architecture is already correct: Init directly launches pre-PG services (mounts, network, sshd), and the service daemon handles post-PG services. For Renku, add a 'static_services' list to boot config for critical services that must start without PG (e.g. a minimal display server for splash screen).",
+    "haiku_features_needed": {
+      "on_demand": {
+        "needed": false,
+        "rationale": "Only 3 Haiku services use on_demand: midi_server, print_server, notification_server. Renku can start notification_server normally. midi/print are low-priority phase 2."
+      },
+      "conditional_launch": {
+        "needed": true,
+        "rationale": "Haiku's 'if file_exists', 'if setting' are useful. Renku needs: 'start mail daemon if user configured it', 'run first-boot wizard if setup_complete is false'. AOS already checks setup_complete via PG query in ServiceDaemon — this pattern just needs generalization.",
+        "proposed": "Add a 'launch_condition' column to services table. Value is a SQL expression evaluated before launch. PG-native — just run SELECT (condition)."
+      },
+      "event_triggered": {
+        "needed": false,
+        "rationale": "Haiku uses 'on volume_mounted' and 'on network_available'. Volume monitoring can be done via udev/inotify outside the service daemon. Network is already handled by Init before service daemon starts."
+      },
+      "targets": {
+        "needed": false,
+        "rationale": "Haiku targets group services into boot phases (desktop, first_boot, installer). AOS priority ordering achieves the same effect more simply."
+      }
+    },
+    "service_discovery_mechanism": {
+      "haiku_model": "BLaunchRoster::GetData(signature) and GetPort(name) — services ask the launch_daemon for their communication ports by app signature. 12 files use this. Key consumers: app_server (gets its request port), BApplication (gets port by signature), registrar.",
+      "renku_proposal": "Replace with PG-based discovery: services query 'SELECT endpoint FROM service_endpoints WHERE service_name = ?' to get Unix socket path or port. ServiceDaemon inserts endpoint rows when launching services. Alternative: well-known socket paths under /run/renku/ (e.g. /run/renku/app_server.sock) — simpler, no PG round-trip for discovery.",
+      "recommendation": "Use well-known socket paths for core services (app_server, registrar) and PG-based discovery for dynamic services. This avoids a launch_daemon-style broker entirely."
+    },
+    "haiku_launch_daemon_verdict": "Delete entirely. 7,469 lines of Haiku-coupled C++ (BServer, BMessage, ports, teams). Zero reusable code for Linux. The useful features (service registry, restart policies, priority ordering) already exist in AOS ServiceDaemon. The only feature worth adding is conditional launch, which is ~30 lines of AILang."
+  },
+  "tasks": [
+    {
+      "id": "INIT-001",
+      "title": "Fork AOS init sources for Renku",
+      "description": "Copy Init.ailang, ServiceDaemon.ailang, Schema.ailang to ~/RenkuOS/init/. Remove AOS-specific paths (Chrome/Grok sandboxes, /data/sandboxes/*, hardcoded bob UID 1000). Update default paths for Renku layout (/system/servers/ instead of /system/bin/). Update PostgreSQL credentials.",
+      "milestone": "M9",
+      "prerequisites": [],
+      "source_paths": [
+        "~/Ailang-OS/Init.ailang",
+        "~/Ailang-OS/ServiceDaemon.ailang",
+        "~/Ailang-OS/Schema.ailang",
+        "~/Ailang-OS/TestInit.ailang"
+      ],
+      "modifications": [
+        "Remove lines 669-688 (Chrome/Grok sandbox creation)",
+        "Remove hardcoded UID 1000 references",
+        "Update InitPaths defaults for Renku directory layout",
+        "Update Schema_Bootstrap for Renku service definitions"
+      ],
+      "contracts_required": [],
+      "acceptance_tests": [
+        "Init compiles with AILang compiler",
+        "Init boots in QEMU, mounts filesystems, sets up network",
+        "No AOS-specific paths remain in source"
+      ],
+      "completion_criteria": "Clean Init.ailang for Renku with no AOS artifacts",
+      "rollback": "Revert to original AOS init files",
+      "effort_days": 1,
+      "files_delete": [],
+      "files_transform": ["Init.ailang", "ServiceDaemon.ailang", "Schema.ailang"],
+      "files_retain": ["TestInit.ailang"],
+      "files_manual": []
+    },
+    {
+      "id": "INIT-002",
+      "title": "Centralize all syscall numbers into architecture-conditional FixedPool",
+      "description": "Init.ailang has 17 syscall numbers in FixedPool.InitSys plus 5 bare numbers inline (217=getdents64, 88=symlink, 92=chown, 33=dup2, plus o_flags). ServiceDaemon has 12. Move ALL syscall numbers to a shared FixedPool.LinuxSyscall that can be swapped for ARM64 values. This is prerequisite for ARM64.",
+      "milestone": "M9",
+      "prerequisites": ["INIT-001"],
+      "source_paths": [
+        "~/RenkuOS/init/Init.ailang",
+        "~/RenkuOS/init/ServiceDaemon.ailang"
+      ],
+      "modifications": [
+        "Create FixedPool.LinuxSyscall with ALL syscall numbers (22 distinct x86-64 numbers)",
+        "Replace all bare SystemCall(217,...) with SystemCall(LinuxSyscall.SYS_GETDENTS64,...)",
+        "Replace SystemCall(88,...) with LinuxSyscall.SYS_SYMLINK",
+        "Replace SystemCall(92,...) with LinuxSyscall.SYS_CHOWN",
+        "Replace SystemCall(33,...) with LinuxSyscall.SYS_DUP2",
+        "Import shared pool into both Init and ServiceDaemon"
+      ],
+      "contracts_required": [],
+      "acceptance_tests": [
+        "grep for bare numeric SystemCall arguments returns zero matches (except 0 for null)",
+        "Init boots identically in QEMU with centralized syscall numbers",
+        "TestInit passes"
+      ],
+      "completion_criteria": "Every syscall number referenced by name from one pool",
+      "rollback": "Revert file changes",
+      "effort_days": 1,
+      "files_delete": [],
+      "files_transform": ["Init.ailang", "ServiceDaemon.ailang"],
+      "files_retain": [],
+      "files_manual": ["LinuxSyscall.ailang (new shared pool)"]
+    },
+    {
+      "id": "INIT-003",
+      "title": "Wire depends_on column in ServiceDaemon",
+      "description": "The services table has a depends_on TEXT column but ServiceDaemon ignores it. Implement topological sort: parse depends_on as comma-separated service names, build adjacency list, topo-sort, detect cycles, launch in dependency order (overriding priority within dependency constraints).",
+      "milestone": "M9",
+      "prerequisites": ["INIT-001"],
+      "source_paths": ["~/RenkuOS/init/ServiceDaemon.ailang"],
+      "modifications": [
+        "Add depends_on to SELECT query (line ~309)",
+        "After query results: build adjacency list from depends_on fields",
+        "Implement Kahn's algorithm for topological sort (or DFS-based)",
+        "Replace linear i=0..svc_count launch loop with topo-ordered launch",
+        "Error handling: print cycle members and skip them"
+      ],
+      "contracts_required": [
+        "IPC-TRANSPORT: Registrar and app_server must declare their depends_on relationships in the services table"
+      ],
+      "acceptance_tests": [
+        "Service A depends_on B: B launches before A",
+        "Circular dependency A->B->A: both skipped with error message",
+        "Empty depends_on: falls back to priority ordering",
+        "TestInit extended with dependency test case"
+      ],
+      "completion_criteria": "Services launch in dependency-safe order",
+      "rollback": "Remove topo-sort code, revert to priority-only ordering",
+      "effort_days": 2,
+      "files_delete": [],
+      "files_transform": ["ServiceDaemon.ailang"],
+      "files_retain": [],
+      "files_manual": []
+    },
+    {
+      "id": "INIT-004",
+      "title": "Enforce run_as column in Svc_Launch",
+      "description": "The services table has run_as TEXT DEFAULT 'root' but Svc_Launch doesn't use it. Add setgid/setuid calls in the child process before execve, matching the pattern Init already uses for PostgreSQL (lines 843-846).",
+      "milestone": "M9",
+      "prerequisites": ["INIT-001"],
+      "source_paths": ["~/RenkuOS/init/ServiceDaemon.ailang"],
+      "modifications": [
+        "Add run_as to SELECT query",
+        "In Svc_Launch child fork: if run_as != 'root', lookup uid/gid (hardcoded table or /etc/passwd parse)",
+        "Call SYS_SETGID then SYS_SETUID before SYS_EXECVE"
+      ],
+      "contracts_required": [],
+      "acceptance_tests": [
+        "Service with run_as='nobody' runs as nobody (verify via /proc/PID/status)",
+        "Service with run_as='root' runs as root (no regression)",
+        "Invalid user: service skipped with error log"
+      ],
+      "completion_criteria": "Services run as the user specified in their services table row",
+      "rollback": "Remove setuid/setgid from Svc_Launch",
+      "effort_days": 1,
+      "files_delete": [],
+      "files_transform": ["ServiceDaemon.ailang"],
+      "files_retain": [],
+      "files_manual": []
+    },
+    {
+      "id": "INIT-005",
+      "title": "Pass env_vars column to service processes",
+      "description": "The services table has env_vars TEXT DEFAULT '' but Svc_Launch passes an empty envp (just NULL). Parse env_vars as newline or comma-separated KEY=VALUE pairs, build envp array, pass to execve.",
+      "milestone": "M9",
+      "prerequisites": ["INIT-001"],
+      "source_paths": ["~/RenkuOS/init/ServiceDaemon.ailang"],
+      "modifications": [
+        "Add env_vars to SELECT query",
+        "In Svc_Launch: parse env_vars string into array of pointers",
+        "Always include PATH and HOME defaults",
+        "Build envp with parsed vars + defaults, NULL-terminated",
+        "Pass to SYS_EXECVE"
+      ],
+      "contracts_required": [],
+      "acceptance_tests": [
+        "Service launched with env_vars='FOO=bar' has FOO in its environment",
+        "Empty env_vars: service gets PATH and HOME defaults",
+        "Malformed env_vars: service launched with defaults only, warning printed"
+      ],
+      "completion_criteria": "Service processes receive their configured environment",
+      "rollback": "Revert Svc_Launch to empty envp",
+      "effort_days": 1,
+      "files_delete": [],
+      "files_transform": ["ServiceDaemon.ailang"],
+      "files_retain": [],
+      "files_manual": []
+    },
+    {
+      "id": "INIT-006",
+      "title": "Implement readiness notification protocol",
+      "description": "Currently a service is 'running' the instant fork returns, before it binds its socket. Add a readiness protocol: service writes 'READY' to a notification socket or touches /run/renku/<service>.ready. ServiceDaemon watches for readiness before marking service as running and unblocking dependents.",
+      "milestone": "M9",
+      "prerequisites": ["INIT-003"],
+      "source_paths": ["~/RenkuOS/init/ServiceDaemon.ailang"],
+      "modifications": [
+        "Add readiness_type column to services table ('none', 'socket', 'file')",
+        "Create /run/renku/ directory at service daemon startup",
+        "After fork: start a readiness timer (default 30s timeout)",
+        "For 'file' type: poll for /run/renku/<name>.ready",
+        "For 'socket' type: listen on /run/renku/<name>.notify for READY message",
+        "Update service_status state to 'starting' on fork, 'running' on readiness, 'failed' on timeout",
+        "Dependent services wait for 'running' state, not just PID > 0"
+      ],
+      "contracts_required": [
+        "IPC-TRANSPORT: Every Renku service that accepts connections must signal readiness"
+      ],
+      "acceptance_tests": [
+        "Service with readiness_type='file': state transitions starting->running when file appears",
+        "Service with readiness_type='none': state transitions directly to running (backward compat)",
+        "Dependent service waits until dependency reaches 'running' state",
+        "Readiness timeout: service marked 'failed', dependents not launched"
+      ],
+      "completion_criteria": "Service lifecycle has explicit readiness phase",
+      "rollback": "Remove readiness checks, revert to fork=running",
+      "effort_days": 3,
+      "files_delete": [],
+      "files_transform": ["ServiceDaemon.ailang", "Schema.ailang"],
+      "files_retain": [],
+      "files_manual": []
+    },
+    {
+      "id": "INIT-007",
+      "title": "Implement graceful shutdown sequencing",
+      "description": "Init watchdog currently loops forever with no shutdown path. Add signal handling: SIGTERM/SIGINT sets running=0, then Init sends SIGTERM to children in reverse priority order, waits with timeout, SIGKILLs stragglers, calls sync(2), then exit or reboot.",
+      "milestone": "M9",
+      "prerequisites": ["INIT-001"],
+      "source_paths": ["~/RenkuOS/init/Init.ailang"],
+      "modifications": [
+        "Add SYS_RT_SIGACTION to syscall pool",
+        "Install SIGTERM handler that sets InitState.running = 0",
+        "In watchdog loop: when running=0, enter shutdown sequence",
+        "Shutdown: collect all tracked PIDs, send SIGTERM in reverse priority",
+        "Wait up to 10s for each service to exit (WNOHANG + sleep loop)",
+        "SIGKILL any remaining processes",
+        "Call sync(2) syscall",
+        "Call reboot(2) or exit based on shutdown reason"
+      ],
+      "contracts_required": [],
+      "acceptance_tests": [
+        "SIGTERM to PID 1: all services receive SIGTERM",
+        "Services that exit cleanly: no SIGKILL sent",
+        "Services that hang: SIGKILL sent after timeout",
+        "Filesystems synced before halt"
+      ],
+      "completion_criteria": "Clean shutdown from running system",
+      "rollback": "Revert to infinite watchdog loop",
+      "effort_days": 2,
+      "files_delete": [],
+      "files_transform": ["Init.ailang"],
+      "files_retain": [],
+      "files_manual": []
+    },
+    {
+      "id": "INIT-008",
+      "title": "Add conditional launch to ServiceDaemon",
+      "description": "Add a launch_condition TEXT column to the services table. Before launching a service, evaluate the condition as a SQL expression via PG_Query('SELECT (' || condition || ')::boolean'). If false, skip the service. This replaces Haiku's 'if file_exists' and 'if setting' patterns.",
+      "milestone": "M10",
+      "prerequisites": ["INIT-001"],
+      "source_paths": ["~/RenkuOS/init/ServiceDaemon.ailang", "~/RenkuOS/init/Schema.ailang"],
+      "modifications": [
+        "Add launch_condition column to services table in Schema.ailang",
+        "In ServiceDaemon launch loop: if launch_condition is non-empty, evaluate it",
+        "PG_Query returns boolean result — if false, skip launch and log reason",
+        "Null or empty condition: always launch (backward compat)"
+      ],
+      "contracts_required": [],
+      "acceptance_tests": [
+        "Service with condition 'EXISTS(SELECT 1 FROM settings WHERE key=X)': launches only when setting exists",
+        "Service with empty condition: always launches",
+        "Service with invalid SQL condition: skipped with error, other services unaffected"
+      ],
+      "completion_criteria": "Services can be conditionally launched based on SQL expressions",
+      "rollback": "Remove condition evaluation, always launch",
+      "effort_days": 1,
+      "files_delete": [],
+      "files_transform": ["ServiceDaemon.ailang", "Schema.ailang"],
+      "files_retain": [],
+      "files_manual": []
+    },
+    {
+      "id": "INIT-009",
+      "title": "Populate Renku services table with system service definitions",
+      "description": "INSERT rows into the services table for all Renku system services with correct priorities, dependencies, restart policies, run_as, and binary paths.",
+      "milestone": "M9",
+      "prerequisites": ["INIT-001", "INIT-003"],
+      "source_paths": ["~/RenkuOS/init/Schema.ailang"],
+      "modifications": [
+        "Add INSERT statements to Schema_Bootstrap for: registrar (priority 10, always), app_server/display (priority 20, always, depends_on registrar), notification_server (priority 40, on-failure), tracker (priority 60, always, depends_on display), deskbar (priority 60, always, depends_on display)"
+      ],
+      "contracts_required": [
+        "IPC-TRANSPORT: Service binary paths must match build output layout",
+        "GFX-INPUT: display server binary name and path"
+      ],
+      "acceptance_tests": [
+        "SELECT * FROM services returns all Renku system services",
+        "Priority ordering matches dependency graph",
+        "No circular dependencies"
+      ],
+      "completion_criteria": "All Renku system services registered in database",
+      "rollback": "Delete service rows from schema bootstrap",
+      "effort_days": 1,
+      "files_delete": [],
+      "files_transform": ["Schema.ailang"],
+      "files_retain": [],
+      "files_manual": []
+    },
+    {
+      "id": "INIT-010",
+      "title": "Implement service discovery via well-known socket paths",
+      "description": "Define well-known Unix socket paths under /run/renku/ for core services. Create /run/renku/ at boot. Document the convention: /run/renku/<service_name>.sock. This replaces Haiku's BLaunchRoster::GetPort() (used by 12 files). Renku services connect to their dependencies' sockets directly.",
+      "milestone": "M5",
+      "prerequisites": ["INIT-001"],
+      "source_paths": ["~/RenkuOS/init/Init.ailang"],
+      "modifications": [
+        "Add mkdir /run/renku to Init_MountAll (after /run tmpfs mount)",
+        "Document socket path convention in CONTRACTS.md"
+      ],
+      "contracts_required": [
+        "IPC-TRANSPORT: All Renku services must bind to /run/renku/<name>.sock"
+      ],
+      "acceptance_tests": [
+        "/run/renku/ directory exists after boot",
+        "app_server binds to /run/renku/app_server.sock",
+        "Client applications connect to well-known paths"
+      ],
+      "completion_criteria": "Service discovery works without a broker process",
+      "rollback": "Remove /run/renku directory creation",
+      "effort_days": 0.5,
+      "files_delete": [],
+      "files_transform": ["Init.ailang"],
+      "files_retain": [],
+      "files_manual": ["CONTRACTS.md (socket path convention)"]
+    },
+    {
+      "id": "INIT-011",
+      "title": "ARM64 syscall table for Init and ServiceDaemon",
+      "description": "Create ARM64 variant of LinuxSyscall FixedPool. ARM64 Linux removed several syscalls (open, mkdir, symlink, chown, fork, dup2) — must use *at variants (openat, mkdirat, symlinkat, fchownat) with AT_FDCWD, clone instead of fork, dup3 instead of dup2. Init code that calls removed syscalls must be patched to use the *at versions.",
+      "milestone": "M11",
+      "prerequisites": ["INIT-002", "BUILD-ARM64-COMPILER"],
+      "source_paths": [
+        "~/RenkuOS/init/LinuxSyscall.ailang",
+        "~/RenkuOS/init/Init.ailang",
+        "~/RenkuOS/init/ServiceDaemon.ailang"
+      ],
+      "modifications": [
+        "Create LinuxSyscall_ARM64.ailang with ARM64 syscall numbers",
+        "Add AT_FDCWD constant (-100)",
+        "Replace SYS_OPEN calls with SYS_OPENAT(AT_FDCWD, path, flags, mode)",
+        "Replace SYS_MKDIR calls with SYS_MKDIRAT(AT_FDCWD, path, mode)",
+        "Replace SYS_FORK calls with SYS_CLONE(SIGCHLD, 0, 0, 0, 0)",
+        "Replace SYS_DUP2(old, new) with SYS_DUP3(old, new, 0)",
+        "Replace SYS_SYMLINK with SYS_SYMLINKAT",
+        "Replace SYS_CHOWN with SYS_FCHOWNAT",
+        "Build system selects x86-64 or ARM64 syscall pool based on target"
+      ],
+      "contracts_required": [
+        "BUILD-ARM64-COMPILER: AILang compiler must have ARM64 code generation backend"
+      ],
+      "acceptance_tests": [
+        "Init compiles for ARM64 target",
+        "Init boots in QEMU aarch64 with virtio",
+        "All filesystem mounts succeed",
+        "Process fork/exec works (clone-based)",
+        "Network setup completes"
+      ],
+      "completion_criteria": "Init and ServiceDaemon boot on ARM64 Linux",
+      "rollback": "Revert to x86-64 only",
+      "effort_days": 5,
+      "files_delete": [],
+      "files_transform": ["Init.ailang", "ServiceDaemon.ailang"],
+      "files_retain": [],
+      "files_manual": ["LinuxSyscall_ARM64.ailang"]
+    },
+    {
+      "id": "INIT-012",
+      "title": "Delete Haiku launch_daemon from Renku source tree",
+      "description": "Remove all Haiku launch_daemon files. Zero reusable code — entire server is built on BServer/BMessage/ports. The declarative config files (data/launch/*) are replaced by the services table.",
+      "milestone": "M9",
+      "prerequisites": ["INIT-009"],
+      "source_paths": [
+        "src/servers/launch/*",
+        "data/launch/system",
+        "data/launch/user",
+        "data/launch/bootstrap",
+        "headers/private/app/LaunchRoster.h",
+        "headers/private/app/LaunchRosterPrivate.h",
+        "headers/private/libroot/launch.h",
+        "src/kits/app/LaunchRoster.cpp"
+      ],
+      "modifications": ["Delete all listed files and directories"],
+      "contracts_required": [],
+      "acceptance_tests": [
+        "No references to BLaunchRoster remain in Renku source (grep returns 0)",
+        "No references to launch_daemon remain in build system",
+        "Service startup works via AOS ServiceDaemon"
+      ],
+      "completion_criteria": "Zero launch_daemon code in Renku tree",
+      "rollback": "Restore from Haiku source tree",
+      "effort_days": 0.5,
+      "files_delete": [
+        "src/servers/launch/AbstractEmptyDirectoryJob.cpp",
+        "src/servers/launch/AbstractEmptyDirectoryJob.h",
+        "src/servers/launch/BaseJob.cpp",
+        "src/servers/launch/BaseJob.h",
+        "src/servers/launch/Conditions.cpp",
+        "src/servers/launch/Conditions.h",
+        "src/servers/launch/Events.cpp",
+        "src/servers/launch/Events.h",
+        "src/servers/launch/FileWatcher.cpp",
+        "src/servers/launch/FileWatcher.h",
+        "src/servers/launch/InitRealTimeClockJob.cpp",
+        "src/servers/launch/InitRealTimeClockJob.h",
+        "src/servers/launch/InitSharedMemoryDirectoryJob.cpp",
+        "src/servers/launch/InitSharedMemoryDirectoryJob.h",
+        "src/servers/launch/InitTemporaryDirectoryJob.cpp",
+        "src/servers/launch/InitTemporaryDirectoryJob.h",
+        "src/servers/launch/Job.cpp",
+        "src/servers/launch/Job.h",
+        "src/servers/launch/LaunchDaemon.cpp",
+        "src/servers/launch/LaunchDaemon.h",
+        "src/servers/launch/LaunchDaemon.rdef",
+        "src/servers/launch/Log.cpp",
+        "src/servers/launch/Log.h",
+        "src/servers/launch/NetworkWatcher.cpp",
+        "src/servers/launch/NetworkWatcher.h",
+        "src/servers/launch/SettingsParser.cpp",
+        "src/servers/launch/SettingsParser.h",
+        "src/servers/launch/Target.cpp",
+        "src/servers/launch/Target.h",
+        "src/servers/launch/Utility.cpp",
+        "src/servers/launch/Utility.h",
+        "src/servers/launch/VolumeWatcher.cpp",
+        "src/servers/launch/VolumeWatcher.h",
+        "src/servers/launch/Worker.cpp",
+        "src/servers/launch/Worker.h",
+        "src/servers/launch/Jamfile",
+        "data/launch/system",
+        "data/launch/user",
+        "data/launch/bootstrap",
+        "headers/private/app/LaunchRoster.h",
+        "headers/private/app/LaunchRosterPrivate.h",
+        "headers/private/libroot/launch.h",
+        "src/kits/app/LaunchRoster.cpp"
+      ],
+      "files_transform": [],
+      "files_retain": [],
+      "files_manual": []
+    },
+    {
+      "id": "INIT-013",
+      "title": "Replace BLaunchRoster consumers with socket-based discovery",
+      "description": "12 Haiku source files reference BLaunchRoster. Key consumers: BApplication (gets port by signature), app_server (gets request port), registrar, media_server, syslog_daemon, mount_server, login app, first boot prompt. Replace GetPort() calls with connect() to well-known socket paths.",
+      "milestone": "M5",
+      "prerequisites": ["INIT-010", "IPC-003"],
+      "source_paths": [
+        "src/kits/app/Application.cpp",
+        "src/kits/app/Messenger.cpp",
+        "src/kits/app/Roster.cpp",
+        "src/kits/media/MediaDefs.cpp",
+        "src/servers/app/AppServer.cpp",
+        "src/servers/registrar/AuthenticationManager.cpp",
+        "src/servers/mount/AutoMounter.cpp",
+        "src/servers/syslog_daemon/SyslogDaemon.cpp",
+        "src/apps/firstbootprompt/BootPrompt.cpp",
+        "src/apps/login/LoginApp.cpp"
+      ],
+      "modifications": [
+        "In BApplication constructor: replace BLaunchRoster().GetPort(signature) with connect to /run/renku/<name>.sock",
+        "In AppServer: replace BLaunchRoster().GetPort() with bind to /run/renku/app_server.sock",
+        "Remove #include <LaunchRoster.h> from all files",
+        "Adapt each consumer to socket-based connection"
+      ],
+      "contracts_required": [
+        "IPC-TRANSPORT: Socket-based message transport must be operational"
+      ],
+      "acceptance_tests": [
+        "BApplication connects to app_server via Unix socket",
+        "app_server binds and accepts connections on /run/renku/app_server.sock",
+        "No BLaunchRoster references remain in compiled code"
+      ],
+      "completion_criteria": "All service discovery uses socket paths, not launch_daemon",
+      "rollback": "Revert to BLaunchRoster calls (requires launch_daemon)",
+      "effort_days": 3,
+      "files_delete": [],
+      "files_transform": [
+        "src/kits/app/Application.cpp",
+        "src/kits/app/Messenger.cpp",
+        "src/servers/app/AppServer.cpp",
+        "src/servers/registrar/AuthenticationManager.cpp"
+      ],
+      "files_retain": [],
+      "files_manual": [
+        "src/kits/app/Roster.cpp",
+        "src/servers/mount/AutoMounter.cpp",
+        "src/servers/syslog_daemon/SyslogDaemon.cpp"
+      ]
+    },
+    {
+      "id": "INIT-014",
+      "title": "Add exponential backoff to service restart",
+      "description": "ServiceDaemon currently restarts crashed services immediately (500ms monitor loop). Add exponential backoff: 1s, 2s, 4s, 8s, 16s, 30s cap. Reset backoff counter on successful run > 60s. This prevents CPU-spinning crash loops.",
+      "milestone": "M10",
+      "prerequisites": ["INIT-001"],
+      "source_paths": ["~/RenkuOS/init/ServiceDaemon.ailang"],
+      "modifications": [
+        "Add restart_backoff field to tracking table entry (offset 32, currently 'restarts')",
+        "On crash: sleep for min(2^restarts, 30) seconds before relaunch",
+        "Track last_start_time; if service ran > 60s, reset restart counter",
+        "Update service_status table with restart timing"
+      ],
+      "contracts_required": [],
+      "acceptance_tests": [
+        "Service that crashes immediately: restarts at 1s, 2s, 4s, 8s, 16s, 30s intervals",
+        "Service that runs for >60s before crashing: restart counter resets",
+        "Service that hits 10 restart cap: still gives up"
+      ],
+      "completion_criteria": "Crash loops don't consume CPU",
+      "rollback": "Revert to immediate restart",
+      "effort_days": 1,
+      "files_delete": [],
+      "files_transform": ["ServiceDaemon.ailang"],
+      "files_retain": [],
+      "files_manual": []
+    }
+  ],
+  "dependency_edges": [
+    {"from": "INIT-001", "to": "INIT-002", "type": "blocks"},
+    {"from": "INIT-001", "to": "INIT-003", "type": "blocks"},
+    {"from": "INIT-001", "to": "INIT-004", "type": "blocks"},
+    {"from": "INIT-001", "to": "INIT-005", "type": "blocks"},
+    {"from": "INIT-001", "to": "INIT-007", "type": "blocks"},
+    {"from": "INIT-001", "to": "INIT-008", "type": "blocks"},
+    {"from": "INIT-001", "to": "INIT-010", "type": "blocks"},
+    {"from": "INIT-001", "to": "INIT-014", "type": "blocks"},
+    {"from": "INIT-003", "to": "INIT-006", "type": "blocks"},
+    {"from": "INIT-003", "to": "INIT-009", "type": "blocks"},
+    {"from": "INIT-002", "to": "INIT-011", "type": "blocks"},
+    {"from": "INIT-009", "to": "INIT-012", "type": "blocks"},
+    {"from": "INIT-010", "to": "INIT-013", "type": "blocks"},
+    {"from": "INIT-011", "to": null, "type": "requires_external", "external": "BUILD-ARM64-COMPILER"},
+    {"from": "INIT-013", "to": null, "type": "requires_external", "external": "IPC-003"}
+  ],
+  "external_dependencies": [
+    {
+      "id": "BUILD-ARM64-COMPILER",
+      "agent": "build-deployment",
+      "description": "AILang compiler ARM64 code generation backend. Currently x86-64 only. Compiler has architecture abstraction designed but no ARM64 emit bodies.",
+      "blocks": ["INIT-011"]
+    },
+    {
+      "id": "IPC-003",
+      "agent": "messaging-ipc",
+      "description": "Socket-based message transport must be operational for BLaunchRoster replacement",
+      "blocks": ["INIT-013"]
+    }
+  ],
+  "manifests": {
+    "delete": [
+      "src/servers/launch/AbstractEmptyDirectoryJob.cpp",
+      "src/servers/launch/AbstractEmptyDirectoryJob.h",
+      "src/servers/launch/BaseJob.cpp",
+      "src/servers/launch/BaseJob.h",
+      "src/servers/launch/Conditions.cpp",
+      "src/servers/launch/Conditions.h",
+      "src/servers/launch/Events.cpp",
+      "src/servers/launch/Events.h",
+      "src/servers/launch/FileWatcher.cpp",
+      "src/servers/launch/FileWatcher.h",
+      "src/servers/launch/InitRealTimeClockJob.cpp",
+      "src/servers/launch/InitRealTimeClockJob.h",
+      "src/servers/launch/InitSharedMemoryDirectoryJob.cpp",
+      "src/servers/launch/InitSharedMemoryDirectoryJob.h",
+      "src/servers/launch/InitTemporaryDirectoryJob.cpp",
+      "src/servers/launch/InitTemporaryDirectoryJob.h",
+      "src/servers/launch/Job.cpp",
+      "src/servers/launch/Job.h",
+      "src/servers/launch/LaunchDaemon.cpp",
+      "src/servers/launch/LaunchDaemon.h",
+      "src/servers/launch/LaunchDaemon.rdef",
+      "src/servers/launch/Log.cpp",
+      "src/servers/launch/Log.h",
+      "src/servers/launch/NetworkWatcher.cpp",
+      "src/servers/launch/NetworkWatcher.h",
+      "src/servers/launch/SettingsParser.cpp",
+      "src/servers/launch/SettingsParser.h",
+      "src/servers/launch/Target.cpp",
+      "src/servers/launch/Target.h",
+      "src/servers/launch/Utility.cpp",
+      "src/servers/launch/Utility.h",
+      "src/servers/launch/VolumeWatcher.cpp",
+      "src/servers/launch/VolumeWatcher.h",
+      "src/servers/launch/Worker.cpp",
+      "src/servers/launch/Worker.h",
+      "src/servers/launch/Jamfile",
+      "data/launch/system",
+      "data/launch/user",
+      "data/launch/bootstrap",
+      "headers/private/app/LaunchRoster.h",
+      "headers/private/app/LaunchRosterPrivate.h",
+      "headers/private/libroot/launch.h",
+      "src/kits/app/LaunchRoster.cpp"
+    ],
+    "transform": [
+      "src/kits/app/Application.cpp",
+      "src/kits/app/Messenger.cpp",
+      "src/kits/app/Roster.cpp",
+      "src/kits/media/MediaDefs.cpp",
+      "src/servers/app/AppServer.cpp",
+      "src/servers/registrar/AuthenticationManager.cpp",
+      "src/servers/mount/AutoMounter.cpp",
+      "src/servers/syslog_daemon/SyslogDaemon.cpp",
+      "src/apps/firstbootprompt/BootPrompt.cpp",
+      "src/apps/login/LoginApp.cpp"
+    ],
+    "retain": [],
+    "manual": [
+      "~/RenkuOS/init/Init.ailang",
+      "~/RenkuOS/init/ServiceDaemon.ailang",
+      "~/RenkuOS/init/Schema.ailang",
+      "~/RenkuOS/init/LinuxSyscall.ailang",
+      "~/RenkuOS/init/LinuxSyscall_ARM64.ailang"
+    ]
+  },
+  "total_effort_days": 23,
+  "critical_path": ["INIT-001", "INIT-003", "INIT-006", "INIT-009", "INIT-012"],
+  "risks": [
+    {
+      "id": "RISK-INIT-001",
+      "description": "ARM64 blocked on AILang compiler. No ARM64 emit backend exists. This is the longest-lead item and depends on another team.",
+      "mitigation": "ARM64 is milestone M11 — not on critical path for initial desktop bring-up. x86-64 first.",
+      "severity": "high",
+      "probability": "certain"
+    },
+    {
+      "id": "RISK-INIT-002",
+      "description": "PostgreSQL startup adds 3-5s to boot. All managed services wait.",
+      "mitigation": "Pre-PG services (network, sshd) already work. For splash screen, Init can fork display server directly before PG (like it does for sshd). Add static_services to boot config.",
+      "severity": "medium",
+      "probability": "certain"
+    },
+    {
+      "id": "RISK-INIT-003",
+      "description": "ServiceDaemon max 32 services. Renku may need more.",
+      "mitigation": "Change MAX_SERVICES constant. Memory allocation is Multiply(count, ENTRY_SIZE) so it scales. Low risk.",
+      "severity": "low",
+      "probability": "unlikely"
+    }
+  ]
+}

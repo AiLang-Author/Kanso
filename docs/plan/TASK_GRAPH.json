@@ -1,0 +1,2209 @@
+{
+  "version": "1.0",
+  "generated": "2026-12-05",
+  "project": "renku-linux-migration",
+  "total_tasks": 88,
+  "total_effort_days": 304.5,
+  "critical_path_days": 37.0,
+  "critical_path_tasks": [
+    "TX-017"
+  ],
+  "milestones": {
+    "M1": {
+      "tasks": 8,
+      "effort_days": 15.0,
+      "task_ids": [
+        "RT-001",
+        "RT-002",
+        "RT-003",
+        "RT-004",
+        "RT-013",
+        "TX-001",
+        "BUILD-003",
+        "BUILD-004"
+      ]
+    },
+    "M2": {
+      "tasks": 21,
+      "effort_days": 72.0,
+      "task_ids": [
+        "RT-005",
+        "RT-006",
+        "RT-007",
+        "RT-008",
+        "RT-009",
+        "RT-010",
+        "RT-011",
+        "TX-002",
+        "TX-003",
+        "TX-004",
+        "TX-005",
+        "TX-006",
+        "TX-007",
+        "TX-009",
+        "TX-011",
+        "TX-012",
+        "TX-016",
+        "TX-021",
+        "GFX-007",
+        "GFX-009",
+        "FS-001"
+      ]
+    },
+    "M5": {
+      "tasks": 11,
+      "effort_days": 48.5,
+      "task_ids": [
+        "RT-012",
+        "TX-014",
+        "TX-022",
+        "IPC-004",
+        "IPC-006",
+        "GFX-005",
+        "GFX-006",
+        "INIT-010",
+        "INIT-013",
+        "FS-003",
+        "FS-004"
+      ]
+    },
+    "M8": {
+      "tasks": 6,
+      "effort_days": 22.5,
+      "task_ids": [
+        "TX-008",
+        "TX-010",
+        "TX-017",
+        "TX-020",
+        "IPC-008",
+        "FS-008"
+      ]
+    },
+    "M3": {
+      "tasks": 5,
+      "effort_days": 20.0,
+      "task_ids": [
+        "TX-013",
+        "IPC-001",
+        "IPC-002",
+        "IPC-003",
+        "IPC-005"
+      ]
+    },
+    "M4": {
+      "tasks": 3,
+      "effort_days": 16.0,
+      "task_ids": [
+        "TX-015",
+        "GFX-003",
+        "GFX-010"
+      ]
+    },
+    "M0": {
+      "tasks": 6,
+      "effort_days": 7.0,
+      "task_ids": [
+        "TX-018",
+        "TX-019",
+        "BUILD-001",
+        "BUILD-002",
+        "BUILD-006",
+        "BUILD-010"
+      ]
+    },
+    "M7": {
+      "tasks": 3,
+      "effort_days": 5.0,
+      "task_ids": [
+        "IPC-007",
+        "IPC-010",
+        "FS-006"
+      ]
+    },
+    "M10": {
+      "tasks": 5,
+      "effort_days": 33.0,
+      "task_ids": [
+        "IPC-009",
+        "GFX-012",
+        "INIT-008",
+        "INIT-014",
+        "FS-007"
+      ]
+    },
+    "M6": {
+      "tasks": 9,
+      "effort_days": 21.0,
+      "task_ids": [
+        "IPC-011",
+        "GFX-001",
+        "GFX-002",
+        "GFX-004",
+        "GFX-008",
+        "GFX-011",
+        "GFX-013",
+        "FS-002",
+        "FS-005"
+      ]
+    },
+    "M11": {
+      "tasks": 4,
+      "effort_days": 30.0,
+      "task_ids": [
+        "GFX-014",
+        "INIT-011",
+        "BUILD-007",
+        "BUILD-008"
+      ]
+    },
+    "M9": {
+      "tasks": 11,
+      "effort_days": 16.5,
+      "task_ids": [
+        "INIT-001",
+        "INIT-002",
+        "INIT-003",
+        "INIT-004",
+        "INIT-005",
+        "INIT-006",
+        "INIT-007",
+        "INIT-009",
+        "INIT-012",
+        "BUILD-005",
+        "BUILD-009"
+      ]
+    }
+  },
+  "tasks": {
+    "RT-001": {
+      "id": "RT-001",
+      "agent": "runtime-libc",
+      "title": "Delete libroot/posix",
+      "description": "Remove src/system/libroot/posix/ (1236 files). Glibc provides all POSIX functions.",
+      "milestone": "M1",
+      "prerequisites": [
+        "BUILD-001"
+      ],
+      "source_paths": [
+        "src/system/libroot/posix/"
+      ],
+      "files_delete": [
+        "(1236 files in posix/)"
+      ],
+      "files_transform": [],
+      "files_manual": [],
+      "effort_days": 1,
+      "acceptance": "Renku links against glibc; all POSIX symbols resolve",
+      "rollback": "git revert"
+    },
+    "RT-002": {
+      "id": "RT-002",
+      "agent": "runtime-libc",
+      "title": "Delete libroot kernel stubs",
+      "description": "Remove 11 os/ kernel files + 82 os/arch/ + 4 os/locks/. All implement Haiku kernel ABI.",
+      "milestone": "M1",
+      "prerequisites": [
+        "RT-001"
+      ],
+      "source_paths": [
+        "src/system/libroot/os/",
+        "src/system/libroot/os/arch/",
+        "src/system/libroot/os/locks/"
+      ],
+      "files_delete": [
+        "(97 files)"
+      ],
+      "files_transform": [],
+      "files_manual": [],
+      "effort_days": 1,
+      "acceptance": "No _kern_* references remain in retained libroot",
+      "rollback": "git revert"
+    },
+    "RT-003": {
+      "id": "RT-003",
+      "agent": "runtime-libc",
+      "title": "Delete libroot add-ons/stubs/init",
+      "description": "Remove add-ons/icu (11), stubbed (4), root-level (2). Glibc handles locale and crt.",
+      "milestone": "M1",
+      "prerequisites": [
+        "RT-001"
+      ],
+      "source_paths": [
+        "src/system/libroot/add-ons/",
+        "src/system/libroot/stubbed/"
+      ],
+      "files_delete": [
+        "(17 files)"
+      ],
+      "files_transform": [],
+      "files_manual": [],
+      "effort_days": 1,
+      "acceptance": "Only os/ direct files and retain list remain",
+      "rollback": "git revert"
+    },
+    "RT-004": {
+      "id": "RT-004",
+      "agent": "runtime-libc",
+      "title": "Create Renku compat headers",
+      "description": "Create headers/renku/compat/ with SupportDefs.h, OS.h, Errors.h, TypeConstants.h, ByteOrder.h. Provide Haiku type aliases and constants over glibc/stdint.h.",
+      "milestone": "M1",
+      "prerequisites": [],
+      "source_paths": [
+        "headers/os/support/SupportDefs.h",
+        "headers/os/kernel/OS.h",
+        "headers/os/support/Errors.h"
+      ],
+      "files_delete": [],
+      "files_transform": [],
+      "files_manual": [
+        "headers/renku/compat/SupportDefs.h",
+        "headers/renku/compat/OS.h",
+        "headers/renku/compat/Errors.h",
+        "headers/renku/compat/TypeConstants.h",
+        "headers/renku/compat/ByteOrder.h"
+      ],
+      "effort_days": 3,
+      "acceptance": "sizeof(int32)==4, sizeof(status_t)==4, sizeof(bigtime_t)==8; compiles with glibc",
+      "rollback": "git revert"
+    },
+    "RT-005": {
+      "id": "RT-005",
+      "agent": "runtime-libc",
+      "title": "Implement system_time/real_time_clock",
+      "description": "Replace os/time.cpp. clock_gettime(CLOCK_MONOTONIC) for system_time(), gettimeofday for real_time_clock_usecs().",
+      "milestone": "M2",
+      "prerequisites": [
+        "RT-004"
+      ],
+      "source_paths": [
+        "src/system/libroot/os/time.cpp"
+      ],
+      "files_delete": [
+        "src/system/libroot/os/time.cpp"
+      ],
+      "files_transform": [],
+      "files_manual": [
+        "src/system/librenku/time.cpp"
+      ],
+      "effort_days": 1,
+      "acceptance": "system_time() returns monotonic microseconds",
+      "rollback": "git revert"
+    },
+    "RT-006": {
+      "id": "RT-006",
+      "agent": "runtime-libc",
+      "title": "Implement image loading via dlopen",
+      "description": "Replace os/image.cpp. load_add_on->dlopen, get_image_symbol->dlsym, get_image_info via /proc/self/maps. load_image->fork+exec.",
+      "milestone": "M2",
+      "prerequisites": [
+        "RT-004"
+      ],
+      "source_paths": [
+        "src/system/libroot/os/image.cpp"
+      ],
+      "files_delete": [
+        "src/system/libroot/os/image.cpp"
+      ],
+      "files_transform": [],
+      "files_manual": [
+        "src/system/librenku/image.cpp"
+      ],
+      "effort_days": 3,
+      "acceptance": "load_add_on succeeds; get_image_symbol finds exported symbol",
+      "rollback": "git revert"
+    },
+    "RT-007": {
+      "id": "RT-007",
+      "agent": "runtime-libc",
+      "title": "Implement system_info via procfs",
+      "description": "Replace os/system_info.cpp + extended_system_info.cpp. Read /proc/cpuinfo, /proc/meminfo, sysconf, uname.",
+      "milestone": "M2",
+      "prerequisites": [
+        "RT-004"
+      ],
+      "source_paths": [
+        "src/system/libroot/os/system_info.cpp",
+        "src/system/libroot/os/extended_system_info.cpp"
+      ],
+      "files_delete": [
+        "src/system/libroot/os/system_info.cpp",
+        "src/system/libroot/os/extended_system_info.cpp"
+      ],
+      "files_transform": [],
+      "files_manual": [
+        "src/system/librenku/system_info.cpp"
+      ],
+      "effort_days": 2,
+      "acceptance": "get_system_info returns correct CPU count and memory size",
+      "rollback": "git revert"
+    },
+    "RT-008": {
+      "id": "RT-008",
+      "agent": "runtime-libc",
+      "title": "Implement debug API",
+      "description": "Replace os/debug.c. debugger()->raise(SIGTRAP), disable_debugger()->prctl(PR_SET_DUMPABLE,0).",
+      "milestone": "M2",
+      "prerequisites": [
+        "RT-004"
+      ],
+      "source_paths": [
+        "src/system/libroot/os/debug.c"
+      ],
+      "files_delete": [
+        "src/system/libroot/os/debug.c"
+      ],
+      "files_transform": [],
+      "files_manual": [
+        "src/system/librenku/debug.c"
+      ],
+      "effort_days": 1,
+      "acceptance": "debugger() raises SIGTRAP",
+      "rollback": "git revert"
+    },
+    "RT-009": {
+      "id": "RT-009",
+      "agent": "runtime-libc",
+      "title": "Implement find_directory via XDG",
+      "description": "Replace os/find_directory.cpp + find_paths.cpp. Map B_* directory constants to XDG paths.",
+      "milestone": "M2",
+      "prerequisites": [
+        "RT-004"
+      ],
+      "source_paths": [
+        "src/system/libroot/os/find_directory.cpp",
+        "src/system/libroot/os/find_paths.cpp"
+      ],
+      "files_delete": [
+        "src/system/libroot/os/find_directory.cpp",
+        "src/system/libroot/os/find_paths.cpp"
+      ],
+      "files_transform": [],
+      "files_manual": [
+        "src/system/librenku/find_directory.cpp"
+      ],
+      "effort_days": 3,
+      "acceptance": "find_directory(B_USER_SETTINGS_DIRECTORY) returns ~/.config",
+      "rollback": "git revert"
+    },
+    "RT-010": {
+      "id": "RT-010",
+      "agent": "runtime-libc",
+      "title": "Implement fs_attr via xattr",
+      "description": "Replace os/fs_attr.cpp. Map to setxattr/getxattr/listxattr/removexattr with user.haiku. prefix.",
+      "milestone": "M2",
+      "prerequisites": [
+        "RT-004"
+      ],
+      "source_paths": [
+        "src/system/libroot/os/fs_attr.cpp"
+      ],
+      "files_delete": [
+        "src/system/libroot/os/fs_attr.cpp"
+      ],
+      "files_transform": [],
+      "files_manual": [
+        "src/system/librenku/fs_attr.cpp"
+      ],
+      "effort_days": 2,
+      "acceptance": "fs_write_attr stores data retrievable by fs_read_attr and getxattr(2)",
+      "rollback": "git revert",
+      "status": "merged",
+      "merged_into": "FS-001"
+    },
+    "RT-011": {
+      "id": "RT-011",
+      "agent": "runtime-libc",
+      "title": "Stub fs_query/fs_index/fs_volume",
+      "description": "Replace os/fs_query.cpp, fs_index.c, fs_volume.c, fs_info.cpp. Query/index return B_UNSUPPORTED; volume wraps statfs.",
+      "milestone": "M2",
+      "prerequisites": [
+        "RT-004"
+      ],
+      "source_paths": [
+        "src/system/libroot/os/fs_query.cpp",
+        "src/system/libroot/os/fs_index.c",
+        "src/system/libroot/os/fs_volume.c",
+        "src/system/libroot/os/fs_info.cpp"
+      ],
+      "files_delete": [
+        "src/system/libroot/os/fs_query.cpp",
+        "src/system/libroot/os/fs_index.c",
+        "src/system/libroot/os/fs_volume.c",
+        "src/system/libroot/os/fs_info.cpp"
+      ],
+      "files_transform": [],
+      "files_manual": [
+        "src/system/librenku/fs_query_stub.cpp",
+        "src/system/librenku/fs_volume.cpp"
+      ],
+      "effort_days": 2,
+      "acceptance": "fs_open_query returns B_UNSUPPORTED; fs_stat_dev returns correct info via statfs",
+      "rollback": "git revert"
+    },
+    "RT-012": {
+      "id": "RT-012",
+      "agent": "runtime-libc",
+      "title": "Implement launch roster client",
+      "description": "Replace os/launch.cpp. Connect to AOS service daemon for service registration/discovery.",
+      "milestone": "M5",
+      "prerequisites": [
+        "RT-004",
+        "INIT-003"
+      ],
+      "source_paths": [
+        "src/system/libroot/os/launch.cpp"
+      ],
+      "files_delete": [
+        "src/system/libroot/os/launch.cpp"
+      ],
+      "files_transform": [],
+      "files_manual": [
+        "src/system/librenku/launch.cpp"
+      ],
+      "effort_days": 2,
+      "acceptance": "BLaunchRoster::GetData retrieves service info from running service daemon",
+      "rollback": "git revert"
+    },
+    "RT-013": {
+      "id": "RT-013",
+      "agent": "runtime-libc",
+      "title": "Error code translation layer",
+      "description": "Bidirectional mapping between Linux errno and Haiku B_* error codes. Table-driven, ~100 entries.",
+      "milestone": "M1",
+      "prerequisites": [
+        "RT-004"
+      ],
+      "source_paths": [],
+      "files_delete": [],
+      "files_transform": [],
+      "files_manual": [
+        "src/system/librenku/errno_map.cpp",
+        "headers/renku/compat/errno_map.h"
+      ],
+      "effort_days": 2,
+      "acceptance": "errno_to_haiku(ENOMEM)==B_NO_MEMORY; round-trips for all mapped codes",
+      "rollback": "git revert"
+    },
+    "TX-001": {
+      "id": "TX-001",
+      "agent": "source-transform",
+      "title": "Create renku/compat headers with type mappings",
+      "description": "",
+      "milestone": "M1",
+      "prerequisites": [
+        "RT-001"
+      ],
+      "source_paths": [
+        "headers/os/kernel/OS.h",
+        "headers/os/support/SupportDefs.h"
+      ],
+      "files_delete": [],
+      "files_transform": [],
+      "files_manual": [],
+      "effort_days": 3,
+      "acceptance": "All 411 OS.h-including files compile with compat header. Types resolve to Linux equivalents.",
+      "rollback": "git revert",
+      "status": "merged",
+      "merged_into": "RT-004"
+    },
+    "TX-002": {
+      "id": "TX-002",
+      "agent": "source-transform",
+      "title": "Token replacement pass: system_time, snooze, bigtime_t",
+      "description": "",
+      "milestone": "M2",
+      "prerequisites": [
+        "TX-001"
+      ],
+      "source_paths": [
+        "all userland"
+      ],
+      "files_delete": [],
+      "files_transform": [],
+      "files_manual": [],
+      "effort_days": 2,
+      "acceptance": "Automated sed/awk replaces 341 system_time + 298 snooze files. Compile succeeds.",
+      "rollback": "git revert"
+    },
+    "TX-003": {
+      "id": "TX-003",
+      "agent": "source-transform",
+      "title": "Replace BLocker/BAutolock with pthread_mutex wrapper",
+      "description": "",
+      "milestone": "M2",
+      "prerequisites": [
+        "TX-001",
+        "RT-002"
+      ],
+      "source_paths": [
+        "src/kits/support/Locker.cpp",
+        "269 consumer files"
+      ],
+      "files_delete": [],
+      "files_transform": [],
+      "files_manual": [],
+      "effort_days": 5,
+      "acceptance": "BLocker reimplemented over pthread_mutex. BAutolock becomes RAII lock_guard. All 269 files compile and lock tests pass.",
+      "rollback": "git revert"
+    },
+    "TX-004": {
+      "id": "TX-004",
+      "agent": "source-transform",
+      "title": "Replace binary mutex sems (create_sem(1,...)) with pthread_mutex",
+      "description": "",
+      "milestone": "M2",
+      "prerequisites": [
+        "TX-001",
+        "RT-002"
+      ],
+      "source_paths": [
+        "46 mutex-only files"
+      ],
+      "files_delete": [],
+      "files_transform": [],
+      "files_manual": [],
+      "effort_days": 3,
+      "acceptance": "All 46 files converted. create_sem(1,name) -> pthread_mutex_init, acquire_sem -> lock, release_sem -> unlock. Compile + unit test.",
+      "rollback": "git revert"
+    },
+    "TX-005": {
+      "id": "TX-005",
+      "agent": "source-transform",
+      "title": "Replace condvar sems (create_sem(0,...)) \u2014 simple wait pattern",
+      "description": "",
+      "milestone": "M2",
+      "prerequisites": [
+        "TX-001",
+        "RT-002",
+        "RT-004"
+      ],
+      "source_paths": [
+        "86 simple-wait condvar files"
+      ],
+      "files_delete": [],
+      "files_transform": [],
+      "files_manual": [],
+      "effort_days": 5,
+      "acceptance": "Each sem(0) site gets pthread_cond_t + pthread_mutex_t + predicate variable. Manual per-file: identify predicate, add mutex. Compile + behavioral test.",
+      "rollback": "git revert"
+    },
+    "TX-006": {
+      "id": "TX-006",
+      "agent": "source-transform",
+      "title": "Replace condvar sems with timeout (acquire_sem_etc)",
+      "description": "",
+      "milestone": "M2",
+      "prerequisites": [
+        "TX-005"
+      ],
+      "source_paths": [
+        "95 timeout-condvar files"
+      ],
+      "files_delete": [],
+      "files_transform": [],
+      "files_manual": [],
+      "effort_days": 10,
+      "acceptance": "acquire_sem_etc mapped to pthread_cond_timedwait with correct absolute timeout conversion. B_RELATIVE_TIMEOUT flag handled. Behavioral test per subsystem.",
+      "rollback": "git revert"
+    },
+    "TX-007": {
+      "id": "TX-007",
+      "agent": "source-transform",
+      "title": "Replace spawn_thread+resume_thread with pthread_create",
+      "description": "",
+      "milestone": "M2",
+      "prerequisites": [
+        "TX-001",
+        "RT-002"
+      ],
+      "source_paths": [
+        "160 spawn+resume files"
+      ],
+      "files_delete": [],
+      "files_transform": [],
+      "files_manual": [],
+      "effort_days": 5,
+      "acceptance": "Automated: change func signature int32(*)(void*) to void*(*)(void*), spawn_thread+resume_thread to pthread_create, rename_thread to pthread_setname_np. 160 files compile.",
+      "rollback": "git revert"
+    },
+    "TX-008": {
+      "id": "TX-008",
+      "agent": "source-transform",
+      "title": "Replace suspend_thread semantics",
+      "description": "",
+      "milestone": "M8",
+      "prerequisites": [
+        "TX-007"
+      ],
+      "source_paths": [
+        "20 suspend files"
+      ],
+      "files_delete": [],
+      "files_transform": [],
+      "files_manual": [],
+      "effort_days": 5,
+      "acceptance": "Each site gets appropriate replacement: condvar pause/resume for input devices, SIGSTOP/SIGCONT for GenericThread. Manual per-file analysis.",
+      "rollback": "git revert"
+    },
+    "TX-009": {
+      "id": "TX-009",
+      "agent": "source-transform",
+      "title": "Replace load_add_on/unload_add_on with dlopen/dlclose",
+      "description": "",
+      "milestone": "M2",
+      "prerequisites": [
+        "TX-001"
+      ],
+      "source_paths": [
+        "37 load_add_on files"
+      ],
+      "files_delete": [],
+      "files_transform": [],
+      "files_manual": [],
+      "effort_days": 3,
+      "acceptance": "Automated: load_add_on(path) -> dlopen(path, RTLD_NOW), unload_add_on(id) -> dlclose(handle), get_image_symbol -> dlsym. All files compile.",
+      "rollback": "git revert"
+    },
+    "TX-010": {
+      "id": "TX-010",
+      "agent": "source-transform",
+      "title": "Replace load_image with fork+exec",
+      "description": "",
+      "milestone": "M8",
+      "prerequisites": [
+        "TX-001"
+      ],
+      "source_paths": [
+        "12 load_image files"
+      ],
+      "files_delete": [],
+      "files_transform": [],
+      "files_manual": [],
+      "effort_days": 3,
+      "acceptance": "Manual per-site: fork()+execve() or posix_spawn(). Handle suspended-start semantics where needed.",
+      "rollback": "git revert"
+    },
+    "TX-011": {
+      "id": "TX-011",
+      "agent": "source-transform",
+      "title": "Replace counting sems with POSIX sem_t or pthread_rwlock",
+      "description": "",
+      "milestone": "M2",
+      "prerequisites": [
+        "TX-001",
+        "RT-002"
+      ],
+      "source_paths": [
+        "6 counting sem files"
+      ],
+      "files_delete": [],
+      "files_transform": [],
+      "files_manual": [],
+      "effort_days": 2,
+      "acceptance": "MultiLocker -> pthread_rwlock. Buffer counting sems -> sem_t. fs_shell counting sem deleted.",
+      "rollback": "git revert"
+    },
+    "TX-012": {
+      "id": "TX-012",
+      "agent": "source-transform",
+      "title": "Resolve mixed sem files (use both patterns)",
+      "description": "",
+      "milestone": "M2",
+      "prerequisites": [
+        "TX-004",
+        "TX-005"
+      ],
+      "source_paths": [
+        "20 mixed sem files"
+      ],
+      "files_delete": [],
+      "files_transform": [],
+      "files_manual": [],
+      "effort_days": 4,
+      "acceptance": "Each file analyzed: separate mutex and condvar sems into distinct primitives. Manual review per file.",
+      "rollback": "git revert"
+    },
+    "TX-013": {
+      "id": "TX-013",
+      "agent": "source-transform",
+      "title": "Port API transport replacement (LinkSender/LinkReceiver)",
+      "description": "",
+      "milestone": "M3",
+      "prerequisites": [
+        "IPC-001"
+      ],
+      "source_paths": [
+        "src/kits/app/LinkSender.cpp",
+        "src/kits/app/LinkReceiver.cpp"
+      ],
+      "files_delete": [],
+      "files_transform": [],
+      "files_manual": [],
+      "effort_days": 5,
+      "acceptance": "write_port -> sendmsg on Unix socket, read_port -> recvmsg. Protocol framing preserved. All 42 ServerLink consumers work unchanged.",
+      "rollback": "git revert",
+      "status": "merged",
+      "merged_into": "IPC-004"
+    },
+    "TX-014": {
+      "id": "TX-014",
+      "agent": "source-transform",
+      "title": "Direct port consumer migration (non-transport)",
+      "description": "",
+      "milestone": "M5",
+      "prerequisites": [
+        "IPC-001",
+        "TX-013"
+      ],
+      "source_paths": [
+        "51 direct port files (excluding kernel add-ons)"
+      ],
+      "files_delete": [],
+      "files_transform": [],
+      "files_manual": [],
+      "effort_days": 15,
+      "acceptance": "Each direct port consumer converted to Unix socket or shared memory ring. Media kit ports, app server event ports, debug ports all functional.",
+      "rollback": "git revert"
+    },
+    "TX-015": {
+      "id": "TX-015",
+      "agent": "source-transform",
+      "title": "Area API replacement (media/app server)",
+      "description": "",
+      "milestone": "M4",
+      "prerequisites": [
+        "RT-003"
+      ],
+      "source_paths": [
+        "45 non-deletable area files"
+      ],
+      "files_delete": [],
+      "files_transform": [],
+      "files_manual": [],
+      "effort_days": 10,
+      "acceptance": "create_area -> shm_open+mmap, clone_area -> shm_open(existing)+mmap, delete_area -> munmap+shm_unlink. Media shared buffers and app server screen buffers work.",
+      "rollback": "git revert"
+    },
+    "TX-016": {
+      "id": "TX-016",
+      "agent": "source-transform",
+      "title": "Private _kern_ syscall replacement (POSIX-equivalent calls)",
+      "description": "",
+      "milestone": "M2",
+      "prerequisites": [
+        "TX-001"
+      ],
+      "source_paths": [
+        "~60 files using POSIX-equivalent _kern_ calls"
+      ],
+      "files_delete": [],
+      "files_transform": [],
+      "files_manual": [],
+      "effort_days": 5,
+      "acceptance": "_kern_open -> open, _kern_read_stat -> stat, etc. Automated sed where call signature matches POSIX. Compile + basic I/O test.",
+      "rollback": "git revert"
+    },
+    "TX-017": {
+      "id": "TX-017",
+      "agent": "source-transform",
+      "title": "Private _kern_ syscall replacement (Haiku-specific calls)",
+      "description": "",
+      "milestone": "M8",
+      "prerequisites": [
+        "TX-015",
+        "TX-014",
+        "FS-001"
+      ],
+      "source_paths": [
+        "~40 files using Haiku-specific _kern_ calls"
+      ],
+      "files_delete": [],
+      "files_transform": [],
+      "files_manual": [],
+      "effort_days": 10,
+      "acceptance": "Each Haiku-specific _kern_ call replaced with Linux equivalent or removed. _kern_transfer_area -> fd passing. _kern_generic_syscall -> ioctl. fs_attr calls -> xattr.",
+      "rollback": "git revert"
+    },
+    "TX-018": {
+      "id": "TX-018",
+      "agent": "source-transform",
+      "title": "Delete kernel add-ons and drivers",
+      "description": "",
+      "milestone": "M0",
+      "prerequisites": [],
+      "source_paths": [
+        "src/add-ons/kernel/"
+      ],
+      "files_delete": [],
+      "files_transform": [],
+      "files_manual": [],
+      "effort_days": 1,
+      "acceptance": "All kernel add-on source removed from Renku tree. Verified no userland code depends on deleted headers. Build system updated.",
+      "rollback": "git revert"
+    },
+    "TX-019": {
+      "id": "TX-019",
+      "agent": "source-transform",
+      "title": "Delete tools/fs_shell",
+      "description": "",
+      "milestone": "M0",
+      "prerequisites": [],
+      "source_paths": [
+        "src/tools/fs_shell/"
+      ],
+      "files_delete": [],
+      "files_transform": [],
+      "files_manual": [],
+      "effort_days": 0.5,
+      "acceptance": "Deleted. No build references remain.",
+      "rollback": "git revert"
+    },
+    "TX-020": {
+      "id": "TX-020",
+      "agent": "source-transform",
+      "title": "Script-driven token replacement pass (all typedef aliases)",
+      "description": "",
+      "milestone": "M8",
+      "prerequisites": [
+        "TX-002",
+        "TX-003",
+        "TX-007",
+        "TX-009"
+      ],
+      "source_paths": [
+        "576 token-only files"
+      ],
+      "files_delete": [],
+      "files_transform": [],
+      "files_manual": [],
+      "effort_days": 2,
+      "acceptance": "Final pass removes compat typedefs. All kernel type names replaced with native Linux types. Compat headers deleted.",
+      "rollback": "git revert"
+    },
+    "TX-021": {
+      "id": "TX-021",
+      "agent": "source-transform",
+      "title": "Build and validate transformation rule test suite",
+      "description": "",
+      "milestone": "M2",
+      "prerequisites": [
+        "TX-001"
+      ],
+      "source_paths": [],
+      "files_delete": [],
+      "files_transform": [],
+      "files_manual": [],
+      "effort_days": 5,
+      "acceptance": "Each automated rule has a before/after test case. Rule engine runs on a test corpus and produces expected output. Regression test for each rule.",
+      "rollback": "git revert"
+    },
+    "TX-022": {
+      "id": "TX-022",
+      "agent": "source-transform",
+      "title": "Replace wait_for_objects with epoll",
+      "description": "",
+      "milestone": "M5",
+      "prerequisites": [
+        "IPC-001",
+        "TX-010"
+      ],
+      "source_paths": [
+        "6 wait_for_objects files"
+      ],
+      "files_delete": [],
+      "files_transform": [],
+      "files_manual": [],
+      "effort_days": 3,
+      "acceptance": "Mixed object waits converted to epoll. Sems wrapped with eventfd. Ports wrapped with socket fd. All 6 files functional.",
+      "rollback": "git revert"
+    },
+    "IPC-001": {
+      "id": "IPC-001",
+      "agent": "messaging-ipc",
+      "title": "Implement socket-based BLooper message dispatch",
+      "description": "Replace BLooper::ReadRawFromPort (read_port_etc on fMsgPort) with recvmsg on a Unix domain socket. Replace port_buffer_size_etc with poll/select. Create listening socket in BLooper constructor instead of create_port. Each BLooper gets a Unix socket endpoint.",
+      "milestone": "M3",
+      "prerequisites": [
+        "RT-001"
+      ],
+      "source_paths": [
+        "src/kits/app/Looper.cpp",
+        "src/kits/app/Application.cpp"
+      ],
+      "files_delete": [],
+      "files_transform": [],
+      "files_manual": [],
+      "effort_days": 8,
+      "acceptance": "BLooper::MessageReceived dispatches messages received over Unix domain socket. BLooper::PostMessage sends via connected socket. Existing BLooper subclasses work without modification.",
+      "rollback": "git revert"
+    },
+    "IPC-002": {
+      "id": "IPC-002",
+      "agent": "messaging-ipc",
+      "title": "Implement socket-based BMessage::_SendMessage",
+      "description": "Replace write_port_etc in BMessage::_SendMessage and _SendFlattenedMessage with sendmsg on Unix domain socket. Replace reply port pool (sReplyPorts[3]) with socketpair pool. Replace _kern_transfer_area path with memfd_create + SCM_RIGHTS for large messages. Local same-process path unchanged.",
+      "milestone": "M3",
+      "prerequisites": [
+        "IPC-001"
+      ],
+      "source_paths": [
+        "src/kits/app/Message.cpp"
+      ],
+      "files_delete": [],
+      "files_transform": [],
+      "files_manual": [],
+      "effort_days": 4,
+      "acceptance": "BMessage::SendMessage delivers to remote BLooper via socket. SendReply works via socketpair-based reply channel. Messages over 40KB use fd-passing.",
+      "rollback": "git revert"
+    },
+    "IPC-003": {
+      "id": "IPC-003",
+      "agent": "messaging-ipc",
+      "title": "Reimplement BMessenger on socket endpoints",
+      "description": "Replace BMessenger's (team_id, port_id, handler_token) with (pid_t, socket_fd_or_path, handler_token). fPort becomes fSocketFd. fTeam becomes fPid. find_port lookups replaced by socket path resolution via registrar or well-known paths.",
+      "milestone": "M3",
+      "prerequisites": [
+        "IPC-001"
+      ],
+      "source_paths": [
+        "headers/os/app/Messenger.h",
+        "headers/private/app/MessengerPrivate.h",
+        "src/kits/app/Messenger.cpp"
+      ],
+      "files_delete": [],
+      "files_transform": [],
+      "files_manual": [],
+      "effort_days": 3,
+      "acceptance": "BMessenger targets remote processes by socket. BMessenger::IsValid, Team(), SendMessage all work. Serialization (for passing BMessenger in BMessage) includes socket path.",
+      "rollback": "git revert"
+    },
+    "IPC-004": {
+      "id": "IPC-004",
+      "agent": "messaging-ipc",
+      "title": "Reimplement LinkSender/LinkReceiver on Unix sockets",
+      "description": "Replace 4 port call sites: LinkSender::Flush write_port \u2192 sendmsg, LinkReceiver::ReadFromPort read_port \u2192 recvmsg. Buffer management and message batching logic unchanged. Connection established via connect() to /run/renku/app_server.sock instead of find_port(SERVER_PORT_NAME).",
+      "milestone": "M5",
+      "prerequisites": [
+        "IPC-001"
+      ],
+      "source_paths": [
+        "src/kits/app/LinkSender.cpp",
+        "src/kits/app/LinkReceiver.cpp"
+      ],
+      "files_delete": [],
+      "files_transform": [],
+      "files_manual": [],
+      "effort_days": 2,
+      "acceptance": "Existing PortLink/ServerLink consumers (25 files) work without modification. App-server protocol messages flow over socket.",
+      "rollback": "git revert"
+    },
+    "IPC-005": {
+      "id": "IPC-005",
+      "agent": "messaging-ipc",
+      "title": "Implement endpoint discovery service",
+      "description": "Replace find_port(SERVER_PORT_NAME), find_port(B_REGISTRAR_PORT_NAME), find_port(B_LAUNCH_DAEMON_PORT_NAME) with well-known Unix socket paths under /run/renku/. AppMisc.cpp get_app_server_port becomes connect to /run/renku/app_server.sock. Roster.cpp roster port becomes /run/renku/registrar.sock. Per-application endpoints registered with registrar on BApplication construction.",
+      "milestone": "M3",
+      "prerequisites": [
+        "IPC-003"
+      ],
+      "source_paths": [
+        "src/kits/app/AppMisc.cpp",
+        "src/kits/app/Roster.cpp",
+        "src/kits/app/LaunchRoster.cpp"
+      ],
+      "files_delete": [],
+      "files_transform": [],
+      "files_manual": [],
+      "effort_days": 3,
+      "acceptance": "Applications discover system servers by socket path. No port-based discovery. BRoster connects to registrar via socket.",
+      "rollback": "git revert"
+    },
+    "IPC-006": {
+      "id": "IPC-006",
+      "agent": "messaging-ipc",
+      "title": "Port removal from app_server internals",
+      "description": "Replace create_port/delete_port in ServerApp and ServerWindow with socket accept. Replace DelayedMessage port-based wakeup with timerfd or eventfd. Replace EventStream port operations with epoll-based event multiplexing. These are internal to the app_server, not public API.",
+      "milestone": "M5",
+      "prerequisites": [
+        "IPC-004"
+      ],
+      "source_paths": [
+        "src/servers/app/ServerApp.cpp",
+        "src/servers/app/ServerWindow.cpp",
+        "src/servers/app/Desktop.cpp",
+        "src/servers/app/DelayedMessage.cpp",
+        "src/servers/app/EventStream.cpp",
+        "src/servers/app/TestServerLoopAdapter.cpp"
+      ],
+      "files_delete": [],
+      "files_transform": [],
+      "files_manual": [],
+      "effort_days": 5,
+      "acceptance": "app_server accepts client connections via listening socket. Per-client ServerApp/ServerWindow communicate via accepted socket fds. No port APIs remain.",
+      "rollback": "git revert"
+    },
+    "IPC-007": {
+      "id": "IPC-007",
+      "agent": "messaging-ipc",
+      "title": "Port removal from registrar",
+      "description": "TRoster.cpp creates ports for registered applications \u2014 replace with per-app socket registration. AuthenticationManager.cpp uses write_port for auth replies \u2014 replace with socket reply. Registrar listens on /run/renku/registrar.sock.",
+      "milestone": "M7",
+      "prerequisites": [
+        "IPC-003",
+        "IPC-005"
+      ],
+      "source_paths": [
+        "src/servers/registrar/TRoster.cpp",
+        "src/servers/registrar/AuthenticationManager.cpp"
+      ],
+      "files_delete": [],
+      "files_transform": [],
+      "files_manual": [],
+      "effort_days": 3,
+      "acceptance": "Application registration, launch, and activation work via socket-based registrar. 97 registrar protocol codes operate over sockets.",
+      "rollback": "git revert"
+    },
+    "IPC-008": {
+      "id": "IPC-008",
+      "agent": "messaging-ipc",
+      "title": "Delete debug infrastructure port consumers",
+      "description": "Delete entire Haiku debug infrastructure (6 files, plus debug server). Linux ptrace/coredumps/GDB replace it.",
+      "milestone": "M8",
+      "prerequisites": [],
+      "source_paths": [
+        "src/kits/debug/DebugLooper.cpp",
+        "src/kits/debug/debug_support.cpp",
+        "src/kits/debug/TeamDebugger.cpp",
+        "src/kits/debugger/debugger_interface/local/LocalDebuggerInterface.cpp",
+        "src/kits/debugger/target_host_interface/local/LocalTargetHostInterface.cpp",
+        "src/servers/debug/DebugServer.cpp"
+      ],
+      "files_delete": [],
+      "files_transform": [],
+      "files_manual": [],
+      "effort_days": 0.5,
+      "acceptance": "Files deleted. No compilation references remain.",
+      "rollback": "git revert"
+    },
+    "IPC-009": {
+      "id": "IPC-009",
+      "agent": "messaging-ipc",
+      "title": "Design media kit IPC replacement",
+      "description": "Media Kit uses ports as a realtime IPC mechanism with direct binary protocol (not BMessage serialization). 17 files, 50+ call sites. Options: (a) rewrite on Unix sockets with shared-memory ring buffers for media data, (b) replace with PipeWire/ALSA integration, (c) defer media kit entirely for initial bring-up. Recommend option (c) for M6, then (a) or (b) for M10.",
+      "milestone": "M10",
+      "prerequisites": [
+        "IPC-001"
+      ],
+      "source_paths": [
+        "src/kits/media/DataExchange.cpp",
+        "src/kits/media/MediaNode.cpp",
+        "src/kits/media/MediaRoster.cpp",
+        "src/kits/media/PortPool.cpp",
+        "src/servers/media/media_server.cpp"
+      ],
+      "files_delete": [],
+      "files_transform": [],
+      "files_manual": [],
+      "effort_days": 8,
+      "acceptance": "Media playback and recording work on Linux. Node-based media routing functional.",
+      "rollback": "git revert"
+    },
+    "IPC-010": {
+      "id": "IPC-010",
+      "agent": "messaging-ipc",
+      "title": "Port removal from Tracker FSUtils",
+      "description": "FSUtils.cpp creates a temporary port for receiving errors from load_image. Replace with pipe or socketpair: fork, child writes error to pipe, parent reads.",
+      "milestone": "M7",
+      "prerequisites": [
+        "IPC-002"
+      ],
+      "source_paths": [
+        "src/kits/tracker/FSUtils.cpp"
+      ],
+      "files_delete": [],
+      "files_transform": [],
+      "files_manual": [],
+      "effort_days": 1,
+      "acceptance": "Tracker file operations report errors correctly without ports.",
+      "rollback": "git revert"
+    },
+    "IPC-011": {
+      "id": "IPC-011",
+      "agent": "messaging-ipc",
+      "title": "Replace input_server port communication",
+      "description": "InputServer uses ports for event loop wakeup and app_server communication. If Renku uses AOS evdev-based input (merged into display server), this file is deleted. If retaining InputServer, replace 7 port call sites with eventfd for wakeup and socket for app_server connection.",
+      "milestone": "M6",
+      "prerequisites": [
+        "IPC-004"
+      ],
+      "source_paths": [
+        "src/servers/input/InputServer.cpp"
+      ],
+      "files_delete": [],
+      "files_transform": [],
+      "files_manual": [],
+      "effort_days": 2,
+      "acceptance": "Input events reach app_server without port APIs. Or: InputServer deleted, AOS input handling confirmed.",
+      "rollback": "git revert"
+    },
+    "GFX-001": {
+      "id": "GFX-001",
+      "agent": "graphics-input",
+      "title": "Implement LinuxFBHWInterface (/dev/fb0 backend)",
+      "description": "",
+      "milestone": "M6",
+      "prerequisites": [
+        "BUILD-001"
+      ],
+      "source_paths": [
+        "src/servers/app/drawing/interface/linux/"
+      ],
+      "files_delete": [],
+      "files_transform": [],
+      "files_manual": [],
+      "effort_days": 2,
+      "acceptance": "HWInterface subclass that opens /dev/fb0, mmap's framebuffer, implements Initialize/Shutdown/SetMode/GetMode/FrontBuffer/BackBuffer/CopyBackToFront. Display a solid color fill on QEMU virtio-gpu.",
+      "rollback": "Revert new files. ScreenManager can fall back to BitmapHWInterface for headless."
+    },
+    "GFX-002": {
+      "id": "GFX-002",
+      "agent": "graphics-input",
+      "title": "Implement LinuxEventStream (evdev input)",
+      "description": "",
+      "milestone": "M6",
+      "prerequisites": [],
+      "source_paths": [
+        "src/servers/app/"
+      ],
+      "files_delete": [],
+      "files_transform": [],
+      "files_manual": [],
+      "effort_days": 3,
+      "acceptance": "EventStream subclass that reads /dev/input/event* via select(), translates input_event to BMessage with correct key codes, mouse coordinates, and button state. Keyboard and mouse work in QEMU.",
+      "rollback": "Revert new files."
+    },
+    "GFX-003": {
+      "id": "GFX-003",
+      "agent": "graphics-input",
+      "title": "Replace ClientMemoryAllocator area APIs with POSIX shm",
+      "description": "",
+      "milestone": "M4",
+      "prerequisites": [
+        "RT-003",
+        "IPC-003"
+      ],
+      "source_paths": [
+        "src/servers/app/ClientMemoryAllocator.cpp",
+        "src/servers/app/ServerApp.cpp"
+      ],
+      "files_delete": [],
+      "files_transform": [],
+      "files_manual": [],
+      "effort_days": 4,
+      "acceptance": "ClientMemoryAllocator creates shm segments via shm_open/mmap. Client receives fd via SCM_RIGHTS over Unix socket and mmap's the same region. BBitmap::Bits() returns valid pointer in client address space. Render a bitmap in client, display on server.",
+      "rollback": "git revert modified files."
+    },
+    "GFX-004": {
+      "id": "GFX-004",
+      "agent": "graphics-input",
+      "title": "Wire LinuxFBHWInterface into ScreenManager",
+      "description": "",
+      "milestone": "M6",
+      "prerequisites": [
+        "GFX-001"
+      ],
+      "source_paths": [
+        "src/servers/app/ScreenManager.cpp"
+      ],
+      "files_delete": [],
+      "files_transform": [],
+      "files_manual": [],
+      "effort_days": 1,
+      "acceptance": "ScreenManager creates LinuxFBHWInterface on Linux. Existing #ifdef TEST_MODE paths retained for desktop testing.",
+      "rollback": "Revert file."
+    },
+    "GFX-005": {
+      "id": "GFX-005",
+      "agent": "graphics-input",
+      "title": "Strip Haiku app framework from AppServer main()",
+      "description": "",
+      "milestone": "M5",
+      "prerequisites": [
+        "IPC-003",
+        "IPC-001"
+      ],
+      "source_paths": [
+        "src/servers/app/AppServer.cpp",
+        "src/servers/app/AppServer.h"
+      ],
+      "files_delete": [],
+      "files_transform": [],
+      "files_manual": [],
+      "effort_days": 2,
+      "acceptance": "AppServer initializes without BApplication/BServer base class. Uses socket-based IPC transport. FontManager, BitmapManager, ScreenManager created directly. Starts and accepts client connections.",
+      "rollback": "Revert files."
+    },
+    "GFX-006": {
+      "id": "GFX-006",
+      "agent": "graphics-input",
+      "title": "Replace MessageLooper with epoll-based message dispatch",
+      "description": "",
+      "milestone": "M5",
+      "prerequisites": [
+        "IPC-003"
+      ],
+      "source_paths": [
+        "src/servers/app/MessageLooper.cpp",
+        "src/servers/app/MessageLooper.h"
+      ],
+      "files_delete": [],
+      "files_transform": [],
+      "files_manual": [],
+      "effort_days": 4,
+      "acceptance": "MessageLooper reads messages from Unix socket fd instead of Haiku port. Uses epoll for multiplexing client connections. Desktop, ServerApp, ServerWindow inherit and work.",
+      "rollback": "Revert files."
+    },
+    "GFX-007": {
+      "id": "GFX-007",
+      "agent": "graphics-input",
+      "title": "Port MultiLocker from Haiku semaphores to pthreads",
+      "description": "",
+      "milestone": "M2",
+      "prerequisites": [
+        "RT-002"
+      ],
+      "source_paths": [
+        "src/servers/app/MultiLocker.cpp",
+        "src/servers/app/MultiLocker.h"
+      ],
+      "files_delete": [],
+      "files_transform": [],
+      "files_manual": [],
+      "effort_days": 1,
+      "acceptance": "MultiLocker uses pthread_rwlock_t. ReadLock/WriteLock/ReadUnlock/WriteUnlock all work. Stress test: 8 threads, 10K lock/unlock cycles, no deadlock.",
+      "rollback": "Revert files."
+    },
+    "GFX-008": {
+      "id": "GFX-008",
+      "agent": "graphics-input",
+      "title": "Eliminate InputServer as separate process",
+      "description": "",
+      "milestone": "M6",
+      "prerequisites": [
+        "GFX-002"
+      ],
+      "source_paths": [
+        "src/servers/input/"
+      ],
+      "files_delete": [],
+      "files_transform": [],
+      "files_manual": [],
+      "effort_days": 2,
+      "acceptance": "app_server reads input directly via LinuxEventStream. InputServer process not launched. Keyboard and mouse events reach Desktop::EventDispatcher.",
+      "rollback": "Restore InputServer directory, revert Desktop.cpp."
+    },
+    "GFX-009": {
+      "id": "GFX-009",
+      "agent": "graphics-input",
+      "title": "Port Interface Kit snooze/sem/thread calls to POSIX",
+      "description": "",
+      "milestone": "M2",
+      "prerequisites": [
+        "RT-001",
+        "RT-002"
+      ],
+      "source_paths": [
+        "src/kits/interface/"
+      ],
+      "files_delete": [],
+      "files_transform": [],
+      "files_manual": [],
+      "effort_days": 2,
+      "acceptance": "All 18 Interface Kit files compile with POSIX replacements: snooze->usleep, find_thread->pthread_self, sem->pthread_mutex+condvar. No _kern_ or Haiku semaphore calls remain. Automated via transformation rules.",
+      "rollback": "Revert all 18 files."
+    },
+    "GFX-010": {
+      "id": "GFX-010",
+      "agent": "graphics-input",
+      "title": "Port Bitmap.cpp shared memory from clone_area to shm/mmap",
+      "description": "",
+      "milestone": "M4",
+      "prerequisites": [
+        "GFX-003",
+        "IPC-003"
+      ],
+      "source_paths": [
+        "src/kits/interface/Bitmap.cpp"
+      ],
+      "files_delete": [],
+      "files_transform": [],
+      "files_manual": [],
+      "effort_days": 2,
+      "acceptance": "BBitmap client-side implementation receives fd from server via SCM_RIGHTS, mmap's shared region, Bits() returns valid pointer. BBitmapBuffer works for Painter offscreen rendering.",
+      "rollback": "Revert file."
+    },
+    "GFX-011": {
+      "id": "GFX-011",
+      "agent": "graphics-input",
+      "title": "Delete AccelerantHWInterface and Haiku-specific backends",
+      "description": "",
+      "milestone": "M6",
+      "prerequisites": [
+        "GFX-001",
+        "GFX-004"
+      ],
+      "source_paths": [
+        "src/servers/app/drawing/interface/local/",
+        "src/servers/app/drawing/interface/virtual/"
+      ],
+      "files_delete": [],
+      "files_transform": [],
+      "files_manual": [],
+      "effort_days": 1,
+      "acceptance": "AccelerantHWInterface.cpp/h, AccelerantBuffer.cpp/h, ViewHWInterface.cpp/h, DWindowHWInterface.cpp/h deleted. Build succeeds without them.",
+      "rollback": "git checkout deleted files."
+    },
+    "GFX-012": {
+      "id": "GFX-012",
+      "agent": "graphics-input",
+      "title": "Implement DRM/KMS HWInterface for accelerated display",
+      "description": "",
+      "milestone": "M10",
+      "prerequisites": [
+        "GFX-001"
+      ],
+      "source_paths": [
+        "src/servers/app/drawing/interface/linux/"
+      ],
+      "files_delete": [],
+      "files_transform": [],
+      "files_manual": [],
+      "effort_days": 8,
+      "acceptance": "HWInterface subclass that uses DRM mode setting, GBM for buffer allocation, page flipping for vsync. Multi-monitor support via DRM connectors. Works on QEMU virtio-gpu and at least one real GPU (Intel or AMD).",
+      "rollback": "Fall back to LinuxFBHWInterface."
+    },
+    "GFX-013": {
+      "id": "GFX-013",
+      "agent": "graphics-input",
+      "title": "Delete Overlay support (Haiku video overlay)",
+      "description": "",
+      "milestone": "M6",
+      "prerequisites": [],
+      "source_paths": [
+        "src/servers/app/drawing/Overlay.cpp",
+        "src/servers/app/drawing/Overlay.h"
+      ],
+      "files_delete": [],
+      "files_transform": [],
+      "files_manual": [],
+      "effort_days": 1,
+      "acceptance": "Overlay.cpp/h deleted. overlay_token/overlay_buffer references stubbed or removed from HWInterface. Build succeeds.",
+      "rollback": "Restore files."
+    },
+    "GFX-014": {
+      "id": "GFX-014",
+      "agent": "graphics-input",
+      "title": "ARM64 input device path adaptation",
+      "description": "",
+      "milestone": "M11",
+      "prerequisites": [
+        "GFX-002"
+      ],
+      "source_paths": [
+        "src/servers/app/LinuxEventStream.cpp"
+      ],
+      "files_delete": [],
+      "files_transform": [],
+      "files_manual": [],
+      "effort_days": 2,
+      "acceptance": "LinuxEventStream works on ARM64. /dev/input/event* paths identical, but verify struct input_event layout matches. Test on ARM64 QEMU with virtio-input.",
+      "rollback": "Conditionally compile ARM64-specific paths."
+    },
+    "INIT-001": {
+      "id": "INIT-001",
+      "agent": "init-services",
+      "title": "Fork AOS init sources for Renku",
+      "description": "Copy Init.ailang, ServiceDaemon.ailang, Schema.ailang to ~/RenkuOS/init/. Remove AOS-specific paths (Chrome/Grok sandboxes, /data/sandboxes/*, hardcoded bob UID 1000). Update default paths for Renku layout (/system/servers/ instead of /system/bin/). Update PostgreSQL credentials.",
+      "milestone": "M9",
+      "prerequisites": [],
+      "source_paths": [
+        "~/Ailang-OS/Init.ailang",
+        "~/Ailang-OS/ServiceDaemon.ailang",
+        "~/Ailang-OS/Schema.ailang",
+        "~/Ailang-OS/TestInit.ailang"
+      ],
+      "files_delete": [],
+      "files_transform": [
+        "Init.ailang",
+        "ServiceDaemon.ailang",
+        "Schema.ailang"
+      ],
+      "files_manual": [],
+      "effort_days": 1,
+      "acceptance": "",
+      "rollback": "Revert to original AOS init files"
+    },
+    "INIT-002": {
+      "id": "INIT-002",
+      "agent": "init-services",
+      "title": "Centralize all syscall numbers into architecture-conditional FixedPool",
+      "description": "Init.ailang has 17 syscall numbers in FixedPool.InitSys plus 5 bare numbers inline (217=getdents64, 88=symlink, 92=chown, 33=dup2, plus o_flags). ServiceDaemon has 12. Move ALL syscall numbers to a shared FixedPool.LinuxSyscall that can be swapped for ARM64 values. This is prerequisite for ARM64.",
+      "milestone": "M9",
+      "prerequisites": [
+        "INIT-001"
+      ],
+      "source_paths": [
+        "~/RenkuOS/init/Init.ailang",
+        "~/RenkuOS/init/ServiceDaemon.ailang"
+      ],
+      "files_delete": [],
+      "files_transform": [
+        "Init.ailang",
+        "ServiceDaemon.ailang"
+      ],
+      "files_manual": [
+        "LinuxSyscall.ailang (new shared pool)"
+      ],
+      "effort_days": 1,
+      "acceptance": "",
+      "rollback": "Revert file changes"
+    },
+    "INIT-003": {
+      "id": "INIT-003",
+      "agent": "init-services",
+      "title": "Wire depends_on column in ServiceDaemon",
+      "description": "The services table has a depends_on TEXT column but ServiceDaemon ignores it. Implement topological sort: parse depends_on as comma-separated service names, build adjacency list, topo-sort, detect cycles, launch in dependency order (overriding priority within dependency constraints).",
+      "milestone": "M9",
+      "prerequisites": [
+        "INIT-001"
+      ],
+      "source_paths": [
+        "~/RenkuOS/init/ServiceDaemon.ailang"
+      ],
+      "files_delete": [],
+      "files_transform": [
+        "ServiceDaemon.ailang"
+      ],
+      "files_manual": [],
+      "effort_days": 2,
+      "acceptance": "",
+      "rollback": "Remove topo-sort code, revert to priority-only ordering"
+    },
+    "INIT-004": {
+      "id": "INIT-004",
+      "agent": "init-services",
+      "title": "Enforce run_as column in Svc_Launch",
+      "description": "The services table has run_as TEXT DEFAULT 'root' but Svc_Launch doesn't use it. Add setgid/setuid calls in the child process before execve, matching the pattern Init already uses for PostgreSQL (lines 843-846).",
+      "milestone": "M9",
+      "prerequisites": [
+        "INIT-001"
+      ],
+      "source_paths": [
+        "~/RenkuOS/init/ServiceDaemon.ailang"
+      ],
+      "files_delete": [],
+      "files_transform": [
+        "ServiceDaemon.ailang"
+      ],
+      "files_manual": [],
+      "effort_days": 1,
+      "acceptance": "",
+      "rollback": "Remove setuid/setgid from Svc_Launch"
+    },
+    "INIT-005": {
+      "id": "INIT-005",
+      "agent": "init-services",
+      "title": "Pass env_vars column to service processes",
+      "description": "The services table has env_vars TEXT DEFAULT '' but Svc_Launch passes an empty envp (just NULL). Parse env_vars as newline or comma-separated KEY=VALUE pairs, build envp array, pass to execve.",
+      "milestone": "M9",
+      "prerequisites": [
+        "INIT-001"
+      ],
+      "source_paths": [
+        "~/RenkuOS/init/ServiceDaemon.ailang"
+      ],
+      "files_delete": [],
+      "files_transform": [
+        "ServiceDaemon.ailang"
+      ],
+      "files_manual": [],
+      "effort_days": 1,
+      "acceptance": "",
+      "rollback": "Revert Svc_Launch to empty envp"
+    },
+    "INIT-006": {
+      "id": "INIT-006",
+      "agent": "init-services",
+      "title": "Implement readiness notification protocol",
+      "description": "Currently a service is 'running' the instant fork returns, before it binds its socket. Add a readiness protocol: service writes 'READY' to a notification socket or touches /run/renku/<service>.ready. ServiceDaemon watches for readiness before marking service as running and unblocking dependents.",
+      "milestone": "M9",
+      "prerequisites": [
+        "INIT-003"
+      ],
+      "source_paths": [
+        "~/RenkuOS/init/ServiceDaemon.ailang"
+      ],
+      "files_delete": [],
+      "files_transform": [
+        "ServiceDaemon.ailang",
+        "Schema.ailang"
+      ],
+      "files_manual": [],
+      "effort_days": 3,
+      "acceptance": "",
+      "rollback": "Remove readiness checks, revert to fork=running"
+    },
+    "INIT-007": {
+      "id": "INIT-007",
+      "agent": "init-services",
+      "title": "Implement graceful shutdown sequencing",
+      "description": "Init watchdog currently loops forever with no shutdown path. Add signal handling: SIGTERM/SIGINT sets running=0, then Init sends SIGTERM to children in reverse priority order, waits with timeout, SIGKILLs stragglers, calls sync(2), then exit or reboot.",
+      "milestone": "M9",
+      "prerequisites": [
+        "INIT-001"
+      ],
+      "source_paths": [
+        "~/RenkuOS/init/Init.ailang"
+      ],
+      "files_delete": [],
+      "files_transform": [
+        "Init.ailang"
+      ],
+      "files_manual": [],
+      "effort_days": 2,
+      "acceptance": "",
+      "rollback": "Revert to infinite watchdog loop"
+    },
+    "INIT-008": {
+      "id": "INIT-008",
+      "agent": "init-services",
+      "title": "Add conditional launch to ServiceDaemon",
+      "description": "Add a launch_condition TEXT column to the services table. Before launching a service, evaluate the condition as a SQL expression via PG_Query('SELECT (' || condition || ')::boolean'). If false, skip the service. This replaces Haiku's 'if file_exists' and 'if setting' patterns.",
+      "milestone": "M10",
+      "prerequisites": [
+        "INIT-001"
+      ],
+      "source_paths": [
+        "~/RenkuOS/init/ServiceDaemon.ailang",
+        "~/RenkuOS/init/Schema.ailang"
+      ],
+      "files_delete": [],
+      "files_transform": [
+        "ServiceDaemon.ailang",
+        "Schema.ailang"
+      ],
+      "files_manual": [],
+      "effort_days": 1,
+      "acceptance": "",
+      "rollback": "Remove condition evaluation, always launch"
+    },
+    "INIT-009": {
+      "id": "INIT-009",
+      "agent": "init-services",
+      "title": "Populate Renku services table with system service definitions",
+      "description": "INSERT rows into the services table for all Renku system services with correct priorities, dependencies, restart policies, run_as, and binary paths.",
+      "milestone": "M9",
+      "prerequisites": [
+        "INIT-001",
+        "INIT-003",
+        "BUILD-001"
+      ],
+      "source_paths": [
+        "~/RenkuOS/init/Schema.ailang"
+      ],
+      "files_delete": [],
+      "files_transform": [
+        "Schema.ailang"
+      ],
+      "files_manual": [],
+      "effort_days": 1,
+      "acceptance": "",
+      "rollback": "Delete service rows from schema bootstrap"
+    },
+    "INIT-010": {
+      "id": "INIT-010",
+      "agent": "init-services",
+      "title": "Implement service discovery via well-known socket paths",
+      "description": "Define well-known Unix socket paths under /run/renku/ for core services. Create /run/renku/ at boot. Document the convention: /run/renku/<service_name>.sock. This replaces Haiku's BLaunchRoster::GetPort() (used by 12 files). Renku services connect to their dependencies' sockets directly.",
+      "milestone": "M5",
+      "prerequisites": [
+        "INIT-001"
+      ],
+      "source_paths": [
+        "~/RenkuOS/init/Init.ailang"
+      ],
+      "files_delete": [],
+      "files_transform": [
+        "Init.ailang"
+      ],
+      "files_manual": [
+        "CONTRACTS.md (socket path convention)"
+      ],
+      "effort_days": 0.5,
+      "acceptance": "",
+      "rollback": "Remove /run/renku directory creation"
+    },
+    "INIT-011": {
+      "id": "INIT-011",
+      "agent": "init-services",
+      "title": "ARM64 syscall table for Init and ServiceDaemon",
+      "description": "Create ARM64 variant of LinuxSyscall FixedPool. ARM64 Linux removed several syscalls (open, mkdir, symlink, chown, fork, dup2) \u2014 must use *at variants (openat, mkdirat, symlinkat, fchownat) with AT_FDCWD, clone instead of fork, dup3 instead of dup2. Init code that calls removed syscalls must be patched to use the *at versions.",
+      "milestone": "M11",
+      "prerequisites": [
+        "INIT-002",
+        "BUILD-008"
+      ],
+      "source_paths": [
+        "~/RenkuOS/init/LinuxSyscall.ailang",
+        "~/RenkuOS/init/Init.ailang",
+        "~/RenkuOS/init/ServiceDaemon.ailang"
+      ],
+      "files_delete": [],
+      "files_transform": [
+        "Init.ailang",
+        "ServiceDaemon.ailang"
+      ],
+      "files_manual": [
+        "LinuxSyscall_ARM64.ailang"
+      ],
+      "effort_days": 5,
+      "acceptance": "",
+      "rollback": "Revert to x86-64 only"
+    },
+    "INIT-012": {
+      "id": "INIT-012",
+      "agent": "init-services",
+      "title": "Delete Haiku launch_daemon from Renku source tree",
+      "description": "Remove all Haiku launch_daemon files. Zero reusable code \u2014 entire server is built on BServer/BMessage/ports. The declarative config files (data/launch/*) are replaced by the services table.",
+      "milestone": "M9",
+      "prerequisites": [
+        "INIT-009"
+      ],
+      "source_paths": [
+        "src/servers/launch/*",
+        "data/launch/system",
+        "data/launch/user",
+        "data/launch/bootstrap",
+        "headers/private/app/LaunchRoster.h",
+        "headers/private/app/LaunchRosterPrivate.h",
+        "headers/private/libroot/launch.h",
+        "src/kits/app/LaunchRoster.cpp"
+      ],
+      "files_delete": [
+        "src/servers/launch/AbstractEmptyDirectoryJob.cpp",
+        "src/servers/launch/AbstractEmptyDirectoryJob.h",
+        "src/servers/launch/BaseJob.cpp",
+        "src/servers/launch/BaseJob.h",
+        "src/servers/launch/Conditions.cpp",
+        "src/servers/launch/Conditions.h",
+        "src/servers/launch/Events.cpp",
+        "src/servers/launch/Events.h",
+        "src/servers/launch/FileWatcher.cpp",
+        "src/servers/launch/FileWatcher.h",
+        "src/servers/launch/InitRealTimeClockJob.cpp",
+        "src/servers/launch/InitRealTimeClockJob.h",
+        "src/servers/launch/InitSharedMemoryDirectoryJob.cpp",
+        "src/servers/launch/InitSharedMemoryDirectoryJob.h",
+        "src/servers/launch/InitTemporaryDirectoryJob.cpp",
+        "src/servers/launch/InitTemporaryDirectoryJob.h",
+        "src/servers/launch/Job.cpp",
+        "src/servers/launch/Job.h",
+        "src/servers/launch/LaunchDaemon.cpp",
+        "src/servers/launch/LaunchDaemon.h",
+        "src/servers/launch/LaunchDaemon.rdef",
+        "src/servers/launch/Log.cpp",
+        "src/servers/launch/Log.h",
+        "src/servers/launch/NetworkWatcher.cpp",
+        "src/servers/launch/NetworkWatcher.h",
+        "src/servers/launch/SettingsParser.cpp",
+        "src/servers/launch/SettingsParser.h",
+        "src/servers/launch/Target.cpp",
+        "src/servers/launch/Target.h",
+        "src/servers/launch/Utility.cpp",
+        "src/servers/launch/Utility.h",
+        "src/servers/launch/VolumeWatcher.cpp",
+        "src/servers/launch/VolumeWatcher.h",
+        "src/servers/launch/Worker.cpp",
+        "src/servers/launch/Worker.h",
+        "src/servers/launch/Jamfile",
+        "data/launch/system",
+        "data/launch/user",
+        "data/launch/bootstrap",
+        "headers/private/app/LaunchRoster.h",
+        "headers/private/app/LaunchRosterPrivate.h",
+        "headers/private/libroot/launch.h",
+        "src/kits/app/LaunchRoster.cpp"
+      ],
+      "files_transform": [],
+      "files_manual": [],
+      "effort_days": 0.5,
+      "acceptance": "",
+      "rollback": "Restore from Haiku source tree"
+    },
+    "INIT-013": {
+      "id": "INIT-013",
+      "agent": "init-services",
+      "title": "Replace BLaunchRoster consumers with socket-based discovery",
+      "description": "12 Haiku source files reference BLaunchRoster. Key consumers: BApplication (gets port by signature), app_server (gets request port), registrar, media_server, syslog_daemon, mount_server, login app, first boot prompt. Replace GetPort() calls with connect() to well-known socket paths.",
+      "milestone": "M5",
+      "prerequisites": [
+        "INIT-010",
+        "IPC-003"
+      ],
+      "source_paths": [
+        "src/kits/app/Application.cpp",
+        "src/kits/app/Messenger.cpp",
+        "src/kits/app/Roster.cpp",
+        "src/kits/media/MediaDefs.cpp",
+        "src/servers/app/AppServer.cpp",
+        "src/servers/registrar/AuthenticationManager.cpp",
+        "src/servers/mount/AutoMounter.cpp",
+        "src/servers/syslog_daemon/SyslogDaemon.cpp",
+        "src/apps/firstbootprompt/BootPrompt.cpp",
+        "src/apps/login/LoginApp.cpp"
+      ],
+      "files_delete": [],
+      "files_transform": [
+        "src/kits/app/Application.cpp",
+        "src/kits/app/Messenger.cpp",
+        "src/servers/app/AppServer.cpp",
+        "src/servers/registrar/AuthenticationManager.cpp"
+      ],
+      "files_manual": [
+        "src/kits/app/Roster.cpp",
+        "src/servers/mount/AutoMounter.cpp",
+        "src/servers/syslog_daemon/SyslogDaemon.cpp"
+      ],
+      "effort_days": 3,
+      "acceptance": "",
+      "rollback": "Revert to BLaunchRoster calls (requires launch_daemon)"
+    },
+    "INIT-014": {
+      "id": "INIT-014",
+      "agent": "init-services",
+      "title": "Add exponential backoff to service restart",
+      "description": "ServiceDaemon currently restarts crashed services immediately (500ms monitor loop). Add exponential backoff: 1s, 2s, 4s, 8s, 16s, 30s cap. Reset backoff counter on successful run > 60s. This prevents CPU-spinning crash loops.",
+      "milestone": "M10",
+      "prerequisites": [
+        "INIT-001"
+      ],
+      "source_paths": [
+        "~/RenkuOS/init/ServiceDaemon.ailang"
+      ],
+      "files_delete": [],
+      "files_transform": [
+        "ServiceDaemon.ailang"
+      ],
+      "files_manual": [],
+      "effort_days": 1,
+      "acceptance": "",
+      "rollback": "Revert to immediate restart"
+    },
+    "FS-001": {
+      "id": "FS-001",
+      "agent": "filesystem-storage",
+      "title": "Reimplement fs_attr.cpp for Linux xattr backend",
+      "description": "Replace 6 _kern_* attribute syscall wrappers in fs_attr.cpp with Linux setxattr/getxattr/listxattr/removexattr calls. Encode Haiku type_code as 4-byte prefix in xattr value. Use 'user.haiku.' namespace prefix.",
+      "milestone": "M2",
+      "prerequisites": [
+        "RT-001",
+        "RT-004"
+      ],
+      "source_paths": [
+        "src/system/libroot/os/fs_attr.cpp"
+      ],
+      "files_delete": [],
+      "files_transform": [],
+      "files_manual": [],
+      "effort_days": 3,
+      "acceptance": "BNode::ReadAttr/WriteAttr round-trip typed attributes on ext4. attr_info.type preserved. fs_open_attr_dir/fs_read_attr_dir enumerates attributes. All 6 functions pass unit tests.",
+      "rollback": "Revert fs_attr.cpp to stub returning B_UNSUPPORTED"
+    },
+    "FS-002": {
+      "id": "FS-002",
+      "agent": "filesystem-storage",
+      "title": "Implement large-attribute sidecar fallback",
+      "description": "For attributes exceeding ext4 xattr size limit (~4KB), store in sidecar file at .<filename>.attrs/<attrname>. fs_read_attr checks xattr first, falls back to sidecar. fs_write_attr uses xattr for small values, sidecar for large.",
+      "milestone": "M6",
+      "prerequisites": [
+        "FS-001"
+      ],
+      "source_paths": [
+        "src/system/libroot/os/fs_attr.cpp"
+      ],
+      "files_delete": [],
+      "files_transform": [],
+      "files_manual": [],
+      "effort_days": 2,
+      "acceptance": "BNode::WriteAttr succeeds with 1MB icon data. ReadAttr returns same data. Sidecar files are hidden from normal directory listings.",
+      "rollback": "Remove sidecar logic; large attrs return E2BIG"
+    },
+    "FS-003": {
+      "id": "FS-003",
+      "agent": "filesystem-storage",
+      "title": "Implement node monitoring via inotify",
+      "description": "Create NodeMonitorService that maps watch_node()/stop_watching() to inotify watches. Translate inotify events to B_NODE_MONITOR BMessages. Map flags: B_WATCH_NAME\u2192IN_MOVED_*, B_WATCH_STAT\u2192IN_MODIFY|IN_ATTRIB, B_WATCH_DIRECTORY\u2192IN_CREATE|IN_DELETE. Run inotify epoll loop in dedicated thread. Deliver events to target BLooper message queues.",
+      "milestone": "M5",
+      "prerequisites": [
+        "IPC-001",
+        "RT-003"
+      ],
+      "source_paths": [
+        "src/kits/storage/NodeMonitor.cpp",
+        "src/kits/storage/PathMonitor.cpp"
+      ],
+      "files_delete": [],
+      "files_transform": [],
+      "files_manual": [],
+      "effort_days": 10,
+      "acceptance": "Tracker shows real-time directory updates when files are created/deleted/renamed via terminal. watch_node with B_WATCH_DIRECTORY on /tmp triggers B_ENTRY_CREATED message when touch /tmp/test. Watch limit handles graceful degradation.",
+      "rollback": "watch_node returns B_OK but delivers no events (silent degradation)"
+    },
+    "FS-004": {
+      "id": "FS-004",
+      "agent": "filesystem-storage",
+      "title": "Reimplement BVolume/BVolumeRoster for Linux",
+      "description": "BVolume wraps statvfs() + /proc/mounts parsing. BVolumeRoster enumerates from /proc/mounts. Volume::GetName() reads filesystem label. BVolumeRoster::StartWatching() polls /proc/mounts or uses mount namespace notifications.",
+      "milestone": "M5",
+      "prerequisites": [
+        "RT-001"
+      ],
+      "source_paths": [
+        "src/kits/storage/Volume.cpp",
+        "src/kits/storage/VolumeRoster.cpp"
+      ],
+      "files_delete": [],
+      "files_transform": [],
+      "files_manual": [],
+      "effort_days": 4,
+      "acceptance": "BVolumeRoster enumerates all mounted filesystems. BVolume reports correct free space, read-only status. GetRootDirectory returns BDirectory for mount point.",
+      "rollback": "Return single root volume only"
+    },
+    "FS-005": {
+      "id": "FS-005",
+      "agent": "filesystem-storage",
+      "title": "Reimplement BMimeType for shared-mime-info",
+      "description": "BMimeType reads from /usr/share/mime/ (shared-mime-info database). File type detection uses libmagic or xdg-mime. Per-file MIME stored as user.haiku.BEOS:TYPE xattr (depends on FS-001). Registrar MIME management wraps update-mime-database.",
+      "milestone": "M6",
+      "prerequisites": [
+        "FS-001",
+        "FS-004"
+      ],
+      "source_paths": [
+        "src/kits/storage/mime/",
+        "src/servers/registrar/mime/"
+      ],
+      "files_delete": [],
+      "files_transform": [],
+      "files_manual": [],
+      "effort_days": 6,
+      "acceptance": "BMimeType::GuessMimeType identifies common file types. BMimeType::GetIcon returns icons from shared-mime-info. Tracker shows correct file type icons.",
+      "rollback": "Return 'application/octet-stream' for all files"
+    },
+    "FS-006": {
+      "id": "FS-006",
+      "agent": "filesystem-storage",
+      "title": "Stub BQuery (M7 \u2014 disable query functionality)",
+      "description": "BQuery::Fetch returns B_UNSUPPORTED. FindPanel shows 'Queries not yet available' message. QueryPoseView disabled. fs_create_index is a no-op. This unblocks Tracker for M7 without implementing the full query engine.",
+      "milestone": "M7",
+      "prerequisites": [],
+      "source_paths": [
+        "src/kits/storage/Query.cpp",
+        "src/kits/tracker/FindPanel.cpp",
+        "src/kits/tracker/QueryPoseView.cpp"
+      ],
+      "files_delete": [],
+      "files_transform": [],
+      "files_manual": [],
+      "effort_days": 1,
+      "acceptance": "Tracker launches and browses directories without crash. Find menu item shows disabled message. No query-related crashes.",
+      "rollback": "N/A \u2014 this is already a stub"
+    },
+    "FS-007": {
+      "id": "FS-007",
+      "agent": "filesystem-storage",
+      "title": "Implement query engine backed by SQLite/PG",
+      "description": "Full BQuery implementation: index service walks filesystem, populates SQLite database with indexed attributes. inotify-based incremental updates. BQuery::Fetch translates predicate to SQL, returns matching entry_refs. fs_create_index creates database index. Live queries via inotify subscription.",
+      "milestone": "M10",
+      "prerequisites": [
+        "FS-001",
+        "FS-003"
+      ],
+      "source_paths": [
+        "src/kits/storage/Query.cpp",
+        "src/kits/storage/QueryPredicate.cpp",
+        "src/servers/index/"
+      ],
+      "files_delete": [],
+      "files_transform": [],
+      "files_manual": [],
+      "effort_days": 15,
+      "acceptance": "BQuery finds files by BEOS:TYPE attribute. Mail app query for unread messages returns correct results. Tracker Find panel works. Live queries update when matching files are created.",
+      "rollback": "Revert to FS-006 stub"
+    },
+    "FS-008": {
+      "id": "FS-008",
+      "agent": "filesystem-storage",
+      "title": "Delete Haiku package filesystem infrastructure",
+      "description": "Remove packagefs, hpkg tools, BPackageKit library, package_daemon server. Replace with native Linux package management. AOS PostgreSQL schema already has packages/applets tables for package tracking.",
+      "milestone": "M8",
+      "prerequisites": [],
+      "source_paths": [
+        "src/add-ons/kernel/file_systems/packagefs/",
+        "src/kits/package/",
+        "src/servers/package/",
+        "src/bin/package.cpp",
+        "src/bin/pkgman/"
+      ],
+      "files_delete": [],
+      "files_transform": [],
+      "files_manual": [],
+      "effort_days": 2,
+      "acceptance": "Build succeeds without package kit. No packagefs references remain in bootable image.",
+      "rollback": "Restore from git"
+    },
+    "BUILD-001": {
+      "id": "BUILD-001",
+      "agent": "build-deployment",
+      "title": "Establish Renku source tree and directory structure",
+      "description": "Create ~/RenkuOS/src/ with subdirectories: kits/, servers/, apps/, init/, build/. Copy retained Haiku sources per DELETE/RETAIN manifests. Copy AOS init sources. Initialize git repo.",
+      "milestone": "M0",
+      "prerequisites": [],
+      "source_paths": [
+        "/home/bob/Haiku-Linux-bridge/downloads/haiku_sources/src/kits/",
+        "/home/bob/Haiku-Linux-bridge/downloads/haiku_sources/src/servers/",
+        "/home/bob/Ailang-OS/"
+      ],
+      "files_delete": [],
+      "files_transform": [],
+      "files_manual": [],
+      "effort_days": 1,
+      "acceptance": "Directory tree exists, git initialized, all retained source files present, no deleted files included.",
+      "rollback": "rm -rf ~/RenkuOS (fresh start)"
+    },
+    "BUILD-002": {
+      "id": "BUILD-002",
+      "agent": "build-deployment",
+      "title": "Create CMake build system for retained C++ sources",
+      "description": "Write CMakeLists.txt for each retained kit (support, interface, app, storage, media, translation) and each retained server (registrar, app_server if C++ parts exist). Link against system glibc and system libraries. Define include paths that point to Renku compat headers instead of Haiku kernel headers.",
+      "milestone": "M0",
+      "prerequisites": [
+        "BUILD-001"
+      ],
+      "source_paths": [
+        "new CMakeLists.txt files"
+      ],
+      "files_delete": [],
+      "files_transform": [],
+      "files_manual": [],
+      "effort_days": 3,
+      "acceptance": "cmake --build produces .so/.a files for retained kits without Haiku kernel headers. Build targets both Debug and Release.",
+      "rollback": "Delete CMakeLists.txt files, restore to BUILD-001 state"
+    },
+    "BUILD-003": {
+      "id": "BUILD-003",
+      "agent": "build-deployment",
+      "title": "Create Renku compat header set",
+      "description": "Write minimal Renku headers that provide the type definitions (status_t, bigtime_t, area_id, etc.) and function declarations needed by retained kit code. These headers typedef to native Linux types and declare the Renku runtime functions. This replaces headers/os/kernel/OS.h and related.",
+      "milestone": "M1",
+      "prerequisites": [
+        "BUILD-002",
+        "RT-001"
+      ],
+      "source_paths": [
+        "renku/headers/"
+      ],
+      "files_delete": [],
+      "files_transform": [],
+      "files_manual": [],
+      "effort_days": 2,
+      "acceptance": "Retained kit sources compile with Renku headers. No #include of Haiku kernel headers remains.",
+      "rollback": "Delete renku/headers/, revert CMakeLists.txt include paths",
+      "status": "merged",
+      "merged_into": "RT-004"
+    },
+    "BUILD-004": {
+      "id": "BUILD-004",
+      "agent": "build-deployment",
+      "title": "First native Renku executable linked against glibc",
+      "description": "Compile a minimal test program that includes Renku Support Kit headers, creates a BString, creates a BLocker (using the new pthread_mutex implementation), and exits. Link against glibc and the Renku runtime library. This is the M1 gate: proof that Haiku-derived C++ code runs on Linux.",
+      "milestone": "M1",
+      "prerequisites": [
+        "BUILD-003"
+      ],
+      "source_paths": [
+        "tests/m1_smoke_test.cpp"
+      ],
+      "files_delete": [],
+      "files_transform": [],
+      "files_manual": [],
+      "effort_days": 2,
+      "acceptance": "Binary runs on Linux, creates BString and BLocker, exits 0. ldd shows only glibc/libstdc++/libpthread deps.",
+      "rollback": "N/A \u2014 test program only"
+    },
+    "BUILD-005": {
+      "id": "BUILD-005",
+      "agent": "build-deployment",
+      "title": "Adapt build_image.sh for Renku",
+      "description": "Fork AOS build_image.sh for Renku. Remove AOS-specific application list. Add CMake-built Renku C++ binaries to rootfs overlay. Retain Buildroot base, PostgreSQL, OpenSSH, kernel config. Update PARTUUID and hostname.",
+      "milestone": "M9",
+      "prerequisites": [
+        "BUILD-002",
+        "INIT-001"
+      ],
+      "source_paths": [
+        "/home/bob/Ailang-OS/build_image.sh"
+      ],
+      "files_delete": [],
+      "files_transform": [],
+      "files_manual": [],
+      "effort_days": 2,
+      "acceptance": "build_image.sh produces bootable Renku QEMU image. Init boots, services start, display server renders.",
+      "rollback": "Restore original build_image.sh from AOS"
+    },
+    "BUILD-006": {
+      "id": "BUILD-006",
+      "agent": "build-deployment",
+      "title": "Buildroot defconfig for Renku x86-64",
+      "description": "Create Renku-specific Buildroot defconfig. Start from AOS defconfig. Add packages needed by Renku C++ components: libstdc++, agg (if not statically linked), freetype, fontconfig. Remove AOS-only packages if any.",
+      "milestone": "M0",
+      "prerequisites": [],
+      "source_paths": [
+        "/home/bob/buildroot/"
+      ],
+      "files_delete": [],
+      "files_transform": [],
+      "files_manual": [],
+      "effort_days": 1,
+      "acceptance": "make with Renku defconfig produces rootfs with glibc, PostgreSQL, OpenSSH, required dev libraries.",
+      "rollback": "Restore original AOS defconfig"
+    },
+    "BUILD-007": {
+      "id": "BUILD-007",
+      "agent": "build-deployment",
+      "title": "ARM64 Buildroot defconfig",
+      "description": "Create ARM64 Buildroot defconfig targeting aarch64 with Cortex-A72 (QEMU virt) or Raspberry Pi 4. Cross-compile all C++ Renku components. This does NOT cover AILang binaries (blocked on AILang ARM64 backend).",
+      "milestone": "M11",
+      "prerequisites": [
+        "BUILD-006"
+      ],
+      "source_paths": [],
+      "files_delete": [],
+      "files_transform": [],
+      "files_manual": [],
+      "effort_days": 2,
+      "acceptance": "ARM64 rootfs builds. C++ Renku test program runs on qemu-system-aarch64.",
+      "rollback": "Delete ARM64 defconfig"
+    },
+    "BUILD-008": {
+      "id": "BUILD-008",
+      "agent": "build-deployment",
+      "title": "AILang ARM64 code generation backend",
+      "description": "Add ARM64 target to AILang compiler: AArch64 register allocation, instruction selection (ADRP/ADD for addresses, BL for calls, SVC #0 for syscalls), LP64 ABI, NEON for FP if needed. All AILang libraries (Arena, Socket, PostgreSQL_Complete, etc.) must compile for ARM64.",
+      "milestone": "M11",
+      "prerequisites": [],
+      "source_paths": [
+        "/home/bob/Ailang-Self-Hosting-/"
+      ],
+      "files_delete": [],
+      "files_transform": [],
+      "files_manual": [],
+      "effort_days": 30,
+      "acceptance": "ailang.x compiles Init.ailang to an ARM64 ELF binary that boots as PID 1 on qemu-system-aarch64.",
+      "rollback": "Compiler changes on a branch; revert branch"
+    },
+    "BUILD-009": {
+      "id": "BUILD-009",
+      "agent": "build-deployment",
+      "title": "CI/CD pipeline for Renku builds",
+      "description": "GitHub Actions or local script: compile AILang binaries, cmake build C++ components, Buildroot image, QEMU boot test (serial console check for '[INIT] AILang OS is running').",
+      "milestone": "M9",
+      "prerequisites": [
+        "BUILD-005"
+      ],
+      "source_paths": [],
+      "files_delete": [],
+      "files_transform": [],
+      "files_manual": [],
+      "effort_days": 2,
+      "acceptance": "Automated build from clean checkout to bootable image. Fail on compile error or boot timeout.",
+      "rollback": "Delete CI config"
+    },
+    "BUILD-010": {
+      "id": "BUILD-010",
+      "agent": "build-deployment",
+      "title": "Delete Haiku-only build infrastructure from Renku tree",
+      "description": "Remove all Jamfile/Jamrules/*.jam (1342 files), all .rdef resource files (340), all linker scripts in src/system/ldscripts/ (32), build/config_headers/. These are Haiku build artifacts with no Renku use.",
+      "milestone": "M0",
+      "prerequisites": [
+        "BUILD-001"
+      ],
+      "source_paths": [],
+      "files_delete": [],
+      "files_transform": [],
+      "files_manual": [],
+      "effort_days": 0.5,
+      "acceptance": "find -name Jamfile -o -name '*.jam' -o -name '*.rdef' -o -name '*.ld' returns nothing in Renku tree.",
+      "rollback": "Re-copy from Haiku source tree"
+    }
+  },
+  "verification": {
+    "agent8_applied": true,
+    "duplicates_marked": 4,
+    "effort_corrections": 5,
+    "edges_added": 6,
+    "prereq_fixes": 1,
+    "port_consumer_actual": 76
+  },
+  "merged_tasks": 4,
+  "risks": [
+    {
+      "risk": "ARM64 AILang compiler backend is a project-sized effort, not a task. It requires register allocator, instruction selector, ABI implementation, and testing infrastructure. No one has started it.",
+      "severity": "high",
+      "mitigation": "M11 should be gated on a separate ARM64 compiler project. Consider cross-compilation (compile on x86-64, deploy to ARM64 QEMU) for testing Renku C++ components independently of AILang."
+    },
+    {
+      "risk": "BLooper socket replacement is on the critical path for M3-M7. If it has subtle bugs (message ordering, lock contention, reply deadlocks), every downstream milestone slips.",
+      "severity": "high",
+      "mitigation": "Build a standalone BLooper test harness before integrating. Run Haiku's existing BLooper unit tests (if any) against the socket implementation."
+    },
+    {
+      "risk": "Port consumer count is higher than any agent estimated (76 actual vs 46-65 claimed). The 15 media kit files and 8 app_server files are on the M5-M6 path and need careful enumeration.",
+      "severity": "medium",
+      "mitigation": "Create a complete per-file port audit with disposition (delete/rewrite/defer) before starting IPC work. The categorization in this verification (16 delete, 10 delete, 15 defer, 10 rewrite, 8 rewrite, etc.) should be the manifest."
+    },
+    {
+      "risk": "Semaphore-to-condvar transformation is not purely mechanical. The benaphore pattern (atomic_add + sem) requires understanding the atomic counter relationship. Files using BLocker indirectly inherit this. Agent 2's 20 'ambiguous' files is too low.",
+      "severity": "medium",
+      "mitigation": "Split semaphore transformation into: (1) BLocker/BAutolock users (replace with pthread_mutex \u2014 the BLocker class handles internals), (2) direct create_sem users (manual classification), (3) condvar patterns verified by code review."
+    },
+    {
+      "risk": "PostgreSQL dependency in AOS init means Renku can't start services before PG is ready (~3-5s). If PG fails to start, only sshd and network are available.",
+      "severity": "medium",
+      "mitigation": "Agent 5 proposed static_services boot config option. Implement this: pre-PG services listed in /etc/ailang_boot.conf, PG-dependent services in the database."
+    },
+    {
+      "risk": "306.5 person-days total effort assumes no rework. With overlaps removed (~12 days from duplicates) it's ~295 days. But the BLooper/BMessage/BMessenger stack is a chain of unknowns \u2014 actual effort could be 1.5-2x estimated.",
+      "severity": "medium",
+      "mitigation": "Prioritize IPC stack (M3) as the first deep implementation. Its actual completion time calibrates all downstream estimates."
+    }
+  ],
+  "count_reconciliation": {
+    "total_files_in_tree": 16286,
+    "total_headers": 2633,
+    "total_userland_source": 10082,
+    "total_libroot_source_no_asm": 1186,
+    "total_libroot_source_with_asm": 1368,
+    "total_kernel_boot_rtloader": 871,
+    "delete_total_estimated": "~5000 (kernel 871 + libroot posix 1236 + kernel add-ons + debug + fs_shell + launch_daemon + packagekit 197 \u2014 exact count requires union of delete manifests from agents 1,2,6,7)",
+    "transform_total_estimated": "~680 (Agent 2: 576 token + 681 structural, with ~577 overlap = ~680 unique needing any change)",
+    "retain_total_estimated": "~8700 (8743 clean files from Agent 2 minus some that are in deleted dirs)",
+    "manual_total_estimated": "~212 (Agent 2: 372 semantic minus 160 deletable)",
+    "overlap_files": 12,
+    "overlap_note": "12 source files are referenced by tasks from multiple agents. The major overlaps are: compat headers (3 agents), LinkSender/LinkReceiver (2 agents), fs_attr.cpp (2 agents), and several app framework files touched by both IPC and Init agents. Resolved by assigning single ownership per file.",
+    "port_consumer_actual": 76,
+    "port_consumer_agent3_claim": 46,
+    "port_consumer_agent2_claim": 65,
+    "port_consumer_note": "Actual count is 76 files using port APIs outside LinkSender/LinkReceiver. Categorized: 28 deletable (kernel add-ons, debug, tools, launch_daemon), 15 defer to M10 (media), 33 must rewrite (app framework, app_server, registrar, input_server, tracker, apps)."
+  }
+}

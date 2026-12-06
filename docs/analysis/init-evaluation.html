@@ -1,0 +1,746 @@
+<title>Renku Init Evaluation</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=Inter:wght@400;500;600;700&display=swap">
+<style>
+/* Layout: single-column technical report with data tables and comparison grids */
+:root {
+  --bg: #fafaf9;
+  --fg: #1c1917;
+  --fg-muted: #57534e;
+  --surface: #ffffff;
+  --surface-alt: #f5f5f4;
+  --border: #e7e5e4;
+  --accent: #2563eb;
+  --accent-light: #dbeafe;
+  --good: #16a34a;
+  --good-bg: #dcfce7;
+  --warn: #d97706;
+  --warn-bg: #fef3c7;
+  --bad: #dc2626;
+  --bad-bg: #fee2e2;
+  --mono: 'IBM Plex Mono', monospace;
+  --sans: 'Inter', system-ui, sans-serif;
+  color-scheme: light;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #1a1a1a;
+    --fg: #e7e5e4;
+    --fg-muted: #a8a29e;
+    --surface: #262626;
+    --surface-alt: #2a2a2a;
+    --border: #3f3f3f;
+    --accent: #60a5fa;
+    --accent-light: #1e3a5f;
+    --good: #4ade80;
+    --good-bg: #14532d;
+    --warn: #fbbf24;
+    --warn-bg: #451a03;
+    --bad: #f87171;
+    --bad-bg: #450a0a;
+    --mono: 'IBM Plex Mono', monospace;
+    color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #1a1a1a;
+  --fg: #e7e5e4;
+  --fg-muted: #a8a29e;
+  --surface: #262626;
+  --surface-alt: #2a2a2a;
+  --border: #3f3f3f;
+  --accent: #60a5fa;
+  --accent-light: #1e3a5f;
+  --good: #4ade80;
+  --good-bg: #14532d;
+  --warn: #fbbf24;
+  --warn-bg: #451a03;
+  --bad: #f87171;
+  --bad-bg: #450a0a;
+  color-scheme: dark;
+}
+body {
+  background: var(--bg);
+  color: var(--fg);
+  font-family: var(--sans);
+  font-size: 15px;
+  line-height: 1.65;
+  padding-left: max(16px, env(safe-area-inset-left, 0px));
+  padding-right: max(16px, env(safe-area-inset-right, 0px));
+  padding-block: 2rem;
+  max-width: 900px;
+  margin: 0 auto;
+}
+h1 {
+  font-family: var(--mono);
+  font-size: 1.75rem;
+  font-weight: 600;
+  letter-spacing: -0.02em;
+  margin: 0 0 0.25rem;
+  text-wrap: balance;
+}
+.subtitle {
+  color: var(--fg-muted);
+  font-size: 0.875rem;
+  margin: 0 0 2.5rem;
+}
+h2 {
+  font-family: var(--mono);
+  font-size: 1.1rem;
+  font-weight: 600;
+  margin: 2.5rem 0 1rem;
+  padding-bottom: 0.5rem;
+  border-bottom: 2px solid var(--border);
+  text-wrap: balance;
+}
+h3 {
+  font-size: 0.95rem;
+  font-weight: 600;
+  margin: 1.5rem 0 0.75rem;
+}
+p { margin: 0 0 1rem; }
+strong { font-weight: 600; }
+
+.verdict {
+  background: var(--accent-light);
+  border-left: 4px solid var(--accent);
+  padding: 1rem 1.25rem;
+  border-radius: 0 6px 6px 0;
+  margin: 1.5rem 0;
+  font-weight: 500;
+}
+
+table {
+  width: 100%;
+  border-collapse: collapse;
+  margin: 1rem 0 1.5rem;
+  font-size: 0.875rem;
+  font-variant-numeric: tabular-nums;
+}
+th {
+  text-align: left;
+  font-weight: 600;
+  font-size: 0.75rem;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: var(--fg-muted);
+  padding: 0.5rem 0.75rem;
+  border-bottom: 2px solid var(--border);
+  white-space: nowrap;
+}
+td {
+  padding: 0.5rem 0.75rem;
+  border-bottom: 1px solid var(--border);
+  vertical-align: top;
+}
+tr:last-child td { border-bottom: none; }
+
+.metric-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+  gap: 1rem;
+  margin: 1.5rem 0;
+}
+.metric {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 1rem 1.25rem;
+}
+.metric-value {
+  font-family: var(--mono);
+  font-size: 1.5rem;
+  font-weight: 600;
+  line-height: 1.2;
+}
+.metric-label {
+  font-size: 0.75rem;
+  color: var(--fg-muted);
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  margin-top: 0.25rem;
+}
+
+.tag {
+  display: inline-block;
+  font-size: 0.7rem;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  padding: 2px 8px;
+  border-radius: 4px;
+  vertical-align: middle;
+}
+.tag-good { background: var(--good-bg); color: var(--good); }
+.tag-warn { background: var(--warn-bg); color: var(--warn); }
+.tag-bad { background: var(--bad-bg); color: var(--bad); }
+
+code {
+  font-family: var(--mono);
+  font-size: 0.85em;
+  background: var(--surface-alt);
+  padding: 2px 5px;
+  border-radius: 3px;
+}
+
+.compare-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 1rem;
+  margin: 1rem 0 1.5rem;
+}
+@media (max-width: 600px) {
+  .compare-grid { grid-template-columns: 1fr; }
+}
+.compare-col {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 1rem 1.25rem;
+}
+.compare-col h4 {
+  font-family: var(--mono);
+  font-size: 0.8rem;
+  font-weight: 600;
+  margin: 0 0 0.75rem;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--accent);
+}
+.compare-col ul {
+  margin: 0;
+  padding-left: 1.25rem;
+  font-size: 0.875rem;
+}
+.compare-col li { margin-bottom: 0.35rem; }
+
+.seq-list {
+  counter-reset: seq;
+  list-style: none;
+  padding: 0;
+  margin: 1rem 0;
+}
+.seq-list li {
+  counter-increment: seq;
+  display: flex;
+  gap: 0.75rem;
+  margin-bottom: 0.75rem;
+  font-size: 0.9rem;
+}
+.seq-list li::before {
+  content: counter(seq);
+  flex-shrink: 0;
+  width: 1.5rem;
+  height: 1.5rem;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-family: var(--mono);
+  font-size: 0.75rem;
+  font-weight: 600;
+  background: var(--accent-light);
+  color: var(--accent);
+  border-radius: 50%;
+}
+
+.toc {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 1rem 1.5rem;
+  margin: 1.5rem 0;
+  font-size: 0.875rem;
+}
+.toc ol {
+  margin: 0;
+  padding-left: 1.5rem;
+}
+.toc li { margin-bottom: 0.25rem; }
+.toc a {
+  color: var(--accent);
+  text-decoration: none;
+}
+.toc a:hover { text-decoration: underline; }
+
+.overflow-x { overflow-x: auto; }
+
+.footnote {
+  font-size: 0.8rem;
+  color: var(--fg-muted);
+  margin-top: 2rem;
+  padding-top: 1rem;
+  border-top: 1px solid var(--border);
+}
+</style>
+
+<h1>Renku Init &amp; Service Management</h1>
+<p class="subtitle">Evaluation of AOS Init as foundation for a Linux-native Haiku derivative &mdash; December 2026</p>
+
+<div class="toc">
+<ol>
+  <li><a href="#summary">Executive Summary</a></li>
+  <li><a href="#aos-audit">AOS Init System Audit</a></li>
+  <li><a href="#haiku-audit">Haiku launch_daemon Audit</a></li>
+  <li><a href="#comparison">Head-to-Head Comparison</a></li>
+  <li><a href="#renku-mapping">Renku Service Mapping</a></li>
+  <li><a href="#gaps">Gap Analysis &amp; Required Work</a></li>
+  <li><a href="#plan">Implementation Sequence</a></li>
+  <li><a href="#verdict">Verdict</a></li>
+</ol>
+</div>
+
+<h2 id="summary">1. Executive Summary</h2>
+
+<div class="verdict">
+  <strong>Recommendation: Use AOS Init as the Renku foundation.</strong> It is already Linux-native, 70% smaller than Haiku's launch_daemon, has zero Haiku kernel dependencies, and provides PID 1, service management, and child reaping out of the box. The gaps (dependency ordering, readiness notification, on-demand launch) are additive &mdash; small features bolted onto existing code, not a rewrite.
+</div>
+
+<div class="metric-grid">
+  <div class="metric">
+    <div class="metric-value">2,270</div>
+    <div class="metric-label">AOS lines (init + svc daemon)</div>
+  </div>
+  <div class="metric">
+    <div class="metric-value">7,469</div>
+    <div class="metric-label">Haiku launch_daemon lines</div>
+  </div>
+  <div class="metric">
+    <div class="metric-value">0</div>
+    <div class="metric-label">Haiku kernel API calls in AOS</div>
+  </div>
+  <div class="metric">
+    <div class="metric-value">~91 KB</div>
+    <div class="metric-label">AOS source size (init + svc)</div>
+  </div>
+</div>
+
+<h2 id="aos-audit">2. AOS Init System Audit</h2>
+
+<h3>Architecture</h3>
+<p>The AOS init system is a two-binary design, both written in AILang and compiled to static native x86-64 executables. Init runs as PID 1 via the kernel command line <code>init=/sbin/ailang_init</code>. The service daemon runs as a supervised child process.</p>
+
+<div class="compare-grid">
+  <div class="compare-col">
+    <h4>Init.ailang (PID 1)</h4>
+    <ul>
+      <li>1,744 lines / 72 KB</li>
+      <li>Direct Linux syscalls (no libc)</li>
+      <li>Mounts proc/sys/dev/tmp/devpts/run/shm</li>
+      <li>Grows root partition (no systemd-growfs)</li>
+      <li>Parses <code>/etc/ailang_boot.conf</code></li>
+      <li>Sets hostname, writes machine-id</li>
+      <li>Auto-detects PCI modules via modalias</li>
+      <li>Network: discovers NIC, DHCP with static fallback</li>
+      <li>WiFi: wpa_supplicant + DHCP</li>
+      <li>Starts sshd, PostgreSQL, login screen</li>
+      <li>Schema bootstrap via PG</li>
+      <li>Sandbox jail directories (Chrome, Grok)</li>
+      <li>Redirects fd 0/1/2 to /dev/null post-login</li>
+      <li>Watchdog: reaps children, restarts PG/svc/sshd</li>
+    </ul>
+  </div>
+  <div class="compare-col">
+    <h4>ServiceDaemon.ailang</h4>
+    <ul>
+      <li>526 lines / 19 KB</li>
+      <li>Connects to PostgreSQL</li>
+      <li>Queries <code>services</code> table for autostart jobs</li>
+      <li>Launches by priority (ORDER BY priority ASC)</li>
+      <li>Skips <code>internal:</code> prefixed services</li>
+      <li>Tracks PIDs in memory table (max 32)</li>
+      <li>Records status in <code>service_status</code> table</li>
+      <li>Restart policies: always, on-failure, never</li>
+      <li>Crash loop cap: 10 restarts then give up</li>
+      <li>500ms monitor loop (WNOHANG waitpid)</li>
+      <li>First-boot wizard launch via settings check</li>
+      <li>Closes inherited fds 3..63 before exec</li>
+    </ul>
+  </div>
+</div>
+
+<h3>Boot Sequence</h3>
+<ol class="seq-list">
+  <li>Mount essential filesystems, grow root, create sandbox jails</li>
+  <li>Parse <code>/etc/ailang_boot.conf</code> (hostname, modules, network, wifi, login)</li>
+  <li>Set hostname, write /etc/machine-id</li>
+  <li>Load kernel modules (auto-detect PCI or explicit list)</li>
+  <li>Setup network (lo, discover NIC, DHCP/static), WiFi fallback</li>
+  <li>Start sshd</li>
+  <li>Initialize PG data dir if needed, start PostgreSQL, wait for ready</li>
+  <li>Create ailang_system database and bob user</li>
+  <li>Run login screen (blocks until authenticated)</li>
+  <li>Redirect stdio to /dev/null</li>
+  <li>Wait for input devices (5s timeout)</li>
+  <li>Start service daemon</li>
+  <li>Enter watchdog loop (never exits)</li>
+</ol>
+
+<h3>Service Schema (PostgreSQL)</h3>
+<div class="overflow-x">
+<table>
+  <tr><th>Column</th><th>Type</th><th>Purpose</th></tr>
+  <tr><td><code>name</code></td><td>TEXT UNIQUE</td><td>Service identifier</td></tr>
+  <tr><td><code>display_name</code></td><td>TEXT</td><td>Human-readable label</td></tr>
+  <tr><td><code>binary_path</code></td><td>TEXT</td><td>Executable path</td></tr>
+  <tr><td><code>args</code></td><td>TEXT</td><td>Command arguments</td></tr>
+  <tr><td><code>autostart</code></td><td>BOOLEAN</td><td>Launch at boot</td></tr>
+  <tr><td><code>restart_policy</code></td><td>TEXT</td><td>"always" / "on-failure" / "never"</td></tr>
+  <tr><td><code>depends_on</code></td><td>TEXT</td><td>Dependency list (exists but unused)</td></tr>
+  <tr><td><code>run_as</code></td><td>TEXT</td><td>User identity</td></tr>
+  <tr><td><code>priority</code></td><td>INTEGER</td><td>Launch order (lower = first)</td></tr>
+  <tr><td><code>enabled</code></td><td>BOOLEAN</td><td>Admin disable toggle</td></tr>
+  <tr><td><code>service_type</code></td><td>TEXT</td><td>daemon / oneshot</td></tr>
+  <tr><td><code>env_vars</code></td><td>TEXT</td><td>Environment variables</td></tr>
+</table>
+</div>
+
+<h3>Test Coverage</h3>
+<p><code>TestInit.ailang</code> (171 lines) validates components without being PID 1: PG readiness check, schema bootstrap, table verification, fork/exec, and child wait. Login tested separately via <code>TestLogin.ailang</code>.</p>
+
+<h2 id="haiku-audit">3. Haiku launch_daemon Audit</h2>
+
+<h3>Architecture</h3>
+<p>Haiku's launch_daemon is a 7,469-line C++ server that inherits from <code>BServer</code> (port-based IPC). It is <strong>not</strong> PID 1 &mdash; Haiku's kernel boots its own init. It manages service definitions read from declarative config files at <code>/system/data/launch/</code>.</p>
+
+<div class="overflow-x">
+<table>
+  <tr><th>File</th><th>Lines</th><th>Role</th></tr>
+  <tr><td><code>LaunchDaemon.cpp</code></td><td>2,171</td><td>Main server: message dispatch, job/target management</td></tr>
+  <tr><td><code>Log.cpp</code></td><td>888</td><td>Structured launch logging</td></tr>
+  <tr><td><code>Events.cpp</code></td><td>799</td><td>Event system (volume_mounted, network_available, demand)</td></tr>
+  <tr><td><code>Job.cpp</code></td><td>718</td><td>Service lifecycle, port creation/transfer</td></tr>
+  <tr><td><code>Conditions.cpp</code></td><td>606</td><td>Conditional launch (file_exists, read_only, settings)</td></tr>
+  <tr><td><code>BaseJob.cpp</code></td><td>289</td><td>Base class: environment, source files, conditions</td></tr>
+  <tr><td><code>SettingsParser.cpp</code></td><td>244</td><td>Declarative config file parser</td></tr>
+  <tr><td><code>Target.cpp + others</code></td><td>~754</td><td>Targets, watchers, workers, utilities</td></tr>
+</table>
+</div>
+
+<h3>Haiku Kernel Dependencies in launch_daemon</h3>
+<p>The daemon is deeply coupled to Haiku's kernel and application framework:</p>
+<div class="overflow-x">
+<table>
+  <tr><th>API</th><th>Usage</th><th>Renku Impact</th></tr>
+  <tr><td><code>BServer</code> (BApplication subclass)</td><td>Base class — all IPC via BMessage/ports</td><td><span class="tag tag-bad">total rewrite</span></td></tr>
+  <tr><td><code>BMessage</code> / <code>BMessenger</code></td><td>~60 references — config parsing, IPC, job control</td><td><span class="tag tag-bad">pervasive</span></td></tr>
+  <tr><td><code>port_id</code> / port APIs</td><td>Port creation and transfer to launched services</td><td><span class="tag tag-bad">kernel-coupled</span></td></tr>
+  <tr><td><code>team_id</code> / team APIs</td><td>Process tracking (<code>TeamMap</code>)</td><td><span class="tag tag-warn">remap to pid</span></td></tr>
+  <tr><td><code>syscalls.h</code></td><td>Direct kernel calls</td><td><span class="tag tag-bad">private APIs</span></td></tr>
+  <tr><td><code>LaunchRosterPrivate</code></td><td>System service registry protocol</td><td><span class="tag tag-bad">Haiku-only</span></td></tr>
+  <tr><td><code>RosterPrivate</code></td><td>Application roster integration</td><td><span class="tag tag-bad">Haiku-only</span></td></tr>
+</table>
+</div>
+
+<h3>Haiku Service Config Format</h3>
+<p>Declarative definitions with conditions, events, targets, and dependency chains:</p>
+<div class="overflow-x">
+<table>
+  <tr><th>System Services (boot)</th><th>User Services (login)</th></tr>
+  <tr>
+    <td>
+      registrar, debug_server, package_daemon, syslog_daemon,
+      mount_server, media_server, midi_server (on_demand),
+      net_server, print_server (on_demand), notification_server (on_demand),
+      power_daemon, cddb_lookup (on volume_mounted)
+    </td>
+    <td>
+      app_server, Tracker (on initial_volumes_mounted), Deskbar,
+      LaunchBox (if setting), mail_daemon (if setting),
+      UserBootscript, dstcheck, Time --update (on network_available),
+      first-login (requires Deskbar), Installer link (if read_only)
+    </td>
+  </tr>
+</table>
+</div>
+
+<h2 id="comparison">4. Head-to-Head Comparison</h2>
+
+<div class="overflow-x">
+<table>
+  <tr><th>Capability</th><th>AOS Init</th><th>Haiku launch_daemon</th><th>Renku Need</th></tr>
+  <tr>
+    <td>PID 1 responsibilities</td>
+    <td><span class="tag tag-good">full</span> mount, reap, network, modules</td>
+    <td><span class="tag tag-bad">none</span> not PID 1</td>
+    <td>Required</td>
+  </tr>
+  <tr>
+    <td>Linux-native</td>
+    <td><span class="tag tag-good">yes</span> direct syscalls</td>
+    <td><span class="tag tag-bad">no</span> Haiku kernel</td>
+    <td>Required</td>
+  </tr>
+  <tr>
+    <td>Service discovery</td>
+    <td><span class="tag tag-good">PG table</span> queryable, editable</td>
+    <td><span class="tag tag-good">config files</span> declarative</td>
+    <td>Either works</td>
+  </tr>
+  <tr>
+    <td>Priority ordering</td>
+    <td><span class="tag tag-good">yes</span> ORDER BY priority</td>
+    <td><span class="tag tag-good">yes</span> targets + requirements</td>
+    <td>Required</td>
+  </tr>
+  <tr>
+    <td>Restart policies</td>
+    <td><span class="tag tag-good">3 policies</span> + crash loop cap</td>
+    <td><span class="tag tag-warn">implicit</span> service flag</td>
+    <td>Required</td>
+  </tr>
+  <tr>
+    <td>Dependency resolution</td>
+    <td><span class="tag tag-warn">schema exists</span> not wired</td>
+    <td><span class="tag tag-good">yes</span> requires keyword</td>
+    <td>Desired</td>
+  </tr>
+  <tr>
+    <td>On-demand launch</td>
+    <td><span class="tag tag-bad">no</span></td>
+    <td><span class="tag tag-good">yes</span> TRIGGER_DEMAND</td>
+    <td>Nice-to-have</td>
+  </tr>
+  <tr>
+    <td>Conditional launch</td>
+    <td><span class="tag tag-bad">no</span></td>
+    <td><span class="tag tag-good">yes</span> file_exists, settings, read_only</td>
+    <td>Nice-to-have</td>
+  </tr>
+  <tr>
+    <td>Event-triggered launch</td>
+    <td><span class="tag tag-bad">no</span></td>
+    <td><span class="tag tag-good">yes</span> volume, network, external</td>
+    <td>Nice-to-have</td>
+  </tr>
+  <tr>
+    <td>Runtime status tracking</td>
+    <td><span class="tag tag-good">PG table</span> pid, state, exit_code, restarts</td>
+    <td><span class="tag tag-warn">in-memory</span></td>
+    <td>Required</td>
+  </tr>
+  <tr>
+    <td>Readiness notification</td>
+    <td><span class="tag tag-warn">none</span> fork = "running"</td>
+    <td><span class="tag tag-good">port handshake</span></td>
+    <td>Desired</td>
+  </tr>
+  <tr>
+    <td>Multi-user sessions</td>
+    <td><span class="tag tag-bad">no</span></td>
+    <td><span class="tag tag-good">yes</span> SessionMap</td>
+    <td>Not yet</td>
+  </tr>
+  <tr>
+    <td>Shutdown sequencing</td>
+    <td><span class="tag tag-warn">none</span> watchdog loops forever</td>
+    <td><span class="tag tag-warn">partial</span> StopJobs</td>
+    <td>Desired</td>
+  </tr>
+  <tr>
+    <td>Test suite</td>
+    <td><span class="tag tag-good">yes</span> TestInit.ailang</td>
+    <td><span class="tag tag-bad">no</span></td>
+    <td>Required</td>
+  </tr>
+  <tr>
+    <td>External dependencies</td>
+    <td><span class="tag tag-warn">PostgreSQL</span> + AILang compiler</td>
+    <td><span class="tag tag-warn">Haiku kernel</span> + app framework</td>
+    <td>&mdash;</td>
+  </tr>
+</table>
+</div>
+
+<h2 id="renku-mapping">5. Renku Service Mapping</h2>
+
+<p>How Haiku's system services map to Renku, managed by the AOS service daemon:</p>
+
+<div class="overflow-x">
+<table>
+  <tr><th>Haiku Service</th><th>Renku Equivalent</th><th>Priority</th><th>Restart</th><th>Notes</th></tr>
+  <tr>
+    <td>registrar</td>
+    <td>Renku registrar (ported)</td>
+    <td>10</td>
+    <td>always</td>
+    <td>MIME types, app roster; port&rarr;socket transport</td>
+  </tr>
+  <tr>
+    <td>app_server</td>
+    <td>display.x (AOS display server)</td>
+    <td>20</td>
+    <td>always</td>
+    <td>Already AILang; framebuffer + evdev</td>
+  </tr>
+  <tr>
+    <td>input_server</td>
+    <td>Merged into display.x</td>
+    <td>&mdash;</td>
+    <td>&mdash;</td>
+    <td>AOS display server handles evdev directly</td>
+  </tr>
+  <tr>
+    <td>debug_server</td>
+    <td>Not needed</td>
+    <td>&mdash;</td>
+    <td>&mdash;</td>
+    <td>Linux has ptrace/core dumps natively</td>
+  </tr>
+  <tr>
+    <td>syslog_daemon</td>
+    <td>Not needed</td>
+    <td>&mdash;</td>
+    <td>&mdash;</td>
+    <td>Linux kernel log + syslog already exist</td>
+  </tr>
+  <tr>
+    <td>net_server</td>
+    <td>Not needed</td>
+    <td>&mdash;</td>
+    <td>&mdash;</td>
+    <td>Linux kernel handles networking natively; Init does DHCP</td>
+  </tr>
+  <tr>
+    <td>media_server</td>
+    <td>Renku media_server or PipeWire</td>
+    <td>30</td>
+    <td>always</td>
+    <td>Depends on audio strategy; ALSA direct is simplest</td>
+  </tr>
+  <tr>
+    <td>notification_server</td>
+    <td>Renku notification server</td>
+    <td>40</td>
+    <td>on-failure</td>
+    <td>Lightweight; can be on-demand once feature added</td>
+  </tr>
+  <tr>
+    <td>package_daemon</td>
+    <td>Package manager service</td>
+    <td>50</td>
+    <td>on-failure</td>
+    <td>AOS already has packages table in schema</td>
+  </tr>
+  <tr>
+    <td>mount_server</td>
+    <td>Not needed</td>
+    <td>&mdash;</td>
+    <td>&mdash;</td>
+    <td>Init handles mounts; udisks2 for hotplug if needed</td>
+  </tr>
+  <tr>
+    <td>Tracker</td>
+    <td>tracker.x (AOS file manager)</td>
+    <td>60</td>
+    <td>always</td>
+    <td>Already in AOS config</td>
+  </tr>
+  <tr>
+    <td>Deskbar</td>
+    <td>deskbar.x (AOS taskbar)</td>
+    <td>60</td>
+    <td>always</td>
+    <td>Already in AOS config</td>
+  </tr>
+</table>
+</div>
+
+<p>Insert into the AOS <code>services</code> table to register each. The service daemon discovers and launches them automatically.</p>
+
+<h2 id="gaps">6. Gap Analysis</h2>
+
+<h3>Gaps that must be closed</h3>
+
+<div class="overflow-x">
+<table>
+  <tr><th>Gap</th><th>Effort</th><th>Approach</th></tr>
+  <tr>
+    <td><strong>Dependency resolution</strong><br><code>depends_on</code> column exists but ServiceDaemon ignores it</td>
+    <td><span class="tag tag-good">small</span><br>~50 lines</td>
+    <td>Topological sort on the <code>depends_on</code> adjacency list before launch. Already have priority ordering &mdash; layer dependency constraints on top.</td>
+  </tr>
+  <tr>
+    <td><strong>Readiness notification</strong><br>Service is "running" the instant fork returns, before it listens</td>
+    <td><span class="tag tag-warn">medium</span><br>~100 lines</td>
+    <td>Add a readiness protocol: service writes to a Unix socket or PG row when ready. ServiceDaemon polls or selects. Dependent services wait for readiness, not just fork.</td>
+  </tr>
+  <tr>
+    <td><strong>Shutdown sequencing</strong><br>Init watchdog loops forever; no graceful shutdown path</td>
+    <td><span class="tag tag-warn">medium</span><br>~80 lines</td>
+    <td>Handle SIGTERM in watchdog: set <code>running=0</code>, send SIGTERM to children in reverse priority, wait with timeout, SIGKILL stragglers, sync, reboot/halt.</td>
+  </tr>
+  <tr>
+    <td><strong><code>run_as</code> enforcement</strong><br>Column exists but ServiceDaemon launches everything as root</td>
+    <td><span class="tag tag-good">small</span><br>~20 lines</td>
+    <td>In <code>Svc_Launch</code>, if run_as != "root": look up uid/gid, setgid/setuid in child before execve. Init already does this for PostgreSQL.</td>
+  </tr>
+  <tr>
+    <td><strong>Environment variable passing</strong><br><code>env_vars</code> column exists but not used</td>
+    <td><span class="tag tag-good">small</span><br>~30 lines</td>
+    <td>Parse env_vars string into envp array in Svc_Launch, pass to execve.</td>
+  </tr>
+</table>
+</div>
+
+<h3>Gaps that are nice-to-have (phase 2)</h3>
+
+<div class="overflow-x">
+<table>
+  <tr><th>Gap</th><th>Effort</th><th>Notes</th></tr>
+  <tr>
+    <td>On-demand launch (socket activation)</td>
+    <td><span class="tag tag-warn">medium</span></td>
+    <td>Create listening socket, pass fd to service on first connection. Useful for print_server, midi_server equivalents.</td>
+  </tr>
+  <tr>
+    <td>Conditional launch</td>
+    <td><span class="tag tag-good">small</span></td>
+    <td>Add a <code>condition</code> column: SQL expression evaluated before launch. PG-native &mdash; just run the query.</td>
+  </tr>
+  <tr>
+    <td>Event-triggered launch</td>
+    <td><span class="tag tag-warn">medium</span></td>
+    <td>inotify/netlink listeners in service daemon. Fire services on specific events.</td>
+  </tr>
+  <tr>
+    <td>Multi-user sessions</td>
+    <td><span class="tag tag-bad">large</span></td>
+    <td>Not needed for single-user Renku initially. Haiku's model is per-user launch_daemon instances.</td>
+  </tr>
+  <tr>
+    <td>Exponential backoff on restart</td>
+    <td><span class="tag tag-good">small</span></td>
+    <td>Currently fixed 500ms loop. Add increasing delay based on restart_count.</td>
+  </tr>
+</table>
+</div>
+
+<h2 id="plan">7. Implementation Sequence</h2>
+
+<ol class="seq-list">
+  <li><strong>Fork AOS init for Renku.</strong> Copy Init.ailang + ServiceDaemon.ailang + Schema.ailang to <code>~/RenkuOS/init/</code>. Remove AOS-specific paths (Chrome/Grok sandboxes). Update default paths for Renku layout.</li>
+  <li><strong>Wire dependency resolution.</strong> Parse <code>depends_on</code> in ServiceDaemon, topological sort the launch order, error on cycles. This is prerequisite for Renku services that depend on registrar/display.</li>
+  <li><strong>Add run_as + env_vars enforcement.</strong> Two small additions to <code>Svc_Launch</code>. Required for services that shouldn't run as root.</li>
+  <li><strong>Populate services table.</strong> INSERT rows for Renku system services (registrar, display, media, notification, package, tracker, deskbar) with correct priorities, dependencies, restart policies.</li>
+  <li><strong>Add readiness notification.</strong> Define readiness protocol (Unix socket write or PG row). Update ServiceDaemon to gate dependent launches on readiness, not just fork. Registrar and display server are the critical path.</li>
+  <li><strong>Add shutdown sequencing.</strong> Handle SIGTERM/SIGINT in Init watchdog. Reverse-priority SIGTERM, timeout, SIGKILL, sync, reboot.</li>
+  <li><strong>Test in QEMU.</strong> Boot Renku with the new init, verify full service launch chain, kill services to test restart, test shutdown.</li>
+</ol>
+
+<h2 id="verdict">8. Verdict</h2>
+
+<div class="verdict">
+<strong>AOS Init is the right foundation for Renku's init system.</strong>
+</div>
+
+<p>Porting Haiku's launch_daemon to Linux would require rewriting its entire IPC layer (BServer/BMessage/ports), its process model (teams &rarr; PIDs), and its kernel interface (private syscalls). That's effectively a full rewrite of 7,469 lines of C++ &mdash; and you'd still need to build PID 1 responsibilities from scratch because Haiku's launch_daemon doesn't handle them.</p>
+
+<p>AOS Init already does everything PID 1 needs on Linux: filesystem mounts, kernel module loading, network setup, service supervision, and child reaping. The service daemon's PG-backed registry is more flexible than Haiku's static config files &mdash; services can be added, removed, and reconfigured at runtime via SQL, and status is queryable by any tool that speaks PostgreSQL.</p>
+
+<p>The five must-close gaps (dependency resolution, readiness notification, shutdown sequencing, run_as, env_vars) total roughly 280 lines of AILang. The schema columns for three of them already exist. This is a week of work, not a month.</p>
+
+<p>The PostgreSQL dependency is the one architectural tradeoff: services can't start before PG is ready (~3-5s into boot). For Renku this is acceptable because the display server and registrar are the critical path, and they need the schema anyway. If PG-free boot becomes a requirement later, Init's pre-PG service list (sshd, network) shows the pattern for a fallback static launch phase.</p>
+
+<div class="footnote">
+  Analysis date: December 2026. Source trees: <code>~/Ailang-OS/</code> (AOS init), <code>~/Haiku-Linux-bridge/downloads/haiku_sources/src/servers/launch/</code> (Haiku launch_daemon). All line counts from <code>wc -l</code> on source files.
+</div>

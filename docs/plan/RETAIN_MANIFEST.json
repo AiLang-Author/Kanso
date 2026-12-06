@@ -1,0 +1,10 @@
+[
+  "key_subsystems",
+  "src/system/libroot/os/Architecture.cpp",
+  "src/system/libroot/os/PathBuffer.h",
+  "src/system/libroot/os/driver_settings.cpp",
+  "src/system/libroot/os/parsedate.cpp",
+  "src/system/libroot/os/stack_protector.cpp",
+  "total_files",
+  "total_lines"
+]

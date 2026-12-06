@@ -1,0 +1,424 @@
+{
+  "agent": "messaging-ipc",
+  "analysis_date": "2026-12-05",
+  "source_root": "~/Haiku-Linux-bridge/downloads/haiku_sources",
+
+  "verified_counts": {
+    "port_consumer_files_outside_transport": 46,
+    "port_call_sites_outside_transport": 186,
+    "port_call_sites_in_transport": 4,
+    "bmessage_consumer_files": 1591,
+    "bmessenger_kit_consumer_files": 128,
+    "blooper_subclass_count": 23,
+    "serverlink_consumer_files": 6,
+    "portlink_consumer_files": 25,
+    "app_server_protocol_codes": 276,
+    "registrar_protocol_codes": 97
+  },
+
+  "key_finding": "Port usage is NOT fully encapsulated. 46 files with 186 call sites use ports directly, outside the ServerLink/PortLink transport abstraction. The transport encapsulates only the app_server rendering protocol (4 call sites in LinkSender.cpp + LinkReceiver.cpp). BMessage._SendMessage, BLooper.ReadRawFromPort, and all media/debug/registrar servers use ports directly.",
+
+  "port_consumer_classification": {
+    "app_framework_core": {
+      "files": [
+        "src/kits/app/Application.cpp",
+        "src/kits/app/AppMisc.cpp",
+        "src/kits/app/DesktopLink.cpp",
+        "src/kits/app/LaunchRoster.cpp",
+        "src/kits/app/Looper.cpp",
+        "src/kits/app/Message.cpp",
+        "src/kits/app/Roster.cpp",
+        "src/kits/interface/Window.cpp"
+      ],
+      "count": 8,
+      "action": "rewrite_port_to_socket",
+      "notes": "These ARE the BMessage/BLooper transport layer. BLooper reads messages via read_port_etc on its fMsgPort. BMessage._SendMessage flattens and writes via write_port_etc. BMessenger is a (team_id, port_id, handler_token) triple. All must be reimplemented on sockets."
+    },
+    "app_server_internals": {
+      "files": [
+        "src/servers/app/DelayedMessage.cpp",
+        "src/servers/app/Desktop.cpp",
+        "src/servers/app/drawing/interface/virtual/DWindowHWInterface.cpp",
+        "src/servers/app/drawing/interface/virtual/ViewHWInterface.cpp",
+        "src/servers/app/EventStream.cpp",
+        "src/servers/app/ServerApp.cpp",
+        "src/servers/app/ServerWindow.cpp",
+        "src/servers/app/TestServerLoopAdapter.cpp"
+      ],
+      "count": 8,
+      "action": "rewrite_with_app_server_migration",
+      "notes": "app_server uses ports for internal message dispatch and DelayedMessage wakeups. These get replaced when the app_server moves to the new transport."
+    },
+    "media_kit": {
+      "files": [
+        "src/kits/media/DataExchange.cpp",
+        "src/kits/media/DormantNodeManager.cpp",
+        "src/kits/media/MediaEventLooper.cpp",
+        "src/kits/media/MediaNode.cpp",
+        "src/kits/media/MediaRoster.cpp",
+        "src/kits/media/PortPool.cpp",
+        "src/kits/media/TimeSource.cpp",
+        "src/kits/media/TimeSourceObject.cpp",
+        "src/kits/midi2/MidiLocalConsumer.cpp",
+        "src/kits/midi2/MidiLocalProducer.cpp",
+        "src/servers/media_addon/MediaAddonServer.cpp",
+        "src/servers/media_addon/SystemTimeSource.cpp",
+        "src/servers/media/media_server.cpp",
+        "src/apps/codycam/CodyCam.cpp",
+        "src/apps/cortex/addons/LoggingConsumer/LogWriter.cpp",
+        "src/apps/cortex/NodeManager/NodeGroup.cpp",
+        "src/apps/cortex/NodeManager/NodeSyncThread.cpp"
+      ],
+      "count": 17,
+      "action": "defer_or_replace_entirely",
+      "notes": "Media Kit uses ports as a realtime IPC mechanism with direct binary protocol (not BMessage). This is a separate IPC contract from BMessage/ServerLink. Media Kit likely gets reworked or replaced for Linux audio (ALSA/PipeWire). These ports become Unix domain sockets or shared-memory rings with eventfd notification."
+    },
+    "debug_infrastructure": {
+      "files": [
+        "src/kits/debug/DebugLooper.cpp",
+        "src/kits/debug/debug_support.cpp",
+        "src/kits/debug/TeamDebugger.cpp",
+        "src/kits/debugger/debugger_interface/local/LocalDebuggerInterface.cpp",
+        "src/kits/debugger/target_host_interface/local/LocalTargetHostInterface.cpp",
+        "src/servers/debug/DebugServer.cpp"
+      ],
+      "count": 6,
+      "action": "delete",
+      "notes": "Linux has ptrace, core dumps, and GDB natively. Haiku debugger infrastructure not needed."
+    },
+    "system_services": {
+      "files": [
+        "src/servers/input/InputServer.cpp",
+        "src/servers/launch/Job.cpp",
+        "src/servers/launch/LaunchDaemon.cpp",
+        "src/servers/registrar/AuthenticationManager.cpp",
+        "src/servers/registrar/TRoster.cpp",
+        "src/servers/syslog_daemon/SyslogDaemon.cpp",
+        "src/kits/tracker/FSUtils.cpp"
+      ],
+      "count": 7,
+      "action": "mixed",
+      "notes": "InputServer replaced by AOS evdev. LaunchDaemon replaced by AOS init. Registrar needs port-to-socket rewrite. SyslogDaemon replaced by Linux syslog. Tracker FSUtils needs port removed (used for error reporting from load_image)."
+    }
+  },
+
+  "bmessage_delivery_paths": {
+    "local_same_process": {
+      "mechanism": "Direct queue enqueue via BDirectMessageTarget, no serialization",
+      "linux_equivalent": "Same — direct enqueue. No change needed."
+    },
+    "large_messages_over_10_pages": {
+      "mechanism": "_kern_transfer_area: creates shared memory area, transfers ownership to target team",
+      "linux_equivalent": "memfd_create + SCM_RIGHTS fd passing over Unix socket, or shm_open with fd transfer"
+    },
+    "normal_cross_process": {
+      "mechanism": "BMessage::Flatten to buffer, write_port_etc(port, kPortMessageCode, buffer, size)",
+      "linux_equivalent": "BMessage::Flatten to buffer, sendmsg() on Unix domain socket with length prefix"
+    }
+  },
+
+  "transport_contract": {
+    "overview": "Two-layer replacement: (1) BMessage/BLooper layer replaces ports with Unix domain sockets for general app-to-app and app-to-server messaging, (2) ServerLink/PortLink layer replaces ports with a dedicated Unix domain socket connection for the app_server rendering protocol.",
+
+    "layer1_bmessage_transport": {
+      "mechanism": "Unix domain sockets (SOCK_STREAM) with length-prefixed framing",
+      "endpoint_model": "BMessenger becomes (pid, socket_path_or_fd, handler_token). Each BLooper opens a listening Unix domain socket instead of a port. BMessenger holds a connected fd or socket path.",
+      "endpoint_discovery": {
+        "app_server": "/run/renku/app_server.sock",
+        "registrar": "/run/renku/registrar.sock",
+        "per_app": "/run/renku/apps/<pid>.sock or abstract namespace @renku.app.<pid>",
+        "mechanism": "Well-known paths for system servers. Per-app sockets registered with registrar on startup."
+      },
+      "message_framing": {
+        "header": "4-byte message code + 4-byte payload length (network byte order)",
+        "payload": "BMessage::Flatten() output (unchanged wire format)",
+        "notes": "Preserves existing BMessage serialization. Only the transport changes."
+      },
+      "large_message_transfer": {
+        "threshold": "Messages over 40KB (10 pages)",
+        "mechanism": "memfd_create for anonymous shared memory, pass fd via SCM_RIGHTS ancillary data",
+        "replaces": "_kern_transfer_area"
+      },
+      "ordering": "Per-connection FIFO (TCP-like stream socket guarantees this)",
+      "backpressure": "SO_SNDBUF + blocking write. Sender blocks when receiver's buffer is full.",
+      "reply_correlation": {
+        "synchronous": "BMessage::SendReply uses a dedicated reply socket (replaces reply port)",
+        "pattern": "Sender creates socketpair, sends one end via SCM_RIGHTS with the request, reads reply from retained end",
+        "cached_reply_sockets": "Pool of 3 pre-created socketpairs (matches existing sReplyPorts[3] pool in Message.cpp)"
+      },
+      "credentials": "SO_PEERCRED on accepted connections for uid/gid/pid verification",
+      "fd_transfer": "SCM_RIGHTS ancillary data for passing file descriptors (shared memory, reply sockets)",
+      "timeout": "SO_RCVTIMEO/SO_SNDTIMEO for _etc variants (replaces B_RELATIVE_TIMEOUT on port ops)"
+    },
+
+    "layer2_serverlink_transport": {
+      "mechanism": "Dedicated Unix domain socket connection (SOCK_STREAM)",
+      "endpoint": "/run/renku/app_server.sock",
+      "protocol": "Unchanged ServerLink protocol: StartMessage(code) → Attach(data) → Flush() / GetNextMessage(&code) → Read(&data)",
+      "implementation": "Rewrite LinkSender::Flush to sendmsg(), LinkReceiver::ReadFromPort to recvmsg(). Buffer management unchanged.",
+      "fd_transfer": "SCM_RIGHTS for bitmap area descriptors (replaces clone_area)",
+      "consumer_impact": "Zero changes to the 25 PortLink consumer files — they use the ServerLink/PortLink API, not raw ports",
+      "call_sites_changed": 4
+    }
+  },
+
+  "blooper_subclasses": [
+    {"file": "src/apps/diskprobe/ProbeView.cpp", "renku_relevant": false},
+    {"file": "src/apps/diskusage/Scanner.h", "renku_relevant": false},
+    {"file": "src/apps/installer/WorkerThread.h", "renku_relevant": true},
+    {"file": "src/apps/mandelbrot/FractalEngine.h", "renku_relevant": false},
+    {"file": "src/apps/mediaplayer/media_node_framework/PlaybackManager.h", "renku_relevant": false},
+    {"file": "src/apps/mediaplayer/playlist/PlaylistWindow.h", "renku_relevant": false},
+    {"file": "src/apps/softwareupdater/WorkingLooper.h", "renku_relevant": false},
+    {"file": "src/kits/debugger/controllers/DebugReportGenerator.h", "renku_relevant": false},
+    {"file": "src/kits/device/USBRoster.cpp", "renku_relevant": false},
+    {"file": "src/kits/midi2/MidiRosterLooper.h", "renku_relevant": false},
+    {"file": "src/kits/network/libnetapi/NetworkDevice.cpp", "renku_relevant": false},
+    {"file": "src/kits/tracker/FSClipboard.h", "renku_relevant": true},
+    {"file": "src/kits/tracker/Tracker.cpp", "renku_relevant": true},
+    {"file": "src/kits/tracker/TrashWatcher.h", "renku_relevant": true},
+    {"file": "src/servers/app/font/GlobalFontManager.h", "renku_relevant": true},
+    {"file": "src/servers/app/ScreenManager.h", "renku_relevant": true},
+    {"file": "src/servers/bluetooth/DeviceManager.h", "renku_relevant": false},
+    {"file": "src/servers/index/AnalyserDispatcher.h", "renku_relevant": false},
+    {"file": "src/servers/index/VolumeWatcher.h", "renku_relevant": false},
+    {"file": "src/servers/midi/DeviceWatcher.h", "renku_relevant": false},
+    {"file": "src/servers/net/AutoconfigLooper.h", "renku_relevant": false},
+    {"file": "src/servers/registrar/MIMEManager.h", "renku_relevant": true},
+    {"file": "src/servers/registrar/ShutdownProcess.h", "renku_relevant": true}
+  ],
+
+  "tasks": [
+    {
+      "id": "IPC-001",
+      "title": "Implement socket-based BLooper message dispatch",
+      "milestone": "M3",
+      "prerequisites": ["RT-001"],
+      "source_paths": [
+        "src/kits/app/Looper.cpp",
+        "src/kits/app/Application.cpp"
+      ],
+      "effort_days": 5,
+      "description": "Replace BLooper::ReadRawFromPort (read_port_etc on fMsgPort) with recvmsg on a Unix domain socket. Replace port_buffer_size_etc with poll/select. Create listening socket in BLooper constructor instead of create_port. Each BLooper gets a Unix socket endpoint.",
+      "acceptance": "BLooper::MessageReceived dispatches messages received over Unix domain socket. BLooper::PostMessage sends via connected socket. Existing BLooper subclasses work without modification.",
+      "files_changed": ["src/kits/app/Looper.cpp"],
+      "contracts_required": ["socket endpoint naming convention", "message framing format"]
+    },
+    {
+      "id": "IPC-002",
+      "title": "Implement socket-based BMessage::_SendMessage",
+      "milestone": "M3",
+      "prerequisites": ["IPC-001"],
+      "source_paths": [
+        "src/kits/app/Message.cpp"
+      ],
+      "effort_days": 4,
+      "description": "Replace write_port_etc in BMessage::_SendMessage and _SendFlattenedMessage with sendmsg on Unix domain socket. Replace reply port pool (sReplyPorts[3]) with socketpair pool. Replace _kern_transfer_area path with memfd_create + SCM_RIGHTS for large messages. Local same-process path unchanged.",
+      "acceptance": "BMessage::SendMessage delivers to remote BLooper via socket. SendReply works via socketpair-based reply channel. Messages over 40KB use fd-passing.",
+      "files_changed": ["src/kits/app/Message.cpp"],
+      "contracts_required": ["message framing format", "large message fd-passing protocol"]
+    },
+    {
+      "id": "IPC-003",
+      "title": "Reimplement BMessenger on socket endpoints",
+      "milestone": "M3",
+      "prerequisites": ["IPC-001"],
+      "source_paths": [
+        "headers/os/app/Messenger.h",
+        "headers/private/app/MessengerPrivate.h",
+        "src/kits/app/Messenger.cpp"
+      ],
+      "effort_days": 3,
+      "description": "Replace BMessenger's (team_id, port_id, handler_token) with (pid_t, socket_fd_or_path, handler_token). fPort becomes fSocketFd. fTeam becomes fPid. find_port lookups replaced by socket path resolution via registrar or well-known paths.",
+      "acceptance": "BMessenger targets remote processes by socket. BMessenger::IsValid, Team(), SendMessage all work. Serialization (for passing BMessenger in BMessage) includes socket path.",
+      "files_changed": ["src/kits/app/Messenger.cpp", "headers/os/app/Messenger.h", "headers/private/app/MessengerPrivate.h"],
+      "contracts_required": ["endpoint discovery protocol"]
+    },
+    {
+      "id": "IPC-004",
+      "title": "Reimplement LinkSender/LinkReceiver on Unix sockets",
+      "milestone": "M5",
+      "prerequisites": ["IPC-001"],
+      "source_paths": [
+        "src/kits/app/LinkSender.cpp",
+        "src/kits/app/LinkReceiver.cpp"
+      ],
+      "effort_days": 2,
+      "description": "Replace 4 port call sites: LinkSender::Flush write_port → sendmsg, LinkReceiver::ReadFromPort read_port → recvmsg. Buffer management and message batching logic unchanged. Connection established via connect() to /run/renku/app_server.sock instead of find_port(SERVER_PORT_NAME).",
+      "acceptance": "Existing PortLink/ServerLink consumers (25 files) work without modification. App-server protocol messages flow over socket.",
+      "files_changed": ["src/kits/app/LinkSender.cpp", "src/kits/app/LinkReceiver.cpp"],
+      "contracts_required": ["app_server socket path"]
+    },
+    {
+      "id": "IPC-005",
+      "title": "Implement endpoint discovery service",
+      "milestone": "M3",
+      "prerequisites": ["IPC-003"],
+      "source_paths": [
+        "src/kits/app/AppMisc.cpp",
+        "src/kits/app/Roster.cpp",
+        "src/kits/app/LaunchRoster.cpp"
+      ],
+      "effort_days": 3,
+      "description": "Replace find_port(SERVER_PORT_NAME), find_port(B_REGISTRAR_PORT_NAME), find_port(B_LAUNCH_DAEMON_PORT_NAME) with well-known Unix socket paths under /run/renku/. AppMisc.cpp get_app_server_port becomes connect to /run/renku/app_server.sock. Roster.cpp roster port becomes /run/renku/registrar.sock. Per-application endpoints registered with registrar on BApplication construction.",
+      "acceptance": "Applications discover system servers by socket path. No port-based discovery. BRoster connects to registrar via socket.",
+      "files_changed": ["src/kits/app/AppMisc.cpp", "src/kits/app/Roster.cpp", "src/kits/app/LaunchRoster.cpp"],
+      "contracts_required": ["socket path naming convention"]
+    },
+    {
+      "id": "IPC-006",
+      "title": "Port removal from app_server internals",
+      "milestone": "M5",
+      "prerequisites": ["IPC-004"],
+      "source_paths": [
+        "src/servers/app/ServerApp.cpp",
+        "src/servers/app/ServerWindow.cpp",
+        "src/servers/app/Desktop.cpp",
+        "src/servers/app/DelayedMessage.cpp",
+        "src/servers/app/EventStream.cpp",
+        "src/servers/app/TestServerLoopAdapter.cpp"
+      ],
+      "effort_days": 5,
+      "description": "Replace create_port/delete_port in ServerApp and ServerWindow with socket accept. Replace DelayedMessage port-based wakeup with timerfd or eventfd. Replace EventStream port operations with epoll-based event multiplexing. These are internal to the app_server, not public API.",
+      "acceptance": "app_server accepts client connections via listening socket. Per-client ServerApp/ServerWindow communicate via accepted socket fds. No port APIs remain.",
+      "files_changed": ["src/servers/app/ServerApp.cpp", "src/servers/app/ServerWindow.cpp", "src/servers/app/Desktop.cpp", "src/servers/app/DelayedMessage.cpp", "src/servers/app/EventStream.cpp"],
+      "contracts_required": ["app_server connection lifecycle"]
+    },
+    {
+      "id": "IPC-007",
+      "title": "Port removal from registrar",
+      "milestone": "M7",
+      "prerequisites": ["IPC-003", "IPC-005"],
+      "source_paths": [
+        "src/servers/registrar/TRoster.cpp",
+        "src/servers/registrar/AuthenticationManager.cpp"
+      ],
+      "effort_days": 3,
+      "description": "TRoster.cpp creates ports for registered applications — replace with per-app socket registration. AuthenticationManager.cpp uses write_port for auth replies — replace with socket reply. Registrar listens on /run/renku/registrar.sock.",
+      "acceptance": "Application registration, launch, and activation work via socket-based registrar. 97 registrar protocol codes operate over sockets.",
+      "files_changed": ["src/servers/registrar/TRoster.cpp", "src/servers/registrar/AuthenticationManager.cpp"],
+      "contracts_required": ["registrar protocol over sockets"]
+    },
+    {
+      "id": "IPC-008",
+      "title": "Delete debug infrastructure port consumers",
+      "milestone": "M8",
+      "prerequisites": [],
+      "source_paths": [
+        "src/kits/debug/DebugLooper.cpp",
+        "src/kits/debug/debug_support.cpp",
+        "src/kits/debug/TeamDebugger.cpp",
+        "src/kits/debugger/debugger_interface/local/LocalDebuggerInterface.cpp",
+        "src/kits/debugger/target_host_interface/local/LocalTargetHostInterface.cpp",
+        "src/servers/debug/DebugServer.cpp"
+      ],
+      "effort_days": 0.5,
+      "description": "Delete entire Haiku debug infrastructure (6 files, plus debug server). Linux ptrace/coredumps/GDB replace it.",
+      "acceptance": "Files deleted. No compilation references remain.",
+      "files_changed": [],
+      "files_deleted": [
+        "src/kits/debug/DebugLooper.cpp",
+        "src/kits/debug/debug_support.cpp",
+        "src/kits/debug/TeamDebugger.cpp",
+        "src/kits/debugger/",
+        "src/servers/debug/"
+      ],
+      "contracts_required": []
+    },
+    {
+      "id": "IPC-009",
+      "title": "Design media kit IPC replacement",
+      "milestone": "M10",
+      "prerequisites": ["IPC-001"],
+      "source_paths": [
+        "src/kits/media/DataExchange.cpp",
+        "src/kits/media/MediaNode.cpp",
+        "src/kits/media/MediaRoster.cpp",
+        "src/kits/media/PortPool.cpp",
+        "src/servers/media/media_server.cpp"
+      ],
+      "effort_days": 8,
+      "description": "Media Kit uses ports as a realtime IPC mechanism with direct binary protocol (not BMessage serialization). 17 files, 50+ call sites. Options: (a) rewrite on Unix sockets with shared-memory ring buffers for media data, (b) replace with PipeWire/ALSA integration, (c) defer media kit entirely for initial bring-up. Recommend option (c) for M6, then (a) or (b) for M10.",
+      "acceptance": "Media playback and recording work on Linux. Node-based media routing functional.",
+      "files_changed": ["src/kits/media/*.cpp", "src/servers/media/*.cpp"],
+      "contracts_required": ["media IPC protocol", "audio backend selection"]
+    },
+    {
+      "id": "IPC-010",
+      "title": "Port removal from Tracker FSUtils",
+      "milestone": "M7",
+      "prerequisites": ["IPC-002"],
+      "source_paths": ["src/kits/tracker/FSUtils.cpp"],
+      "effort_days": 1,
+      "description": "FSUtils.cpp creates a temporary port for receiving errors from load_image. Replace with pipe or socketpair: fork, child writes error to pipe, parent reads.",
+      "acceptance": "Tracker file operations report errors correctly without ports.",
+      "files_changed": ["src/kits/tracker/FSUtils.cpp"],
+      "contracts_required": []
+    },
+    {
+      "id": "IPC-011",
+      "title": "Replace input_server port communication",
+      "milestone": "M6",
+      "prerequisites": ["IPC-004"],
+      "source_paths": ["src/servers/input/InputServer.cpp"],
+      "effort_days": 2,
+      "description": "InputServer uses ports for event loop wakeup and app_server communication. If Renku uses AOS evdev-based input (merged into display server), this file is deleted. If retaining InputServer, replace 7 port call sites with eventfd for wakeup and socket for app_server connection.",
+      "acceptance": "Input events reach app_server without port APIs. Or: InputServer deleted, AOS input handling confirmed.",
+      "files_changed": ["src/servers/input/InputServer.cpp"],
+      "contracts_required": ["input server architecture decision"]
+    }
+  ],
+
+  "task_dependency_edges": [
+    ["IPC-001", "IPC-002"],
+    ["IPC-001", "IPC-003"],
+    ["IPC-001", "IPC-004"],
+    ["IPC-003", "IPC-005"],
+    ["IPC-004", "IPC-006"],
+    ["IPC-003", "IPC-007"],
+    ["IPC-005", "IPC-007"],
+    ["IPC-002", "IPC-010"],
+    ["IPC-004", "IPC-011"],
+    ["IPC-001", "IPC-009"]
+  ],
+
+  "open_questions": [
+    {
+      "id": "IPC-Q1",
+      "question": "Should BLooper use one socket per looper (matching port-per-looper semantics) or multiplex through a per-process socket?",
+      "recommendation": "One socket per looper. Matches existing semantics, avoids multiplexing complexity, and each BLooper's thread blocks on its own recvmsg exactly as it blocked on read_port.",
+      "impact": "File descriptor usage: one fd per BLooper per process. Typical app has 2-5 loopers. Acceptable."
+    },
+    {
+      "id": "IPC-Q2",
+      "question": "Abstract namespace sockets (@renku.app.<pid>) vs filesystem sockets (/run/renku/apps/<pid>.sock)?",
+      "recommendation": "Filesystem sockets under /run/renku/. Visible for debugging (ls, strace), auto-cleaned on reboot (tmpfs). Abstract namespace sockets have no filesystem entry and are harder to audit.",
+      "impact": "Requires /run/renku/ directory creation in init (trivial addition to AOS Init)."
+    },
+    {
+      "id": "IPC-Q3",
+      "question": "Media Kit IPC strategy: port-to-socket rewrite vs PipeWire vs defer?",
+      "recommendation": "Defer for initial bring-up (M6). The 17 media files with 50+ port call sites are a large rework. Desktop can launch without media. Tackle in M10.",
+      "impact": "No audio until M10. Acceptable for initial graphical bring-up."
+    },
+    {
+      "id": "IPC-Q4",
+      "question": "BWindow creates its own port pair (send + receive) for the app_server connection. Should each BWindow get its own socket connection or share the app's connection?",
+      "recommendation": "Per-window socket connection, matching existing per-window port pair semantics. App_server already has per-ServerWindow dispatch.",
+      "impact": "More connections to app_server (one per window). Same as existing port count."
+    }
+  ],
+
+  "summary": {
+    "total_port_consumer_files": 48,
+    "transport_abstraction_files": 2,
+    "files_to_delete": 6,
+    "files_to_rewrite_core": 8,
+    "files_to_rewrite_app_server": 8,
+    "files_to_rewrite_services": 7,
+    "files_deferred_media": 17,
+    "total_effort_days": 36.5,
+    "critical_path": "IPC-001 → IPC-002 → IPC-003 → IPC-005 → IPC-007 (M3→M7, ~18 days)",
+    "serverlink_path": "IPC-001 → IPC-004 → IPC-006 (M3→M5, ~12 days)"
+  }
+}

@@ -1,0 +1,279 @@
+{
+  "agent": "filesystem-storage",
+  "analysis_date": "2026-12-05",
+  "source_root": "~/Haiku-Linux-bridge/downloads/haiku_sources",
+
+  "verified_counts": {
+    "bquery_files": 39,
+    "bquery_hits": 206,
+    "typed_attr_files_cpp_api": 139,
+    "typed_attr_files_c_api": 10,
+    "typed_attr_files_combined_unique": 146,
+    "typed_attr_hits_cpp_api": 1295,
+    "typed_attr_hits_c_api": 242,
+    "node_monitor_files": 65,
+    "node_monitor_hits": 130,
+    "fs_index_files": 18,
+    "package_kit_files": 197,
+    "bvolume_files": 109,
+    "mime_type_files": 55,
+    "note": "All counts are unique userland files only (src/kits src/servers src/apps src/preferences src/bin src/libs src/tools), excluding kernel filesystem drivers in src/add-ons/kernel/file_systems/"
+  },
+
+  "implementation_chain": {
+    "BNode_ReadAttr": "calls fs_read_attr() [src/kits/storage/Node.cpp:263]",
+    "fs_read_attr": "calls _kern_read_attr() [src/system/libroot/os/fs_attr.cpp:48]",
+    "_kern_read_attr": "Haiku-only kernel syscall — no Linux equivalent",
+    "conclusion": "The entire BNode attribute API bottlenecks through 6 _kern_* syscalls in fs_attr.cpp. Replace those 6 functions and all 146 consumer files work unchanged."
+  },
+
+  "feature_analysis": [
+    {
+      "feature": "typed_attributes",
+      "haiku_api": "BNode::ReadAttr/WriteAttr (C++), fs_read_attr/fs_write_attr (C)",
+      "consumer_count": 146,
+      "kernel_bottleneck": "_kern_read_attr, _kern_write_attr, _kern_stat_attr, _kern_remove_attr, _kern_open_attr, _kern_open_attr_dir — 6 functions in fs_attr.cpp",
+      "linux_equivalent": "Linux xattr (setxattr/getxattr/listxattr/removexattr)",
+      "gap": "Haiku attributes are typed (type_code) with arbitrary offset seek. Linux xattrs are untyped byte blobs with no offset support (read/write whole value). Haiku fs_read_attr ignores the type parameter already (see source comment). The type is stored by _kern_write_attr and returned by _kern_stat_attr.",
+      "minimum_viable": "Encode type_code as 4-byte prefix in xattr value. attr_info.type = first 4 bytes; attr_info.size = xattr size minus 4. fs_read_attr reads past prefix. fs_write_attr prepends type. fs_stat_attr reads prefix only. This preserves the full API contract.",
+      "alternative": "Use Linux xattr with 'user.haiku.' namespace prefix for all Haiku attributes. E.g. BNode::ReadAttr('BEOS:TYPE',...) → getxattr(fd, 'user.haiku.BEOS:TYPE', ...). Store type_code as first 4 bytes of value.",
+      "effort_days": 3,
+      "risk": "Linux xattr size limit is filesystem-dependent (ext4: 4KB per attr, total depends on inode size). Haiku attributes can be arbitrary size (backed by separate extents in BFS). Large attributes (thumbnails, icons) may exceed ext4 xattr limits. Fallback: store large attributes as sidecar files in a hidden directory.",
+      "files_modified": ["src/system/libroot/os/fs_attr.cpp"],
+      "files_upstream_unchanged": 146
+    },
+    {
+      "feature": "attribute_indexing_and_queries",
+      "haiku_api": "BQuery, fs_create_index/fs_stat_index/fs_open_index_dir",
+      "consumer_count": 49,
+      "subsystem_breakdown": {
+        "tracker": 12,
+        "mail": 13,
+        "music_collection": 4,
+        "storage_kit": 2,
+        "people": 2,
+        "query_tools": 5,
+        "other": 11
+      },
+      "linux_equivalent": "No native equivalent. Linux has no filesystem-level attribute indexing or query language.",
+      "gap": "BQuery runs BFS-level predicate queries across all files on a volume. This is a database query over file metadata. Linux filesystems do not support this.",
+      "minimum_viable_m7": "Tracker's Find panel (FindPanel.cpp, QueryPoseView.cpp, QueryContainerWindow.cpp) is the main query consumer. For M7, disable the Find panel and query views. Tracker can browse directories, open files, copy/move/delete without queries. Queries are a power-user feature, not required for basic file management.",
+      "minimum_viable_m10": "Implement query service backed by PostgreSQL or SQLite. Walk filesystem on boot/mount to populate index. Use inotify to maintain index incrementally. Reimplement BQuery to query the database instead of the filesystem. fs_create_index becomes CREATE INDEX in SQL.",
+      "effort_days_m7_stub": 1,
+      "effort_days_m10_full": 15,
+      "critical_for_desktop": false,
+      "critical_for_mail": true,
+      "note": "Mail app (12 files) is the heaviest query user after Tracker. Mail uses queries to find messages by sender/subject/date/flags. Without queries, the mail app is non-functional. Mail is not required for M7."
+    },
+    {
+      "feature": "node_monitoring",
+      "haiku_api": "watch_node() / stop_watching()",
+      "consumer_count": 65,
+      "subsystem_breakdown": {
+        "tracker": 15,
+        "launch_daemon": 4,
+        "storage_kit": 4,
+        "print_kit": 3,
+        "mail_app": 3,
+        "app_server": 2,
+        "registrar": 2,
+        "other": 32
+      },
+      "monitoring_flags_used": {
+        "B_WATCH_STAT": "file metadata changes (size, times, permissions)",
+        "B_WATCH_ATTR": "attribute changes",
+        "B_WATCH_NAME": "file rename/move",
+        "B_WATCH_DIRECTORY": "directory entry add/remove",
+        "B_WATCH_MOUNT": "volume mount/unmount",
+        "B_WATCH_INTERIM_STAT": "frequent stat updates (during write)",
+        "B_WATCH_CHILDREN": "recursive child monitoring",
+        "B_WATCH_ALL": "all events"
+      },
+      "linux_equivalent": "inotify (IN_MODIFY, IN_ATTRIB, IN_MOVED_FROM/TO, IN_CREATE, IN_DELETE, IN_CLOSE_WRITE). fanotify for recursive monitoring.",
+      "gap": "Haiku watch_node delivers events as BMessages to a BLooper. Linux inotify delivers events as read() on a file descriptor. The notification delivery mechanism is different. B_WATCH_ATTR on Linux requires watching IN_ATTRIB. B_WATCH_MOUNT requires /proc/mounts polling or mount namespace events.",
+      "minimum_viable": "Implement watch_node()/stop_watching() as a library that uses inotify internally and delivers synthetic BMessages to the requesting BLooper's message queue. Map: B_WATCH_NAME → IN_MOVED_FROM|IN_MOVED_TO, B_WATCH_STAT → IN_MODIFY|IN_ATTRIB, B_WATCH_DIRECTORY → IN_CREATE|IN_DELETE, B_WATCH_ATTR → IN_ATTRIB (fires on xattr changes on most filesystems).",
+      "effort_days": 8,
+      "risk": "inotify has per-user watch limit (default 8192, tunable). Tracker watches many directories. Must handle ENOSPC gracefully. fanotify FAN_UNLIMITED_MARKS requires CAP_SYS_ADMIN.",
+      "critical_for_m7": true,
+      "note": "Tracker uses node monitoring heavily (15 files) for live directory views. Without it, Tracker cannot update when files are added/removed/renamed. This IS required for M7."
+    },
+    {
+      "feature": "package_management",
+      "haiku_api": "BPackageKit, packagefs, BDaemonClient, BPackageManager",
+      "consumer_count": 197,
+      "linux_equivalent": "dpkg/apt, rpm, or custom. AOS already has a packages table in PostgreSQL schema.",
+      "gap": "Haiku packagefs is a union filesystem that mounts .hpkg files read-only over /system. This is deeply kernel-integrated. Linux has overlayfs but not the same activation model.",
+      "minimum_viable": "Delete all packagefs/hpkg infrastructure. Use native Linux package management (dpkg/apt for Debian-based, or custom packages backed by AOS PostgreSQL tables). The 197 consumer files are mostly the package kit library itself, HaikuDepot, Installer, and package_daemon — all Haiku-specific infrastructure that gets replaced, not ported.",
+      "effort_days": 0,
+      "action": "delete",
+      "note": "Package management is entirely replaceable infrastructure. AOS Schema.ailang already defines packages and applets tables."
+    },
+    {
+      "feature": "volume_roster",
+      "haiku_api": "BVolume, BVolumeRoster",
+      "consumer_count": 109,
+      "linux_equivalent": "/proc/mounts, statvfs(), getmntent()",
+      "gap": "BVolume wraps dev_t with methods like GetName(), GetIcon(), IsReadOnly(), IsPersistent(), GetRootDirectory(). BVolumeRoster enumerates mounted volumes and can watch_node for mount events.",
+      "minimum_viable": "Reimplement BVolume as a thin wrapper around statvfs() and /proc/mounts parsing. BVolumeRoster reads /proc/mounts. Volume::GetName() returns mount point basename or filesystem label from /dev/disk/by-label/.",
+      "effort_days": 4,
+      "critical_for_m7": true,
+      "note": "Tracker needs BVolume for the volume icons in the sidebar and for determining filesystem capabilities."
+    },
+    {
+      "feature": "mime_type_database",
+      "haiku_api": "BMimeType, update_mime_info, registrar MIME database",
+      "consumer_count": 55,
+      "linux_equivalent": "shared-mime-info (freedesktop.org), /usr/share/mime/, xdg-mime",
+      "gap": "Haiku stores MIME database as a directory hierarchy in /boot/system/data/mime_db/. Each type is a file with attributes describing the type. The registrar manages this. Linux uses shared-mime-info XML database with xdg-mime commands.",
+      "minimum_viable": "Reimplement BMimeType to read shared-mime-info. File type detection via libmagic or the existing xdg-mime infrastructure. Store per-file MIME type as 'user.haiku.BEOS:TYPE' xattr (same as typed_attributes strategy). The registrar's MIME management becomes a wrapper around shared-mime-info.",
+      "effort_days": 6,
+      "critical_for_m7": true,
+      "note": "Tracker needs MIME types for file icons and Open With menus. The registrar needs MIME for application signatures."
+    }
+  ],
+
+  "tasks": [
+    {
+      "id": "FS-001",
+      "title": "Reimplement fs_attr.cpp for Linux xattr backend",
+      "description": "Replace 6 _kern_* attribute syscall wrappers in fs_attr.cpp with Linux setxattr/getxattr/listxattr/removexattr calls. Encode Haiku type_code as 4-byte prefix in xattr value. Use 'user.haiku.' namespace prefix.",
+      "milestone": "M2",
+      "prerequisites": ["RT-001"],
+      "source_paths": ["src/system/libroot/os/fs_attr.cpp"],
+      "effort_days": 3,
+      "acceptance": "BNode::ReadAttr/WriteAttr round-trip typed attributes on ext4. attr_info.type preserved. fs_open_attr_dir/fs_read_attr_dir enumerates attributes. All 6 functions pass unit tests.",
+      "files_modified": 1,
+      "consumers_unblocked": 146,
+      "rollback": "Revert fs_attr.cpp to stub returning B_UNSUPPORTED"
+    },
+    {
+      "id": "FS-002",
+      "title": "Implement large-attribute sidecar fallback",
+      "description": "For attributes exceeding ext4 xattr size limit (~4KB), store in sidecar file at .<filename>.attrs/<attrname>. fs_read_attr checks xattr first, falls back to sidecar. fs_write_attr uses xattr for small values, sidecar for large.",
+      "milestone": "M6",
+      "prerequisites": ["FS-001"],
+      "source_paths": ["src/system/libroot/os/fs_attr.cpp"],
+      "effort_days": 2,
+      "acceptance": "BNode::WriteAttr succeeds with 1MB icon data. ReadAttr returns same data. Sidecar files are hidden from normal directory listings.",
+      "rollback": "Remove sidecar logic; large attrs return E2BIG"
+    },
+    {
+      "id": "FS-003",
+      "title": "Implement node monitoring via inotify",
+      "description": "Create NodeMonitorService that maps watch_node()/stop_watching() to inotify watches. Translate inotify events to B_NODE_MONITOR BMessages. Map flags: B_WATCH_NAME→IN_MOVED_*, B_WATCH_STAT→IN_MODIFY|IN_ATTRIB, B_WATCH_DIRECTORY→IN_CREATE|IN_DELETE. Run inotify epoll loop in dedicated thread. Deliver events to target BLooper message queues.",
+      "milestone": "M5",
+      "prerequisites": ["IPC-001", "RT-003"],
+      "source_paths": ["src/kits/storage/NodeMonitor.cpp", "src/kits/storage/PathMonitor.cpp"],
+      "effort_days": 8,
+      "acceptance": "Tracker shows real-time directory updates when files are created/deleted/renamed via terminal. watch_node with B_WATCH_DIRECTORY on /tmp triggers B_ENTRY_CREATED message when touch /tmp/test. Watch limit handles graceful degradation.",
+      "consumers_unblocked": 65,
+      "rollback": "watch_node returns B_OK but delivers no events (silent degradation)"
+    },
+    {
+      "id": "FS-004",
+      "title": "Reimplement BVolume/BVolumeRoster for Linux",
+      "description": "BVolume wraps statvfs() + /proc/mounts parsing. BVolumeRoster enumerates from /proc/mounts. Volume::GetName() reads filesystem label. BVolumeRoster::StartWatching() polls /proc/mounts or uses mount namespace notifications.",
+      "milestone": "M5",
+      "prerequisites": ["RT-001"],
+      "source_paths": ["src/kits/storage/Volume.cpp", "src/kits/storage/VolumeRoster.cpp"],
+      "effort_days": 4,
+      "acceptance": "BVolumeRoster enumerates all mounted filesystems. BVolume reports correct free space, read-only status. GetRootDirectory returns BDirectory for mount point.",
+      "consumers_unblocked": 109,
+      "rollback": "Return single root volume only"
+    },
+    {
+      "id": "FS-005",
+      "title": "Reimplement BMimeType for shared-mime-info",
+      "description": "BMimeType reads from /usr/share/mime/ (shared-mime-info database). File type detection uses libmagic or xdg-mime. Per-file MIME stored as user.haiku.BEOS:TYPE xattr (depends on FS-001). Registrar MIME management wraps update-mime-database.",
+      "milestone": "M6",
+      "prerequisites": ["FS-001", "FS-004"],
+      "source_paths": ["src/kits/storage/mime/", "src/servers/registrar/mime/"],
+      "effort_days": 6,
+      "acceptance": "BMimeType::GuessMimeType identifies common file types. BMimeType::GetIcon returns icons from shared-mime-info. Tracker shows correct file type icons.",
+      "consumers_unblocked": 55,
+      "rollback": "Return 'application/octet-stream' for all files"
+    },
+    {
+      "id": "FS-006",
+      "title": "Stub BQuery (M7 — disable query functionality)",
+      "description": "BQuery::Fetch returns B_UNSUPPORTED. FindPanel shows 'Queries not yet available' message. QueryPoseView disabled. fs_create_index is a no-op. This unblocks Tracker for M7 without implementing the full query engine.",
+      "milestone": "M7",
+      "prerequisites": [],
+      "source_paths": ["src/kits/storage/Query.cpp", "src/kits/tracker/FindPanel.cpp", "src/kits/tracker/QueryPoseView.cpp"],
+      "effort_days": 1,
+      "acceptance": "Tracker launches and browses directories without crash. Find menu item shows disabled message. No query-related crashes.",
+      "rollback": "N/A — this is already a stub"
+    },
+    {
+      "id": "FS-007",
+      "title": "Implement query engine backed by SQLite/PG",
+      "description": "Full BQuery implementation: index service walks filesystem, populates SQLite database with indexed attributes. inotify-based incremental updates. BQuery::Fetch translates predicate to SQL, returns matching entry_refs. fs_create_index creates database index. Live queries via inotify subscription.",
+      "milestone": "M10",
+      "prerequisites": ["FS-001", "FS-003"],
+      "source_paths": ["src/kits/storage/Query.cpp", "src/kits/storage/QueryPredicate.cpp", "src/servers/index/"],
+      "effort_days": 15,
+      "acceptance": "BQuery finds files by BEOS:TYPE attribute. Mail app query for unread messages returns correct results. Tracker Find panel works. Live queries update when matching files are created.",
+      "consumers_unblocked": 49,
+      "rollback": "Revert to FS-006 stub"
+    },
+    {
+      "id": "FS-008",
+      "title": "Delete Haiku package filesystem infrastructure",
+      "description": "Remove packagefs, hpkg tools, BPackageKit library, package_daemon server. Replace with native Linux package management. AOS PostgreSQL schema already has packages/applets tables for package tracking.",
+      "milestone": "M8",
+      "prerequisites": [],
+      "source_paths": [
+        "src/add-ons/kernel/file_systems/packagefs/",
+        "src/kits/package/",
+        "src/servers/package/",
+        "src/bin/package.cpp",
+        "src/bin/pkgman/"
+      ],
+      "effort_days": 2,
+      "acceptance": "Build succeeds without package kit. No packagefs references remain in bootable image.",
+      "files_deleted_estimate": 300,
+      "rollback": "Restore from git"
+    }
+  ],
+
+  "minimum_desktop_set": {
+    "required_for_m7": [
+      "FS-001: xattr-backed typed attributes (Tracker reads BEOS:TYPE, icons, thumbnails)",
+      "FS-003: node monitoring via inotify (Tracker live directory views)",
+      "FS-004: BVolume/BVolumeRoster (Tracker volume sidebar)",
+      "FS-005: BMimeType via shared-mime-info (Tracker file type icons)",
+      "FS-006: BQuery stub (disable Find panel gracefully)"
+    ],
+    "deferrable_to_m10": [
+      "FS-002: large attribute sidecar fallback (most attributes < 4KB)",
+      "FS-007: full query engine (power-user feature, mail app dependency)",
+      "Live query subscriptions",
+      "Attribute change monitoring via B_WATCH_ATTR → IN_ATTRIB (best-effort)"
+    ],
+    "deletable": [
+      "FS-008: entire Haiku package filesystem (packagefs, hpkg, BPackageKit, package_daemon)",
+      "BFS-specific filesystem code (kernel filesystem driver)",
+      "bootfs (Haiku-specific boot filesystem)",
+      "fs_shell (Haiku filesystem debugging tool)",
+      "netfs (Haiku network filesystem)"
+    ]
+  },
+
+  "architectural_summary": {
+    "key_insight": "The entire 146-file attribute API surface bottlenecks through 6 functions in fs_attr.cpp. Replacing those 6 functions (3 days of work) unblocks all attribute consumers without touching any of them.",
+    "second_insight": "Node monitoring (65 files, including 15 in Tracker) is the hardest required feature because it requires an event delivery mechanism that integrates with the BLooper message queue. This depends on the IPC agent (Agent 3) completing BMessage/BLooper.",
+    "third_insight": "BQuery (39 files) is NOT required for M7 desktop bring-up. Tracker works fine for directory browsing without queries. Queries are needed for Mail and Find panel (M10).",
+    "fourth_insight": "Package management (197 files) is entirely deletable — it's infrastructure that gets replaced by native Linux packaging, not ported.",
+    "tracker_dependency_profile": {
+      "total_files": 147,
+      "files_using_any_fs_feature": 36,
+      "percentage": "24.5%",
+      "breakdown": "22 attribute, 12 query, 15 monitoring (some overlap)"
+    },
+    "deskbar_dependency_profile": {
+      "total_files": 49,
+      "files_using_any_fs_feature": 1,
+      "note": "Only StatusView.cpp uses watch_node — for drag-and-drop replicant shelf monitoring. Deskbar is nearly filesystem-independent."
+    }
+  }
+}

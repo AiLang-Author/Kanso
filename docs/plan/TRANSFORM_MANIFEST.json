@@ -1,0 +1,9 @@
+[
+  "Init.ailang",
+  "Schema.ailang",
+  "ServiceDaemon.ailang",
+  "src/kits/app/Application.cpp",
+  "src/kits/app/Messenger.cpp",
+  "src/servers/app/AppServer.cpp",
+  "src/servers/registrar/AuthenticationManager.cpp"
+]

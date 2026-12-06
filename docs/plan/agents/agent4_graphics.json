@@ -1,0 +1,438 @@
+{
+  "agent": "graphics-input",
+  "analysis_date": "2026-12-05",
+  "source_root": "~/Haiku-Linux-bridge/downloads/haiku_sources",
+
+  "verified_counts": {
+    "app_server_files": 253,
+    "app_server_lines": 80403,
+    "interface_kit_files": 130,
+    "interface_kit_lines": 98519,
+    "input_server_files": 20,
+    "input_server_lines": 5598,
+    "painter_subsystem_lines": 12973,
+    "agg_library": true,
+    "server_protocol_message_codes": 280,
+    "kernel_dep_files_app_server": 25,
+    "kernel_dep_files_interface_kit": 18,
+    "kernel_dep_files_input_server": 5,
+    "kernel_dep_files_total": 48,
+    "area_api_hits_app_server": 18,
+    "sem_port_hits_app_server": 32,
+    "serverlink_consumer_files": 33,
+    "_kern_calls_app_server": 2,
+    "_kern_calls_detail": [
+      "_kern_get_safemode_option (1 hit, AccelerantHWInterface.cpp)",
+      "_kern_frame_buffer_update (1 hit, AccelerantHWInterface.cpp)"
+    ]
+  },
+
+  "architecture": {
+    "rendering_pipeline": [
+      "Client (BView draw calls)",
+      "-> ServerLink/PortLink (IPC, 33 files)",
+      "-> ServerWindow (4633 lines, dispatches AS_* protocol messages)",
+      "-> DrawingEngine (1517 lines, rendering orchestrator)",
+      "-> Painter (2322 lines, AGG-based software rasterizer)",
+      "-> RenderingBuffer (memory target)",
+      "-> HWInterface (display backend abstraction)"
+    ],
+    "hw_interface_backends": {
+      "AccelerantHWInterface": {
+        "lines": 1508,
+        "purpose": "Haiku accelerant driver interface (ioctl-based)",
+        "kernel_deps": ["_kern_get_safemode_option", "_kern_frame_buffer_update", "ioctl on driver fd"],
+        "renku_verdict": "REPLACE — this is the Haiku-specific display driver layer"
+      },
+      "ViewHWInterface": {
+        "lines": 801,
+        "purpose": "BWindow-hosted virtual display (TEST_MODE)",
+        "kernel_deps": ["BApplication", "BWindow — full Haiku app stack"],
+        "renku_verdict": "DELETE — test mode only, circular dependency"
+      },
+      "DWindowHWInterface": {
+        "lines": 465,
+        "purpose": "Direct window (clone of View variant)",
+        "renku_verdict": "DELETE"
+      },
+      "RemoteHWInterface": {
+        "lines": 1224,
+        "purpose": "Network-forwarded drawing commands",
+        "renku_verdict": "RETAIN — useful for remote desktop later"
+      },
+      "BitmapHWInterface": {
+        "lines": 200,
+        "purpose": "In-memory offscreen rendering",
+        "renku_verdict": "RETAIN — useful for offscreen composition"
+      }
+    },
+    "shared_memory": {
+      "mechanism": "ClientMemoryAllocator (420 lines) manages Haiku areas",
+      "purpose": "Client-server shared bitmaps — BBitmap backed by server-side ServerBitmap in shared memory",
+      "area_api_calls": {
+        "create_area": 4,
+        "clone_area": 1,
+        "delete_area": 9,
+        "resize_area": 1,
+        "area_for": 1,
+        "get_area_info": 1,
+        "set_area_protection": 1
+      },
+      "files_affected": ["ClientMemoryAllocator.cpp", "ServerApp.cpp", "Desktop.cpp", "DirectWindowInfo.cpp", "EventStream.cpp"]
+    },
+    "input_path": {
+      "haiku_model": "InputServer (separate BApplication process) -> port-based IPC -> app_server EventStream -> EventDispatcher -> Windows",
+      "kernel_deps_in_input_server": {
+        "create_sem": 1,
+        "clone_area": 1,
+        "create_port": 2,
+        "load_add_on": 1,
+        "unload_add_on": 2,
+        "_kern_get_safemode_option": 2,
+        "BApplication_base_class": true
+      }
+    },
+    "interface_kit_kernel_deps": {
+      "summary": "18 files, mostly snooze/find_thread for modal loops and clone_area in Bitmap.cpp",
+      "pattern": "Most widgets use snooze() for animation timing and find_thread()/sem for modal sync (Alert). These are mechanical replacements: snooze -> usleep, find_thread -> pthread_self, sem -> condvar/mutex.",
+      "bitmap_shared_memory": "Bitmap.cpp: clone_area to map server-allocated bitmap into client address space"
+    }
+  },
+
+  "rendering_backend": {
+    "current": "AccelerantHWInterface: opens Haiku accelerant driver via ioctl on /dev/graphics device, maps framebuffer via create_area, calls _kern_frame_buffer_update to push. Painter does all rendering in software via AGG into a RenderingBuffer (malloc'd memory), then HWInterface copies to front buffer.",
+    "phase1_target": "LinuxFBHWInterface: open /dev/fb0, mmap the framebuffer, implement HWInterface virtual methods. Painter and DrawingEngine remain unchanged — they draw to RenderingBuffer which is just a pointer+dimensions. The new backend only replaces how the buffer gets to the screen.",
+    "phase2_target": "LinuxDRMHWInterface: open /dev/dri/card0, use DRM/KMS ioctls for mode setting, GBM for buffer allocation. Mesa-backed if GPU acceleration desired. Same HWInterface API.",
+    "shared_memory_mechanism": {
+      "current": "Haiku areas (create_area/clone_area) — kernel-managed shared memory regions with area_id handles",
+      "target": "POSIX shm_open + mmap, or memfd_create + fd passing over Unix socket. ClientMemoryAllocator rewritten to allocate shm segments and pass fds to clients via SCM_RIGHTS."
+    }
+  },
+
+  "input_stack": {
+    "current": "Separate InputServer process (BApplication), communicates with app_server via ports. Uses add-on architecture (load_add_on) for device drivers. Shared cursor area via clone_area.",
+    "target": "Direct evdev reading in app_server (open /dev/input/event*, read struct input_event). Eliminates InputServer as separate process entirely. Cursor position tracked in shared memory via shm_open. Keyboard/mouse settings stored in config files or PG.",
+    "files_affected": 20,
+    "approach": "Write LinuxEventStream implementing EventStream interface. Replace InputServerStream. The EventStream abstraction is clean — only GetNextEvent/InsertEvent/PeekLatestMouseMoved matter."
+  },
+
+  "critical_path_m6": {
+    "description": "Minimum changes for first native Renku window on Linux framebuffer",
+    "steps": [
+      {
+        "what": "LinuxFBHWInterface — new HWInterface backend",
+        "files_new": ["src/servers/app/drawing/interface/linux/LinuxFBHWInterface.cpp", "src/servers/app/drawing/interface/linux/LinuxFBHWInterface.h"],
+        "estimated_lines": 400,
+        "depends_on": ["IPC-003"],
+        "description": "Open /dev/fb0, mmap framebuffer, implement SetMode/GetMode/FrontBuffer/BackBuffer/CopyBackToFront. All drawing goes through Painter->RenderingBuffer which is unchanged."
+      },
+      {
+        "what": "LinuxEventStream — evdev input",
+        "files_new": ["src/servers/app/LinuxEventStream.cpp", "src/servers/app/LinuxEventStream.h"],
+        "estimated_lines": 300,
+        "depends_on": [],
+        "description": "Open /dev/input/event*, read input_event structs, translate to BMessage events. Implements EventStream interface."
+      },
+      {
+        "what": "SharedMemoryAllocator — replace area-based ClientMemoryAllocator",
+        "files_modified": ["src/servers/app/ClientMemoryAllocator.cpp"],
+        "estimated_lines_changed": 150,
+        "depends_on": ["RT-003"],
+        "description": "Replace create_area/clone_area/delete_area/resize_area with shm_open/mmap/ftruncate/munmap. Pass fd to client via IPC channel (SCM_RIGHTS)."
+      },
+      {
+        "what": "ScreenManager Linux initialization",
+        "files_modified": ["src/servers/app/ScreenManager.cpp"],
+        "estimated_lines_changed": 50,
+        "depends_on": ["GFX-001"],
+        "description": "In non-TEST_MODE, create LinuxFBHWInterface instead of AccelerantHWInterface."
+      },
+      {
+        "what": "AppServer Linux main()",
+        "files_modified": ["src/servers/app/AppServer.cpp"],
+        "estimated_lines_changed": 30,
+        "depends_on": ["IPC-003", "GFX-001"],
+        "description": "Remove BLaunchRoster/BRoster calls. Initialize IPC transport directly."
+      }
+    ],
+    "untouched_for_m6": [
+      "DrawingEngine.cpp (1517 lines) — draws to RenderingBuffer, backend-agnostic",
+      "Painter/ (12973 lines) — AGG software renderer, no kernel deps",
+      "ServerWindow.cpp (4633 lines) — dispatches AS_* messages, protocol-only",
+      "Window.cpp (2384 lines) — window geometry, decorations",
+      "View.cpp (1520 lines) — view hierarchy",
+      "ServerBitmap.cpp (251 lines) — bitmap metadata, no area calls itself",
+      "Desktop.cpp (3960 lines) — mostly untouched, only VirtualScreen init changes",
+      "All decorators, fonts, stack-and-tile",
+      "All Painter drawing modes and bitmap painters",
+      "AGG library (src/libs/agg/)"
+    ]
+  },
+
+  "tasks": [
+    {
+      "id": "GFX-001",
+      "title": "Implement LinuxFBHWInterface (/dev/fb0 backend)",
+      "milestone": "M6",
+      "prerequisites": [],
+      "source_paths": ["src/servers/app/drawing/interface/linux/"],
+      "effort_days": 3,
+      "acceptance": "HWInterface subclass that opens /dev/fb0, mmap's framebuffer, implements Initialize/Shutdown/SetMode/GetMode/FrontBuffer/BackBuffer/CopyBackToFront. Display a solid color fill on QEMU virtio-gpu.",
+      "files_new": ["LinuxFBHWInterface.cpp", "LinuxFBHWInterface.h", "LinuxFBBuffer.cpp", "LinuxFBBuffer.h"],
+      "files_deleted": [],
+      "rollback": "Revert new files. ScreenManager can fall back to BitmapHWInterface for headless."
+    },
+    {
+      "id": "GFX-002",
+      "title": "Implement LinuxEventStream (evdev input)",
+      "milestone": "M6",
+      "prerequisites": [],
+      "source_paths": ["src/servers/app/"],
+      "effort_days": 3,
+      "acceptance": "EventStream subclass that reads /dev/input/event* via select(), translates input_event to BMessage with correct key codes, mouse coordinates, and button state. Keyboard and mouse work in QEMU.",
+      "files_new": ["LinuxEventStream.cpp", "LinuxEventStream.h"],
+      "files_deleted": [],
+      "rollback": "Revert new files."
+    },
+    {
+      "id": "GFX-003",
+      "title": "Replace ClientMemoryAllocator area APIs with POSIX shm",
+      "milestone": "M4",
+      "prerequisites": ["RT-003", "IPC-003"],
+      "source_paths": ["src/servers/app/ClientMemoryAllocator.cpp", "src/servers/app/ServerApp.cpp"],
+      "effort_days": 4,
+      "acceptance": "ClientMemoryAllocator creates shm segments via shm_open/mmap. Client receives fd via SCM_RIGHTS over Unix socket and mmap's the same region. BBitmap::Bits() returns valid pointer in client address space. Render a bitmap in client, display on server.",
+      "files_modified": ["ClientMemoryAllocator.cpp", "ClientMemoryAllocator.h", "ServerApp.cpp"],
+      "files_deleted": [],
+      "rollback": "git revert modified files."
+    },
+    {
+      "id": "GFX-004",
+      "title": "Wire LinuxFBHWInterface into ScreenManager",
+      "milestone": "M6",
+      "prerequisites": ["GFX-001"],
+      "source_paths": ["src/servers/app/ScreenManager.cpp"],
+      "effort_days": 1,
+      "acceptance": "ScreenManager creates LinuxFBHWInterface on Linux. Existing #ifdef TEST_MODE paths retained for desktop testing.",
+      "files_modified": ["ScreenManager.cpp"],
+      "rollback": "Revert file."
+    },
+    {
+      "id": "GFX-005",
+      "title": "Strip Haiku app framework from AppServer main()",
+      "milestone": "M5",
+      "prerequisites": ["IPC-003"],
+      "source_paths": ["src/servers/app/AppServer.cpp", "src/servers/app/AppServer.h"],
+      "effort_days": 2,
+      "acceptance": "AppServer initializes without BApplication/BServer base class. Uses socket-based IPC transport. FontManager, BitmapManager, ScreenManager created directly. Starts and accepts client connections.",
+      "files_modified": ["AppServer.cpp", "AppServer.h"],
+      "rollback": "Revert files."
+    },
+    {
+      "id": "GFX-006",
+      "title": "Replace MessageLooper with epoll-based message dispatch",
+      "milestone": "M5",
+      "prerequisites": ["IPC-003"],
+      "source_paths": ["src/servers/app/MessageLooper.cpp", "src/servers/app/MessageLooper.h"],
+      "effort_days": 4,
+      "acceptance": "MessageLooper reads messages from Unix socket fd instead of Haiku port. Uses epoll for multiplexing client connections. Desktop, ServerApp, ServerWindow inherit and work.",
+      "files_modified": ["MessageLooper.cpp", "MessageLooper.h"],
+      "rollback": "Revert files."
+    },
+    {
+      "id": "GFX-007",
+      "title": "Port MultiLocker from Haiku semaphores to pthreads",
+      "milestone": "M2",
+      "prerequisites": ["RT-002"],
+      "source_paths": ["src/servers/app/MultiLocker.cpp", "src/servers/app/MultiLocker.h"],
+      "effort_days": 1,
+      "acceptance": "MultiLocker uses pthread_rwlock_t. ReadLock/WriteLock/ReadUnlock/WriteUnlock all work. Stress test: 8 threads, 10K lock/unlock cycles, no deadlock.",
+      "files_modified": ["MultiLocker.cpp", "MultiLocker.h"],
+      "rollback": "Revert files."
+    },
+    {
+      "id": "GFX-008",
+      "title": "Eliminate InputServer as separate process",
+      "milestone": "M6",
+      "prerequisites": ["GFX-002"],
+      "source_paths": ["src/servers/input/"],
+      "effort_days": 2,
+      "acceptance": "app_server reads input directly via LinuxEventStream. InputServer process not launched. Keyboard and mouse events reach Desktop::EventDispatcher.",
+      "files_deleted": ["src/servers/input/ (20 files, 5598 lines — entire directory)"],
+      "files_modified": ["src/servers/app/Desktop.cpp"],
+      "rollback": "Restore InputServer directory, revert Desktop.cpp."
+    },
+    {
+      "id": "GFX-009",
+      "title": "Port Interface Kit snooze/sem/thread calls to POSIX",
+      "milestone": "M2",
+      "prerequisites": ["RT-001", "RT-002"],
+      "source_paths": ["src/kits/interface/"],
+      "effort_days": 2,
+      "acceptance": "All 18 Interface Kit files compile with POSIX replacements: snooze->usleep, find_thread->pthread_self, sem->pthread_mutex+condvar. No _kern_ or Haiku semaphore calls remain. Automated via transformation rules.",
+      "transform_rules": [
+        {"pattern": "snooze(X)", "replacement": "usleep(X)", "files": 5},
+        {"pattern": "find_thread(NULL)", "replacement": "pthread_self()", "files": 4},
+        {"pattern": "create_sem(1, ...)", "replacement": "pthread_mutex_init(...)", "files": 3},
+        {"pattern": "acquire_sem(s)", "replacement": "pthread_mutex_lock(&s)", "files": 4},
+        {"pattern": "release_sem(s)", "replacement": "pthread_mutex_unlock(&s)", "files": 2},
+        {"pattern": "delete_sem(s)", "replacement": "pthread_mutex_destroy(&s)", "files": 2}
+      ],
+      "files_modified": 18,
+      "rollback": "Revert all 18 files."
+    },
+    {
+      "id": "GFX-010",
+      "title": "Port Bitmap.cpp shared memory from clone_area to shm/mmap",
+      "milestone": "M4",
+      "prerequisites": ["GFX-003", "IPC-003"],
+      "source_paths": ["src/kits/interface/Bitmap.cpp"],
+      "effort_days": 2,
+      "acceptance": "BBitmap client-side implementation receives fd from server via SCM_RIGHTS, mmap's shared region, Bits() returns valid pointer. BBitmapBuffer works for Painter offscreen rendering.",
+      "files_modified": ["Bitmap.cpp"],
+      "rollback": "Revert file."
+    },
+    {
+      "id": "GFX-011",
+      "title": "Delete AccelerantHWInterface and Haiku-specific backends",
+      "milestone": "M6",
+      "prerequisites": ["GFX-001", "GFX-004"],
+      "source_paths": ["src/servers/app/drawing/interface/local/", "src/servers/app/drawing/interface/virtual/"],
+      "effort_days": 1,
+      "acceptance": "AccelerantHWInterface.cpp/h, AccelerantBuffer.cpp/h, ViewHWInterface.cpp/h, DWindowHWInterface.cpp/h deleted. Build succeeds without them.",
+      "files_deleted": [
+        "src/servers/app/drawing/interface/local/AccelerantHWInterface.cpp (1508 lines)",
+        "src/servers/app/drawing/interface/local/AccelerantHWInterface.h",
+        "src/servers/app/drawing/interface/local/AccelerantBuffer.cpp",
+        "src/servers/app/drawing/interface/local/AccelerantBuffer.h",
+        "src/servers/app/drawing/interface/virtual/ViewHWInterface.cpp (801 lines)",
+        "src/servers/app/drawing/interface/virtual/ViewHWInterface.h",
+        "src/servers/app/drawing/interface/virtual/DWindowHWInterface.cpp (465 lines)",
+        "src/servers/app/drawing/interface/virtual/DWindowHWInterface.h"
+      ],
+      "rollback": "git checkout deleted files."
+    },
+    {
+      "id": "GFX-012",
+      "title": "Implement DRM/KMS HWInterface for accelerated display",
+      "milestone": "M10",
+      "prerequisites": ["GFX-001"],
+      "source_paths": ["src/servers/app/drawing/interface/linux/"],
+      "effort_days": 8,
+      "acceptance": "HWInterface subclass that uses DRM mode setting, GBM for buffer allocation, page flipping for vsync. Multi-monitor support via DRM connectors. Works on QEMU virtio-gpu and at least one real GPU (Intel or AMD).",
+      "files_new": ["LinuxDRMHWInterface.cpp", "LinuxDRMHWInterface.h"],
+      "rollback": "Fall back to LinuxFBHWInterface."
+    },
+    {
+      "id": "GFX-013",
+      "title": "Delete Overlay support (Haiku video overlay)",
+      "milestone": "M6",
+      "prerequisites": [],
+      "source_paths": ["src/servers/app/drawing/Overlay.cpp", "src/servers/app/drawing/Overlay.h"],
+      "effort_days": 1,
+      "acceptance": "Overlay.cpp/h deleted. overlay_token/overlay_buffer references stubbed or removed from HWInterface. Build succeeds.",
+      "files_deleted": ["Overlay.cpp", "Overlay.h"],
+      "rollback": "Restore files."
+    },
+    {
+      "id": "GFX-014",
+      "title": "ARM64 input device path adaptation",
+      "milestone": "M11",
+      "prerequisites": ["GFX-002"],
+      "source_paths": ["src/servers/app/LinuxEventStream.cpp"],
+      "effort_days": 2,
+      "acceptance": "LinuxEventStream works on ARM64. /dev/input/event* paths identical, but verify struct input_event layout matches. Test on ARM64 QEMU with virtio-input.",
+      "rollback": "Conditionally compile ARM64-specific paths."
+    }
+  ],
+
+  "manifests": {
+    "delete": {
+      "total_files": 32,
+      "total_lines": 8597,
+      "entries": [
+        {"path": "src/servers/input/", "files": 20, "lines": 5598, "reason": "InputServer replaced by LinuxEventStream inside app_server"},
+        {"path": "src/servers/app/drawing/interface/local/AccelerantHWInterface.cpp", "lines": 1508, "reason": "Haiku accelerant driver — replaced by LinuxFBHWInterface"},
+        {"path": "src/servers/app/drawing/interface/local/AccelerantBuffer.cpp", "lines": 65, "reason": "Companion to AccelerantHWInterface"},
+        {"path": "src/servers/app/drawing/interface/virtual/ViewHWInterface.cpp", "lines": 801, "reason": "BWindow-based test mode — depends on full Haiku app stack"},
+        {"path": "src/servers/app/drawing/interface/virtual/DWindowHWInterface.cpp", "lines": 465, "reason": "Clone of ViewHWInterface"},
+        {"path": "src/servers/app/drawing/Overlay.cpp", "lines": 160, "reason": "Haiku video overlay — no equivalent needed initially"}
+      ]
+    },
+    "transform": {
+      "total_files": 18,
+      "description": "Interface Kit widgets with mechanical kernel API replacements",
+      "rules": [
+        {"from": "snooze(usecs)", "to": "usleep(usecs)", "files": 5},
+        {"from": "find_thread(NULL)", "to": "pthread_self()", "files": 4},
+        {"from": "create_sem(N, name)", "to": "sem_init(&s, 0, N) or pthread_mutex_init", "files": 3},
+        {"from": "acquire_sem(s)", "to": "sem_wait(&s) or pthread_mutex_lock", "files": 4},
+        {"from": "release_sem(s)", "to": "sem_post(&s) or pthread_mutex_unlock", "files": 2},
+        {"from": "delete_sem(s)", "to": "sem_destroy(&s) or pthread_mutex_destroy", "files": 2}
+      ]
+    },
+    "retain": {
+      "total_files": 215,
+      "total_lines": 68000,
+      "key_subsystems": [
+        {"name": "DrawingEngine + Painter + AGG", "files": 50, "lines": 15000, "reason": "Software renderer, no kernel deps, works on any RenderingBuffer"},
+        {"name": "ServerWindow + View + Window", "files": 6, "lines": 8500, "reason": "Window/view hierarchy, protocol dispatch — IPC-dependent but backend-agnostic"},
+        {"name": "Desktop + ScreenManager", "files": 4, "lines": 4500, "reason": "Desktop management, minor modifications for Linux init"},
+        {"name": "Decorators", "files": 10, "lines": 3000, "reason": "Window chrome rendering, purely draws to Painter"},
+        {"name": "Stack and tile", "files": 15, "lines": 4000, "reason": "Window tiling/stacking, no kernel deps"},
+        {"name": "Font management", "files": 8, "lines": 3500, "reason": "FreeType-based, portable"},
+        {"name": "RemoteDrawingEngine", "files": 6, "lines": 2500, "reason": "Network display, retain for later"},
+        {"name": "BitmapDrawingEngine + BitmapHWInterface", "files": 4, "lines": 500, "reason": "Offscreen rendering, MallocBuffer-based"},
+        {"name": "Interface Kit widgets (post-transform)", "files": 112, "lines": 80000, "reason": "BButton, BMenu, BScrollBar, etc. — after mechanical sem/thread replacement"}
+      ]
+    },
+    "manual_engineering": {
+      "total_files": 10,
+      "total_lines_changed": 2000,
+      "entries": [
+        {"path": "ClientMemoryAllocator.cpp", "lines_changed": 150, "reason": "Area->shm_open rewrite, fd passing design"},
+        {"path": "AppServer.cpp", "lines_changed": 100, "reason": "Remove BApplication/BServer inheritance, direct init"},
+        {"path": "MessageLooper.cpp", "lines_changed": 200, "reason": "Port->socket+epoll message dispatch"},
+        {"path": "ScreenManager.cpp", "lines_changed": 50, "reason": "Linux backend selection"},
+        {"path": "Desktop.cpp", "lines_changed": 100, "reason": "Linux init path, event stream wiring"},
+        {"path": "ServerApp.cpp", "lines_changed": 150, "reason": "Port-based IPC -> socket-based, area->shm"},
+        {"path": "EventStream.cpp", "lines_changed": 50, "reason": "Remove port-based InputServerStream"},
+        {"path": "DirectWindowInfo.cpp", "lines_changed": 50, "reason": "Area->shm for direct window buffer"},
+        {"path": "Bitmap.cpp (interface kit)", "lines_changed": 80, "reason": "Client-side area->shm_open+mmap"},
+        {"path": "Window.cpp (interface kit)", "lines_changed": 30, "reason": "create_port -> socket connection"}
+      ]
+    }
+  },
+
+  "dependency_edges": [
+    {"from": "RT-002", "to": "GFX-007", "reason": "MultiLocker needs pthread rwlock primitives"},
+    {"from": "RT-001", "to": "GFX-009", "reason": "Interface Kit transforms need POSIX type definitions"},
+    {"from": "RT-002", "to": "GFX-009", "reason": "Interface Kit transforms need pthread sync primitives"},
+    {"from": "RT-003", "to": "GFX-003", "reason": "Shared memory allocator needs Linux memory management primitives"},
+    {"from": "IPC-003", "to": "GFX-003", "reason": "fd passing for shared bitmaps needs socket transport"},
+    {"from": "IPC-003", "to": "GFX-005", "reason": "AppServer needs socket-based IPC"},
+    {"from": "IPC-003", "to": "GFX-006", "reason": "MessageLooper needs socket-based message transport"},
+    {"from": "IPC-003", "to": "GFX-010", "reason": "Bitmap.cpp needs fd receiving from server"},
+    {"from": "GFX-001", "to": "GFX-004", "reason": "ScreenManager needs LinuxFBHWInterface to exist"},
+    {"from": "GFX-001", "to": "GFX-011", "reason": "Can't delete old backends until new one works"},
+    {"from": "GFX-002", "to": "GFX-008", "reason": "InputServer deletion needs LinuxEventStream"},
+    {"from": "GFX-003", "to": "GFX-010", "reason": "Client Bitmap.cpp needs server-side shm allocator"},
+    {"from": "GFX-004", "to": "GFX-011", "reason": "ScreenManager must wire new backend before deleting old"},
+    {"from": "GFX-001", "to": "GFX-012", "reason": "DRM backend follows framebuffer prototype"}
+  ],
+
+  "open_questions": [
+    "Should RemoteHWInterface be retained or is it dead code for Renku? (Recommend retain — network transparency is valuable)",
+    "Does Painter's AGG dependency need a specific AGG version pinned? (Haiku bundles AGG in src/libs/agg/)",
+    "Should LinuxFBHWInterface support double-buffering via two mmap'd regions, or single-buffer with dirty-rect copy? (Recommend double-buffer for flicker-free)",
+    "For ARM64 (M11): confirm struct input_event is architecture-independent (it is — defined in linux/input.h with fixed-size fields)",
+    "Should DRM backend (GFX-012) use libdrm or raw ioctls? (Recommend libdrm — it's stable and handles versioning)"
+  ],
+
+  "risk_notes": [
+    "The 33 ServerLink consumer files in app_server are the biggest IPC coupling — Agent 3 (IPC) must define the socket transport contract before GFX-005/006 can proceed",
+    "ClientMemoryAllocator's area-based design assumes resize_area works atomically — the POSIX shm replacement must handle ftruncate + mremap carefully to avoid client-side SIGBUS",
+    "AGG library is bundled in Haiku sources and may have Haiku-specific patches — verify against upstream AGG before assuming portability",
+    "Painter uses Haiku-specific types (BRect, BPoint, BRegion, rgb_color) pervasively — these are defined in Interface Kit headers and must be available even without the full Haiku framework"
+  ]
+}

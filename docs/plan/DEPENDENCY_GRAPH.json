@@ -1,0 +1,1234 @@
+{
+  "version": "1.0",
+  "generated": "2026-12-05",
+  "project": "renku-linux-migration",
+  "node_count": 92,
+  "edge_count": 111,
+  "nodes": [
+    {
+      "id": "RT-001",
+      "agent": "runtime-libc",
+      "milestone": "M1",
+      "effort_days": 1,
+      "title": "Delete libroot/posix"
+    },
+    {
+      "id": "RT-002",
+      "agent": "runtime-libc",
+      "milestone": "M1",
+      "effort_days": 1,
+      "title": "Delete libroot kernel stubs"
+    },
+    {
+      "id": "RT-003",
+      "agent": "runtime-libc",
+      "milestone": "M1",
+      "effort_days": 1,
+      "title": "Delete libroot add-ons/stubs/init"
+    },
+    {
+      "id": "RT-004",
+      "agent": "runtime-libc",
+      "milestone": "M1",
+      "effort_days": 3,
+      "title": "Create Renku compat headers"
+    },
+    {
+      "id": "RT-005",
+      "agent": "runtime-libc",
+      "milestone": "M2",
+      "effort_days": 1,
+      "title": "Implement system_time/real_time_clock"
+    },
+    {
+      "id": "RT-006",
+      "agent": "runtime-libc",
+      "milestone": "M2",
+      "effort_days": 3,
+      "title": "Implement image loading via dlopen"
+    },
+    {
+      "id": "RT-007",
+      "agent": "runtime-libc",
+      "milestone": "M2",
+      "effort_days": 2,
+      "title": "Implement system_info via procfs"
+    },
+    {
+      "id": "RT-008",
+      "agent": "runtime-libc",
+      "milestone": "M2",
+      "effort_days": 1,
+      "title": "Implement debug API"
+    },
+    {
+      "id": "RT-009",
+      "agent": "runtime-libc",
+      "milestone": "M2",
+      "effort_days": 3,
+      "title": "Implement find_directory via XDG"
+    },
+    {
+      "id": "RT-010",
+      "agent": "runtime-libc",
+      "milestone": "M2",
+      "effort_days": 2,
+      "title": "Implement fs_attr via xattr"
+    },
+    {
+      "id": "RT-011",
+      "agent": "runtime-libc",
+      "milestone": "M2",
+      "effort_days": 2,
+      "title": "Stub fs_query/fs_index/fs_volume"
+    },
+    {
+      "id": "RT-012",
+      "agent": "runtime-libc",
+      "milestone": "M5",
+      "effort_days": 2,
+      "title": "Implement launch roster client"
+    },
+    {
+      "id": "RT-013",
+      "agent": "runtime-libc",
+      "milestone": "M1",
+      "effort_days": 2,
+      "title": "Error code translation layer"
+    },
+    {
+      "id": "TX-001",
+      "agent": "source-transform",
+      "milestone": "M1",
+      "effort_days": 3,
+      "title": "Create renku/compat headers with type mappings"
+    },
+    {
+      "id": "TX-002",
+      "agent": "source-transform",
+      "milestone": "M2",
+      "effort_days": 2,
+      "title": "Token replacement pass: system_time, snooze, bigtime_t"
+    },
+    {
+      "id": "TX-003",
+      "agent": "source-transform",
+      "milestone": "M2",
+      "effort_days": 5,
+      "title": "Replace BLocker/BAutolock with pthread_mutex wrapper"
+    },
+    {
+      "id": "TX-004",
+      "agent": "source-transform",
+      "milestone": "M2",
+      "effort_days": 3,
+      "title": "Replace binary mutex sems (create_sem(1,...)) with pthread_mutex"
+    },
+    {
+      "id": "TX-005",
+      "agent": "source-transform",
+      "milestone": "M2",
+      "effort_days": 8,
+      "title": "Replace condvar sems (create_sem(0,...)) \u2014 simple wait pattern"
+    },
+    {
+      "id": "TX-006",
+      "agent": "source-transform",
+      "milestone": "M2",
+      "effort_days": 10,
+      "title": "Replace condvar sems with timeout (acquire_sem_etc)"
+    },
+    {
+      "id": "TX-007",
+      "agent": "source-transform",
+      "milestone": "M2",
+      "effort_days": 5,
+      "title": "Replace spawn_thread+resume_thread with pthread_create"
+    },
+    {
+      "id": "TX-008",
+      "agent": "source-transform",
+      "milestone": "M8",
+      "effort_days": 5,
+      "title": "Replace suspend_thread semantics"
+    },
+    {
+      "id": "TX-009",
+      "agent": "source-transform",
+      "milestone": "M2",
+      "effort_days": 3,
+      "title": "Replace load_add_on/unload_add_on with dlopen/dlclose"
+    },
+    {
+      "id": "TX-010",
+      "agent": "source-transform",
+      "milestone": "M8",
+      "effort_days": 3,
+      "title": "Replace load_image with fork+exec"
+    },
+    {
+      "id": "TX-011",
+      "agent": "source-transform",
+      "milestone": "M2",
+      "effort_days": 2,
+      "title": "Replace counting sems with POSIX sem_t or pthread_rwlock"
+    },
+    {
+      "id": "TX-012",
+      "agent": "source-transform",
+      "milestone": "M2",
+      "effort_days": 4,
+      "title": "Resolve mixed sem files (use both patterns)"
+    },
+    {
+      "id": "TX-013",
+      "agent": "source-transform",
+      "milestone": "M3",
+      "effort_days": 5,
+      "title": "Port API transport replacement (LinkSender/LinkReceiver)"
+    },
+    {
+      "id": "TX-014",
+      "agent": "source-transform",
+      "milestone": "M5",
+      "effort_days": 15,
+      "title": "Direct port consumer migration (non-transport)"
+    },
+    {
+      "id": "TX-015",
+      "agent": "source-transform",
+      "milestone": "M4",
+      "effort_days": 10,
+      "title": "Area API replacement (media/app server)"
+    },
+    {
+      "id": "TX-016",
+      "agent": "source-transform",
+      "milestone": "M2",
+      "effort_days": 5,
+      "title": "Private _kern_ syscall replacement (POSIX-equivalent calls)"
+    },
+    {
+      "id": "TX-017",
+      "agent": "source-transform",
+      "milestone": "M8",
+      "effort_days": 10,
+      "title": "Private _kern_ syscall replacement (Haiku-specific calls)"
+    },
+    {
+      "id": "TX-018",
+      "agent": "source-transform",
+      "milestone": "M0",
+      "effort_days": 1,
+      "title": "Delete kernel add-ons and drivers"
+    },
+    {
+      "id": "TX-019",
+      "agent": "source-transform",
+      "milestone": "M0",
+      "effort_days": 0.5,
+      "title": "Delete tools/fs_shell"
+    },
+    {
+      "id": "TX-020",
+      "agent": "source-transform",
+      "milestone": "M8",
+      "effort_days": 2,
+      "title": "Script-driven token replacement pass (all typedef aliases)"
+    },
+    {
+      "id": "TX-021",
+      "agent": "source-transform",
+      "milestone": "M2",
+      "effort_days": 5,
+      "title": "Build and validate transformation rule test suite"
+    },
+    {
+      "id": "TX-022",
+      "agent": "source-transform",
+      "milestone": "M5",
+      "effort_days": 3,
+      "title": "Replace wait_for_objects with epoll"
+    },
+    {
+      "id": "IPC-001",
+      "agent": "messaging-ipc",
+      "milestone": "M3",
+      "effort_days": 5,
+      "title": "Implement socket-based BLooper message dispatch"
+    },
+    {
+      "id": "IPC-002",
+      "agent": "messaging-ipc",
+      "milestone": "M3",
+      "effort_days": 4,
+      "title": "Implement socket-based BMessage::_SendMessage"
+    },
+    {
+      "id": "IPC-003",
+      "agent": "messaging-ipc",
+      "milestone": "M3",
+      "effort_days": 3,
+      "title": "Reimplement BMessenger on socket endpoints"
+    },
+    {
+      "id": "IPC-004",
+      "agent": "messaging-ipc",
+      "milestone": "M5",
+      "effort_days": 2,
+      "title": "Reimplement LinkSender/LinkReceiver on Unix sockets"
+    },
+    {
+      "id": "IPC-005",
+      "agent": "messaging-ipc",
+      "milestone": "M3",
+      "effort_days": 3,
+      "title": "Implement endpoint discovery service"
+    },
+    {
+      "id": "IPC-006",
+      "agent": "messaging-ipc",
+      "milestone": "M5",
+      "effort_days": 5,
+      "title": "Port removal from app_server internals"
+    },
+    {
+      "id": "IPC-007",
+      "agent": "messaging-ipc",
+      "milestone": "M7",
+      "effort_days": 3,
+      "title": "Port removal from registrar"
+    },
+    {
+      "id": "IPC-008",
+      "agent": "messaging-ipc",
+      "milestone": "M8",
+      "effort_days": 0.5,
+      "title": "Delete debug infrastructure port consumers"
+    },
+    {
+      "id": "IPC-009",
+      "agent": "messaging-ipc",
+      "milestone": "M10",
+      "effort_days": 8,
+      "title": "Design media kit IPC replacement"
+    },
+    {
+      "id": "IPC-010",
+      "agent": "messaging-ipc",
+      "milestone": "M7",
+      "effort_days": 1,
+      "title": "Port removal from Tracker FSUtils"
+    },
+    {
+      "id": "IPC-011",
+      "agent": "messaging-ipc",
+      "milestone": "M6",
+      "effort_days": 2,
+      "title": "Replace input_server port communication"
+    },
+    {
+      "id": "GFX-001",
+      "agent": "graphics-input",
+      "milestone": "M6",
+      "effort_days": 3,
+      "title": "Implement LinuxFBHWInterface (/dev/fb0 backend)"
+    },
+    {
+      "id": "GFX-002",
+      "agent": "graphics-input",
+      "milestone": "M6",
+      "effort_days": 3,
+      "title": "Implement LinuxEventStream (evdev input)"
+    },
+    {
+      "id": "GFX-003",
+      "agent": "graphics-input",
+      "milestone": "M4",
+      "effort_days": 4,
+      "title": "Replace ClientMemoryAllocator area APIs with POSIX shm"
+    },
+    {
+      "id": "GFX-004",
+      "agent": "graphics-input",
+      "milestone": "M6",
+      "effort_days": 1,
+      "title": "Wire LinuxFBHWInterface into ScreenManager"
+    },
+    {
+      "id": "GFX-005",
+      "agent": "graphics-input",
+      "milestone": "M5",
+      "effort_days": 2,
+      "title": "Strip Haiku app framework from AppServer main()"
+    },
+    {
+      "id": "GFX-006",
+      "agent": "graphics-input",
+      "milestone": "M5",
+      "effort_days": 4,
+      "title": "Replace MessageLooper with epoll-based message dispatch"
+    },
+    {
+      "id": "GFX-007",
+      "agent": "graphics-input",
+      "milestone": "M2",
+      "effort_days": 1,
+      "title": "Port MultiLocker from Haiku semaphores to pthreads"
+    },
+    {
+      "id": "GFX-008",
+      "agent": "graphics-input",
+      "milestone": "M6",
+      "effort_days": 2,
+      "title": "Eliminate InputServer as separate process"
+    },
+    {
+      "id": "GFX-009",
+      "agent": "graphics-input",
+      "milestone": "M2",
+      "effort_days": 2,
+      "title": "Port Interface Kit snooze/sem/thread calls to POSIX"
+    },
+    {
+      "id": "GFX-010",
+      "agent": "graphics-input",
+      "milestone": "M4",
+      "effort_days": 2,
+      "title": "Port Bitmap.cpp shared memory from clone_area to shm/mmap"
+    },
+    {
+      "id": "GFX-011",
+      "agent": "graphics-input",
+      "milestone": "M6",
+      "effort_days": 1,
+      "title": "Delete AccelerantHWInterface and Haiku-specific backends"
+    },
+    {
+      "id": "GFX-012",
+      "agent": "graphics-input",
+      "milestone": "M10",
+      "effort_days": 8,
+      "title": "Implement DRM/KMS HWInterface for accelerated display"
+    },
+    {
+      "id": "GFX-013",
+      "agent": "graphics-input",
+      "milestone": "M6",
+      "effort_days": 1,
+      "title": "Delete Overlay support (Haiku video overlay)"
+    },
+    {
+      "id": "GFX-014",
+      "agent": "graphics-input",
+      "milestone": "M11",
+      "effort_days": 2,
+      "title": "ARM64 input device path adaptation"
+    },
+    {
+      "id": "INIT-001",
+      "agent": "init-services",
+      "milestone": "M9",
+      "effort_days": 1,
+      "title": "Fork AOS init sources for Renku"
+    },
+    {
+      "id": "INIT-002",
+      "agent": "init-services",
+      "milestone": "M9",
+      "effort_days": 1,
+      "title": "Centralize all syscall numbers into architecture-conditional FixedPool"
+    },
+    {
+      "id": "INIT-003",
+      "agent": "init-services",
+      "milestone": "M9",
+      "effort_days": 2,
+      "title": "Wire depends_on column in ServiceDaemon"
+    },
+    {
+      "id": "INIT-004",
+      "agent": "init-services",
+      "milestone": "M9",
+      "effort_days": 1,
+      "title": "Enforce run_as column in Svc_Launch"
+    },
+    {
+      "id": "INIT-005",
+      "agent": "init-services",
+      "milestone": "M9",
+      "effort_days": 1,
+      "title": "Pass env_vars column to service processes"
+    },
+    {
+      "id": "INIT-006",
+      "agent": "init-services",
+      "milestone": "M9",
+      "effort_days": 3,
+      "title": "Implement readiness notification protocol"
+    },
+    {
+      "id": "INIT-007",
+      "agent": "init-services",
+      "milestone": "M9",
+      "effort_days": 2,
+      "title": "Implement graceful shutdown sequencing"
+    },
+    {
+      "id": "INIT-008",
+      "agent": "init-services",
+      "milestone": "M10",
+      "effort_days": 1,
+      "title": "Add conditional launch to ServiceDaemon"
+    },
+    {
+      "id": "INIT-009",
+      "agent": "init-services",
+      "milestone": "M9",
+      "effort_days": 1,
+      "title": "Populate Renku services table with system service definitions"
+    },
+    {
+      "id": "INIT-010",
+      "agent": "init-services",
+      "milestone": "M5",
+      "effort_days": 0.5,
+      "title": "Implement service discovery via well-known socket paths"
+    },
+    {
+      "id": "INIT-011",
+      "agent": "init-services",
+      "milestone": "M11",
+      "effort_days": 5,
+      "title": "ARM64 syscall table for Init and ServiceDaemon"
+    },
+    {
+      "id": "INIT-012",
+      "agent": "init-services",
+      "milestone": "M9",
+      "effort_days": 0.5,
+      "title": "Delete Haiku launch_daemon from Renku source tree"
+    },
+    {
+      "id": "INIT-013",
+      "agent": "init-services",
+      "milestone": "M5",
+      "effort_days": 3,
+      "title": "Replace BLaunchRoster consumers with socket-based discovery"
+    },
+    {
+      "id": "INIT-014",
+      "agent": "init-services",
+      "milestone": "M10",
+      "effort_days": 1,
+      "title": "Add exponential backoff to service restart"
+    },
+    {
+      "id": "FS-001",
+      "agent": "filesystem-storage",
+      "milestone": "M2",
+      "effort_days": 3,
+      "title": "Reimplement fs_attr.cpp for Linux xattr backend"
+    },
+    {
+      "id": "FS-002",
+      "agent": "filesystem-storage",
+      "milestone": "M6",
+      "effort_days": 2,
+      "title": "Implement large-attribute sidecar fallback"
+    },
+    {
+      "id": "FS-003",
+      "agent": "filesystem-storage",
+      "milestone": "M5",
+      "effort_days": 8,
+      "title": "Implement node monitoring via inotify"
+    },
+    {
+      "id": "FS-004",
+      "agent": "filesystem-storage",
+      "milestone": "M5",
+      "effort_days": 4,
+      "title": "Reimplement BVolume/BVolumeRoster for Linux"
+    },
+    {
+      "id": "FS-005",
+      "agent": "filesystem-storage",
+      "milestone": "M6",
+      "effort_days": 6,
+      "title": "Reimplement BMimeType for shared-mime-info"
+    },
+    {
+      "id": "FS-006",
+      "agent": "filesystem-storage",
+      "milestone": "M7",
+      "effort_days": 1,
+      "title": "Stub BQuery (M7 \u2014 disable query functionality)"
+    },
+    {
+      "id": "FS-007",
+      "agent": "filesystem-storage",
+      "milestone": "M10",
+      "effort_days": 15,
+      "title": "Implement query engine backed by SQLite/PG"
+    },
+    {
+      "id": "FS-008",
+      "agent": "filesystem-storage",
+      "milestone": "M8",
+      "effort_days": 2,
+      "title": "Delete Haiku package filesystem infrastructure"
+    },
+    {
+      "id": "BUILD-001",
+      "agent": "build-deployment",
+      "milestone": "M0",
+      "effort_days": 1,
+      "title": "Establish Renku source tree and directory structure"
+    },
+    {
+      "id": "BUILD-002",
+      "agent": "build-deployment",
+      "milestone": "M0",
+      "effort_days": 3,
+      "title": "Create CMake build system for retained C++ sources"
+    },
+    {
+      "id": "BUILD-003",
+      "agent": "build-deployment",
+      "milestone": "M1",
+      "effort_days": 2,
+      "title": "Create Renku compat header set"
+    },
+    {
+      "id": "BUILD-004",
+      "agent": "build-deployment",
+      "milestone": "M1",
+      "effort_days": 2,
+      "title": "First native Renku executable linked against glibc"
+    },
+    {
+      "id": "BUILD-005",
+      "agent": "build-deployment",
+      "milestone": "M9",
+      "effort_days": 2,
+      "title": "Adapt build_image.sh for Renku"
+    },
+    {
+      "id": "BUILD-006",
+      "agent": "build-deployment",
+      "milestone": "M0",
+      "effort_days": 1,
+      "title": "Buildroot defconfig for Renku x86-64"
+    },
+    {
+      "id": "BUILD-007",
+      "agent": "build-deployment",
+      "milestone": "M11",
+      "effort_days": 2,
+      "title": "ARM64 Buildroot defconfig"
+    },
+    {
+      "id": "BUILD-008",
+      "agent": "build-deployment",
+      "milestone": "M11",
+      "effort_days": 21,
+      "title": "AILang ARM64 code generation backend"
+    },
+    {
+      "id": "BUILD-009",
+      "agent": "build-deployment",
+      "milestone": "M9",
+      "effort_days": 2,
+      "title": "CI/CD pipeline for Renku builds"
+    },
+    {
+      "id": "BUILD-010",
+      "agent": "build-deployment",
+      "milestone": "M0",
+      "effort_days": 0.5,
+      "title": "Delete Haiku-only build infrastructure from Renku tree"
+    }
+  ],
+  "edges": [
+    {
+      "from": "BUILD-001",
+      "to": "RT-001",
+      "type": "blocks"
+    },
+    {
+      "from": "RT-001",
+      "to": "RT-002",
+      "type": "blocks"
+    },
+    {
+      "from": "RT-001",
+      "to": "RT-003",
+      "type": "blocks"
+    },
+    {
+      "from": "RT-004",
+      "to": "RT-005",
+      "type": "blocks"
+    },
+    {
+      "from": "RT-004",
+      "to": "RT-006",
+      "type": "blocks"
+    },
+    {
+      "from": "RT-004",
+      "to": "RT-007",
+      "type": "blocks"
+    },
+    {
+      "from": "RT-004",
+      "to": "RT-008",
+      "type": "blocks"
+    },
+    {
+      "from": "RT-004",
+      "to": "RT-009",
+      "type": "blocks"
+    },
+    {
+      "from": "RT-004",
+      "to": "RT-010",
+      "type": "blocks"
+    },
+    {
+      "from": "RT-004",
+      "to": "RT-011",
+      "type": "blocks"
+    },
+    {
+      "from": "RT-004",
+      "to": "RT-012",
+      "type": "blocks"
+    },
+    {
+      "from": "INIT-003",
+      "to": "RT-012",
+      "type": "blocks"
+    },
+    {
+      "from": "RT-004",
+      "to": "RT-013",
+      "type": "blocks"
+    },
+    {
+      "from": "RT-001",
+      "to": "TX-001",
+      "type": "blocks"
+    },
+    {
+      "from": "TX-001",
+      "to": "TX-002",
+      "type": "blocks"
+    },
+    {
+      "from": "TX-001",
+      "to": "TX-003",
+      "type": "blocks"
+    },
+    {
+      "from": "RT-002",
+      "to": "TX-003",
+      "type": "blocks"
+    },
+    {
+      "from": "TX-001",
+      "to": "TX-004",
+      "type": "blocks"
+    },
+    {
+      "from": "RT-002",
+      "to": "TX-004",
+      "type": "blocks"
+    },
+    {
+      "from": "TX-001",
+      "to": "TX-005",
+      "type": "blocks"
+    },
+    {
+      "from": "RT-002",
+      "to": "TX-005",
+      "type": "blocks"
+    },
+    {
+      "from": "TX-005",
+      "to": "TX-006",
+      "type": "blocks"
+    },
+    {
+      "from": "TX-001",
+      "to": "TX-007",
+      "type": "blocks"
+    },
+    {
+      "from": "RT-002",
+      "to": "TX-007",
+      "type": "blocks"
+    },
+    {
+      "from": "TX-007",
+      "to": "TX-008",
+      "type": "blocks"
+    },
+    {
+      "from": "TX-001",
+      "to": "TX-009",
+      "type": "blocks"
+    },
+    {
+      "from": "TX-001",
+      "to": "TX-010",
+      "type": "blocks"
+    },
+    {
+      "from": "TX-001",
+      "to": "TX-011",
+      "type": "blocks"
+    },
+    {
+      "from": "RT-002",
+      "to": "TX-011",
+      "type": "blocks"
+    },
+    {
+      "from": "TX-004",
+      "to": "TX-012",
+      "type": "blocks"
+    },
+    {
+      "from": "TX-005",
+      "to": "TX-012",
+      "type": "blocks"
+    },
+    {
+      "from": "IPC-001",
+      "to": "TX-013",
+      "type": "blocks"
+    },
+    {
+      "from": "IPC-001",
+      "to": "TX-014",
+      "type": "blocks"
+    },
+    {
+      "from": "TX-013",
+      "to": "TX-014",
+      "type": "blocks"
+    },
+    {
+      "from": "RT-003",
+      "to": "TX-015",
+      "type": "blocks"
+    },
+    {
+      "from": "TX-001",
+      "to": "TX-016",
+      "type": "blocks"
+    },
+    {
+      "from": "TX-015",
+      "to": "TX-017",
+      "type": "blocks"
+    },
+    {
+      "from": "TX-014",
+      "to": "TX-017",
+      "type": "blocks"
+    },
+    {
+      "from": "FS-001",
+      "to": "TX-017",
+      "type": "blocks"
+    },
+    {
+      "from": "TX-002",
+      "to": "TX-020",
+      "type": "blocks"
+    },
+    {
+      "from": "TX-003",
+      "to": "TX-020",
+      "type": "blocks"
+    },
+    {
+      "from": "TX-007",
+      "to": "TX-020",
+      "type": "blocks"
+    },
+    {
+      "from": "TX-009",
+      "to": "TX-020",
+      "type": "blocks"
+    },
+    {
+      "from": "TX-001",
+      "to": "TX-021",
+      "type": "blocks"
+    },
+    {
+      "from": "IPC-001",
+      "to": "TX-022",
+      "type": "blocks"
+    },
+    {
+      "from": "TX-010",
+      "to": "TX-022",
+      "type": "blocks"
+    },
+    {
+      "from": "RT-001",
+      "to": "IPC-001",
+      "type": "blocks"
+    },
+    {
+      "from": "IPC-001",
+      "to": "IPC-002",
+      "type": "blocks"
+    },
+    {
+      "from": "IPC-001",
+      "to": "IPC-003",
+      "type": "blocks"
+    },
+    {
+      "from": "IPC-001",
+      "to": "IPC-004",
+      "type": "blocks"
+    },
+    {
+      "from": "IPC-003",
+      "to": "IPC-005",
+      "type": "blocks"
+    },
+    {
+      "from": "IPC-004",
+      "to": "IPC-006",
+      "type": "blocks"
+    },
+    {
+      "from": "IPC-003",
+      "to": "IPC-007",
+      "type": "blocks"
+    },
+    {
+      "from": "IPC-005",
+      "to": "IPC-007",
+      "type": "blocks"
+    },
+    {
+      "from": "IPC-001",
+      "to": "IPC-009",
+      "type": "blocks"
+    },
+    {
+      "from": "IPC-002",
+      "to": "IPC-010",
+      "type": "blocks"
+    },
+    {
+      "from": "IPC-004",
+      "to": "IPC-011",
+      "type": "blocks"
+    },
+    {
+      "from": "RT-003",
+      "to": "GFX-003",
+      "type": "blocks"
+    },
+    {
+      "from": "IPC-003",
+      "to": "GFX-003",
+      "type": "blocks"
+    },
+    {
+      "from": "GFX-001",
+      "to": "GFX-004",
+      "type": "blocks"
+    },
+    {
+      "from": "IPC-003",
+      "to": "GFX-005",
+      "type": "blocks"
+    },
+    {
+      "from": "IPC-003",
+      "to": "GFX-006",
+      "type": "blocks"
+    },
+    {
+      "from": "RT-002",
+      "to": "GFX-007",
+      "type": "blocks"
+    },
+    {
+      "from": "GFX-002",
+      "to": "GFX-008",
+      "type": "blocks"
+    },
+    {
+      "from": "RT-001",
+      "to": "GFX-009",
+      "type": "blocks"
+    },
+    {
+      "from": "RT-002",
+      "to": "GFX-009",
+      "type": "blocks"
+    },
+    {
+      "from": "GFX-003",
+      "to": "GFX-010",
+      "type": "blocks"
+    },
+    {
+      "from": "IPC-003",
+      "to": "GFX-010",
+      "type": "blocks"
+    },
+    {
+      "from": "GFX-001",
+      "to": "GFX-011",
+      "type": "blocks"
+    },
+    {
+      "from": "GFX-004",
+      "to": "GFX-011",
+      "type": "blocks"
+    },
+    {
+      "from": "GFX-001",
+      "to": "GFX-012",
+      "type": "blocks"
+    },
+    {
+      "from": "GFX-002",
+      "to": "GFX-014",
+      "type": "blocks"
+    },
+    {
+      "from": "INIT-001",
+      "to": "INIT-002",
+      "type": "blocks"
+    },
+    {
+      "from": "INIT-001",
+      "to": "INIT-003",
+      "type": "blocks"
+    },
+    {
+      "from": "INIT-001",
+      "to": "INIT-004",
+      "type": "blocks"
+    },
+    {
+      "from": "INIT-001",
+      "to": "INIT-005",
+      "type": "blocks"
+    },
+    {
+      "from": "INIT-003",
+      "to": "INIT-006",
+      "type": "blocks"
+    },
+    {
+      "from": "INIT-001",
+      "to": "INIT-007",
+      "type": "blocks"
+    },
+    {
+      "from": "INIT-001",
+      "to": "INIT-008",
+      "type": "blocks"
+    },
+    {
+      "from": "INIT-001",
+      "to": "INIT-009",
+      "type": "blocks"
+    },
+    {
+      "from": "INIT-003",
+      "to": "INIT-009",
+      "type": "blocks"
+    },
+    {
+      "from": "INIT-001",
+      "to": "INIT-010",
+      "type": "blocks"
+    },
+    {
+      "from": "INIT-002",
+      "to": "INIT-011",
+      "type": "blocks"
+    },
+    {
+      "from": "BUILD-008",
+      "to": "INIT-011",
+      "type": "blocks"
+    },
+    {
+      "from": "INIT-009",
+      "to": "INIT-012",
+      "type": "blocks"
+    },
+    {
+      "from": "INIT-010",
+      "to": "INIT-013",
+      "type": "blocks"
+    },
+    {
+      "from": "IPC-003",
+      "to": "INIT-013",
+      "type": "blocks"
+    },
+    {
+      "from": "INIT-001",
+      "to": "INIT-014",
+      "type": "blocks"
+    },
+    {
+      "from": "RT-001",
+      "to": "FS-001",
+      "type": "blocks"
+    },
+    {
+      "from": "FS-001",
+      "to": "FS-002",
+      "type": "blocks"
+    },
+    {
+      "from": "IPC-001",
+      "to": "FS-003",
+      "type": "blocks"
+    },
+    {
+      "from": "RT-003",
+      "to": "FS-003",
+      "type": "blocks"
+    },
+    {
+      "from": "RT-001",
+      "to": "FS-004",
+      "type": "blocks"
+    },
+    {
+      "from": "FS-001",
+      "to": "FS-005",
+      "type": "blocks"
+    },
+    {
+      "from": "FS-004",
+      "to": "FS-005",
+      "type": "blocks"
+    },
+    {
+      "from": "FS-001",
+      "to": "FS-007",
+      "type": "blocks"
+    },
+    {
+      "from": "FS-003",
+      "to": "FS-007",
+      "type": "blocks"
+    },
+    {
+      "from": "BUILD-001",
+      "to": "BUILD-002",
+      "type": "blocks"
+    },
+    {
+      "from": "BUILD-002",
+      "to": "BUILD-003",
+      "type": "blocks"
+    },
+    {
+      "from": "RT-001",
+      "to": "BUILD-003",
+      "type": "blocks"
+    },
+    {
+      "from": "BUILD-003",
+      "to": "BUILD-004",
+      "type": "blocks"
+    },
+    {
+      "from": "BUILD-002",
+      "to": "BUILD-005",
+      "type": "blocks"
+    },
+    {
+      "from": "INIT-001",
+      "to": "BUILD-005",
+      "type": "blocks"
+    },
+    {
+      "from": "BUILD-006",
+      "to": "BUILD-007",
+      "type": "blocks"
+    },
+    {
+      "from": "BUILD-005",
+      "to": "BUILD-009",
+      "type": "blocks"
+    },
+    {
+      "from": "BUILD-001",
+      "to": "BUILD-010",
+      "type": "blocks"
+    },
+    {
+      "from": "IPC-001",
+      "to": "GFX-005",
+      "type": "blocks"
+    },
+    {
+      "from": "RT-004",
+      "to": "TX-005",
+      "type": "blocks"
+    },
+    {
+      "from": "BUILD-001",
+      "to": "INIT-009",
+      "type": "blocks"
+    },
+    {
+      "from": "BUILD-001",
+      "to": "GFX-001",
+      "type": "blocks"
+    },
+    {
+      "from": "RT-004",
+      "to": "FS-001",
+      "type": "blocks"
+    }
+  ],
+  "agents": [
+    "runtime-libc",
+    "source-transform",
+    "messaging-ipc",
+    "graphics-input",
+    "init-services",
+    "filesystem-storage",
+    "build-deployment"
+  ],
+  "milestones": [
+    "M0",
+    "M1",
+    "M2",
+    "M3",
+    "M4",
+    "M5",
+    "M6",
+    "M7",
+    "M8",
+    "M9",
+    "M10",
+    "M11",
+    "M12"
+  ]
+}
