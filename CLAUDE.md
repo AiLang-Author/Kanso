@@ -72,21 +72,41 @@ appropriate Linux syscall, not a recreation of Haiku's kernel semantics.
 See `docs/plan/STUB_AUDIT.md` for the full mapping.
 
 ### Display and input — app_server owns the glass
-app_server opens `/dev/dri/card0`, becomes DRM master, and drives KMS
-itself. No X11, no Wayland compositor, no display daemon.
-- Output: KMS connector/CRTC/mode setup, dumb buffers (`DRM_IOCTL_MODE_CREATE_DUMB`
-  + `drmModeAddFB2`), double buffering with page flip
-- Cursor: DRM cursor plane
-- Input: raw evdev `/dev/input/event*` (rescan for hotplug), no udev/libinput daemon
+Renku talks to the kernel's display and input interfaces directly from C/C++.
+No X11, no Wayland compositor, no udev, no libinput daemon. app_server (display)
+and input_server (input) own these device nodes exclusively.
 
-Reference: the AILang OS display server (`~/Ailang-Self-Hosting-`, built as
-`display.x`) already runs on real hardware with **fbdev + evdev**:
-`Librarys/Display/System/Library.SysDisplay.ailang` mmaps `/dev/fb0` and uses
-the kernel's boot mode. The input loop (`DInputDiscover`, `Evdev_Poll`) is in
-`dev/compiler-regression/test_main.ailang`. It does **not** use DRM/KMS yet;
-AOS has that as ranked item 3 in `~/Ailang-OS/docs/aos/DEVICE_INTERFACES.md`.
-Use AOS for the evdev and framebuffer-blit pattern. The KMS layer is new work.
-Bring-up order: fbdev first so we see pixels, then KMS.
+**Bring-up path: fbdev + evdev.** These are the simplest kernel-to-userspace
+interfaces, and they are enough to get a usable desktop. Get pixels and input
+working here first.
+
+Display, fbdev (`/dev/fb0`):
+- `open` + `ioctl(FBIOGET_VSCREENINFO / FBIOGET_FSCREENINFO)` for resolution,
+  stride (`line_length`), bpp and the RGB channel layout
+- `FBIOPUT_VSCREENINFO` to ask for 32 bpp; if the driver refuses, convert formats
+  in the blit path and don't assume BGRA
+- `mmap` the framebuffer; app_server draws into a back buffer in RAM and copies
+  the damaged region to it
+- Console: `ioctl(KDSETMODE, KD_GRAPHICS)` on the VT so the kernel console stops
+  drawing over us. Restore `KD_TEXT` on exit and on crash
+
+Input, evdev (`/dev/input/event*`):
+- `open(O_RDONLY|O_NONBLOCK)` each node; `EVIOCGBIT` to tell keyboards from pointers
+- `EVIOCGRAB` so keystrokes don't also reach the VT
+- `read` `struct input_event`; map `EV_KEY` to Haiku key codes and `EV_REL`/`EV_ABS`
+  to mouse moves, batched on `SYN_REPORT`
+- Hotplug: inotify on `/dev/input` (devtmpfs makes the nodes; we run no udev)
+- Feed everything into input_server's `epoll` loop
+
+**Later: DRM/KMS** (`/dev/dri/card0`) replaces fbdev for mode switching, page
+flip/vsync, multiple monitors and a hardware cursor plane. Hide the backend behind
+one small display interface in app_server so fbdev and KMS can be swapped.
+
+Design reference only (AILang code, not reused): the AILang OS display server
+already runs on real hardware with fbdev + evdev. See
+`~/Ailang-Self-Hosting-/Librarys/Display/System/Library.SysDisplay.ailang` and
+`~/Ailang-OS/docs/aos/DEVICE_INTERFACES.md`. Known gaps there are worth avoiding:
+it never switches to 32 bpp, and it assumes BGRA.
 
 ### How to pick up a task
 1. Read `docs/plan/MASTER_PLAN.md` for the milestone and task table
