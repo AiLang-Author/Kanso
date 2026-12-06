@@ -71,6 +71,23 @@ Stubs in `OS.h` and `syscalls.h` become a thin translation layer to the
 appropriate Linux syscall, not a recreation of Haiku's kernel semantics.
 See `docs/plan/STUB_AUDIT.md` for the full mapping.
 
+### Display and input — app_server owns the glass
+app_server opens `/dev/dri/card0`, becomes DRM master, and drives KMS
+itself. No X11, no Wayland compositor, no display daemon.
+- Output: KMS connector/CRTC/mode setup, dumb buffers (`DRM_IOCTL_MODE_CREATE_DUMB`
+  + `drmModeAddFB2`), double buffering with page flip
+- Cursor: DRM cursor plane
+- Input: raw evdev `/dev/input/event*` (rescan for hotplug), no udev/libinput daemon
+
+Reference: the AILang OS display server (`~/Ailang-Self-Hosting-`, built as
+`display.x`) already runs on real hardware with **fbdev + evdev**:
+`Librarys/Display/System/Library.SysDisplay.ailang` mmaps `/dev/fb0` and uses
+the kernel's boot mode. The input loop (`DInputDiscover`, `Evdev_Poll`) is in
+`dev/compiler-regression/test_main.ailang`. It does **not** use DRM/KMS yet;
+AOS has that as ranked item 3 in `~/Ailang-OS/docs/aos/DEVICE_INTERFACES.md`.
+Use AOS for the evdev and framebuffer-blit pattern. The KMS layer is new work.
+Bring-up order: fbdev first so we see pixels, then KMS.
+
 ### How to pick up a task
 1. Read `docs/plan/MASTER_PLAN.md` for the milestone and task table
 2. Check the task's prerequisites — don't start until they're done
