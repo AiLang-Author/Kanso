@@ -1,0 +1,10 @@
+function(renku_tool name)
+	add_executable(${name} ${name}.cpp)
+	target_link_libraries(${name} PRIVATE renku_hw)
+	target_compile_features(${name} PRIVATE cxx_std_17)
+	target_compile_options(${name} PRIVATE -Wall -Wextra)
+endfunction()
+
+renku_tool(renku-fbtest)
+renku_tool(renku-evtest)
+renku_tool(renku-hwdemo)

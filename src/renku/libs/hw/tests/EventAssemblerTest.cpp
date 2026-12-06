@@ -1,0 +1,124 @@
+#include "EventAssembler.h"
+
+#include <cstring>
+
+#include <gtest/gtest.h>
+#include <linux/input.h>
+
+namespace {
+
+input_event Ev(uint16_t type, uint16_t code, int32_t value, int sec = 1,
+	int usec = 0) {
+	input_event ev;
+	memset(&ev, 0, sizeof(ev));
+	ev.type = type;
+	ev.code = code;
+	ev.value = value;
+	ev.time.tv_sec = sec;
+	ev.time.tv_usec = usec;
+	return ev;
+}
+
+void SetBit(uint8_t* bits, int bit) {
+	bits[bit >> 3] = (uint8_t)(bits[bit >> 3] | (uint8_t)(1u << (bit & 7)));
+}
+
+}  // namespace
+
+TEST(EventAssembler, KeyAndMoveFrame) {
+	renku::KeyMap map;
+	renku::EventAssembler asmblr;
+	asmblr.SetKeyMap(&map);
+
+	EXPECT_EQ(asmblr.Push(Ev(EV_KEY, KEY_A, 1, 2, 50)), renku::EventAssembler::Pending);
+	EXPECT_EQ(asmblr.Push(Ev(EV_REL, REL_X, 4, 2, 60)), renku::EventAssembler::Pending);
+	EXPECT_EQ(asmblr.Push(Ev(EV_REL, REL_Y, -3, 2, 70)), renku::EventAssembler::Pending);
+	EXPECT_EQ(asmblr.Push(Ev(EV_SYN, SYN_REPORT, 0, 2, 80)),
+		renku::EventAssembler::Frame);
+
+	ASSERT_EQ(asmblr.FrameCount(), 2);
+	EXPECT_EQ(asmblr.FrameAt(0).type, renku::InputEvent::KeyDown);
+	EXPECT_EQ(asmblr.FrameAt(0).haikuKey, 0x3cu);
+	EXPECT_EQ(asmblr.FrameAt(0).timeUs, 2000050ull);
+	EXPECT_EQ(asmblr.FrameAt(1).type, renku::InputEvent::MouseMove);
+	EXPECT_EQ(asmblr.FrameAt(1).dx, 4);
+	EXPECT_EQ(asmblr.FrameAt(1).dy, -3);
+	EXPECT_EQ(asmblr.FrameAt(1).timeUs, 2000070ull);
+}
+
+TEST(EventAssembler, SynDroppedDiscardsThenResync) {
+	renku::KeyMap map;
+	renku::EventAssembler asmblr;
+	asmblr.SetKeyMap(&map);
+
+	ASSERT_EQ(asmblr.Push(Ev(EV_KEY, KEY_A, 1)), renku::EventAssembler::Pending);
+	ASSERT_EQ(asmblr.Push(Ev(EV_SYN, SYN_REPORT, 0)), renku::EventAssembler::Frame);
+	ASSERT_EQ(asmblr.FrameAt(0).haikuKey, 0x3cu);
+
+	// B is inside the dropped frame and must not be committed.
+	ASSERT_EQ(asmblr.Push(Ev(EV_KEY, KEY_B, 1)), renku::EventAssembler::Pending);
+	ASSERT_EQ(asmblr.Push(Ev(EV_SYN, SYN_DROPPED, 0)), renku::EventAssembler::Pending);
+	ASSERT_EQ(asmblr.Push(Ev(EV_KEY, KEY_C, 1)), renku::EventAssembler::Pending);
+	EXPECT_EQ(asmblr.Push(Ev(EV_SYN, SYN_REPORT, 0)), renku::EventAssembler::NeedResync);
+	EXPECT_EQ(asmblr.FrameCount(), 0);
+	EXPECT_EQ(map.HaikuCode(KEY_B), 0x50u);
+
+	uint8_t bits[96];
+	memset(bits, 0, sizeof(bits));
+	SetBit(bits, KEY_C);
+	int n = asmblr.ApplyResync(bits, (int)sizeof(bits));
+	ASSERT_EQ(n, 2);
+	EXPECT_EQ(asmblr.FrameAt(0).type, renku::InputEvent::KeyUp);
+	EXPECT_EQ(asmblr.FrameAt(0).haikuKey, 0x3cu);
+	EXPECT_EQ(asmblr.FrameAt(1).type, renku::InputEvent::KeyDown);
+	EXPECT_EQ(asmblr.FrameAt(1).haikuKey, 0x4eu);
+}
+
+TEST(EventAssembler, AbsScalesToScreen) {
+	renku::EventAssembler asmblr;
+	asmblr.SetScreen(1920, 1080);
+	asmblr.SetAbsRange(0, 0, 1000);
+	asmblr.SetAbsRange(1, 0, 1000);
+	ASSERT_EQ(asmblr.Push(Ev(EV_ABS, ABS_X, 1000)), renku::EventAssembler::Pending);
+	ASSERT_EQ(asmblr.Push(Ev(EV_ABS, ABS_Y, 0)), renku::EventAssembler::Pending);
+	ASSERT_EQ(asmblr.Push(Ev(EV_SYN, SYN_REPORT, 0)), renku::EventAssembler::Frame);
+	ASSERT_EQ(asmblr.FrameCount(), 1);
+	EXPECT_EQ(asmblr.FrameAt(0).type, renku::InputEvent::MouseAbs);
+	EXPECT_FLOAT_EQ(asmblr.FrameAt(0).absX, 1919.f);
+	EXPECT_FLOAT_EQ(asmblr.FrameAt(0).absY, 0.f);
+
+	ASSERT_EQ(asmblr.Push(Ev(EV_ABS, ABS_X, 500)), renku::EventAssembler::Pending);
+	ASSERT_EQ(asmblr.Push(Ev(EV_ABS, ABS_Y, 500)), renku::EventAssembler::Pending);
+	ASSERT_EQ(asmblr.Push(Ev(EV_SYN, SYN_REPORT, 0)), renku::EventAssembler::Frame);
+	EXPECT_FLOAT_EQ(asmblr.FrameAt(0).absX, 959.5f);
+	EXPECT_FLOAT_EQ(asmblr.FrameAt(0).absY, 539.5f);
+}
+
+TEST(EventAssembler, WheelAndButton) {
+	renku::EventAssembler asmblr;
+	ASSERT_EQ(asmblr.Push(Ev(EV_KEY, BTN_LEFT, 1)), renku::EventAssembler::Pending);
+	ASSERT_EQ(asmblr.Push(Ev(EV_REL, REL_WHEEL, -1)), renku::EventAssembler::Pending);
+	ASSERT_EQ(asmblr.Push(Ev(EV_SYN, SYN_REPORT, 0)), renku::EventAssembler::Frame);
+	ASSERT_EQ(asmblr.FrameCount(), 2);
+	EXPECT_EQ(asmblr.FrameAt(0).type, renku::InputEvent::MouseButton);
+	EXPECT_EQ(asmblr.FrameAt(0).buttons, renku::kButtonLeft);
+	EXPECT_EQ(asmblr.FrameAt(1).type, renku::InputEvent::Wheel);
+	EXPECT_EQ(asmblr.FrameAt(1).wheelY, -1);
+	EXPECT_EQ(asmblr.FrameAt(1).buttons, renku::kButtonLeft);
+}
+
+TEST(EventAssembler, MtPositionUsedWhenNoAbsXY) {
+	renku::EventAssembler asmblr;
+	asmblr.SetMtOnly(true);
+	asmblr.SetScreen(100, 50);
+	asmblr.SetAbsRange(0, 0, 10);
+	asmblr.SetAbsRange(1, 0, 10);
+	ASSERT_EQ(asmblr.Push(Ev(EV_ABS, ABS_MT_POSITION_X, 10)),
+		renku::EventAssembler::Pending);
+	ASSERT_EQ(asmblr.Push(Ev(EV_ABS, ABS_MT_POSITION_Y, 10)),
+		renku::EventAssembler::Pending);
+	ASSERT_EQ(asmblr.Push(Ev(EV_SYN, SYN_REPORT, 0)), renku::EventAssembler::Frame);
+	ASSERT_EQ(asmblr.FrameCount(), 1);
+	EXPECT_FLOAT_EQ(asmblr.FrameAt(0).absX, 99.f);
+	EXPECT_FLOAT_EQ(asmblr.FrameAt(0).absY, 49.f);
+}
