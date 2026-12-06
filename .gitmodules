@@ -1,0 +1,6 @@
+[submodule "src/haiku-upstream"]
+	path = src/haiku-upstream
+	url = https://review.haiku-os.org/haiku
+[submodule "src/linux-upstream"]
+	path = src/linux-upstream
+	url = https://git.kernel.org/pub/scm/linux/kernel/git/stable/linux.git
