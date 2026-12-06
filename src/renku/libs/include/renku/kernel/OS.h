@@ -98,6 +98,84 @@ extern void			exit_thread(status_t status);
 extern status_t		wait_for_thread(thread_id thread, status_t *returnValue);
 extern thread_id	find_thread(const char *name);
 
+extern status_t		_get_thread_info(thread_id id, thread_info *info, size_t size);
+extern status_t		_get_next_thread_info(team_id team, int32 *cookie,
+						thread_info *info, size_t size);
+
+#define get_thread_info(id, info) \
+	_get_thread_info((id), (info), sizeof(*(info)))
+#define get_next_thread_info(team, cookie, info) \
+	_get_next_thread_info((team), (cookie), (info), sizeof(*(info)))
+
+/* Team info */
+typedef struct {
+	team_id			team;
+	int32			thread_count;
+	int32			image_count;
+	int32			area_count;
+	thread_id		debugger_nub_thread;
+	port_id			debugger_nub_port;
+	int32			argc;
+	char			args[64];
+	uid_t			uid;
+	gid_t			gid;
+	uid_t			real_uid;
+	gid_t			real_gid;
+	pid_t			group_id;
+	pid_t			session_id;
+	team_id			parent;
+	char			name[B_OS_NAME_LENGTH];
+	bigtime_t		start_time;
+} team_info;
+
+extern status_t		_get_team_info(team_id id, team_info *info, size_t size);
+extern status_t		_get_next_team_info(int32 *cookie, team_info *info, size_t size);
+
+#define get_team_info(id, info) \
+	_get_team_info((id), (info), sizeof(*(info)))
+#define get_next_team_info(cookie, info) \
+	_get_next_team_info((cookie), (info), sizeof(*(info)))
+
+extern status_t		kill_team(team_id team);
+
+/* Sem info */
+typedef struct sem_info {
+	sem_id		sem;
+	team_id		team;
+	char		name[B_OS_NAME_LENGTH];
+	int32		count;
+	thread_id	latest_holder;
+} sem_info;
+
+extern status_t		_get_sem_info(sem_id id, struct sem_info *info, size_t infoSize);
+extern status_t		_get_next_sem_info(team_id team, int32 *cookie,
+						struct sem_info *info, size_t infoSize);
+
+#define get_sem_info(sem, info) \
+	_get_sem_info((sem), (info), sizeof(*(info)))
+#define get_next_sem_info(team, cookie, info) \
+	_get_next_sem_info((team), (cookie), (info), sizeof(*(info)))
+
+/* Port info */
+typedef struct port_info {
+	port_id		port;
+	team_id		team;
+	char		name[B_OS_NAME_LENGTH];
+	int32		capacity;
+	int32		queue_count;
+	int32		total_count;
+} port_info;
+
+extern status_t		_get_port_info(port_id port, port_info *portInfo,
+						size_t portInfoSize);
+extern status_t		_get_next_port_info(team_id team, int32 *cookie,
+						port_info *portInfo, size_t portInfoSize);
+
+#define get_port_info(port, info) \
+	_get_port_info((port), (info), sizeof(*(info)))
+#define get_next_port_info(team, cookie, info) \
+	_get_next_port_info((team), (cookie), (info), sizeof(*(info)))
+
 extern status_t		send_data(thread_id thread, int32 code, const void *buffer,
 						size_t bufferSize);
 extern int32		receive_data(thread_id *sender, void *buffer,
@@ -219,6 +297,15 @@ typedef struct area_info {
 	uint32		out_count;
 	void		*address;
 } area_info;
+
+extern status_t		_get_area_info(area_id id, area_info *areaInfo, size_t size);
+extern status_t		_get_next_area_info(team_id team, ssize_t *cookie,
+						area_info *areaInfo, size_t size);
+
+#define get_area_info(id, areaInfo) \
+	_get_area_info((id), (areaInfo), sizeof(*(areaInfo)))
+#define get_next_area_info(team, cookie, areaInfo) \
+	_get_next_area_info((team), (cookie), (areaInfo), sizeof(*(areaInfo)))
 
 /* Port API stubs — to be replaced by socket IPC per IPC-001 */
 extern port_id		create_port(int32 capacity, const char *name);
