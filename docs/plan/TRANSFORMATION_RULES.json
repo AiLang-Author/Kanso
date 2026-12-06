@@ -25,7 +25,7 @@
     "id": "RULE-003",
     "category": "token",
     "pattern": "sem_id",
-    "replacement": "renku_sem_t (wrapper selecting pthread_mutex_t or pthread_cond_t)",
+    "replacement": "renku_sem_t (futex counter; not pthread_mutex_t or pthread_cond_t)",
     "scope": "all userland",
     "file_count": 295,
     "hit_count": null,
@@ -47,7 +47,7 @@
     "id": "RULE-005",
     "category": "token",
     "pattern": "area_id",
-    "replacement": "int (fd from shm_open or memfd_create)",
+    "replacement": "int (fd from memfd_create, not shm_open)",
     "scope": "all userland",
     "file_count": 197,
     "hit_count": null,
@@ -80,7 +80,7 @@
     "id": "RULE-008",
     "category": "token",
     "pattern": "snooze(usecs)",
-    "replacement": "usleep(usecs) or nanosleep()",
+    "replacement": "clock_nanosleep(CLOCK_MONOTONIC, 0, ...)",
     "scope": "all userland",
     "file_count": 298,
     "hit_count": null,
@@ -102,34 +102,34 @@
     "id": "RULE-010",
     "category": "structural",
     "pattern": "fSem = create_sem(0, name); ... acquire_sem(fSem); ... release_sem(fSem);",
-    "replacement": "pthread_cond_t + pthread_mutex_t pair. acquire_sem -> pthread_cond_wait, release_sem -> pthread_cond_signal",
+    "replacement": "futex counter. acquire_sem -> FUTEX_WAIT, release_sem -> FUTEX_WAKE. Not a pthread_cond_t",
     "scope": "files with create_sem(0,...)",
     "file_count": 161,
     "hit_count": 223,
     "automated": false,
-    "notes": "NOT fully automatable. The condvar requires a predicate variable and an associated mutex. Each call site needs analysis of what condition is being waited on. 95 files use acquire_sem_etc with timeout (map to pthread_cond_timedwait). 86 files use simple acquire_sem."
+    "notes": "NOT fully automatable. Each site is a futex counter, not a condition variable. 95 files use acquire_sem_etc (FUTEX_WAIT_BITSET with an absolute CLOCK_MONOTONIC deadline). 86 files use simple acquire_sem (FUTEX_WAIT / FUTEX_WAKE). BLocker stays pthread_mutex (RULE-009)."
   },
   {
     "id": "RULE-011",
     "category": "structural",
     "pattern": "fLock = create_sem(1, name); ... acquire_sem(fLock); ... release_sem(fLock);",
-    "replacement": "pthread_mutex_t fLock = PTHREAD_MUTEX_INITIALIZER; pthread_mutex_lock/unlock",
+    "replacement": "futex counter. acquire_sem -> FUTEX_WAIT, release_sem -> FUTEX_WAKE. Not pthread_mutex (that is BLocker, RULE-009)",
     "scope": "files with create_sem(1,...) only",
     "file_count": 46,
     "hit_count": 77,
     "automated": true,
-    "notes": "Straightforward mutex replacement. The sem is used as a binary lock. delete_sem becomes pthread_mutex_destroy."
+    "notes": "Binary semaphore, so a futex, not pthread_mutex. delete_sem closes the futex word. BLocker is RULE-009 and stays pthread_mutex."
   },
   {
     "id": "RULE-012",
     "category": "structural",
     "pattern": "fSem = create_sem(N,...) where N > 1",
-    "replacement": "POSIX sem_t (sem_init with count N)",
+    "replacement": "futex counter initialized to N. MultiLocker stays pthread_rwlock (not this rule)",
     "scope": "counting sem files",
     "file_count": 6,
     "hit_count": 21,
     "automated": false,
-    "notes": "MultiLocker uses LARGE_NUMBER for rwlock (replace with pthread_rwlock). NVMe/wb840/buslogic/file_cache use buffer counting sems. fs_shell is deletable."
+    "notes": "MultiLocker stays pthread_rwlock (TX-011, GFX-007). Other counting sems are futex, not POSIX sem_t. fs_shell is deletable."
   },
   {
     "id": "RULE-013",
@@ -140,7 +140,7 @@
     "file_count": 160,
     "hit_count": null,
     "automated": true,
-    "notes": "Standard pattern. Function signature must change from int32(*)(void*) to void*(*)(void*). Priority maps to sched_param. The 2 files without resume need individual review."
+    "notes": "pthread_create plus a futex start gate so Haiku's suspended start still works. Never raw clone3 (it breaks glibc TLS). Function signature must change from int32(*)(void*) to void*(*)(void*). Priority maps to sched_param. The 2 files without resume need individual review."
   },
   {
     "id": "RULE-014",
@@ -184,24 +184,24 @@
     "file_count": 12,
     "hit_count": null,
     "automated": false,
-    "notes": "Haiku load_image is spawn-and-suspend (returns before exec). Some callers depend on the returned team_id. Manual review needed per call site."
+    "notes": "posix_spawn or fork+exec, then pidfd_open. Signal with pidfd_send_signal and reap with waitid(P_PIDFD). Haiku load_image is spawn-and-suspend; do not use clone3 for that. Manual review per call site."
   },
   {
     "id": "RULE-018",
     "category": "semantic",
     "pattern": "suspend_thread(tid)",
-    "replacement": "condvar-based pause protocol or SIGSTOP/SIGCONT",
+    "replacement": "cooperative futex wait at a safe point. No per-thread SIGSTOP",
     "scope": "suspend_thread users",
     "file_count": 20,
     "hit_count": null,
     "automated": false,
-    "notes": "No POSIX equivalent of suspend_thread. Each site needs analysis: input devices use it for enable/disable, GenericThread uses it for pause/resume UI. SIGSTOP/SIGCONT works for some; condvar for others."
+    "notes": "No per-thread SIGSTOP on Linux. suspend_thread parks the target at a safe point on a futex (TX-008). Each site still needs a safe point: input devices use it for enable/disable, GenericThread uses it for pause/resume UI."
   },
   {
     "id": "RULE-019",
     "category": "semantic",
     "pattern": "send_data(tid, code, buf, size) / receive_data(&sender, buf, size)",
-    "replacement": "Per-thread message queue (pipe, eventfd, or Unix socket pair)",
+    "replacement": "per-thread eventfd plus a small ring. Not a Unix socket pair",
     "scope": "send_data/receive_data users",
     "file_count": 34,
     "hit_count": null,
@@ -212,7 +212,7 @@
     "id": "RULE-020",
     "category": "semantic",
     "pattern": "create_port(capacity, name) / write_port / read_port",
-    "replacement": "Unix domain socket pair or shared memory ring buffer",
+    "replacement": "eventfd + epoll + shared ring for the bytes. Unix socket only for connection setup, discovery, and SCM_RIGHTS",
     "scope": "direct port consumers",
     "file_count": 65,
     "hit_count": null,
@@ -223,7 +223,7 @@
     "id": "RULE-021",
     "category": "semantic",
     "pattern": "create_area / clone_area / find_area / area_for / delete_area",
-    "replacement": "shm_open + mmap / memfd_create + mmap",
+    "replacement": "memfd_create + mmap. Not shm_open",
     "scope": "area API users",
     "file_count": 170,
     "hit_count": null,

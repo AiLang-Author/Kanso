@@ -196,9 +196,9 @@
     {
       "id": "FS-006",
       "title": "Stub BQuery (M7 — disable query functionality)",
-      "description": "BQuery::Fetch returns B_UNSUPPORTED. FindPanel shows 'Queries not yet available' message. QueryPoseView disabled. fs_create_index is a no-op. This unblocks Tracker for M7 without implementing the full query engine.",
+      "description": "BQuery::Fetch returns B_UNSUPPORTED. FindPanel shows 'Queries not yet available' message. QueryPoseView disabled. fs_create_index is a no-op. This unblocks Tracker for M7 without implementing the full query engine. Depends on the tracker kit compiling (BUILD-011).",
       "milestone": "M7",
-      "prerequisites": [],
+      "prerequisites": ["BUILD-011"],
       "source_paths": ["src/kits/storage/Query.cpp", "src/kits/tracker/FindPanel.cpp", "src/kits/tracker/QueryPoseView.cpp"],
       "effort_days": 1,
       "acceptance": "Tracker launches and browses directories without crash. Find menu item shows disabled message. No query-related crashes.",

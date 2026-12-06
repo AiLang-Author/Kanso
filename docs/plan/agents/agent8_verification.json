@@ -70,7 +70,7 @@
     },
     {
       "tasks": ["TX-013", "IPC-004"],
-      "overlap": "Both rewrite LinkSender.cpp and LinkReceiver.cpp to use sockets instead of ports. TX-013 is the transform agent's version, IPC-004 is the IPC agent's version.",
+      "overlap": "Both rewrite LinkSender.cpp and LinkReceiver.cpp off ports onto eventfd + a shared ring. The Unix socket is only the connection. TX-013 is the transform agent's version, IPC-004 is the IPC agent's version.",
       "resolution": "Delete TX-013. This is IPC agent's responsibility (IPC-004). The transform agent should reference IPC-004 as a prerequisite for downstream transformations."
     },
     {
@@ -81,7 +81,7 @@
     {
       "tasks": ["TX-015", "GFX-003", "GFX-010"],
       "overlap": "TX-015 replaces area APIs in media/app server. GFX-003 replaces ClientMemoryAllocator areas with shm. GFX-010 ports Bitmap.cpp shared memory. These overlap on app_server shared memory.",
-      "resolution": "GFX-003 and GFX-010 are the specific implementations. TX-015 should cover ONLY media kit areas (not app_server), or be scoped to producing the shm_open/memfd_create wrapper that GFX-003/GFX-010 consume."
+      "resolution": "GFX-003 and GFX-010 are the specific implementations. TX-015 should cover ONLY media kit areas (not app_server), or be scoped to producing the memfd_create wrapper that GFX-003/GFX-010 consume. Not shm_open."
     }
   ],
 
@@ -89,12 +89,12 @@
     {
       "task": "GFX-005",
       "needs": "IPC-001",
-      "reason": "GFX-005 strips Haiku app framework from AppServer main(). AppServer inherits from BApplication which needs BLooper sockets (IPC-001) to function."
+      "reason": "GFX-005 strips Haiku app framework from AppServer main(). AppServer inherits from BApplication which needs the BLooper eventfd + ring (IPC-001) to function."
     },
     {
       "task": "FS-003",
       "needs": "IPC-001",
-      "reason": "FS-003 implements node monitoring via inotify with BMessage delivery. It needs the socket-based BLooper (IPC-001) to deliver messages."
+      "reason": "FS-003 implements node monitoring via inotify with BMessage delivery. It needs the eventfd + ring BLooper (IPC-001) to deliver messages."
     },
     {
       "task": "TX-005",
@@ -109,7 +109,7 @@
     {
       "task": "GFX-001",
       "needs": "BUILD-001",
-      "reason": "LinuxFBHWInterface needs the Linux build environment and headers."
+      "reason": "renku_hw fbdev bring-up (GFX-001) needs the Linux build environment and headers. LinuxFBHWInterface is the later app_server class (GFX-004)."
     },
     {
       "task": "FS-001",
@@ -130,19 +130,19 @@
       "task": "IPC-001",
       "claimed_days": 5,
       "revised_days": 8,
-      "reason": "BLooper socket replacement is the most complex single task. It must handle: message dispatch, locking semantics, reply chains, timeout handling, handler routing. The existing Looper.cpp is 1,900 lines with subtle lock ordering. 5 days is aggressive for getting it correct."
+      "reason": "BLooper eventfd + ring replacement is the most complex single task. It must handle message dispatch, locking, reply chains, timeouts, and handler routing. The Unix socket is only setup. Looper.cpp is 1,900 lines with subtle lock ordering. 5 days is aggressive."
     },
     {
       "task": "GFX-001",
       "claimed_days": 3,
       "revised_days": 2,
-      "reason": "LinuxFBHWInterface is a simple framebuffer backend. The existing ViewHWInterface is a 400-line reference. mmap of /dev/fb0 + ioctl for mode is well-understood."
+      "reason": "renku_hw fbdev bring-up is mmap of /dev/fb0 plus ioctl for the mode. LinuxFBHWInterface, the app_server class, is GFX-004. The existing ViewHWInterface is a 400-line reference."
     },
     {
       "task": "TX-005",
       "claimed_days": 3,
       "revised_days": 5,
-      "reason": "Automated semaphore transformation across 161+ files requires testing each transformation. The condvar pattern needs a predicate variable added alongside each sem, which can't be purely mechanical."
+      "reason": "Futex semaphore transformation across 161+ files requires testing each site. acquire_sem_etc needs an absolute CLOCK_MONOTONIC deadline (FUTEX_WAIT_BITSET), which is not purely mechanical. Not a pthread condvar."
     },
     {
       "task": "BUILD-009",
@@ -154,7 +154,7 @@
       "task": "FS-003",
       "claimed_days": 8,
       "revised_days": 10,
-      "reason": "inotify-to-BMessage bridge must handle: recursive watches (inotify doesn't do this natively), file move tracking across directories, attribute change notifications (inotify IN_ATTRIB doesn't distinguish which xattr). Plus integration with the socket-based BLooper."
+      "reason": "inotify-to-BMessage bridge must handle recursive watches, file moves across directories, and which xattr changed. Delivery uses the eventfd + ring BLooper."
     }
   ],
 
@@ -165,9 +165,9 @@
       "mitigation": "M11 should be gated on a separate ARM64 compiler project. Consider cross-compilation (compile on x86-64, deploy to ARM64 QEMU) for testing Renku C++ components independently of AILang."
     },
     {
-      "risk": "BLooper socket replacement is on the critical path for M3-M7. If it has subtle bugs (message ordering, lock contention, reply deadlocks), every downstream milestone slips.",
+      "risk": "BLooper eventfd + ring replacement is on the critical path for M3-M7. If it has subtle bugs (message ordering, lock contention, reply deadlocks), every downstream milestone slips.",
       "severity": "high",
-      "mitigation": "Build a standalone BLooper test harness before integrating. Run Haiku's existing BLooper unit tests (if any) against the socket implementation."
+      "mitigation": "Build a standalone BLooper test harness before integrating. Run Haiku's existing BLooper unit tests (if any) against the eventfd + ring implementation."
     },
     {
       "risk": "Port consumer count is higher than any agent estimated (76 actual vs 46-65 claimed). The 15 media kit files and 8 app_server files are on the M5-M6 path and need careful enumeration.",
@@ -175,9 +175,9 @@
       "mitigation": "Create a complete per-file port audit with disposition (delete/rewrite/defer) before starting IPC work. The categorization in this verification (16 delete, 10 delete, 15 defer, 10 rewrite, 8 rewrite, etc.) should be the manifest."
     },
     {
-      "risk": "Semaphore-to-condvar transformation is not purely mechanical. The benaphore pattern (atomic_add + sem) requires understanding the atomic counter relationship. Files using BLocker indirectly inherit this. Agent 2's 20 'ambiguous' files is too low.",
+      "risk": "Semaphore-to-futex transformation is not purely mechanical. The benaphore pattern (atomic_add + sem) requires understanding the atomic counter. BLocker itself stays pthread_mutex. Agent 2's 20 'ambiguous' files is too low.",
       "severity": "medium",
-      "mitigation": "Split semaphore transformation into: (1) BLocker/BAutolock users (replace with pthread_mutex — the BLocker class handles internals), (2) direct create_sem users (manual classification), (3) condvar patterns verified by code review."
+      "mitigation": "Split semaphore transformation into: (1) BLocker/BAutolock stays pthread_mutex, (2) direct create_sem users become futex after manual classification, (3) acquire_sem_etc deadlines reviewed (FUTEX_WAIT_BITSET, not condvar)."
     },
     {
       "risk": "PostgreSQL dependency in AOS init means Renku can't start services before PG is ready (~3-5s). If PG fails to start, only sshd and network are available.",

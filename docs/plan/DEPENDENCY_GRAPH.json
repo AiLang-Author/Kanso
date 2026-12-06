@@ -2,8 +2,8 @@
   "version": "1.0",
   "generated": "2026-12-05",
   "project": "renku-linux-migration",
-  "node_count": 92,
-  "edge_count": 111,
+  "node_count": 95,
+  "edge_count": 116,
   "nodes": [
     {
       "id": "RT-001",
@@ -94,7 +94,7 @@
       "agent": "runtime-libc",
       "milestone": "M1",
       "effort_days": 2,
-      "title": "Error code translation layer"
+      "title": "POSIX-equivalent B_* codes are -errno"
     },
     {
       "id": "TX-001",
@@ -122,21 +122,21 @@
       "agent": "source-transform",
       "milestone": "M2",
       "effort_days": 3,
-      "title": "Replace binary mutex sems (create_sem(1,...)) with pthread_mutex"
+      "title": "Replace binary semaphores (create_sem(1,...)) with futex"
     },
     {
       "id": "TX-005",
       "agent": "source-transform",
       "milestone": "M2",
       "effort_days": 8,
-      "title": "Replace condvar sems (create_sem(0,...)) \u2014 simple wait pattern"
+      "title": "Replace sem(0) waits with futex"
     },
     {
       "id": "TX-006",
       "agent": "source-transform",
       "milestone": "M2",
       "effort_days": 10,
-      "title": "Replace condvar sems with timeout (acquire_sem_etc)"
+      "title": "Map acquire_sem_etc timeouts to FUTEX_WAIT_BITSET"
     },
     {
       "id": "TX-007",
@@ -164,14 +164,14 @@
       "agent": "source-transform",
       "milestone": "M8",
       "effort_days": 3,
-      "title": "Replace load_image with fork+exec"
+      "title": "Replace load_image with posix_spawn/fork + pidfd"
     },
     {
       "id": "TX-011",
       "agent": "source-transform",
       "milestone": "M2",
       "effort_days": 2,
-      "title": "Replace counting sems with POSIX sem_t or pthread_rwlock"
+      "title": "MultiLocker stays pthread_rwlock; other counting sems become futex"
     },
     {
       "id": "TX-012",
@@ -255,28 +255,28 @@
       "agent": "messaging-ipc",
       "milestone": "M3",
       "effort_days": 5,
-      "title": "Implement socket-based BLooper message dispatch"
+      "title": "BLooper dispatch on eventfd + shared ring"
     },
     {
       "id": "IPC-002",
       "agent": "messaging-ipc",
       "milestone": "M3",
       "effort_days": 4,
-      "title": "Implement socket-based BMessage::_SendMessage"
+      "title": "BMessage send/reply on the shared ring"
     },
     {
       "id": "IPC-003",
       "agent": "messaging-ipc",
       "milestone": "M3",
       "effort_days": 3,
-      "title": "Reimplement BMessenger on socket endpoints"
+      "title": "BMessenger identifies a team, then uses the ring"
     },
     {
       "id": "IPC-004",
       "agent": "messaging-ipc",
       "milestone": "M5",
       "effort_days": 2,
-      "title": "Reimplement LinkSender/LinkReceiver on Unix sockets"
+      "title": "LinkSender/LinkReceiver on eventfd + shared ring"
     },
     {
       "id": "IPC-005",
@@ -332,7 +332,7 @@
       "agent": "graphics-input",
       "milestone": "M6",
       "effort_days": 3,
-      "title": "Implement LinuxFBHWInterface (/dev/fb0 backend)"
+      "title": "renku_hw fbdev bring-up (/dev/fb0)"
     },
     {
       "id": "GFX-002",
@@ -346,7 +346,7 @@
       "agent": "graphics-input",
       "milestone": "M4",
       "effort_days": 4,
-      "title": "Replace ClientMemoryAllocator area APIs with POSIX shm"
+      "title": "Replace ClientMemoryAllocator areas with memfd"
     },
     {
       "id": "GFX-004",
@@ -395,7 +395,7 @@
       "agent": "graphics-input",
       "milestone": "M4",
       "effort_days": 2,
-      "title": "Port Bitmap.cpp shared memory from clone_area to shm/mmap"
+      "title": "Port Bitmap.cpp shared memory from clone_area to memfd"
     },
     {
       "id": "GFX-011",
@@ -648,6 +648,27 @@
       "milestone": "M0",
       "effort_days": 0.5,
       "title": "Delete Haiku-only build infrastructure from Renku tree"
+    },
+    {
+      "id": "RT-014",
+      "agent": "runtime-libc",
+      "milestone": "M1",
+      "effort_days": 1,
+      "title": "strerror wrapper for status_t"
+    },
+    {
+      "id": "BUILD-011",
+      "agent": "build-deployment",
+      "milestone": "M7",
+      "effort_days": 2,
+      "title": "Compile the tracker kit (libtracker)"
+    },
+    {
+      "id": "TX-023",
+      "agent": "source-transform",
+      "milestone": "M10",
+      "effort_days": 2,
+      "title": "Review network BSD sockets against Linux"
     }
   ],
   "edges": [
@@ -1204,6 +1225,31 @@
     {
       "from": "RT-004",
       "to": "FS-001",
+      "type": "blocks"
+    },
+    {
+      "from": "RT-013",
+      "to": "RT-014",
+      "type": "blocks"
+    },
+    {
+      "from": "BUILD-002",
+      "to": "BUILD-011",
+      "type": "blocks"
+    },
+    {
+      "from": "BUILD-011",
+      "to": "IPC-007",
+      "type": "blocks"
+    },
+    {
+      "from": "BUILD-011",
+      "to": "IPC-010",
+      "type": "blocks"
+    },
+    {
+      "from": "BUILD-011",
+      "to": "FS-006",
       "type": "blocks"
     }
   ],

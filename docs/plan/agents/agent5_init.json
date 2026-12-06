@@ -369,7 +369,7 @@
     {
       "id": "INIT-010",
       "title": "Implement service discovery via well-known socket paths",
-      "description": "Define well-known Unix socket paths under /run/renku/ for core services. Create /run/renku/ at boot. Document the convention: /run/renku/<service_name>.sock. This replaces Haiku's BLaunchRoster::GetPort() (used by 12 files). Renku services connect to their dependencies' sockets directly.",
+      "description": "Define well-known Unix socket paths under /run/renku/ for core services. Create /run/renku/ at boot. Document /run/renku/<service_name>.sock. This replaces BLaunchRoster::GetPort() (12 files). These sockets are discovery and connection setup only. Message bytes use the eventfd + ring path.",
       "milestone": "M5",
       "prerequisites": ["INIT-001"],
       "source_paths": ["~/RenkuOS/init/Init.ailang"],
@@ -511,7 +511,7 @@
     {
       "id": "INIT-013",
       "title": "Replace BLaunchRoster consumers with socket-based discovery",
-      "description": "12 Haiku source files reference BLaunchRoster. Key consumers: BApplication (gets port by signature), app_server (gets request port), registrar, media_server, syslog_daemon, mount_server, login app, first boot prompt. Replace GetPort() calls with connect() to well-known socket paths.",
+      "description": "12 Haiku source files reference BLaunchRoster. Key consumers: BApplication (gets port by signature), app_server (gets request port), registrar, media_server, syslog_daemon, mount_server, login app, first boot prompt. Replace GetPort() calls with connect() to well-known socket paths. These sockets are discovery and connection setup. Message bytes use the eventfd + ring (IPC-003).",
       "milestone": "M5",
       "prerequisites": ["INIT-010", "IPC-003"],
       "source_paths": [
@@ -530,13 +530,13 @@
         "In BApplication constructor: replace BLaunchRoster().GetPort(signature) with connect to /run/renku/<name>.sock",
         "In AppServer: replace BLaunchRoster().GetPort() with bind to /run/renku/app_server.sock",
         "Remove #include <LaunchRoster.h> from all files",
-        "Adapt each consumer to socket-based connection"
+        "Adapt each consumer to socket-based discovery and connection setup. Message bytes stay on the eventfd + ring."
       ],
       "contracts_required": [
-        "IPC-TRANSPORT: Socket-based message transport must be operational"
+        "IPC-003: eventfd + shared ring must be operational. The socket is discovery and connection setup."
       ],
       "acceptance_tests": [
-        "BApplication connects to app_server via Unix socket",
+        "BApplication discovers app_server on its Unix socket, then exchanges bytes on the eventfd + ring",
         "app_server binds and accepts connections on /run/renku/app_server.sock",
         "No BLaunchRoster references remain in compiled code"
       ],
@@ -612,7 +612,7 @@
     {
       "id": "IPC-003",
       "agent": "messaging-ipc",
-      "description": "Socket-based message transport must be operational for BLaunchRoster replacement",
+      "description": "eventfd + shared-ring transport (IPC-003) must be operational for BLaunchRoster replacement. The socket is discovery and connection setup.",
       "blocks": ["INIT-013"]
     }
   ],

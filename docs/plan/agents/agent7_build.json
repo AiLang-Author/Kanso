@@ -134,8 +134,8 @@
       "milestone": "M0",
       "prerequisites": ["BUILD-001"],
       "effort_days": 3,
-      "description": "Write CMakeLists.txt for each retained kit (support, interface, app, storage, media, translation) and each retained server (registrar, app_server if C++ parts exist). Link against system glibc and system libraries. Define include paths that point to Renku compat headers instead of Haiku kernel headers.",
-      "acceptance": "cmake --build produces .so/.a files for retained kits without Haiku kernel headers. Build targets both Debug and Release.",
+      "description": "Done (594bdb3). Static libraries renku_support, renku_app, renku_storage, renku_interface, renku_media, renku_locale, renku_translation. Object counts 27, 36, 39, 116, 61, 27, 5 (311). textencoding is headers only. sniffer headers live under storage. mime, shared, libnetapi, and tracker have no .cpp on main. Shared libraries are later. network/, servers, and apps are still empty placeholders.",
+      "acceptance": "cmake --build produces the seven static librenku_*.a archives. ctest runs errors_test and types_test. Shared .so files are not this task.",
       "source_paths": ["new CMakeLists.txt files"],
       "rollback": "Delete CMakeLists.txt files, restore to BUILD-001 state"
     },
@@ -227,14 +227,26 @@
       "acceptance": "find -name Jamfile -o -name '*.jam' -o -name '*.rdef' -o -name '*.ld' returns nothing in Renku tree.",
       "source_paths": [],
       "rollback": "Re-copy from Haiku source tree"
+    },
+    {
+      "id": "BUILD-011",
+      "title": "Compile the tracker kit (libtracker)",
+      "milestone": "M7",
+      "prerequisites": ["BUILD-002"],
+      "effort_days": 2,
+      "description": "Compile the tracker kit, 74 files, as a static library the same way BUILD-002 built the seven kits. M7 does not start until this compiles. Sources are not on main yet.",
+      "acceptance": "cmake builds librenku_tracker.a. The object count matches the imported .cpp files.",
+      "source_paths": ["src/renku/kits/tracker/"],
+      "status": "not_started",
+      "rollback": "git revert"
     }
   ],
 
   "open_questions": [
     {
       "id": "BUILD-Q1",
-      "question": "Should Renku C++ components link against Haiku's libbe.so pattern (one monolithic shared library) or split into per-kit libraries (librenku_support.so, librenku_interface.so, etc.)?",
-      "recommendation": "Per-kit libraries. Reduces coupling, enables incremental porting. Haiku's libbe.so is a build convenience, not an architectural requirement.",
+      "question": "Should Renku C++ components stay per-kit static archives or become per-kit shared libraries?",
+      "recommendation": "BUILD-002 landed per-kit static archives (librenku_<kit>.a). Shared libraries come later, still per kit. Haiku's monolithic libbe.so is not the target.",
       "blocks": ["BUILD-002"]
     },
     {

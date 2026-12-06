@@ -31,8 +31,8 @@
         "src/kits/interface/Window.cpp"
       ],
       "count": 8,
-      "action": "rewrite_port_to_socket",
-      "notes": "These ARE the BMessage/BLooper transport layer. BLooper reads messages via read_port_etc on its fMsgPort. BMessage._SendMessage flattens and writes via write_port_etc. BMessenger is a (team_id, port_id, handler_token) triple. All must be reimplemented on sockets."
+      "action": "rewrite_port_to_ring",
+      "notes": "These ARE the BMessage/BLooper transport layer. BLooper reads messages via read_port_etc on its fMsgPort. BMessage._SendMessage flattens and writes via write_port_etc. BMessenger is a (team_id, port_id, handler_token) triple. Message bytes move on an eventfd + shared ring. A Unix socket only connects the peer and passes the ring fd (SCM_RIGHTS)."
     },
     "app_server_internals": {
       "files": [
@@ -71,7 +71,7 @@
       ],
       "count": 17,
       "action": "defer_or_replace_entirely",
-      "notes": "Media Kit uses ports as a realtime IPC mechanism with direct binary protocol (not BMessage). This is a separate IPC contract from BMessage/ServerLink. Media Kit likely gets reworked or replaced for Linux audio (ALSA/PipeWire). These ports become Unix domain sockets or shared-memory rings with eventfd notification."
+      "notes": "Media Kit uses ports as a realtime IPC mechanism with direct binary protocol (not BMessage). This is a separate IPC contract from BMessage/ServerLink. Media Kit likely gets reworked or replaced for Linux audio (ALSA/PipeWire). These ports become an eventfd + shared ring (io_uring later), or PipeWire/ALSA. Not a Unix socket stream."
     },
     "debug_infrastructure": {
       "files": [
@@ -109,25 +109,25 @@
     },
     "large_messages_over_10_pages": {
       "mechanism": "_kern_transfer_area: creates shared memory area, transfers ownership to target team",
-      "linux_equivalent": "memfd_create + SCM_RIGHTS fd passing over Unix socket, or shm_open with fd transfer"
+      "linux_equivalent": "memfd_create + SCM_RIGHTS on the setup socket. Not shm_open"
     },
     "normal_cross_process": {
       "mechanism": "BMessage::Flatten to buffer, write_port_etc(port, kPortMessageCode, buffer, size)",
-      "linux_equivalent": "BMessage::Flatten to buffer, sendmsg() on Unix domain socket with length prefix"
+      "linux_equivalent": "BMessage::Flatten into the shared ring, then write the eventfd. Not sendmsg on a Unix socket. The socket only sets up the connection and passes the ring fd."
     }
   },
 
   "transport_contract": {
-    "overview": "Two-layer replacement: (1) BMessage/BLooper layer replaces ports with Unix domain sockets for general app-to-app and app-to-server messaging, (2) ServerLink/PortLink layer replaces ports with a dedicated Unix domain socket connection for the app_server rendering protocol.",
+    "overview": "Two-layer replacement. Message bytes use eventfd + epoll + a shared ring first, and io_uring later. (1) BMessage/BLooper uses that ring for app-to-app and app-to-server messaging. (2) ServerLink/PortLink uses its own ring for the app_server rendering protocol. A Unix domain socket is only connection setup, discovery, and SCM_RIGHTS.",
 
     "layer1_bmessage_transport": {
-      "mechanism": "Unix domain sockets (SOCK_STREAM) with length-prefixed framing",
-      "endpoint_model": "BMessenger becomes (pid, socket_path_or_fd, handler_token). Each BLooper opens a listening Unix domain socket instead of a port. BMessenger holds a connected fd or socket path.",
+      "mechanism": "eventfd + epoll + a shared ring. io_uring may replace the ring later. Not a Unix socket byte stream.",
+      "endpoint_model": "BMessenger identifies a team, then uses that team's ring. Each BLooper has an eventfd and a ring instead of a port. A Unix socket connects the peer and passes the ring memfd (SCM_RIGHTS). Discovery uses well-known paths under /run/renku/.",
       "endpoint_discovery": {
         "app_server": "/run/renku/app_server.sock",
         "registrar": "/run/renku/registrar.sock",
         "per_app": "/run/renku/apps/<pid>.sock or abstract namespace @renku.app.<pid>",
-        "mechanism": "Well-known paths for system servers. Per-app sockets registered with registrar on startup."
+        "mechanism": "Well-known paths for system servers. Per-app sockets registered with registrar on startup. Discovery and connection setup only. Message bytes stay on the ring."
       },
       "message_framing": {
         "header": "4-byte message code + 4-byte payload length (network byte order)",
@@ -139,24 +139,24 @@
         "mechanism": "memfd_create for anonymous shared memory, pass fd via SCM_RIGHTS ancillary data",
         "replaces": "_kern_transfer_area"
       },
-      "ordering": "Per-connection FIFO (TCP-like stream socket guarantees this)",
-      "backpressure": "SO_SNDBUF + blocking write. Sender blocks when receiver's buffer is full.",
+      "ordering": "Per-ring FIFO.",
+      "backpressure": "The sender waits when the shared ring is full.",
       "reply_correlation": {
-        "synchronous": "BMessage::SendReply uses a dedicated reply socket (replaces reply port)",
-        "pattern": "Sender creates socketpair, sends one end via SCM_RIGHTS with the request, reads reply from retained end",
-        "cached_reply_sockets": "Pool of 3 pre-created socketpairs (matches existing sReplyPorts[3] pool in Message.cpp)"
+        "synchronous": "BMessage::SendReply uses a dedicated reply ring + eventfd (replaces the reply port). Not a reply socket.",
+        "pattern": "Sender allocates a reply ring + eventfd, passes the ring memfd via SCM_RIGHTS with the setup, and waits on the reply eventfd",
+        "cached_reply_sockets": "Pool of 3 pre-created reply rings + eventfds (matches existing sReplyPorts[3] in Message.cpp). Not socketpairs"
       },
-      "credentials": "SO_PEERCRED on accepted connections for uid/gid/pid verification",
-      "fd_transfer": "SCM_RIGHTS ancillary data for passing file descriptors (shared memory, reply sockets)",
-      "timeout": "SO_RCVTIMEO/SO_SNDTIMEO for _etc variants (replaces B_RELATIVE_TIMEOUT on port ops)"
+      "credentials": "SO_PEERCRED on the setup socket's accepted connection for uid/gid/pid verification",
+      "fd_transfer": "SCM_RIGHTS on the setup socket for the ring memfd and for large-message memfds",
+      "timeout": "epoll_wait timeout for the _etc variants (replaces B_RELATIVE_TIMEOUT on port ops)"
     },
 
     "layer2_serverlink_transport": {
-      "mechanism": "Dedicated Unix domain socket connection (SOCK_STREAM)",
+      "mechanism": "eventfd + shared ring for link bytes. The Unix socket at the endpoint is connection setup and passes the ring fd.",
       "endpoint": "/run/renku/app_server.sock",
       "protocol": "Unchanged ServerLink protocol: StartMessage(code) → Attach(data) → Flush() / GetNextMessage(&code) → Read(&data)",
-      "implementation": "Rewrite LinkSender::Flush to sendmsg(), LinkReceiver::ReadFromPort to recvmsg(). Buffer management unchanged.",
-      "fd_transfer": "SCM_RIGHTS for bitmap area descriptors (replaces clone_area)",
+      "implementation": "LinkSender::Flush enqueues on the shared ring and writes the eventfd. LinkReceiver::ReadFromPort waits on that eventfd and reads the ring. Not sendmsg/recvmsg per link message. Buffer management unchanged.",
+      "fd_transfer": "SCM_RIGHTS on the setup socket for bitmap memfds (replaces clone_area)",
       "consumer_impact": "Zero changes to the 25 PortLink consumer files — they use the ServerLink/PortLink API, not raw ports",
       "call_sites_changed": 4
     }
@@ -191,7 +191,7 @@
   "tasks": [
     {
       "id": "IPC-001",
-      "title": "Implement socket-based BLooper message dispatch",
+      "title": "BLooper dispatch on eventfd + shared ring",
       "milestone": "M3",
       "prerequisites": ["RT-001"],
       "source_paths": [
@@ -199,28 +199,28 @@
         "src/kits/app/Application.cpp"
       ],
       "effort_days": 5,
-      "description": "Replace BLooper::ReadRawFromPort (read_port_etc on fMsgPort) with recvmsg on a Unix domain socket. Replace port_buffer_size_etc with poll/select. Create listening socket in BLooper constructor instead of create_port. Each BLooper gets a Unix socket endpoint.",
-      "acceptance": "BLooper::MessageReceived dispatches messages received over Unix domain socket. BLooper::PostMessage sends via connected socket. Existing BLooper subclasses work without modification.",
+      "description": "Replace BLooper::ReadRawFromPort with epoll on an eventfd and a shared ring. Message bytes do not travel in sendmsg/recvmsg. A Unix socket only connects the peer and passes the ring memfd (SCM_RIGHTS). io_uring may replace the ring later. port_buffer_size_etc peeks the ring.",
+      "acceptance": "BLooper::MessageReceived dispatches messages taken from the shared ring after the eventfd wakes. PostMessage enqueues and writes the eventfd. Existing subclasses work unchanged. The Unix socket is not the per-message path.",
       "files_changed": ["src/kits/app/Looper.cpp"],
       "contracts_required": ["socket endpoint naming convention", "message framing format"]
     },
     {
       "id": "IPC-002",
-      "title": "Implement socket-based BMessage::_SendMessage",
+      "title": "BMessage send/reply on the shared ring",
       "milestone": "M3",
       "prerequisites": ["IPC-001"],
       "source_paths": [
         "src/kits/app/Message.cpp"
       ],
       "effort_days": 4,
-      "description": "Replace write_port_etc in BMessage::_SendMessage and _SendFlattenedMessage with sendmsg on Unix domain socket. Replace reply port pool (sReplyPorts[3]) with socketpair pool. Replace _kern_transfer_area path with memfd_create + SCM_RIGHTS for large messages. Local same-process path unchanged.",
-      "acceptance": "BMessage::SendMessage delivers to remote BLooper via socket. SendReply works via socketpair-based reply channel. Messages over 40KB use fd-passing.",
+      "description": "Replace write_port_etc in BMessage::_SendMessage and _SendFlattenedMessage with an enqueue onto the shared ring plus an eventfd write. The reply-port pool becomes reply rings + eventfds, not a socketpair pool. Large messages still use memfd_create + SCM_RIGHTS on the setup socket. Local same-process path unchanged. io_uring is later.",
+      "acceptance": "BMessage::SendMessage delivers via the ring. SendReply uses a reply ring + eventfd, not a socketpair. Messages over 40KB pass a memfd. The Unix socket is not the payload path.",
       "files_changed": ["src/kits/app/Message.cpp"],
       "contracts_required": ["message framing format", "large message fd-passing protocol"]
     },
     {
       "id": "IPC-003",
-      "title": "Reimplement BMessenger on socket endpoints",
+      "title": "BMessenger identifies a team, then uses the ring",
       "milestone": "M3",
       "prerequisites": ["IPC-001"],
       "source_paths": [
@@ -229,14 +229,14 @@
         "src/kits/app/Messenger.cpp"
       ],
       "effort_days": 3,
-      "description": "Replace BMessenger's (team_id, port_id, handler_token) with (pid_t, socket_fd_or_path, handler_token). fPort becomes fSocketFd. fTeam becomes fPid. find_port lookups replaced by socket path resolution via registrar or well-known paths.",
-      "acceptance": "BMessenger targets remote processes by socket. BMessenger::IsValid, Team(), SendMessage all work. Serialization (for passing BMessenger in BMessage) includes socket path.",
+      "description": "Replace (team_id, port_id, handler_token) with (pid_t or pidfd, discovery path, handler_token). The discovery socket (IPC-005) is how the messenger connects and receives the ring fd. Message bytes use the ring from IPC-001. find_port becomes that discovery path.",
+      "acceptance": "BMessenger::IsValid, Team(), and SendMessage work. SendMessage moves bytes on the ring, not on the socket. Serialization includes the discovery path used to set the ring up.",
       "files_changed": ["src/kits/app/Messenger.cpp", "headers/os/app/Messenger.h", "headers/private/app/MessengerPrivate.h"],
       "contracts_required": ["endpoint discovery protocol"]
     },
     {
       "id": "IPC-004",
-      "title": "Reimplement LinkSender/LinkReceiver on Unix sockets",
+      "title": "LinkSender/LinkReceiver on eventfd + shared ring",
       "milestone": "M5",
       "prerequisites": ["IPC-001"],
       "source_paths": [
@@ -244,8 +244,8 @@
         "src/kits/app/LinkReceiver.cpp"
       ],
       "effort_days": 2,
-      "description": "Replace 4 port call sites: LinkSender::Flush write_port → sendmsg, LinkReceiver::ReadFromPort read_port → recvmsg. Buffer management and message batching logic unchanged. Connection established via connect() to /run/renku/app_server.sock instead of find_port(SERVER_PORT_NAME).",
-      "acceptance": "Existing PortLink/ServerLink consumers (25 files) work without modification. App-server protocol messages flow over socket.",
+      "description": "LinkSender::Flush and LinkReceiver::ReadFromPort move bytes on the shared ring and wake an eventfd. Batching stays. connect() to /run/renku/app_server.sock is connection setup and passes the ring fd. Not sendmsg/recvmsg per link message.",
+      "acceptance": "Existing PortLink/ServerLink consumers (25 files) work without modification. Protocol bytes flow on the ring. The socket is the connection, not the data path.",
       "files_changed": ["src/kits/app/LinkSender.cpp", "src/kits/app/LinkReceiver.cpp"],
       "contracts_required": ["app_server socket path"]
     },
@@ -260,8 +260,8 @@
         "src/kits/app/LaunchRoster.cpp"
       ],
       "effort_days": 3,
-      "description": "Replace find_port(SERVER_PORT_NAME), find_port(B_REGISTRAR_PORT_NAME), find_port(B_LAUNCH_DAEMON_PORT_NAME) with well-known Unix socket paths under /run/renku/. AppMisc.cpp get_app_server_port becomes connect to /run/renku/app_server.sock. Roster.cpp roster port becomes /run/renku/registrar.sock. Per-application endpoints registered with registrar on BApplication construction.",
-      "acceptance": "Applications discover system servers by socket path. No port-based discovery. BRoster connects to registrar via socket.",
+      "description": "Discovery stays on Unix sockets. Replace find_port(SERVER_PORT_NAME), find_port(B_REGISTRAR_PORT_NAME), find_port(B_LAUNCH_DAEMON_PORT_NAME) with well-known paths under /run/renku/. AppMisc.cpp connects to /run/renku/app_server.sock. Roster.cpp uses /run/renku/registrar.sock. Per-application endpoints register with the registrar on BApplication construction. Message bytes stay on the eventfd + ring path (IPC-001).",
+      "acceptance": "Applications discover system servers by socket path. No port-based discovery. BRoster connects to the registrar socket. This is discovery only, not the BMessage data path.",
       "files_changed": ["src/kits/app/AppMisc.cpp", "src/kits/app/Roster.cpp", "src/kits/app/LaunchRoster.cpp"],
       "contracts_required": ["socket path naming convention"]
     },
@@ -279,8 +279,8 @@
         "src/servers/app/TestServerLoopAdapter.cpp"
       ],
       "effort_days": 5,
-      "description": "Replace create_port/delete_port in ServerApp and ServerWindow with socket accept. Replace DelayedMessage port-based wakeup with timerfd or eventfd. Replace EventStream port operations with epoll-based event multiplexing. These are internal to the app_server, not public API.",
-      "acceptance": "app_server accepts client connections via listening socket. Per-client ServerApp/ServerWindow communicate via accepted socket fds. No port APIs remain.",
+      "description": "The listening socket accept is connection setup only. After accept, ServerApp and ServerWindow exchange bytes on an eventfd + shared ring. DelayedMessage wakeup is timerfd or eventfd. EventStream uses epoll. No port APIs. Internal to app_server.",
+      "acceptance": "app_server accepts clients on a listening socket. Per-client message bytes use the ring, not the accepted socket as a byte stream. No port APIs remain.",
       "files_changed": ["src/servers/app/ServerApp.cpp", "src/servers/app/ServerWindow.cpp", "src/servers/app/Desktop.cpp", "src/servers/app/DelayedMessage.cpp", "src/servers/app/EventStream.cpp"],
       "contracts_required": ["app_server connection lifecycle"]
     },
@@ -288,14 +288,14 @@
       "id": "IPC-007",
       "title": "Port removal from registrar",
       "milestone": "M7",
-      "prerequisites": ["IPC-003", "IPC-005"],
+      "prerequisites": ["IPC-003", "IPC-005", "BUILD-011"],
       "source_paths": [
         "src/servers/registrar/TRoster.cpp",
         "src/servers/registrar/AuthenticationManager.cpp"
       ],
       "effort_days": 3,
-      "description": "TRoster.cpp creates ports for registered applications — replace with per-app socket registration. AuthenticationManager.cpp uses write_port for auth replies — replace with socket reply. Registrar listens on /run/renku/registrar.sock.",
-      "acceptance": "Application registration, launch, and activation work via socket-based registrar. 97 registrar protocol codes operate over sockets.",
+      "description": "The registrar listens on /run/renku/registrar.sock for discovery and connection setup. Registration records the ring endpoint. Authentication replies travel the eventfd + ring, not write_port and not a socket byte stream.",
+      "acceptance": "Application registration, launch, and activation work. 97 registrar protocol codes travel the ring. The socket is how clients find the registrar.",
       "files_changed": ["src/servers/registrar/TRoster.cpp", "src/servers/registrar/AuthenticationManager.cpp"],
       "contracts_required": ["registrar protocol over sockets"]
     },
@@ -338,7 +338,7 @@
         "src/servers/media/media_server.cpp"
       ],
       "effort_days": 8,
-      "description": "Media Kit uses ports as a realtime IPC mechanism with direct binary protocol (not BMessage serialization). 17 files, 50+ call sites. Options: (a) rewrite on Unix sockets with shared-memory ring buffers for media data, (b) replace with PipeWire/ALSA integration, (c) defer media kit entirely for initial bring-up. Recommend option (c) for M6, then (a) or (b) for M10.",
+      "description": "Media Kit uses ports as a realtime binary protocol (not BMessage serialization). 17 files, 50+ call sites. Message bytes use eventfd + a shared ring, not a Unix socket stream. Options: (a) that ring, (b) PipeWire/ALSA, (c) defer for initial bring-up. Recommend (c) for M6, then (a) or (b) for M10. io_uring is the later upgrade for (a).",
       "acceptance": "Media playback and recording work on Linux. Node-based media routing functional.",
       "files_changed": ["src/kits/media/*.cpp", "src/servers/media/*.cpp"],
       "contracts_required": ["media IPC protocol", "audio backend selection"]
@@ -347,10 +347,10 @@
       "id": "IPC-010",
       "title": "Port removal from Tracker FSUtils",
       "milestone": "M7",
-      "prerequisites": ["IPC-002"],
+      "prerequisites": ["IPC-002", "BUILD-011"],
       "source_paths": ["src/kits/tracker/FSUtils.cpp"],
       "effort_days": 1,
-      "description": "FSUtils.cpp creates a temporary port for receiving errors from load_image. Replace with pipe or socketpair: fork, child writes error to pipe, parent reads.",
+      "description": "FSUtils.cpp creates a temporary port for load_image errors. Replace with a pipe: posix_spawn or fork, child writes the error, parent reads. Track the team with pidfd. This is not the BMessage data path.",
       "acceptance": "Tracker file operations report errors correctly without ports.",
       "files_changed": ["src/kits/tracker/FSUtils.cpp"],
       "contracts_required": []
@@ -362,7 +362,7 @@
       "prerequisites": ["IPC-004"],
       "source_paths": ["src/servers/input/InputServer.cpp"],
       "effort_days": 2,
-      "description": "InputServer uses ports for event loop wakeup and app_server communication. If Renku uses AOS evdev-based input (merged into display server), this file is deleted. If retaining InputServer, replace 7 port call sites with eventfd for wakeup and socket for app_server connection.",
+      "description": "InputServer uses ports for wakeup and app_server traffic. Bring-up evdev is renku_hw (GFX-002). If InputServer stays, replace wakeup with eventfd and app_server traffic with the shared ring, not a socket byte stream. Whether InputServer is deleted is GFX-008 and is not decided here.",
       "acceptance": "Input events reach app_server without port APIs. Or: InputServer deleted, AOS input handling confirmed.",
       "files_changed": ["src/servers/input/InputServer.cpp"],
       "contracts_required": ["input server architecture decision"]
@@ -385,9 +385,9 @@
   "open_questions": [
     {
       "id": "IPC-Q1",
-      "question": "Should BLooper use one socket per looper (matching port-per-looper semantics) or multiplex through a per-process socket?",
-      "recommendation": "One socket per looper. Matches existing semantics, avoids multiplexing complexity, and each BLooper's thread blocks on its own recvmsg exactly as it blocked on read_port.",
-      "impact": "File descriptor usage: one fd per BLooper per process. Typical app has 2-5 loopers. Acceptable."
+      "question": "Should each BLooper have its own eventfd + shared ring (matching port-per-looper) or share one ring per process? The Unix socket is connection setup only.",
+      "recommendation": "One eventfd + ring per looper. Matches existing semantics and avoids multiplexing. The looper thread waits on its eventfd the way it waited on read_port. The Unix socket is not the byte path.",
+      "impact": "File descriptor usage: one eventfd per BLooper per process, plus the setup socket. Typical app has 2-5 loopers. Acceptable."
     },
     {
       "id": "IPC-Q2",
@@ -397,15 +397,15 @@
     },
     {
       "id": "IPC-Q3",
-      "question": "Media Kit IPC strategy: port-to-socket rewrite vs PipeWire vs defer?",
+      "question": "Media Kit IPC strategy: eventfd + shared ring vs PipeWire/ALSA vs defer?",
       "recommendation": "Defer for initial bring-up (M6). The 17 media files with 50+ port call sites are a large rework. Desktop can launch without media. Tackle in M10.",
       "impact": "No audio until M10. Acceptable for initial graphical bring-up."
     },
     {
       "id": "IPC-Q4",
-      "question": "BWindow creates its own port pair (send + receive) for the app_server connection. Should each BWindow get its own socket connection or share the app's connection?",
-      "recommendation": "Per-window socket connection, matching existing per-window port pair semantics. App_server already has per-ServerWindow dispatch.",
-      "impact": "More connections to app_server (one per window). Same as existing port count."
+      "question": "BWindow creates its own port pair (send + receive) for the app_server connection. Should each BWindow get its own eventfd + ring, or share the app's ring?",
+      "recommendation": "Per-window eventfd + ring, matching existing per-window port pair semantics. The Unix socket is connection setup. App_server already has per-ServerWindow dispatch.",
+      "impact": "More rings to app_server (one per window). Same as existing port count."
     }
   ],
 

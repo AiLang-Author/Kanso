@@ -2,16 +2,16 @@
   "version": "1.0",
   "generated": "2026-12-05",
   "project": "renku-linux-migration",
-  "total_tasks": 88,
-  "total_effort_days": 304.5,
+  "total_tasks": 91,
+  "total_effort_days": 309.5,
   "critical_path_days": 37.0,
   "critical_path_tasks": [
     "TX-017"
   ],
   "milestones": {
     "M1": {
-      "tasks": 8,
-      "effort_days": 15.0,
+      "tasks": 9,
+      "effort_days": 16.0,
       "task_ids": [
         "RT-001",
         "RT-002",
@@ -20,7 +20,8 @@
         "RT-013",
         "TX-001",
         "BUILD-003",
-        "BUILD-004"
+        "BUILD-004",
+        "RT-014"
       ]
     },
     "M2": {
@@ -112,23 +113,25 @@
       ]
     },
     "M7": {
-      "tasks": 3,
-      "effort_days": 5.0,
+      "tasks": 4,
+      "effort_days": 7.0,
       "task_ids": [
         "IPC-007",
         "IPC-010",
-        "FS-006"
+        "FS-006",
+        "BUILD-011"
       ]
     },
     "M10": {
-      "tasks": 5,
-      "effort_days": 33.0,
+      "tasks": 6,
+      "effort_days": 35.0,
       "task_ids": [
         "IPC-009",
         "GFX-012",
         "INIT-008",
         "INIT-014",
-        "FS-007"
+        "FS-007",
+        "TX-023"
       ]
     },
     "M6": {
@@ -263,8 +266,9 @@
         "headers/renku/compat/ByteOrder.h"
       ],
       "effort_days": 3,
-      "acceptance": "sizeof(int32)==4, sizeof(status_t)==4, sizeof(bigtime_t)==8; compiles with glibc",
-      "rollback": "git revert"
+      "acceptance": "types_test passes: int8..int64 and the unsigned forms, status_t 4, bigtime_t and nanotime_t 8, addr_t == sizeof(void*), phys_addr_t 8, area/port/sem/thread/team ids 4, B_PRId64 round trip, B_HAIKU_64_BIT and __HAIKU_ARCH_64_BIT==1, off_t 8, dev_t 4, ino_t 8.",
+      "rollback": "git revert",
+      "status": "done"
     },
     "RT-005": {
       "id": "RT-005",
@@ -467,8 +471,8 @@
     "RT-013": {
       "id": "RT-013",
       "agent": "runtime-libc",
-      "title": "Error code translation layer",
-      "description": "Bidirectional mapping between Linux errno and Haiku B_* error codes. Table-driven, ~100 entries.",
+      "title": "POSIX-equivalent B_* codes are -errno",
+      "description": "Done (02bb38a). POSIX-equivalent B_* codes are -errno. E* stay glibc's values. Call sites return B_FROM_POSIX_ERROR(errno), never bare errno. Haiku-only codes stay outside the errno range. Test is src/renku/libs/tests/errors_test.cpp.",
       "milestone": "M1",
       "prerequisites": [
         "RT-004"
@@ -481,8 +485,9 @@
         "headers/renku/compat/errno_map.h"
       ],
       "effort_days": 2,
-      "acceptance": "errno_to_haiku(ENOMEM)==B_NO_MEMORY; round-trips for all mapped codes",
-      "rollback": "git revert"
+      "acceptance": "errors_test passes: errno_to_haiku(ENOMEM)==B_NO_MEMORY and the reverse, B_ENTRY_NOT_FOUND==-ENOENT, B_FROM_POSIX_ERROR(errno) on a real failing call.",
+      "rollback": "git revert",
+      "status": "done"
     },
     "TX-001": {
       "id": "TX-001",
@@ -543,13 +548,13 @@
       "files_transform": [],
       "files_manual": [],
       "effort_days": 5,
-      "acceptance": "BLocker reimplemented over pthread_mutex. BAutolock becomes RAII lock_guard. All 269 files compile and lock tests pass.",
+      "acceptance": "BLocker stays on pthread_mutex on purpose (not a raw futex). BAutolock becomes RAII lock_guard. Semaphores are futex, not this task. All 269 files compile and lock tests pass.",
       "rollback": "git revert"
     },
     "TX-004": {
       "id": "TX-004",
       "agent": "source-transform",
-      "title": "Replace binary mutex sems (create_sem(1,...)) with pthread_mutex",
+      "title": "Replace binary semaphores (create_sem(1,...)) with futex",
       "description": "",
       "milestone": "M2",
       "prerequisites": [
@@ -563,13 +568,13 @@
       "files_transform": [],
       "files_manual": [],
       "effort_days": 3,
-      "acceptance": "All 46 files converted. create_sem(1,name) -> pthread_mutex_init, acquire_sem -> lock, release_sem -> unlock. Compile + unit test.",
+      "acceptance": "All 46 files converted to a futex counter (FUTEX_WAIT / FUTEX_WAKE), not pthread_mutex. BLocker stays TX-003. Compile + unit test.",
       "rollback": "git revert"
     },
     "TX-005": {
       "id": "TX-005",
       "agent": "source-transform",
-      "title": "Replace condvar sems (create_sem(0,...)) \u2014 simple wait pattern",
+      "title": "Replace sem(0) waits with futex",
       "description": "",
       "milestone": "M2",
       "prerequisites": [
@@ -578,32 +583,32 @@
         "RT-004"
       ],
       "source_paths": [
-        "86 simple-wait condvar files"
+        "86 sem(0) futex files"
       ],
       "files_delete": [],
       "files_transform": [],
       "files_manual": [],
       "effort_days": 5,
-      "acceptance": "Each sem(0) site gets pthread_cond_t + pthread_mutex_t + predicate variable. Manual per-file: identify predicate, add mutex. Compile + behavioral test.",
+      "acceptance": "Each sem(0) site waits with futex(FUTEX_WAIT) and wakes with FUTEX_WAKE. Not pthread_cond_t. Compile + behavioral test.",
       "rollback": "git revert"
     },
     "TX-006": {
       "id": "TX-006",
       "agent": "source-transform",
-      "title": "Replace condvar sems with timeout (acquire_sem_etc)",
+      "title": "Map acquire_sem_etc timeouts to FUTEX_WAIT_BITSET",
       "description": "",
       "milestone": "M2",
       "prerequisites": [
         "TX-005"
       ],
       "source_paths": [
-        "95 timeout-condvar files"
+        "95 acquire_sem_etc futex files"
       ],
       "files_delete": [],
       "files_transform": [],
       "files_manual": [],
       "effort_days": 10,
-      "acceptance": "acquire_sem_etc mapped to pthread_cond_timedwait with correct absolute timeout conversion. B_RELATIVE_TIMEOUT flag handled. Behavioral test per subsystem.",
+      "acceptance": "acquire_sem_etc uses FUTEX_WAIT_BITSET with an absolute CLOCK_MONOTONIC deadline. B_RELATIVE_TIMEOUT is converted to that deadline. Not pthread_cond_timedwait. Behavioral test per subsystem.",
       "rollback": "git revert"
     },
     "TX-007": {
@@ -623,7 +628,7 @@
       "files_transform": [],
       "files_manual": [],
       "effort_days": 5,
-      "acceptance": "Automated: change func signature int32(*)(void*) to void*(*)(void*), spawn_thread+resume_thread to pthread_create, rename_thread to pthread_setname_np. 160 files compile.",
+      "acceptance": "pthread_create with a futex start gate (resume releases it). Never raw clone3. Signature becomes void*(*)(void*). rename_thread becomes pthread_setname_np. 160 files compile.",
       "rollback": "git revert"
     },
     "TX-008": {
@@ -642,7 +647,7 @@
       "files_transform": [],
       "files_manual": [],
       "effort_days": 5,
-      "acceptance": "Each site gets appropriate replacement: condvar pause/resume for input devices, SIGSTOP/SIGCONT for GenericThread. Manual per-file analysis.",
+      "acceptance": "suspend_thread parks the target at a safe point on a futex. No per-thread SIGSTOP. Manual per-file choice of the safe point.",
       "rollback": "git revert"
     },
     "TX-009": {
@@ -667,7 +672,7 @@
     "TX-010": {
       "id": "TX-010",
       "agent": "source-transform",
-      "title": "Replace load_image with fork+exec",
+      "title": "Replace load_image with posix_spawn/fork + pidfd",
       "description": "",
       "milestone": "M8",
       "prerequisites": [
@@ -680,13 +685,13 @@
       "files_transform": [],
       "files_manual": [],
       "effort_days": 3,
-      "acceptance": "Manual per-site: fork()+execve() or posix_spawn(). Handle suspended-start semantics where needed.",
+      "acceptance": "Each site uses posix_spawn or fork+exec, then pidfd_open. Signals use pidfd_send_signal. Reap with waitid(P_PIDFD). No clone3.",
       "rollback": "git revert"
     },
     "TX-011": {
       "id": "TX-011",
       "agent": "source-transform",
-      "title": "Replace counting sems with POSIX sem_t or pthread_rwlock",
+      "title": "MultiLocker stays pthread_rwlock; other counting sems become futex",
       "description": "",
       "milestone": "M2",
       "prerequisites": [
@@ -700,7 +705,7 @@
       "files_transform": [],
       "files_manual": [],
       "effort_days": 2,
-      "acceptance": "MultiLocker -> pthread_rwlock. Buffer counting sems -> sem_t. fs_shell counting sem deleted.",
+      "acceptance": "MultiLocker stays pthread_rwlock (intentional). Other counting sems use futex, not POSIX sem_t. fs_shell counting sem is deleted with fs_shell.",
       "rollback": "git revert"
     },
     "TX-012": {
@@ -720,7 +725,7 @@
       "files_transform": [],
       "files_manual": [],
       "effort_days": 4,
-      "acceptance": "Each file analyzed: separate mutex and condvar sems into distinct primitives. Manual review per file.",
+      "acceptance": "Each mixed file separates futex semaphores from BLocker (pthread_mutex) and MultiLocker (pthread_rwlock). Manual review per file.",
       "rollback": "git revert"
     },
     "TX-013": {
@@ -740,7 +745,7 @@
       "files_transform": [],
       "files_manual": [],
       "effort_days": 5,
-      "acceptance": "write_port -> sendmsg on Unix socket, read_port -> recvmsg. Protocol framing preserved. All 42 ServerLink consumers work unchanged.",
+      "acceptance": "Link bytes move on eventfd + shared ring (IPC-004). The Unix socket is only the connection. Protocol framing preserved. ServerLink consumers work unchanged.",
       "rollback": "git revert",
       "status": "merged",
       "merged_into": "IPC-004"
@@ -762,7 +767,7 @@
       "files_transform": [],
       "files_manual": [],
       "effort_days": 15,
-      "acceptance": "Each direct port consumer converted to Unix socket or shared memory ring. Media kit ports, app server event ports, debug ports all functional.",
+      "acceptance": "Each direct port consumer uses eventfd + epoll + a shared ring for the bytes. Unix sockets only for setup, discovery, and SCM_RIGHTS. Media, app_server, and debug ports all functional.",
       "rollback": "git revert"
     },
     "TX-015": {
@@ -781,7 +786,7 @@
       "files_transform": [],
       "files_manual": [],
       "effort_days": 10,
-      "acceptance": "create_area -> shm_open+mmap, clone_area -> shm_open(existing)+mmap, delete_area -> munmap+shm_unlink. Media shared buffers and app server screen buffers work.",
+      "acceptance": "create_area is memfd_create + ftruncate + mmap. clone_area receives that fd via SCM_RIGHTS and mmaps it. delete_area is munmap + close. Not shm_open. Media and app_server buffers work.",
       "rollback": "git revert"
     },
     "TX-016": {
@@ -914,14 +919,14 @@
       "files_transform": [],
       "files_manual": [],
       "effort_days": 3,
-      "acceptance": "Mixed object waits converted to epoll. Sems wrapped with eventfd. Ports wrapped with socket fd. All 6 files functional.",
+      "acceptance": "wait_for_objects is epoll_create1 plus eventfd. Semaphore and port waits are eventfds, not socket fds. All 6 files functional.",
       "rollback": "git revert"
     },
     "IPC-001": {
       "id": "IPC-001",
       "agent": "messaging-ipc",
-      "title": "Implement socket-based BLooper message dispatch",
-      "description": "Replace BLooper::ReadRawFromPort (read_port_etc on fMsgPort) with recvmsg on a Unix domain socket. Replace port_buffer_size_etc with poll/select. Create listening socket in BLooper constructor instead of create_port. Each BLooper gets a Unix socket endpoint.",
+      "title": "BLooper dispatch on eventfd + shared ring",
+      "description": "Replace BLooper::ReadRawFromPort with epoll on an eventfd and a shared ring. Message bytes do not travel in sendmsg/recvmsg. A Unix socket only connects the peer and passes the ring memfd (SCM_RIGHTS). io_uring may replace the ring later. port_buffer_size_etc peeks the ring.",
       "milestone": "M3",
       "prerequisites": [
         "RT-001"
@@ -934,14 +939,14 @@
       "files_transform": [],
       "files_manual": [],
       "effort_days": 8,
-      "acceptance": "BLooper::MessageReceived dispatches messages received over Unix domain socket. BLooper::PostMessage sends via connected socket. Existing BLooper subclasses work without modification.",
+      "acceptance": "BLooper::MessageReceived dispatches messages taken from the shared ring after the eventfd wakes. PostMessage enqueues and writes the eventfd. Existing subclasses work unchanged. The Unix socket is not the per-message path.",
       "rollback": "git revert"
     },
     "IPC-002": {
       "id": "IPC-002",
       "agent": "messaging-ipc",
-      "title": "Implement socket-based BMessage::_SendMessage",
-      "description": "Replace write_port_etc in BMessage::_SendMessage and _SendFlattenedMessage with sendmsg on Unix domain socket. Replace reply port pool (sReplyPorts[3]) with socketpair pool. Replace _kern_transfer_area path with memfd_create + SCM_RIGHTS for large messages. Local same-process path unchanged.",
+      "title": "BMessage send/reply on the shared ring",
+      "description": "Replace write_port_etc in BMessage::_SendMessage and _SendFlattenedMessage with an enqueue onto the shared ring plus an eventfd write. The reply-port pool becomes reply rings + eventfds, not a socketpair pool. Large messages still use memfd_create + SCM_RIGHTS on the setup socket. Local same-process path unchanged. io_uring is later.",
       "milestone": "M3",
       "prerequisites": [
         "IPC-001"
@@ -953,14 +958,14 @@
       "files_transform": [],
       "files_manual": [],
       "effort_days": 4,
-      "acceptance": "BMessage::SendMessage delivers to remote BLooper via socket. SendReply works via socketpair-based reply channel. Messages over 40KB use fd-passing.",
+      "acceptance": "BMessage::SendMessage delivers via the ring. SendReply uses a reply ring + eventfd, not a socketpair. Messages over 40KB pass a memfd. The Unix socket is not the payload path.",
       "rollback": "git revert"
     },
     "IPC-003": {
       "id": "IPC-003",
       "agent": "messaging-ipc",
-      "title": "Reimplement BMessenger on socket endpoints",
-      "description": "Replace BMessenger's (team_id, port_id, handler_token) with (pid_t, socket_fd_or_path, handler_token). fPort becomes fSocketFd. fTeam becomes fPid. find_port lookups replaced by socket path resolution via registrar or well-known paths.",
+      "title": "BMessenger identifies a team, then uses the ring",
+      "description": "Replace (team_id, port_id, handler_token) with (pid_t or pidfd, discovery path, handler_token). The discovery socket (IPC-005) is how the messenger connects and receives the ring fd. Message bytes use the ring from IPC-001. find_port becomes that discovery path.",
       "milestone": "M3",
       "prerequisites": [
         "IPC-001"
@@ -974,14 +979,14 @@
       "files_transform": [],
       "files_manual": [],
       "effort_days": 3,
-      "acceptance": "BMessenger targets remote processes by socket. BMessenger::IsValid, Team(), SendMessage all work. Serialization (for passing BMessenger in BMessage) includes socket path.",
+      "acceptance": "BMessenger::IsValid, Team(), and SendMessage work. SendMessage moves bytes on the ring, not on the socket. Serialization includes the discovery path used to set the ring up.",
       "rollback": "git revert"
     },
     "IPC-004": {
       "id": "IPC-004",
       "agent": "messaging-ipc",
-      "title": "Reimplement LinkSender/LinkReceiver on Unix sockets",
-      "description": "Replace 4 port call sites: LinkSender::Flush write_port \u2192 sendmsg, LinkReceiver::ReadFromPort read_port \u2192 recvmsg. Buffer management and message batching logic unchanged. Connection established via connect() to /run/renku/app_server.sock instead of find_port(SERVER_PORT_NAME).",
+      "title": "LinkSender/LinkReceiver on eventfd + shared ring",
+      "description": "LinkSender::Flush and LinkReceiver::ReadFromPort move bytes on the shared ring and wake an eventfd. Batching stays. connect() to /run/renku/app_server.sock is connection setup and passes the ring fd. Not sendmsg/recvmsg per link message.",
       "milestone": "M5",
       "prerequisites": [
         "IPC-001"
@@ -994,14 +999,14 @@
       "files_transform": [],
       "files_manual": [],
       "effort_days": 2,
-      "acceptance": "Existing PortLink/ServerLink consumers (25 files) work without modification. App-server protocol messages flow over socket.",
+      "acceptance": "Existing PortLink/ServerLink consumers (25 files) work without modification. Protocol bytes flow on the ring. The socket is the connection, not the data path.",
       "rollback": "git revert"
     },
     "IPC-005": {
       "id": "IPC-005",
       "agent": "messaging-ipc",
       "title": "Implement endpoint discovery service",
-      "description": "Replace find_port(SERVER_PORT_NAME), find_port(B_REGISTRAR_PORT_NAME), find_port(B_LAUNCH_DAEMON_PORT_NAME) with well-known Unix socket paths under /run/renku/. AppMisc.cpp get_app_server_port becomes connect to /run/renku/app_server.sock. Roster.cpp roster port becomes /run/renku/registrar.sock. Per-application endpoints registered with registrar on BApplication construction.",
+      "description": "Discovery stays on Unix sockets. Replace find_port(SERVER_PORT_NAME), find_port(B_REGISTRAR_PORT_NAME), find_port(B_LAUNCH_DAEMON_PORT_NAME) with well-known paths under /run/renku/. AppMisc.cpp connects to /run/renku/app_server.sock. Roster.cpp uses /run/renku/registrar.sock. Per-application endpoints register with the registrar on BApplication construction. Message bytes stay on the eventfd + ring path (IPC-001).",
       "milestone": "M3",
       "prerequisites": [
         "IPC-003"
@@ -1015,14 +1020,14 @@
       "files_transform": [],
       "files_manual": [],
       "effort_days": 3,
-      "acceptance": "Applications discover system servers by socket path. No port-based discovery. BRoster connects to registrar via socket.",
+      "acceptance": "Applications discover system servers by socket path. No port-based discovery. BRoster connects to the registrar socket. This is discovery only, not the BMessage data path.",
       "rollback": "git revert"
     },
     "IPC-006": {
       "id": "IPC-006",
       "agent": "messaging-ipc",
       "title": "Port removal from app_server internals",
-      "description": "Replace create_port/delete_port in ServerApp and ServerWindow with socket accept. Replace DelayedMessage port-based wakeup with timerfd or eventfd. Replace EventStream port operations with epoll-based event multiplexing. These are internal to the app_server, not public API.",
+      "description": "The listening socket accept is connection setup only. After accept, ServerApp and ServerWindow exchange bytes on an eventfd + shared ring. DelayedMessage wakeup is timerfd or eventfd. EventStream uses epoll. No port APIs. Internal to app_server.",
       "milestone": "M5",
       "prerequisites": [
         "IPC-004"
@@ -1039,18 +1044,19 @@
       "files_transform": [],
       "files_manual": [],
       "effort_days": 5,
-      "acceptance": "app_server accepts client connections via listening socket. Per-client ServerApp/ServerWindow communicate via accepted socket fds. No port APIs remain.",
+      "acceptance": "app_server accepts clients on a listening socket. Per-client message bytes use the ring, not the accepted socket as a byte stream. No port APIs remain.",
       "rollback": "git revert"
     },
     "IPC-007": {
       "id": "IPC-007",
       "agent": "messaging-ipc",
       "title": "Port removal from registrar",
-      "description": "TRoster.cpp creates ports for registered applications \u2014 replace with per-app socket registration. AuthenticationManager.cpp uses write_port for auth replies \u2014 replace with socket reply. Registrar listens on /run/renku/registrar.sock.",
+      "description": "The registrar listens on /run/renku/registrar.sock for discovery and connection setup. Registration records the ring endpoint. Authentication replies travel the eventfd + ring, not write_port and not a socket byte stream.",
       "milestone": "M7",
       "prerequisites": [
         "IPC-003",
-        "IPC-005"
+        "IPC-005",
+        "BUILD-011"
       ],
       "source_paths": [
         "src/servers/registrar/TRoster.cpp",
@@ -1060,7 +1066,7 @@
       "files_transform": [],
       "files_manual": [],
       "effort_days": 3,
-      "acceptance": "Application registration, launch, and activation work via socket-based registrar. 97 registrar protocol codes operate over sockets.",
+      "acceptance": "Application registration, launch, and activation work. 97 registrar protocol codes travel the ring. The socket is how clients find the registrar.",
       "rollback": "git revert"
     },
     "IPC-008": {
@@ -1089,7 +1095,7 @@
       "id": "IPC-009",
       "agent": "messaging-ipc",
       "title": "Design media kit IPC replacement",
-      "description": "Media Kit uses ports as a realtime IPC mechanism with direct binary protocol (not BMessage serialization). 17 files, 50+ call sites. Options: (a) rewrite on Unix sockets with shared-memory ring buffers for media data, (b) replace with PipeWire/ALSA integration, (c) defer media kit entirely for initial bring-up. Recommend option (c) for M6, then (a) or (b) for M10.",
+      "description": "Media Kit uses ports as a realtime binary protocol (not BMessage serialization). 17 files, 50+ call sites. Message bytes use eventfd + a shared ring, not a Unix socket stream. Options: (a) that ring, (b) PipeWire/ALSA, (c) defer for initial bring-up. Recommend (c) for M6, then (a) or (b) for M10. io_uring is the later upgrade for (a).",
       "milestone": "M10",
       "prerequisites": [
         "IPC-001"
@@ -1112,10 +1118,11 @@
       "id": "IPC-010",
       "agent": "messaging-ipc",
       "title": "Port removal from Tracker FSUtils",
-      "description": "FSUtils.cpp creates a temporary port for receiving errors from load_image. Replace with pipe or socketpair: fork, child writes error to pipe, parent reads.",
+      "description": "FSUtils.cpp creates a temporary port for load_image errors. Replace with a pipe: posix_spawn or fork, child writes the error, parent reads. Track the team with pidfd. This is not the BMessage data path.",
       "milestone": "M7",
       "prerequisites": [
-        "IPC-002"
+        "IPC-002",
+        "BUILD-011"
       ],
       "source_paths": [
         "src/kits/tracker/FSUtils.cpp"
@@ -1131,7 +1138,7 @@
       "id": "IPC-011",
       "agent": "messaging-ipc",
       "title": "Replace input_server port communication",
-      "description": "InputServer uses ports for event loop wakeup and app_server communication. If Renku uses AOS evdev-based input (merged into display server), this file is deleted. If retaining InputServer, replace 7 port call sites with eventfd for wakeup and socket for app_server connection.",
+      "description": "InputServer uses ports for wakeup and app_server traffic. Bring-up evdev is renku_hw (GFX-002). If InputServer stays, replace wakeup with eventfd and app_server traffic with the shared ring, not a socket byte stream. Whether InputServer is deleted is GFX-008 and is not decided here.",
       "milestone": "M6",
       "prerequisites": [
         "IPC-004"
@@ -1149,7 +1156,7 @@
     "GFX-001": {
       "id": "GFX-001",
       "agent": "graphics-input",
-      "title": "Implement LinuxFBHWInterface (/dev/fb0 backend)",
+      "title": "renku_hw fbdev bring-up (/dev/fb0)",
       "description": "",
       "milestone": "M6",
       "prerequisites": [
@@ -1162,8 +1169,9 @@
       "files_transform": [],
       "files_manual": [],
       "effort_days": 2,
-      "acceptance": "HWInterface subclass that opens /dev/fb0, mmap's framebuffer, implements Initialize/Shutdown/SetMode/GetMode/FrontBuffer/BackBuffer/CopyBackToFront. Display a solid color fill on QEMU virtio-gpu.",
-      "rollback": "Revert new files. ScreenManager can fall back to BitmapHWInterface for headless."
+      "acceptance": "In progress as renku_hw (FBDevice, renku-fbtest), not yet the app_server class. Still required: LinuxFBHWInterface (GFX-004) and a solid color fill on QEMU. fbdev FBIOGET/FBIOPUT, mmap, back buffer; do not assume BGRA.",
+      "rollback": "Revert new files. ScreenManager can fall back to BitmapHWInterface for headless.",
+      "status": "in_progress"
     },
     "GFX-002": {
       "id": "GFX-002",
@@ -1179,13 +1187,14 @@
       "files_transform": [],
       "files_manual": [],
       "effort_days": 3,
-      "acceptance": "EventStream subclass that reads /dev/input/event* via select(), translates input_event to BMessage with correct key codes, mouse coordinates, and button state. Keyboard and mouse work in QEMU.",
-      "rollback": "Revert new files."
+      "acceptance": "In progress as renku_hw evdev (EvdevDevice, InputManager, renku-evtest). Still required: keyboard and mouse through the app_server event path on QEMU. EVIOCGRAB is not done.",
+      "rollback": "Revert new files.",
+      "status": "in_progress"
     },
     "GFX-003": {
       "id": "GFX-003",
       "agent": "graphics-input",
-      "title": "Replace ClientMemoryAllocator area APIs with POSIX shm",
+      "title": "Replace ClientMemoryAllocator areas with memfd",
       "description": "",
       "milestone": "M4",
       "prerequisites": [
@@ -1200,14 +1209,14 @@
       "files_transform": [],
       "files_manual": [],
       "effort_days": 4,
-      "acceptance": "ClientMemoryAllocator creates shm segments via shm_open/mmap. Client receives fd via SCM_RIGHTS over Unix socket and mmap's the same region. BBitmap::Bits() returns valid pointer in client address space. Render a bitmap in client, display on server.",
+      "acceptance": "ClientMemoryAllocator creates an anonymous memfd (memfd_create + ftruncate + mmap), not shm_open. The client receives the fd via SCM_RIGHTS on the setup socket and mmaps it. BBitmap::Bits() returns a valid pointer. Render a bitmap in the client, display it on the server.",
       "rollback": "git revert modified files."
     },
     "GFX-004": {
       "id": "GFX-004",
       "agent": "graphics-input",
       "title": "Wire LinuxFBHWInterface into ScreenManager",
-      "description": "",
+      "description": "ScreenManager creates the app_server class LinuxFBHWInterface. renku_hw is the fbdev bring-up library, not this class.",
       "milestone": "M6",
       "prerequisites": [
         "GFX-001"
@@ -1240,7 +1249,7 @@
       "files_transform": [],
       "files_manual": [],
       "effort_days": 2,
-      "acceptance": "AppServer initializes without BApplication/BServer base class. Uses socket-based IPC transport. FontManager, BitmapManager, ScreenManager created directly. Starts and accepts client connections.",
+      "acceptance": "AppServer initializes without BApplication/BServer base class. Message transport is the eventfd + ring. The listening socket only accepts clients. FontManager, BitmapManager, ScreenManager created directly.",
       "rollback": "Revert files."
     },
     "GFX-006": {
@@ -1260,7 +1269,7 @@
       "files_transform": [],
       "files_manual": [],
       "effort_days": 4,
-      "acceptance": "MessageLooper reads messages from Unix socket fd instead of Haiku port. Uses epoll for multiplexing client connections. Desktop, ServerApp, ServerWindow inherit and work.",
+      "acceptance": "MessageLooper waits with epoll on eventfds and reads the shared ring, not a Unix socket byte stream and not a Haiku port. Desktop, ServerApp, and ServerWindow inherit and work. The listening socket is connection setup only.",
       "rollback": "Revert files."
     },
     "GFX-007": {
@@ -1319,13 +1328,13 @@
       "files_transform": [],
       "files_manual": [],
       "effort_days": 2,
-      "acceptance": "All 18 Interface Kit files compile with POSIX replacements: snooze->usleep, find_thread->pthread_self, sem->pthread_mutex+condvar. No _kern_ or Haiku semaphore calls remain. Automated via transformation rules.",
+      "acceptance": "Interface kit semaphores become futex, not pthread_mutex+condvar. BLocker call sites stay pthread_mutex (TX-003). snooze becomes clock_nanosleep. find_thread(NULL) becomes pthread_self. No _kern_ or Haiku semaphore calls remain.",
       "rollback": "Revert all 18 files."
     },
     "GFX-010": {
       "id": "GFX-010",
       "agent": "graphics-input",
-      "title": "Port Bitmap.cpp shared memory from clone_area to shm/mmap",
+      "title": "Port Bitmap.cpp shared memory from clone_area to memfd",
       "description": "",
       "milestone": "M4",
       "prerequisites": [
@@ -1379,7 +1388,7 @@
       "files_transform": [],
       "files_manual": [],
       "effort_days": 8,
-      "acceptance": "HWInterface subclass that uses DRM mode setting, GBM for buffer allocation, page flipping for vsync. Multi-monitor support via DRM connectors. Works on QEMU virtio-gpu and at least one real GPU (Intel or AMD).",
+      "acceptance": "Later, after fbdev. HWInterface subclass that uses DRM mode setting, GBM for buffer allocation, page flipping for vsync. Multi-monitor support via DRM connectors. Works on QEMU virtio-gpu and at least one real GPU (Intel or AMD). Same HWInterface so fbdev and KMS can be swapped. Hardware cursor plane included.",
       "rollback": "Fall back to LinuxFBHWInterface."
     },
     "GFX-013": {
@@ -1624,7 +1633,7 @@
       "id": "INIT-010",
       "agent": "init-services",
       "title": "Implement service discovery via well-known socket paths",
-      "description": "Define well-known Unix socket paths under /run/renku/ for core services. Create /run/renku/ at boot. Document the convention: /run/renku/<service_name>.sock. This replaces Haiku's BLaunchRoster::GetPort() (used by 12 files). Renku services connect to their dependencies' sockets directly.",
+      "description": "Define well-known Unix socket paths under /run/renku/ for core services. Create /run/renku/ at boot. Document /run/renku/<service_name>.sock. This replaces BLaunchRoster::GetPort() (12 files). These sockets are discovery and connection setup only. Message bytes use the eventfd + ring path.",
       "milestone": "M5",
       "prerequisites": [
         "INIT-001"
@@ -1744,7 +1753,7 @@
       "id": "INIT-013",
       "agent": "init-services",
       "title": "Replace BLaunchRoster consumers with socket-based discovery",
-      "description": "12 Haiku source files reference BLaunchRoster. Key consumers: BApplication (gets port by signature), app_server (gets request port), registrar, media_server, syslog_daemon, mount_server, login app, first boot prompt. Replace GetPort() calls with connect() to well-known socket paths.",
+      "description": "12 Haiku source files reference BLaunchRoster. Key consumers: BApplication (gets port by signature), app_server (gets request port), registrar, media_server, syslog_daemon, mount_server, login app, first boot prompt. Replace GetPort() calls with connect() to well-known socket paths. These sockets are discovery and connection setup. Message bytes use the eventfd + ring (IPC-003).",
       "milestone": "M5",
       "prerequisites": [
         "INIT-010",
@@ -1906,7 +1915,9 @@
       "title": "Stub BQuery (M7 \u2014 disable query functionality)",
       "description": "BQuery::Fetch returns B_UNSUPPORTED. FindPanel shows 'Queries not yet available' message. QueryPoseView disabled. fs_create_index is a no-op. This unblocks Tracker for M7 without implementing the full query engine.",
       "milestone": "M7",
-      "prerequisites": [],
+      "prerequisites": [
+        "BUILD-011"
+      ],
       "source_paths": [
         "src/kits/storage/Query.cpp",
         "src/kits/tracker/FindPanel.cpp",
@@ -1979,13 +1990,14 @@
       "files_manual": [],
       "effort_days": 1,
       "acceptance": "Directory tree exists, git initialized, all retained source files present, no deleted files included.",
-      "rollback": "rm -rf ~/RenkuOS (fresh start)"
+      "rollback": "rm -rf ~/RenkuOS (fresh start)",
+      "status": "done"
     },
     "BUILD-002": {
       "id": "BUILD-002",
       "agent": "build-deployment",
       "title": "Create CMake build system for retained C++ sources",
-      "description": "Write CMakeLists.txt for each retained kit (support, interface, app, storage, media, translation) and each retained server (registrar, app_server if C++ parts exist). Link against system glibc and system libraries. Define include paths that point to Renku compat headers instead of Haiku kernel headers.",
+      "description": "Done (594bdb3). Static libraries renku_support, renku_app, renku_storage, renku_interface, renku_media, renku_locale, renku_translation. Object counts 27, 36, 39, 116, 61, 27, 5 (311). textencoding is headers only. sniffer headers live under storage. mime, shared, libnetapi, and tracker have no .cpp on main. Shared libraries are later. network/, servers, and apps are still empty placeholders.",
       "milestone": "M0",
       "prerequisites": [
         "BUILD-001"
@@ -1997,8 +2009,9 @@
       "files_transform": [],
       "files_manual": [],
       "effort_days": 3,
-      "acceptance": "cmake --build produces .so/.a files for retained kits without Haiku kernel headers. Build targets both Debug and Release.",
-      "rollback": "Delete CMakeLists.txt files, restore to BUILD-001 state"
+      "acceptance": "cmake --build produces the seven static librenku_*.a archives. ctest runs errors_test and types_test. Shared .so files are not this task.",
+      "rollback": "Delete CMakeLists.txt files, restore to BUILD-001 state",
+      "status": "done"
     },
     "BUILD-003": {
       "id": "BUILD-003",
@@ -2145,6 +2158,64 @@
       "effort_days": 0.5,
       "acceptance": "find -name Jamfile -o -name '*.jam' -o -name '*.rdef' -o -name '*.ld' returns nothing in Renku tree.",
       "rollback": "Re-copy from Haiku source tree"
+    },
+    "RT-014": {
+      "id": "RT-014",
+      "agent": "runtime-libc",
+      "title": "strerror wrapper for status_t",
+      "description": "Follow-up from STUB_AUDIT after RT-013. Haiku call sites pass status_t to strerror. glibc prints \"Unknown error\" for -errno codes. Add a Renku strerror wrapper that negates -errno codes and names Haiku-only codes, and route those call sites to it.",
+      "milestone": "M1",
+      "prerequisites": [
+        "RT-013"
+      ],
+      "source_paths": [
+        "src/renku/libs/include/renku/support/Errors.h"
+      ],
+      "files_delete": [],
+      "files_transform": [],
+      "files_manual": [],
+      "effort_days": 1,
+      "acceptance": "strerror of a -errno code names the error. Haiku-only codes get a stable name. A unit test covers both. Call sites stop passing status_t to glibc strerror.",
+      "rollback": "git revert",
+      "status": "not_started"
+    },
+    "BUILD-011": {
+      "id": "BUILD-011",
+      "agent": "build-deployment",
+      "title": "Compile the tracker kit (libtracker)",
+      "description": "Compile the tracker kit, 74 files, as a static library the same way BUILD-002 built the seven kits. M7 (IPC-007, IPC-010, FS-006) does not start until this compiles. Sources are not on main yet. mime, shared, and libnetapi also have no .cpp yet; those are not this task.",
+      "milestone": "M7",
+      "prerequisites": [
+        "BUILD-002"
+      ],
+      "source_paths": [
+        "src/renku/kits/tracker/"
+      ],
+      "files_delete": [],
+      "files_transform": [],
+      "files_manual": [],
+      "effort_days": 2,
+      "acceptance": "cmake builds librenku_tracker.a. The object count matches the imported .cpp files.",
+      "rollback": "git revert",
+      "status": "not_started"
+    },
+    "TX-023": {
+      "id": "TX-023",
+      "agent": "source-transform",
+      "title": "Review network BSD sockets against Linux",
+      "description": "After libnetapi compiles, review Haiku BSD networking against Linux: sockaddr_dl becomes sockaddr_ll, and ifreq/ioctl differences. src/renku/kits/network is an empty placeholder, so this cannot start yet. Placed in M10 because the first desktop does not need libnetapi. No separate compile-task id exists yet.",
+      "milestone": "M10",
+      "prerequisites": [],
+      "source_paths": [
+        "src/renku/kits/network/"
+      ],
+      "files_delete": [],
+      "files_transform": [],
+      "files_manual": [],
+      "effort_days": 2,
+      "acceptance": "A written list of call sites that must change (sockaddr_dl, ifreq, ioctl), each with the Linux replacement.",
+      "rollback": "git revert",
+      "status": "not_started"
     }
   },
   "verification": {
@@ -2163,9 +2234,9 @@
       "mitigation": "M11 should be gated on a separate ARM64 compiler project. Consider cross-compilation (compile on x86-64, deploy to ARM64 QEMU) for testing Renku C++ components independently of AILang."
     },
     {
-      "risk": "BLooper socket replacement is on the critical path for M3-M7. If it has subtle bugs (message ordering, lock contention, reply deadlocks), every downstream milestone slips.",
+      "risk": "BLooper eventfd + ring replacement is on the critical path for M3-M7. If it has subtle bugs (message ordering, lock contention, reply deadlocks), every downstream milestone slips.",
       "severity": "high",
-      "mitigation": "Build a standalone BLooper test harness before integrating. Run Haiku's existing BLooper unit tests (if any) against the socket implementation."
+      "mitigation": "Build a standalone BLooper test harness before integrating. Run Haiku's existing BLooper unit tests (if any) against the eventfd + ring implementation."
     },
     {
       "risk": "Port consumer count is higher than any agent estimated (76 actual vs 46-65 claimed). The 15 media kit files and 8 app_server files are on the M5-M6 path and need careful enumeration.",
@@ -2173,9 +2244,9 @@
       "mitigation": "Create a complete per-file port audit with disposition (delete/rewrite/defer) before starting IPC work. The categorization in this verification (16 delete, 10 delete, 15 defer, 10 rewrite, 8 rewrite, etc.) should be the manifest."
     },
     {
-      "risk": "Semaphore-to-condvar transformation is not purely mechanical. The benaphore pattern (atomic_add + sem) requires understanding the atomic counter relationship. Files using BLocker indirectly inherit this. Agent 2's 20 'ambiguous' files is too low.",
+      "risk": "Semaphore-to-futex transformation is not purely mechanical. The benaphore pattern (atomic_add + sem) requires understanding the atomic counter. BLocker itself stays pthread_mutex. Agent 2's 20 'ambiguous' files is too low.",
       "severity": "medium",
-      "mitigation": "Split semaphore transformation into: (1) BLocker/BAutolock users (replace with pthread_mutex \u2014 the BLocker class handles internals), (2) direct create_sem users (manual classification), (3) condvar patterns verified by code review."
+      "mitigation": "Split semaphore transformation into: (1) BLocker/BAutolock stays pthread_mutex, (2) direct create_sem users become futex after manual classification, (3) acquire_sem_etc deadlines reviewed (FUTEX_WAIT_BITSET, not condvar)."
     },
     {
       "risk": "PostgreSQL dependency in AOS init means Renku can't start services before PG is ready (~3-5s). If PG fails to start, only sshd and network are available.",

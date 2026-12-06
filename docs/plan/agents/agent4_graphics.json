@@ -94,24 +94,24 @@
     },
     "interface_kit_kernel_deps": {
       "summary": "18 files, mostly snooze/find_thread for modal loops and clone_area in Bitmap.cpp",
-      "pattern": "Most widgets use snooze() for animation timing and find_thread()/sem for modal sync (Alert). These are mechanical replacements: snooze -> usleep, find_thread -> pthread_self, sem -> condvar/mutex.",
+      "pattern": "Most widgets use snooze() for animation timing and find_thread()/sem for modal sync (Alert). Replacements: snooze -> clock_nanosleep, find_thread -> pthread_self, sem -> futex. BLocker stays pthread_mutex.",
       "bitmap_shared_memory": "Bitmap.cpp: clone_area to map server-allocated bitmap into client address space"
     }
   },
 
   "rendering_backend": {
     "current": "AccelerantHWInterface: opens Haiku accelerant driver via ioctl on /dev/graphics device, maps framebuffer via create_area, calls _kern_frame_buffer_update to push. Painter does all rendering in software via AGG into a RenderingBuffer (malloc'd memory), then HWInterface copies to front buffer.",
-    "phase1_target": "LinuxFBHWInterface: open /dev/fb0, mmap the framebuffer, implement HWInterface virtual methods. Painter and DrawingEngine remain unchanged — they draw to RenderingBuffer which is just a pointer+dimensions. The new backend only replaces how the buffer gets to the screen.",
+    "phase1_target": "GFX-001 is the renku_hw fbdev library (FBDevice, renku-fbtest), in progress. The app_server class is LinuxFBHWInterface (GFX-004): open /dev/fb0, mmap the framebuffer, implement HWInterface virtual methods. Painter and DrawingEngine remain unchanged — they draw to RenderingBuffer which is just a pointer+dimensions. The new backend only replaces how the buffer gets to the screen.",
     "phase2_target": "LinuxDRMHWInterface: open /dev/dri/card0, use DRM/KMS ioctls for mode setting, GBM for buffer allocation. Mesa-backed if GPU acceleration desired. Same HWInterface API.",
     "shared_memory_mechanism": {
       "current": "Haiku areas (create_area/clone_area) — kernel-managed shared memory regions with area_id handles",
-      "target": "POSIX shm_open + mmap, or memfd_create + fd passing over Unix socket. ClientMemoryAllocator rewritten to allocate shm segments and pass fds to clients via SCM_RIGHTS."
+      "target": "memfd_create + mmap. ClientMemoryAllocator allocates an anonymous memfd and passes the fd via SCM_RIGHTS on the setup socket. Not shm_open."
     }
   },
 
   "input_stack": {
     "current": "Separate InputServer process (BApplication), communicates with app_server via ports. Uses add-on architecture (load_add_on) for device drivers. Shared cursor area via clone_area.",
-    "target": "Direct evdev reading in app_server (open /dev/input/event*, read struct input_event). Eliminates InputServer as separate process entirely. Cursor position tracked in shared memory via shm_open. Keyboard/mouse settings stored in config files or PG.",
+    "target": "Direct evdev reading (open /dev/input/event*, read struct input_event). Cursor position tracked via memfd_create + mmap. Keyboard/mouse settings stored in config files or PG. CLAUDE.md assigns the device nodes to input_server; this note still says app_server reads them directly, and that conflict is unresolved.",
     "files_affected": 20,
     "approach": "Write LinuxEventStream implementing EventStream interface. Replace InputServerStream. The EventStream abstraction is clean — only GetNextEvent/InsertEvent/PeekLatestMouseMoved matter."
   },
@@ -138,7 +138,7 @@
         "files_modified": ["src/servers/app/ClientMemoryAllocator.cpp"],
         "estimated_lines_changed": 150,
         "depends_on": ["RT-003"],
-        "description": "Replace create_area/clone_area/delete_area/resize_area with shm_open/mmap/ftruncate/munmap. Pass fd to client via IPC channel (SCM_RIGHTS)."
+        "description": "Replace create_area/clone_area/delete_area/resize_area with memfd_create/mmap/ftruncate/mremap/munmap. Pass the fd via SCM_RIGHTS. Not shm_open."
       },
       {
         "what": "ScreenManager Linux initialization",
@@ -172,12 +172,12 @@
   "tasks": [
     {
       "id": "GFX-001",
-      "title": "Implement LinuxFBHWInterface (/dev/fb0 backend)",
+      "title": "renku_hw fbdev bring-up (/dev/fb0)",
       "milestone": "M6",
       "prerequisites": [],
       "source_paths": ["src/servers/app/drawing/interface/linux/"],
       "effort_days": 3,
-      "acceptance": "HWInterface subclass that opens /dev/fb0, mmap's framebuffer, implements Initialize/Shutdown/SetMode/GetMode/FrontBuffer/BackBuffer/CopyBackToFront. Display a solid color fill on QEMU virtio-gpu.",
+      "acceptance": "In progress as renku_hw (FBDevice, renku-fbtest), not yet the app_server class. Still required: LinuxFBHWInterface (GFX-004) and a solid color fill on QEMU. fbdev FBIOGET/FBIOPUT, mmap, back buffer; do not assume BGRA.",
       "files_new": ["LinuxFBHWInterface.cpp", "LinuxFBHWInterface.h", "LinuxFBBuffer.cpp", "LinuxFBBuffer.h"],
       "files_deleted": [],
       "rollback": "Revert new files. ScreenManager can fall back to BitmapHWInterface for headless."
@@ -189,19 +189,19 @@
       "prerequisites": [],
       "source_paths": ["src/servers/app/"],
       "effort_days": 3,
-      "acceptance": "EventStream subclass that reads /dev/input/event* via select(), translates input_event to BMessage with correct key codes, mouse coordinates, and button state. Keyboard and mouse work in QEMU.",
+      "acceptance": "In progress as renku_hw evdev (EvdevDevice, InputManager, renku-evtest). Still required: keyboard and mouse through the app_server event path on QEMU. EVIOCGRAB is not done.",
       "files_new": ["LinuxEventStream.cpp", "LinuxEventStream.h"],
       "files_deleted": [],
       "rollback": "Revert new files."
     },
     {
       "id": "GFX-003",
-      "title": "Replace ClientMemoryAllocator area APIs with POSIX shm",
+      "title": "Replace ClientMemoryAllocator areas with memfd",
       "milestone": "M4",
       "prerequisites": ["RT-003", "IPC-003"],
       "source_paths": ["src/servers/app/ClientMemoryAllocator.cpp", "src/servers/app/ServerApp.cpp"],
       "effort_days": 4,
-      "acceptance": "ClientMemoryAllocator creates shm segments via shm_open/mmap. Client receives fd via SCM_RIGHTS over Unix socket and mmap's the same region. BBitmap::Bits() returns valid pointer in client address space. Render a bitmap in client, display on server.",
+      "acceptance": "ClientMemoryAllocator creates an anonymous memfd (memfd_create + ftruncate + mmap), not shm_open. The client receives the fd via SCM_RIGHTS on the setup socket and mmaps it. BBitmap::Bits() returns a valid pointer. Render a bitmap in the client, display it on the server.",
       "files_modified": ["ClientMemoryAllocator.cpp", "ClientMemoryAllocator.h", "ServerApp.cpp"],
       "files_deleted": [],
       "rollback": "git revert modified files."
@@ -224,7 +224,7 @@
       "prerequisites": ["IPC-003"],
       "source_paths": ["src/servers/app/AppServer.cpp", "src/servers/app/AppServer.h"],
       "effort_days": 2,
-      "acceptance": "AppServer initializes without BApplication/BServer base class. Uses socket-based IPC transport. FontManager, BitmapManager, ScreenManager created directly. Starts and accepts client connections.",
+      "acceptance": "AppServer initializes without BApplication/BServer base class. Message transport is the eventfd + ring. The listening socket only accepts clients. FontManager, BitmapManager, ScreenManager created directly.",
       "files_modified": ["AppServer.cpp", "AppServer.h"],
       "rollback": "Revert files."
     },
@@ -235,7 +235,7 @@
       "prerequisites": ["IPC-003"],
       "source_paths": ["src/servers/app/MessageLooper.cpp", "src/servers/app/MessageLooper.h"],
       "effort_days": 4,
-      "acceptance": "MessageLooper reads messages from Unix socket fd instead of Haiku port. Uses epoll for multiplexing client connections. Desktop, ServerApp, ServerWindow inherit and work.",
+      "acceptance": "MessageLooper waits with epoll on eventfds and reads the shared ring, not a Unix socket byte stream and not a Haiku port. Desktop, ServerApp, and ServerWindow inherit and work. The listening socket is connection setup only.",
       "files_modified": ["MessageLooper.cpp", "MessageLooper.h"],
       "rollback": "Revert files."
     },
@@ -269,21 +269,21 @@
       "prerequisites": ["RT-001", "RT-002"],
       "source_paths": ["src/kits/interface/"],
       "effort_days": 2,
-      "acceptance": "All 18 Interface Kit files compile with POSIX replacements: snooze->usleep, find_thread->pthread_self, sem->pthread_mutex+condvar. No _kern_ or Haiku semaphore calls remain. Automated via transformation rules.",
+      "acceptance": "Interface kit semaphores become futex, not pthread_mutex+condvar. BLocker call sites stay pthread_mutex (TX-003). snooze becomes clock_nanosleep. find_thread(NULL) becomes pthread_self. No _kern_ or Haiku semaphore calls remain.",
       "transform_rules": [
-        {"pattern": "snooze(X)", "replacement": "usleep(X)", "files": 5},
+        {"pattern": "snooze(X)", "replacement": "clock_nanosleep", "files": 5},
         {"pattern": "find_thread(NULL)", "replacement": "pthread_self()", "files": 4},
-        {"pattern": "create_sem(1, ...)", "replacement": "pthread_mutex_init(...)", "files": 3},
-        {"pattern": "acquire_sem(s)", "replacement": "pthread_mutex_lock(&s)", "files": 4},
-        {"pattern": "release_sem(s)", "replacement": "pthread_mutex_unlock(&s)", "files": 2},
-        {"pattern": "delete_sem(s)", "replacement": "pthread_mutex_destroy(&s)", "files": 2}
+        {"pattern": "create_sem(1, ...)", "replacement": "futex word", "files": 3},
+        {"pattern": "acquire_sem(s)", "replacement": "futex FUTEX_WAIT", "files": 4},
+        {"pattern": "release_sem(s)", "replacement": "futex FUTEX_WAKE", "files": 2},
+        {"pattern": "delete_sem(s)", "replacement": "drop futex word", "files": 2}
       ],
       "files_modified": 18,
       "rollback": "Revert all 18 files."
     },
     {
       "id": "GFX-010",
-      "title": "Port Bitmap.cpp shared memory from clone_area to shm/mmap",
+      "title": "Port Bitmap.cpp shared memory from clone_area to memfd",
       "milestone": "M4",
       "prerequisites": ["GFX-003", "IPC-003"],
       "source_paths": ["src/kits/interface/Bitmap.cpp"],
@@ -363,7 +363,7 @@
       "total_files": 18,
       "description": "Interface Kit widgets with mechanical kernel API replacements",
       "rules": [
-        {"from": "snooze(usecs)", "to": "usleep(usecs)", "files": 5},
+        {"from": "snooze(usecs)", "to": "clock_nanosleep", "files": 5},
         {"from": "find_thread(NULL)", "to": "pthread_self()", "files": 4},
         {"from": "create_sem(N, name)", "to": "sem_init(&s, 0, N) or pthread_mutex_init", "files": 3},
         {"from": "acquire_sem(s)", "to": "sem_wait(&s) or pthread_mutex_lock", "files": 4},
@@ -390,16 +390,16 @@
       "total_files": 10,
       "total_lines_changed": 2000,
       "entries": [
-        {"path": "ClientMemoryAllocator.cpp", "lines_changed": 150, "reason": "Area->shm_open rewrite, fd passing design"},
+        {"path": "ClientMemoryAllocator.cpp", "lines_changed": 150, "reason": "Area->memfd rewrite, fd passing design"},
         {"path": "AppServer.cpp", "lines_changed": 100, "reason": "Remove BApplication/BServer inheritance, direct init"},
-        {"path": "MessageLooper.cpp", "lines_changed": 200, "reason": "Port->socket+epoll message dispatch"},
+        {"path": "MessageLooper.cpp", "lines_changed": 200, "reason": "Port->eventfd+epoll+shared ring message dispatch"},
         {"path": "ScreenManager.cpp", "lines_changed": 50, "reason": "Linux backend selection"},
         {"path": "Desktop.cpp", "lines_changed": 100, "reason": "Linux init path, event stream wiring"},
-        {"path": "ServerApp.cpp", "lines_changed": 150, "reason": "Port-based IPC -> socket-based, area->shm"},
+        {"path": "ServerApp.cpp", "lines_changed": 150, "reason": "Port-based IPC -> eventfd + ring, area->memfd"},
         {"path": "EventStream.cpp", "lines_changed": 50, "reason": "Remove port-based InputServerStream"},
-        {"path": "DirectWindowInfo.cpp", "lines_changed": 50, "reason": "Area->shm for direct window buffer"},
-        {"path": "Bitmap.cpp (interface kit)", "lines_changed": 80, "reason": "Client-side area->shm_open+mmap"},
-        {"path": "Window.cpp (interface kit)", "lines_changed": 30, "reason": "create_port -> socket connection"}
+        {"path": "DirectWindowInfo.cpp", "lines_changed": 50, "reason": "Area->memfd for direct window buffer"},
+        {"path": "Bitmap.cpp (interface kit)", "lines_changed": 80, "reason": "Client-side area->memfd+mmap"},
+        {"path": "Window.cpp (interface kit)", "lines_changed": 30, "reason": "create_port -> eventfd + shared ring; Unix socket is setup only"}
       ]
     }
   },
@@ -409,14 +409,14 @@
     {"from": "RT-001", "to": "GFX-009", "reason": "Interface Kit transforms need POSIX type definitions"},
     {"from": "RT-002", "to": "GFX-009", "reason": "Interface Kit transforms need pthread sync primitives"},
     {"from": "RT-003", "to": "GFX-003", "reason": "Shared memory allocator needs Linux memory management primitives"},
-    {"from": "IPC-003", "to": "GFX-003", "reason": "fd passing for shared bitmaps needs socket transport"},
-    {"from": "IPC-003", "to": "GFX-005", "reason": "AppServer needs socket-based IPC"},
-    {"from": "IPC-003", "to": "GFX-006", "reason": "MessageLooper needs socket-based message transport"},
+    {"from": "IPC-003", "to": "GFX-003", "reason": "fd passing for shared bitmaps uses SCM_RIGHTS on the setup socket"},
+    {"from": "IPC-003", "to": "GFX-005", "reason": "AppServer needs the eventfd + ring IPC"},
+    {"from": "IPC-003", "to": "GFX-006", "reason": "MessageLooper needs the eventfd + ring transport"},
     {"from": "IPC-003", "to": "GFX-010", "reason": "Bitmap.cpp needs fd receiving from server"},
-    {"from": "GFX-001", "to": "GFX-004", "reason": "ScreenManager needs LinuxFBHWInterface to exist"},
+    {"from": "GFX-001", "to": "GFX-004", "reason": "renku_hw fbdev bring-up comes before the app_server class LinuxFBHWInterface"},
     {"from": "GFX-001", "to": "GFX-011", "reason": "Can't delete old backends until new one works"},
     {"from": "GFX-002", "to": "GFX-008", "reason": "InputServer deletion needs LinuxEventStream"},
-    {"from": "GFX-003", "to": "GFX-010", "reason": "Client Bitmap.cpp needs server-side shm allocator"},
+    {"from": "GFX-003", "to": "GFX-010", "reason": "Client Bitmap.cpp needs the server-side memfd allocator"},
     {"from": "GFX-004", "to": "GFX-011", "reason": "ScreenManager must wire new backend before deleting old"},
     {"from": "GFX-001", "to": "GFX-012", "reason": "DRM backend follows framebuffer prototype"}
   ],
@@ -430,8 +430,8 @@
   ],
 
   "risk_notes": [
-    "The 33 ServerLink consumer files in app_server are the biggest IPC coupling — Agent 3 (IPC) must define the socket transport contract before GFX-005/006 can proceed",
-    "ClientMemoryAllocator's area-based design assumes resize_area works atomically — the POSIX shm replacement must handle ftruncate + mremap carefully to avoid client-side SIGBUS",
+    "The 33 ServerLink consumer files in app_server are the biggest IPC coupling — Agent 3 (IPC) must define the eventfd + shared-ring contract before GFX-005/006 can proceed. The Unix socket is setup and fd passing only",
+    "ClientMemoryAllocator's area-based design assumes resize_area works atomically — the memfd_create replacement must handle ftruncate + mremap carefully to avoid client-side SIGBUS",
     "AGG library is bundled in Haiku sources and may have Haiku-specific patches — verify against upstream AGG before assuming portability",
     "Painter uses Haiku-specific types (BRect, BPoint, BRegion, rgb_color) pervasively — these are defined in Interface Kit headers and must be available even without the full Haiku framework"
   ]

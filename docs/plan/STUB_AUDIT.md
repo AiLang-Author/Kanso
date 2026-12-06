@@ -76,11 +76,11 @@ name→fd+addr mapping.
 - [ ] `_get_area_info` / `_get_next_area_info` → read from area registry
 
 ### Ports (12) → `io_uring` or `eventfd` + `epoll`
-This is IPC-001, the critical path. Ports become either io_uring SQ/CQ pairs
-(zero-copy, kernel-batched) or eventfd+epoll+Unix socket (simpler, still fast).
-Decision: start with eventfd+epoll, graduate to io_uring once stable.
+This is IPC-001, the critical path. Message bytes use an eventfd + epoll + a
+shared ring first, and io_uring later. A Unix socket is only for connection
+setup, discovery, and passing the ring's memfd (SCM_RIGHTS).
 - [ ] `create_port` → `eventfd(0, EFD_NONBLOCK)` + ring buffer in shared mem
-- [ ] `find_port` → name lookup in port registry (Unix socket namespace)
+- [ ] `find_port` → name lookup in the discovery registry (Unix socket namespace, not the data path)
 - [ ] `read_port` → `read(eventfd)` + dequeue from ring buffer
 - [ ] `write_port` → enqueue to ring buffer + `write(eventfd, 1)`
 - [ ] `close_port` → mark closed, wake waiters

@@ -129,7 +129,8 @@
         "headers/renku/compat/ByteOrder.h"
       ],
       "effort_days": 3,
-      "acceptance": "sizeof(int32)==4, sizeof(status_t)==4, sizeof(bigtime_t)==8; compiles with glibc"
+      "acceptance": "types_test passes: int8..int64 and the unsigned forms, status_t 4, bigtime_t and nanotime_t 8, addr_t == sizeof(void*), phys_addr_t 8, area/port/sem/thread/team ids 4, B_PRId64 round trip, B_HAIKU_64_BIT and __HAIKU_ARCH_64_BIT==1, off_t 8, dev_t 4, ino_t 8.",
+      "status": "done"
     },
     {
       "id": "RT-005",
@@ -313,8 +314,8 @@
     },
     {
       "id": "RT-013",
-      "title": "Error code translation layer",
-      "description": "Bidirectional mapping between Linux errno and Haiku B_* error codes. Table-driven, ~100 entries.",
+      "title": "POSIX-equivalent B_* codes are -errno",
+      "description": "Done (02bb38a). POSIX-equivalent B_* codes are -errno. E* stay glibc's values. Call sites return B_FROM_POSIX_ERROR(errno), never bare errno. Haiku-only codes stay outside the errno range. Test is src/renku/libs/tests/errors_test.cpp.",
       "milestone": "M1",
       "prerequisites": [
         "RT-004"
@@ -327,7 +328,26 @@
         "headers/renku/compat/errno_map.h"
       ],
       "effort_days": 2,
-      "acceptance": "errno_to_haiku(ENOMEM)==B_NO_MEMORY; round-trips for all mapped codes"
+      "acceptance": "errors_test passes: errno_to_haiku(ENOMEM)==B_NO_MEMORY and the reverse, B_ENTRY_NOT_FOUND==-ENOENT, B_FROM_POSIX_ERROR(errno) on a real failing call.",
+      "status": "done"
+    },
+    {
+      "id": "RT-014",
+      "title": "strerror wrapper for status_t",
+      "description": "Follow-up from STUB_AUDIT after RT-013. Haiku call sites pass status_t to strerror. glibc prints \"Unknown error\" for -errno codes. Add a Renku strerror wrapper that negates -errno codes and names Haiku-only codes, and route those call sites to it.",
+      "milestone": "M1",
+      "prerequisites": [
+        "RT-013"
+      ],
+      "source_paths": [
+        "src/renku/libs/include/renku/support/Errors.h"
+      ],
+      "files_delete": [],
+      "files_transform": [],
+      "files_manual": [],
+      "effort_days": 1,
+      "acceptance": "strerror of a -errno code names the error. Haiku-only codes get a stable name. A unit test covers both. Call sites stop passing status_t to glibc strerror.",
+      "status": "not_started"
     }
   ],
   "delete_manifest": [
