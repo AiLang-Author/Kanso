@@ -1,0 +1,1 @@
+../renku/interface/clipping.h

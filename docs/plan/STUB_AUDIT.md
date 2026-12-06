@@ -232,6 +232,22 @@ Declared by copied Haiku headers. The storage kit calls them. No `.cpp` body yet
 
 ---
 
+## Interface kit calls with no body (4)
+
+Declared by copied Haiku headers. The interface kit calls them. No `.cpp` body yet.
+
+### Catalog and ABI
+- [ ] `gSystemCatalog` (`BPrivate::BCatalog`, SystemCatalog.h) — data. Used by AboutWindow, ColorControl, ColumnTypes, DecorInfo, Dragger, Menu, PrintJob, TextView, ZombieReplicantView
+- [ ] `__gABIVersion` (libroot_private.h) — data. TabView.cpp compares it to `B_HAIKU_ABI_GCC_2_HAIKU`
+
+### Color conversion
+- [ ] `hsl_color::from_rgb` (HSL.h) — TextControl.cpp
+- [ ] `hsl_color::to_rgb` (HSL.h) — TextControl.cpp
+
+AGG was not referenced. No interface source included `<ft2build.h>`. No new `_kern_*` declarations.
+
+---
+
 ## Audit schedule
 
 - After each new kit compiles: add any new stubs to this file
