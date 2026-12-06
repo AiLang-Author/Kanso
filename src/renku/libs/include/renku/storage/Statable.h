@@ -11,6 +11,17 @@
 #include <sys/types.h>
 #include <sys/stat.h>
 
+/* glibc stat has no creation time. Map the Haiku field onto ctime. */
+#ifndef st_crtime
+#define st_crtime st_ctim.tv_sec
+#endif
+#ifndef S_IUMSK
+#define S_IUMSK 07777
+#endif
+#ifndef O_NOTRAVERSE
+#define O_NOTRAVERSE 0x2000
+#endif
+
 
 struct node_ref;
 struct stat_beos;

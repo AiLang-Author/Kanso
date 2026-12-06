@@ -112,7 +112,7 @@ with no corresponding `.cpp` body anywhere.
 
 ---
 
-## syscalls.h _kern_* stubs (17 declarations, 0 implemented)
+## syscalls.h _kern_* stubs (48 declarations, 0 implemented)
 
 File: `src/renku/libs/include/renku/system/syscalls.h`
 
@@ -142,9 +142,43 @@ POSIX equivalent.
 - [ ] `_kern_register_messaging_service`
 - [ ] `_kern_unregister_messaging_service`
 
+### VFS (32) — replace with POSIX file ops when the storage runtime lands
+- [ ] `_kern_open`
+- [ ] `_kern_open_entry_ref`
+- [ ] `_kern_open_dir`
+- [ ] `_kern_open_dir_entry_ref`
+- [ ] `_kern_open_parent_dir`
+- [ ] `_kern_open_attr_dir`
+- [ ] `_kern_open_query`
+- [ ] `_kern_close`
+- [ ] `_kern_dup`
+- [ ] `_kern_fsync`
+- [ ] `_kern_seek`
+- [ ] `_kern_read`
+- [ ] `_kern_write`
+- [ ] `_kern_read_dir`
+- [ ] `_kern_rewind_dir`
+- [ ] `_kern_read_stat`
+- [ ] `_kern_write_stat`
+- [ ] `_kern_read_link`
+- [ ] `_kern_create_symlink`
+- [ ] `_kern_create_dir`
+- [ ] `_kern_remove_dir`
+- [ ] `_kern_unlink`
+- [ ] `_kern_rename`
+- [ ] `_kern_remove_attr`
+- [ ] `_kern_rename_attr`
+- [ ] `_kern_lock_node`
+- [ ] `_kern_unlock_node`
+- [ ] `_kern_entry_ref_to_path`
+- [ ] `_kern_write_fs_info`
+- [ ] `_kern_start_watching`
+- [ ] `_kern_stop_watching`
+- [ ] `_kern_stop_notifying`
+
 ---
 
-## Inline shims (3)
+## Inline shims (10)
 
 These have bodies but are wrong/incomplete for production.
 
@@ -153,6 +187,39 @@ These have bodies but are wrong/incomplete for production.
 | `debug_printf` macro | OS.h:202 | fprintf to stderr | Keep as-is or replace with syslog |
 | `atfork` static func | InitTerminateLibBe.cpp:35 | pthread_atfork wrapper | Acceptable — verify child-side semantics |
 | `port_message_info` struct | OS.h | Empty-ish struct def | Fill when ports are implemented |
+| `dev_t` / `ino_t` overlay | posix/sys/types.h | int32 / int64 over glibc widths | Keep until node_ref matches Linux dev_t |
+| `st_crtime` macro | Statable.h | maps to `st_ctim.tv_sec` | Real creation time, or drop the field |
+| `O_NOTRAVERSE` | StorageDefs.h, Statable.h | constant 0x2000 | Map to `O_NOFOLLOW` at the open call |
+| `O_RWMASK` | StorageDefs.h | `O_ACCMODE` | Keep |
+| `S_IUMSK` | StorageDefs.h, Statable.h | 07777 | Keep |
+| `SYMLOOP_MAX` | StorageDefs.h | 16 | Keep |
+| `fs_interface.h` | drivers/fs_interface.h | flags only; kernel FS API omitted | Replace if a file system module is ported |
+
+---
+
+## Storage kit calls with no body (14)
+
+Declared by copied Haiku headers. The storage kit calls them. No `.cpp` body yet.
+
+### Attributes and volumes
+- [ ] `fs_read_attr`
+- [ ] `fs_write_attr`
+- [ ] `fs_stat_attr`
+- [ ] `fs_stat_dev`
+- [ ] `next_dev`
+- [ ] `dev_for_path`
+
+### stat conversion
+- [ ] `convert_to_stat_beos`
+- [ ] `convert_from_stat_beos`
+
+### Driver settings, umask, safemode
+- [ ] `load_driver_settings`
+- [ ] `unload_driver_settings`
+- [ ] `parse_driver_settings_string`
+- [ ] `get_driver_settings`
+- [ ] `__gUmask` (data, not a function)
+- [ ] `__get_safemode_boolean`
 
 ---
 

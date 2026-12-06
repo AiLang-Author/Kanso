@@ -10,6 +10,19 @@
 #include <sys/param.h>
 #include <limits.h>
 
+#ifndef SYMLOOP_MAX
+#define SYMLOOP_MAX				16
+#endif
+#ifndef O_NOTRAVERSE
+#define O_NOTRAVERSE			0x2000
+#endif
+#ifndef O_RWMASK
+#define O_RWMASK				O_ACCMODE
+#endif
+#ifndef S_IUMSK
+#define S_IUMSK					07777
+#endif
+
 
 /* Limits */
 #define B_DEV_NAME_LENGTH		128
