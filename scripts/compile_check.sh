@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Configure and build the seven kit static libraries.
+# Configure and build the kit static libraries.
 # Prints "<kit>: N objects OK" or the compiler's failing files.
 set -euo pipefail
 
@@ -8,7 +8,7 @@ cd "$root"
 
 cmake -S . -B build
 
-kits=(support app storage interface media locale translation)
+kits=(support app storage interface media locale textencoding translation)
 targets=()
 for kit in "${kits[@]}"; do
 	targets+=(renku_"${kit}")

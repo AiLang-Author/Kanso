@@ -7,4 +7,4 @@ target_include_directories(renku_translation PRIVATE
 	${RENKU_SOURCE_DIR}/kits/app
 )
 renku_configure_kit(renku_translation)
-target_link_libraries(renku_translation PUBLIC renku_interface)
+target_link_libraries(renku_translation PUBLIC renku_interface renku_textencoding)

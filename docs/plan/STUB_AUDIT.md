@@ -323,16 +323,14 @@ ICU symbols resolve to libicu 74.2.
 
 ---
 
-## Translation kit calls with no body (3)
+## Translation kit text encoding
 
-Declared by Haiku headers. The translation kit calls them. No `.cpp` body yet.
+`convert_from_utf8`, `BCharacterSet::GetConversionID`, and
+`BCharacterSetRoster::FindCharacterSetByName` are implemented in
+`kits/textencoding/` (glibc `iconv`). `renku_translation` links
+`renku_textencoding`.
 `get_system_info`, `load_add_on`, `unload_add_on`, and `get_image_symbol` are already listed.
 `watch_node` and `stop_watching` are implemented in `kits/storage/NodeMonitor.cpp`.
-
-### Text encoding
-- [ ] `convert_from_utf8` (UTF8.h) → `iconv` or ICU `ucnv`. TranslationUtils.cpp
-- [ ] `BCharacterSet::GetConversionID` (CharacterSet.h) → encoding-id table. TranslationUtils.cpp
-- [ ] `BCharacterSetRoster::FindCharacterSetByName` (CharacterSetRoster.h) → same table. TranslationUtils.cpp
 
 ---
 

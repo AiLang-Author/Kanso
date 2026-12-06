@@ -39,7 +39,10 @@ if(RENKU_BUILD_KITS)
     # --- Locale Kit (depends on app, ICU) ---
     add_subdirectory(src/renku/kits/locale)
 
-    # --- Translation Kit (depends on interface) ---
+    # --- Text encoding (depends on locale; translation links it) ---
+    add_subdirectory(src/renku/kits/textencoding)
+
+    # --- Translation Kit (depends on interface and textencoding) ---
     add_subdirectory(src/renku/kits/translation)
 
     # --- Network Kit (placeholder; another task fills it) ---
