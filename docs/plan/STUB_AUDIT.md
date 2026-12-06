@@ -246,6 +246,10 @@ Declared by copied Haiku headers. The storage kit calls them. No `.cpp` body yet
 - [ ] `__gUmask` (data) → `umask(0); umask(old)` to read, or just track in a global
 - [ ] `__get_safemode_boolean` → check a boot param or env var; hardcode false initially
 
+`kits/storage/mime/` (16) and `kits/storage/sniffer/` (9) compile into
+`renku_storage`. MIME attributes go through `fs_read_attr` / `fs_write_attr`
+above. No new attribute shims. `disk_device/` is not ported.
+
 ---
 
 ## Config stubs (2)
