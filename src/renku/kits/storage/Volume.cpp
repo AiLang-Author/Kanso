@@ -76,7 +76,7 @@ BVolume::SetTo(dev_t device)
 	if (error == B_OK) {
 		fs_info info;
 		if (fs_stat_dev(device, &info) != 0)
-			error = errno;
+			error = B_FROM_POSIX_ERROR(errno);
 	}
 	// set the new value
 	if (error == B_OK)
@@ -114,7 +114,7 @@ BVolume::GetRootDirectory(BDirectory *directory) const
 	// get FS stat
 	fs_info info;
 	if (error == B_OK && fs_stat_dev(fDevice, &info) != 0)
-		error = errno;
+		error = B_FROM_POSIX_ERROR(errno);
 	// init the directory
 	if (error == B_OK) {
 		node_ref ref;
@@ -135,7 +135,7 @@ BVolume::Capacity() const
 	// get FS stat
 	fs_info info;
 	if (error == B_OK && fs_stat_dev(fDevice, &info) != 0)
-		error = errno;
+		error = B_FROM_POSIX_ERROR(errno);
 	return (error == B_OK ? info.total_blocks * info.block_size : error);
 }
 
@@ -149,7 +149,7 @@ BVolume::FreeBytes() const
 	// get FS stat
 	fs_info info;
 	if (error == B_OK && fs_stat_dev(fDevice, &info) != 0)
-		error = errno;
+		error = B_FROM_POSIX_ERROR(errno);
 	return (error == B_OK ? info.free_blocks * info.block_size : error);
 }
 
@@ -165,7 +165,7 @@ BVolume::BlockSize() const
 	// get FS stat
 	fs_info info;
 	if (fs_stat_dev(fDevice, &info) != 0)
-		return errno;
+		return B_FROM_POSIX_ERROR(errno);
 
 	return info.block_size;
 }
@@ -180,7 +180,7 @@ BVolume::GetName(char *name) const
 	// get FS stat
 	fs_info info;
 	if (error == B_OK && fs_stat_dev(fDevice, &info) != 0)
-		error = errno;
+		error = B_FROM_POSIX_ERROR(errno);
 	// copy the name
 	if (error == B_OK)
 		strncpy(name, info.volume_name, B_FILE_NAME_LENGTH);
@@ -200,7 +200,7 @@ BVolume::SetName(const char *name)
 	// get the FS stat (including the old name) first
 	fs_info oldInfo;
 	if (fs_stat_dev(fDevice, &oldInfo) != 0)
-		return errno;
+		return B_FROM_POSIX_ERROR(errno);
 	if (strcmp(name, oldInfo.volume_name) == 0)
 		return B_OK;
 	// set the volume name
@@ -252,7 +252,7 @@ BVolume::GetIcon(BBitmap *icon, icon_size which) const
 	// get FS stat for the device name
 	fs_info info;
 	if (fs_stat_dev(fDevice, &info) != 0)
-		return errno;
+		return B_FROM_POSIX_ERROR(errno);
 
 	// get the icon
 	return get_device_icon(info.device_name, icon, which);
@@ -269,7 +269,7 @@ BVolume::GetIcon(uint8** _data, size_t* _size, type_code* _type) const
 	// get FS stat for the device name
 	fs_info info;
 	if (fs_stat_dev(fDevice, &info) != 0)
-		return errno;
+		return B_FROM_POSIX_ERROR(errno);
 
 	// get the icon
 	return get_device_icon(info.device_name, _data, _size, _type);
@@ -285,7 +285,7 @@ BVolume::IsRemovable() const
 	// get FS stat
 	fs_info info;
 	if (error == B_OK && fs_stat_dev(fDevice, &info) != 0)
-		error = errno;
+		error = B_FROM_POSIX_ERROR(errno);
 	return (error == B_OK && (info.flags & B_FS_IS_REMOVABLE));
 }
 
@@ -299,7 +299,7 @@ BVolume::IsReadOnly(void) const
 	// get FS stat
 	fs_info info;
 	if (error == B_OK && fs_stat_dev(fDevice, &info) != 0)
-		error = errno;
+		error = B_FROM_POSIX_ERROR(errno);
 	return (error == B_OK && (info.flags & B_FS_IS_READONLY));
 }
 
@@ -313,7 +313,7 @@ BVolume::IsPersistent(void) const
 	// get FS stat
 	fs_info info;
 	if (error == B_OK && fs_stat_dev(fDevice, &info) != 0)
-		error = errno;
+		error = B_FROM_POSIX_ERROR(errno);
 	return (error == B_OK && (info.flags & B_FS_IS_PERSISTENT));
 }
 
@@ -327,7 +327,7 @@ BVolume::IsShared(void) const
 	// get FS stat
 	fs_info info;
 	if (error == B_OK && fs_stat_dev(fDevice, &info) != 0)
-		error = errno;
+		error = B_FROM_POSIX_ERROR(errno);
 	return (error == B_OK && (info.flags & B_FS_IS_SHARED));
 }
 
@@ -341,7 +341,7 @@ BVolume::KnowsMime(void) const
 	// get FS stat
 	fs_info info;
 	if (error == B_OK && fs_stat_dev(fDevice, &info) != 0)
-		error = errno;
+		error = B_FROM_POSIX_ERROR(errno);
 	return (error == B_OK && (info.flags & B_FS_HAS_MIME));
 }
 
@@ -355,7 +355,7 @@ BVolume::KnowsAttr(void) const
 	// get FS stat
 	fs_info info;
 	if (error == B_OK && fs_stat_dev(fDevice, &info) != 0)
-		error = errno;
+		error = B_FROM_POSIX_ERROR(errno);
 	return (error == B_OK && (info.flags & B_FS_HAS_ATTR));
 }
 
@@ -369,7 +369,7 @@ BVolume::KnowsQuery(void) const
 	// get FS stat
 	fs_info info;
 	if (error == B_OK && fs_stat_dev(fDevice, &info) != 0)
-		error = errno;
+		error = B_FROM_POSIX_ERROR(errno);
 	return (error == B_OK && (info.flags & B_FS_HAS_QUERY));
 }
 

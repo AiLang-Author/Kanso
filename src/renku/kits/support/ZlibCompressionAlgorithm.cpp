@@ -417,7 +417,7 @@ BZlibCompressionAlgorithm::_TranslateZlibError(int error)
 			// it
 			return B_ERROR;
 		case Z_ERRNO:
-			return errno;
+			return B_FROM_POSIX_ERROR(errno);
 		case Z_STREAM_ERROR:
 			return B_BAD_VALUE;
 		case Z_DATA_ERROR:

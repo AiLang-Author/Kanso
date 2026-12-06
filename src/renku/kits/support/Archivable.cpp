@@ -244,14 +244,14 @@ find_instantiation_func(const char* className, const char* signature,
 	image_id* id)
 {
 	if (className == NULL) {
-		errno = B_BAD_VALUE;
+		errno = B_TO_POSIX_ERROR(B_BAD_VALUE);
 		return NULL;
 	}
 
 	thread_info threadInfo;
 	status_t err = get_thread_info(find_thread(NULL), &threadInfo);
 	if (err != B_OK) {
-		errno = err;
+		errno = B_TO_POSIX_ERROR(err);
 		return NULL;
 	}
 
@@ -753,7 +753,7 @@ validate_instantiation(BMessage* from, const char* className)
 {
 	// Make sure our params are kosher -- original skimped here =P
 	if (!from) {
-		errno = B_BAD_VALUE;
+		errno = B_TO_POSIX_ERROR(B_BAD_VALUE);
 		return false;
 	}
 
@@ -772,7 +772,7 @@ validate_instantiation(BMessage* from, const char* className)
 			break;
 	}
 
-	errno = B_MISMATCHED_VALUES;
+	errno = B_TO_POSIX_ERROR(B_MISMATCHED_VALUES);
 	syslog(LOG_ERR, "validate_instantiation failed on class %s.", className);
 
 	return false;
@@ -797,7 +797,7 @@ instantiation_func
 find_instantiation_func(BMessage* archive)
 {
 	if (archive == NULL) {
-		errno = B_BAD_VALUE;
+		errno = B_TO_POSIX_ERROR(B_BAD_VALUE);
 		return NULL;
 	}
 
@@ -805,7 +805,7 @@ find_instantiation_func(BMessage* archive)
 	const char* signature = NULL;
 	if (archive->FindString(B_CLASS_FIELD, &name) != B_OK
 		|| archive->FindString(B_ADD_ON_FIELD, &signature)) {
-		errno = B_BAD_VALUE;
+		errno = B_TO_POSIX_ERROR(B_BAD_VALUE);
 		return NULL;
 	}
 

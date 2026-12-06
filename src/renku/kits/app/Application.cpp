@@ -499,7 +499,9 @@ BApplication::_InitData(const char* signature, bool initGUI, status_t* _error)
 			}
 			// send a B_READY_TO_RUN message as well
 			PostMessage(B_READY_TO_RUN, this);
-		} else if (fInitError > B_ERRORS_END) {
+		} else if (fInitError > B_ERRORS_END
+			&& fInitError < -B_RENKU_MAX_ERRNO) {
+			// -errno codes (RT-013) are system errors and pass through.
 			// Registrar internal errors shouldn't fall into the user's hands.
 			fInitError = B_ERROR;
 		}

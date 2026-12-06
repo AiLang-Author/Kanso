@@ -137,7 +137,7 @@ BCopyEngine::_CopyEntry(const char* sourcePath, const char* destPath)
 	// stat source
 	struct stat sourceStat;
 	if (lstat(sourcePath, &sourceStat) < 0) {
-		return _HandleEntryError(sourcePath, errno,
+		return _HandleEntryError(sourcePath, B_FROM_POSIX_ERROR(errno),
 			"Couldn't access \"%s\": %s\n", sourcePath, strerror(errno));
 	}
 
@@ -172,7 +172,7 @@ BCopyEngine::_CopyEntry(const char* sourcePath, const char* destPath)
 	// unlink the destination
 	if (unlinkDest) {
 		if (unlink(destPath) < 0) {
-			return _HandleEntryError(sourcePath, errno,
+			return _HandleEntryError(sourcePath, B_FROM_POSIX_ERROR(errno),
 				"Failed to unlink \"%s\": %s\n", destPath, strerror(errno));
 		}
 	}
@@ -243,7 +243,7 @@ BCopyEngine::_CopyEntry(const char* sourcePath, const char* destPath)
 			char* linkTo = fBuffer;
 			ssize_t bytesRead = readlink(sourcePath, linkTo, fBufferSize - 1);
 			if (bytesRead < 0) {
-				return _HandleEntryError(sourcePath, errno,
+				return _HandleEntryError(sourcePath, B_FROM_POSIX_ERROR(errno),
 					"Failed to read symlink \"%s\": %s\n", sourcePath,
 					strerror(errno));
 			}

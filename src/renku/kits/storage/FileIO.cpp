@@ -30,7 +30,7 @@ BFileIO::Read(void* buffer, size_t size)
 {
 	errno = B_OK;
 	ssize_t bytesRead = fread(buffer, 1, size, fFile);
-	return bytesRead >= 0 ? bytesRead : errno;
+	return bytesRead >= 0 ? bytesRead : B_FROM_POSIX_ERROR(errno);
 }
 
 
@@ -39,7 +39,7 @@ BFileIO::Write(const void* buffer, size_t size)
 {
 	errno = B_OK;
 	ssize_t bytesRead = fwrite(buffer, 1, size, fFile);
-	return bytesRead >= 0 ? bytesRead : errno;
+	return bytesRead >= 0 ? bytesRead : B_FROM_POSIX_ERROR(errno);
 }
 
 
@@ -83,7 +83,7 @@ off_t
 BFileIO::Seek(off_t position, uint32 seekMode)
 {
 	if (fseeko(fFile, position, seekMode) < 0)
-		return errno;
+		return B_FROM_POSIX_ERROR(errno);
 
 	return BFileIO::Position();
 }
@@ -93,7 +93,7 @@ off_t
 BFileIO::Position() const
 {
 	off_t result = ftello(fFile);
-	return result >= 0 ? result : errno;
+	return result >= 0 ? result : B_FROM_POSIX_ERROR(errno);
 }
 
 
@@ -128,11 +128,11 @@ BFileIO::_Seek(off_t position, uint32 seekMode) const
 	// save the current position
 	off_t oldPosition = ftello(fFile);
 	if (oldPosition < 0)
-		return errno;
+		return B_FROM_POSIX_ERROR(errno);
 
 	// seek to the requested position
 	if (fseeko(fFile, position, seekMode) < 0)
-		return errno;
+		return B_FROM_POSIX_ERROR(errno);
 
 	return oldPosition;
 }

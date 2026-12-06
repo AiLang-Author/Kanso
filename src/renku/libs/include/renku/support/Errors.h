@@ -1,11 +1,18 @@
 /*
  * Copyright 2007-2014 Haiku, Inc. All rights reserved.
  * Distributed under the terms of the MIT License.
+ *
+ * Renku (RT-013): E* macros are glibc's (positive kernel errno values).
+ * Haiku codes with a POSIX equivalent are defined as -errno, the same
+ * convention raw Linux syscalls return. Haiku-only codes keep their
+ * INT_MIN-based values, which can't collide with -1..-4095.
+ * Convert at the boundary with B_FROM_POSIX_ERROR(errno) / B_TO_POSIX_ERROR().
  */
 #ifndef _ERRORS_H
 #define _ERRORS_H
 
 
+#include <errno.h>
 #include <limits.h>
 
 
@@ -28,24 +35,28 @@
 /* Developer-defined errors start at (B_ERRORS_END+1) */
 #define B_ERRORS_END				(B_GENERAL_ERROR_BASE + 0xffff)
 
+/* status_t <-> errno: POSIX-equivalent codes are -errno */
+#define B_TO_POSIX_ERROR(error)		(-(error))
+#define B_FROM_POSIX_ERROR(error)	(-(error))
+
 /* General Errors */
-#define B_NO_MEMORY					(B_GENERAL_ERROR_BASE + 0)
-#define B_IO_ERROR					(B_GENERAL_ERROR_BASE + 1)
-#define B_PERMISSION_DENIED			(B_GENERAL_ERROR_BASE + 2)
+#define B_NO_MEMORY					B_FROM_POSIX_ERROR(ENOMEM)
+#define B_IO_ERROR					B_FROM_POSIX_ERROR(EIO)
+#define B_PERMISSION_DENIED			B_FROM_POSIX_ERROR(EACCES)
 #define B_BAD_INDEX					(B_GENERAL_ERROR_BASE + 3)
 #define B_BAD_TYPE					(B_GENERAL_ERROR_BASE + 4)
-#define B_BAD_VALUE					(B_GENERAL_ERROR_BASE + 5)
+#define B_BAD_VALUE					B_FROM_POSIX_ERROR(EINVAL)
 #define B_MISMATCHED_VALUES			(B_GENERAL_ERROR_BASE + 6)
 #define B_NAME_NOT_FOUND			(B_GENERAL_ERROR_BASE + 7)
 #define B_NAME_IN_USE				(B_GENERAL_ERROR_BASE + 8)
-#define B_TIMED_OUT					(B_GENERAL_ERROR_BASE + 9)
-#define B_INTERRUPTED				(B_GENERAL_ERROR_BASE + 10)
-#define B_WOULD_BLOCK				(B_GENERAL_ERROR_BASE + 11)
+#define B_TIMED_OUT					B_FROM_POSIX_ERROR(ETIMEDOUT)
+#define B_INTERRUPTED				B_FROM_POSIX_ERROR(EINTR)
+#define B_WOULD_BLOCK				B_FROM_POSIX_ERROR(EAGAIN)
 #define B_CANCELED					(B_GENERAL_ERROR_BASE + 12)
 #define B_NO_INIT					(B_GENERAL_ERROR_BASE + 13)
 #define B_NOT_INITIALIZED			(B_GENERAL_ERROR_BASE + 13)
-#define B_BUSY						(B_GENERAL_ERROR_BASE + 14)
-#define B_NOT_ALLOWED				(B_GENERAL_ERROR_BASE + 15)
+#define B_BUSY						B_FROM_POSIX_ERROR(EBUSY)
+#define B_NOT_ALLOWED				B_FROM_POSIX_ERROR(EPERM)	/* == B_ERROR (-1) */
 #define B_BAD_DATA					(B_GENERAL_ERROR_BASE + 16)
 #define B_DONT_DO_THAT				(B_GENERAL_ERROR_BASE + 17)
 
@@ -67,8 +78,8 @@
 #define B_NO_MORE_PORTS				(B_OS_ERROR_BASE + 0x201)
 
 #define B_BAD_IMAGE_ID				(B_OS_ERROR_BASE + 0x300)
-#define B_BAD_ADDRESS				(B_OS_ERROR_BASE + 0x301)
-#define B_NOT_AN_EXECUTABLE			(B_OS_ERROR_BASE + 0x302)
+#define B_BAD_ADDRESS				B_FROM_POSIX_ERROR(EFAULT)
+#define B_NOT_AN_EXECUTABLE			B_FROM_POSIX_ERROR(ENOEXEC)
 #define B_MISSING_LIBRARY			(B_OS_ERROR_BASE + 0x303)
 #define B_MISSING_SYMBOL			(B_OS_ERROR_BASE + 0x304)
 #define B_UNKNOWN_EXECUTABLE		(B_OS_ERROR_BASE + 0x305)
@@ -98,131 +109,28 @@
 #define B_SHUTTING_DOWN						(B_APP_ERROR_BASE + 18)
 
 /* Storage Kit/File System Errors */
-#define B_FILE_ERROR						(B_STORAGE_ERROR_BASE + 0)
+#define B_FILE_ERROR						B_FROM_POSIX_ERROR(EBADF)
 /* 1 was B_FILE_NOT_FOUND (deprecated) */
-#define B_FILE_EXISTS						(B_STORAGE_ERROR_BASE + 2)
-#define B_ENTRY_NOT_FOUND					(B_STORAGE_ERROR_BASE + 3)
-#define B_NAME_TOO_LONG						(B_STORAGE_ERROR_BASE + 4)
-#define B_NOT_A_DIRECTORY					(B_STORAGE_ERROR_BASE + 5)
-#define B_DIRECTORY_NOT_EMPTY				(B_STORAGE_ERROR_BASE + 6)
-#define B_DEVICE_FULL						(B_STORAGE_ERROR_BASE + 7)
-#define B_READ_ONLY_DEVICE					(B_STORAGE_ERROR_BASE + 8)
-#define B_IS_A_DIRECTORY					(B_STORAGE_ERROR_BASE + 9)
-#define B_NO_MORE_FDS						(B_STORAGE_ERROR_BASE + 10)
-#define B_CROSS_DEVICE_LINK					(B_STORAGE_ERROR_BASE + 11)
-#define B_LINK_LIMIT						(B_STORAGE_ERROR_BASE + 12)
-#define B_BUSTED_PIPE						(B_STORAGE_ERROR_BASE + 13)
+#define B_FILE_EXISTS						B_FROM_POSIX_ERROR(EEXIST)
+#define B_ENTRY_NOT_FOUND					B_FROM_POSIX_ERROR(ENOENT)
+#define B_NAME_TOO_LONG						B_FROM_POSIX_ERROR(ENAMETOOLONG)
+#define B_NOT_A_DIRECTORY					B_FROM_POSIX_ERROR(ENOTDIR)
+#define B_DIRECTORY_NOT_EMPTY				B_FROM_POSIX_ERROR(ENOTEMPTY)
+#define B_DEVICE_FULL						B_FROM_POSIX_ERROR(ENOSPC)
+#define B_READ_ONLY_DEVICE					B_FROM_POSIX_ERROR(EROFS)
+#define B_IS_A_DIRECTORY					B_FROM_POSIX_ERROR(EISDIR)
+#define B_NO_MORE_FDS						B_FROM_POSIX_ERROR(EMFILE)
+#define B_CROSS_DEVICE_LINK					B_FROM_POSIX_ERROR(EXDEV)
+#define B_LINK_LIMIT						B_FROM_POSIX_ERROR(ELOOP)
+#define B_BUSTED_PIPE						B_FROM_POSIX_ERROR(EPIPE)
 #define B_UNSUPPORTED						(B_STORAGE_ERROR_BASE + 14)
 #define B_PARTITION_TOO_SMALL				(B_STORAGE_ERROR_BASE + 15)
 #define B_PARTIAL_READ						(B_STORAGE_ERROR_BASE + 16)
 #define B_PARTIAL_WRITE						(B_STORAGE_ERROR_BASE + 17)
 
-/* POSIX Errors */
-#ifdef B_USE_POSITIVE_POSIX_ERRORS
-#	define B_TO_POSIX_ERROR(error)		(-(error))
-#	define B_FROM_POSIX_ERROR(error)	(-(error))
-#else
-#	define B_TO_POSIX_ERROR(error)		(error)
-#	define B_FROM_POSIX_ERROR(error)	(error)
-#endif
-
-#define B_POSIX_ENOMEM	B_TO_POSIX_ERROR(B_POSIX_ERROR_BASE + 0)
-#define E2BIG			B_TO_POSIX_ERROR(B_POSIX_ERROR_BASE + 1)
-#define ECHILD			B_TO_POSIX_ERROR(B_POSIX_ERROR_BASE + 2)
-#define EDEADLK			B_TO_POSIX_ERROR(B_POSIX_ERROR_BASE + 3)
-#define EFBIG			B_TO_POSIX_ERROR(B_POSIX_ERROR_BASE + 4)
-#define EMLINK			B_TO_POSIX_ERROR(B_POSIX_ERROR_BASE + 5)
-#define ENFILE			B_TO_POSIX_ERROR(B_POSIX_ERROR_BASE + 6)
-#define ENODEV			B_TO_POSIX_ERROR(B_POSIX_ERROR_BASE + 7)
-#define ENOLCK			B_TO_POSIX_ERROR(B_POSIX_ERROR_BASE + 8)
-#define ENOSYS			B_TO_POSIX_ERROR(B_POSIX_ERROR_BASE + 9)
-#define ENOTTY			B_TO_POSIX_ERROR(B_POSIX_ERROR_BASE + 10)
-#define ENXIO			B_TO_POSIX_ERROR(B_POSIX_ERROR_BASE + 11)
-#define ESPIPE			B_TO_POSIX_ERROR(B_POSIX_ERROR_BASE + 12)
-#define ESRCH			B_TO_POSIX_ERROR(B_POSIX_ERROR_BASE + 13)
-#define EFPOS			B_TO_POSIX_ERROR(B_POSIX_ERROR_BASE + 14)
-#define ESIGPARM		B_TO_POSIX_ERROR(B_POSIX_ERROR_BASE + 15)
-#define EDOM			B_TO_POSIX_ERROR(B_POSIX_ERROR_BASE + 16)
-#define ERANGE			B_TO_POSIX_ERROR(B_POSIX_ERROR_BASE + 17)
-#define EPROTOTYPE		B_TO_POSIX_ERROR(B_POSIX_ERROR_BASE + 18)
-#define EPROTONOSUPPORT	B_TO_POSIX_ERROR(B_POSIX_ERROR_BASE + 19)
-#define EPFNOSUPPORT	B_TO_POSIX_ERROR(B_POSIX_ERROR_BASE + 20)
-#define EAFNOSUPPORT	B_TO_POSIX_ERROR(B_POSIX_ERROR_BASE + 21)
-#define EADDRINUSE		B_TO_POSIX_ERROR(B_POSIX_ERROR_BASE + 22)
-#define EADDRNOTAVAIL	B_TO_POSIX_ERROR(B_POSIX_ERROR_BASE + 23)
-#define ENETDOWN		B_TO_POSIX_ERROR(B_POSIX_ERROR_BASE + 24)
-#define ENETUNREACH		B_TO_POSIX_ERROR(B_POSIX_ERROR_BASE + 25)
-#define ENETRESET		B_TO_POSIX_ERROR(B_POSIX_ERROR_BASE + 26)
-#define ECONNABORTED	B_TO_POSIX_ERROR(B_POSIX_ERROR_BASE + 27)
-#define ECONNRESET		B_TO_POSIX_ERROR(B_POSIX_ERROR_BASE + 28)
-#define EISCONN			B_TO_POSIX_ERROR(B_POSIX_ERROR_BASE + 29)
-#define ENOTCONN		B_TO_POSIX_ERROR(B_POSIX_ERROR_BASE + 30)
-#define ESHUTDOWN		B_TO_POSIX_ERROR(B_POSIX_ERROR_BASE + 31)
-#define ECONNREFUSED	B_TO_POSIX_ERROR(B_POSIX_ERROR_BASE + 32)
-#define EHOSTUNREACH	B_TO_POSIX_ERROR(B_POSIX_ERROR_BASE + 33)
-#define ENOPROTOOPT		B_TO_POSIX_ERROR(B_POSIX_ERROR_BASE + 34)
-#define ENOBUFS			B_TO_POSIX_ERROR(B_POSIX_ERROR_BASE + 35)
-#define EINPROGRESS		B_TO_POSIX_ERROR(B_POSIX_ERROR_BASE + 36)
-#define EALREADY		B_TO_POSIX_ERROR(B_POSIX_ERROR_BASE + 37)
-#define EILSEQ			B_TO_POSIX_ERROR(B_POSIX_ERROR_BASE + 38)
-#define ENOMSG			B_TO_POSIX_ERROR(B_POSIX_ERROR_BASE + 39)
-#define ESTALE			B_TO_POSIX_ERROR(B_POSIX_ERROR_BASE + 40)
-#define EOVERFLOW		B_TO_POSIX_ERROR(B_POSIX_ERROR_BASE + 41)
-#define EMSGSIZE		B_TO_POSIX_ERROR(B_POSIX_ERROR_BASE + 42)
-#define EOPNOTSUPP		B_TO_POSIX_ERROR(B_POSIX_ERROR_BASE + 43)
-#define ENOTSOCK		B_TO_POSIX_ERROR(B_POSIX_ERROR_BASE + 44)
-#define EHOSTDOWN		B_TO_POSIX_ERROR(B_POSIX_ERROR_BASE + 45)
-#define EBADMSG			B_TO_POSIX_ERROR(B_POSIX_ERROR_BASE + 46)
-#define ECANCELED		B_TO_POSIX_ERROR(B_POSIX_ERROR_BASE + 47)
-#define EDESTADDRREQ	B_TO_POSIX_ERROR(B_POSIX_ERROR_BASE + 48)
-#define EDQUOT			B_TO_POSIX_ERROR(B_POSIX_ERROR_BASE + 49)
-#define EIDRM			B_TO_POSIX_ERROR(B_POSIX_ERROR_BASE + 50)
-#define EMULTIHOP		B_TO_POSIX_ERROR(B_POSIX_ERROR_BASE + 51)
-#define ENODATA			B_TO_POSIX_ERROR(B_POSIX_ERROR_BASE + 52)
-#define ENOLINK			B_TO_POSIX_ERROR(B_POSIX_ERROR_BASE + 53)
-#define ENOSR			B_TO_POSIX_ERROR(B_POSIX_ERROR_BASE + 54)
-#define ENOSTR			B_TO_POSIX_ERROR(B_POSIX_ERROR_BASE + 55)
-#define ENOTSUP			B_TO_POSIX_ERROR(B_POSIX_ERROR_BASE + 56)
-#define EPROTO			B_TO_POSIX_ERROR(B_POSIX_ERROR_BASE + 57)
-#define ETIME			B_TO_POSIX_ERROR(B_POSIX_ERROR_BASE + 58)
-#define ETXTBSY			B_TO_POSIX_ERROR(B_POSIX_ERROR_BASE + 59)
-#define ENOATTR			B_TO_POSIX_ERROR(B_POSIX_ERROR_BASE + 60)
-#define ENOTRECOVERABLE	B_TO_POSIX_ERROR(B_POSIX_ERROR_BASE + 61)
-#define EOWNERDEAD		B_TO_POSIX_ERROR(B_POSIX_ERROR_BASE + 62)
-#define ESOCKTNOSUPPORT	B_TO_POSIX_ERROR(B_POSIX_ERROR_BASE + 63)
-
-/* B_NO_MEMORY (0x80000000) can't be negated, so it needs special handling */
-#ifdef B_USE_POSITIVE_POSIX_ERRORS
-#	define ENOMEM		B_POSIX_ENOMEM
-#else
-#	define ENOMEM		B_NO_MEMORY
-#endif
-
-/* POSIX errors that can be mapped to BeOS error codes */
-#define EACCES			B_TO_POSIX_ERROR(B_PERMISSION_DENIED)
-#define EINTR			B_TO_POSIX_ERROR(B_INTERRUPTED)
-#define EIO				B_TO_POSIX_ERROR(B_IO_ERROR)
-#define EBUSY			B_TO_POSIX_ERROR(B_BUSY)
-#define EFAULT			B_TO_POSIX_ERROR(B_BAD_ADDRESS)
-#define ETIMEDOUT		B_TO_POSIX_ERROR(B_TIMED_OUT)
-#define EAGAIN 			B_TO_POSIX_ERROR(B_WOULD_BLOCK)	/* SysV compatibility */
-#define EWOULDBLOCK 	B_TO_POSIX_ERROR(B_WOULD_BLOCK)	/* BSD compatibility */
-#define EBADF			B_TO_POSIX_ERROR(B_FILE_ERROR)
-#define EEXIST			B_TO_POSIX_ERROR(B_FILE_EXISTS)
-#define EINVAL			B_TO_POSIX_ERROR(B_BAD_VALUE)
-#define ENAMETOOLONG	B_TO_POSIX_ERROR(B_NAME_TOO_LONG)
-#define ENOENT			B_TO_POSIX_ERROR(B_ENTRY_NOT_FOUND)
-#define EPERM			B_TO_POSIX_ERROR(B_NOT_ALLOWED)
-#define ENOTDIR			B_TO_POSIX_ERROR(B_NOT_A_DIRECTORY)
-#define EISDIR			B_TO_POSIX_ERROR(B_IS_A_DIRECTORY)
-#define ENOTEMPTY		B_TO_POSIX_ERROR(B_DIRECTORY_NOT_EMPTY)
-#define ENOSPC			B_TO_POSIX_ERROR(B_DEVICE_FULL)
-#define EROFS			B_TO_POSIX_ERROR(B_READ_ONLY_DEVICE)
-#define EMFILE			B_TO_POSIX_ERROR(B_NO_MORE_FDS)
-#define EXDEV			B_TO_POSIX_ERROR(B_CROSS_DEVICE_LINK)
-#define ELOOP			B_TO_POSIX_ERROR(B_LINK_LIMIT)
-#define ENOEXEC			B_TO_POSIX_ERROR(B_NOT_AN_EXECUTABLE)
-#define EPIPE			B_TO_POSIX_ERROR(B_BUSTED_PIPE)
+/* POSIX errors: E* come from glibc <errno.h>, unchanged.
+ * Haiku's B_POSIX_ERROR_BASE range and its E* redefinitions are gone. */
+#define B_POSIX_ENOMEM	ENOMEM
 
 /* new error codes that can be mapped to POSIX errors */
 #define B_BUFFER_OVERFLOW			B_FROM_POSIX_ERROR(EOVERFLOW)
@@ -327,19 +235,69 @@
 #define B_ILLEGAL_DATA					(B_TRANSLATION_ERROR_BASE + 2)
 
 
-#define B_TO_POSITIVE_ERROR(error)	_to_positive_error(error)
-#define B_TO_NEGATIVE_ERROR(error)	_to_negative_error(error)
-
+/* Linux errno values are 1..4095; -errno status codes are -4095..-1. */
+#define B_RENKU_MAX_ERRNO			4095
 
 #ifdef __cplusplus
 extern "C" {
 #endif
 
-int _to_positive_error(int error);
-int _to_negative_error(int error);
+/* status_t from an errno value (0 -> B_OK). */
+static inline int
+errno_to_haiku(int error)
+{
+	return error == 0 ? 0 : B_FROM_POSIX_ERROR(error);
+}
+
+/* errno value for a status_t. Haiku-only codes get the closest errno. */
+static inline int
+haiku_to_errno(int status)
+{
+	if (status >= 0)
+		return 0;
+	if (status >= -B_RENKU_MAX_ERRNO)
+		return B_TO_POSIX_ERROR(status);
+	switch (status) {
+		case B_BAD_INDEX:
+		case B_BAD_TYPE:
+		case B_MISMATCHED_VALUES:
+		case B_BAD_DATA:
+			return EINVAL;
+		case B_NAME_NOT_FOUND:
+			return ENOENT;
+		case B_NAME_IN_USE:
+			return EEXIST;
+		case B_CANCELED:
+			return ECANCELED;
+		case B_NO_INIT:
+			return ENXIO;
+		case B_DONT_DO_THAT:
+			return EPERM;
+		case B_UNSUPPORTED:
+			return ENOTSUP;
+		default:
+			return EIO;
+	}
+}
+
+static inline int
+_to_positive_error(int error)
+{
+	return error < 0 && error >= -B_RENKU_MAX_ERRNO ? -error : error;
+}
+
+static inline int
+_to_negative_error(int error)
+{
+	return error > 0 && error <= B_RENKU_MAX_ERRNO ? -error : error;
+}
 
 #ifdef __cplusplus
 }
 #endif
+
+#define B_TO_POSITIVE_ERROR(error)	_to_positive_error(error)
+#define B_TO_NEGATIVE_ERROR(error)	_to_negative_error(error)
+
 
 #endif	/* _ERRORS_H */

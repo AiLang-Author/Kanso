@@ -70,7 +70,7 @@ BRemoveEngine::_RemoveEntry(const char* path)
 	// stat entry
 	struct stat st;
 	if (lstat(path, &st) < 0) {
-		return _HandleEntryError(path, errno, "Couldn't access \"%s\": %s\n",
+		return _HandleEntryError(path, B_FROM_POSIX_ERROR(errno), "Couldn't access \"%s\": %s\n",
 			path, strerror(errno));
 	}
 
@@ -116,12 +116,12 @@ BRemoveEngine::_RemoveEntry(const char* path)
 	// remove entry
 	if (S_ISDIR(st.st_mode)) {
 		if (rmdir(path) < 0) {
-			return _HandleEntryError(path, errno,
+			return _HandleEntryError(path, B_FROM_POSIX_ERROR(errno),
 				"Failed to remove \"%s\": %s\n", path, strerror(errno));
 		}
 	} else {
 		if (unlink(path) < 0) {
-			return _HandleEntryError(path, errno,
+			return _HandleEntryError(path, B_FROM_POSIX_ERROR(errno),
 				"Failed to unlink \"%s\": %s\n", path, strerror(errno));
 		}
 	}

@@ -255,7 +255,7 @@ BNode::WriteAttr(const char* attr, type_code type, off_t offset,
 
 	ssize_t result = fs_write_attr(fFd, attr, type, offset, buffer, length);
 
-	return result < 0 ? errno : result;
+	return result < 0 ? B_FROM_POSIX_ERROR(errno) : result;
 }
 
 
@@ -271,7 +271,7 @@ BNode::ReadAttr(const char* attr, type_code type, off_t offset,
 
 	ssize_t result = fs_read_attr(fFd, attr, type, offset, buffer, length);
 
-	return result == -1 ? errno : result;
+	return result == -1 ? B_FROM_POSIX_ERROR(errno) : result;
 }
 
 
@@ -301,7 +301,7 @@ BNode::GetAttrInfo(const char* name, struct attr_info* info) const
 	if (name == NULL || info == NULL)
 		return B_BAD_VALUE;
 
-	return fs_stat_attr(fFd, name, info) < 0 ? errno : B_OK ;
+	return fs_stat_attr(fFd, name, info) < 0 ? B_FROM_POSIX_ERROR(errno) : B_OK ;
 }
 
 

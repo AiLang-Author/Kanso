@@ -112,7 +112,7 @@ get_device_icon(const char* device, void* icon, int32 size)
 
 	int fd = open(device, O_RDONLY);
 	if (fd < 0)
-		return errno;
+		return B_FROM_POSIX_ERROR(errno);
 
 	// ToDo: The mounted directories for volumes can also have META:X:STD_ICON
 	// attributes. Should those attributes override the icon returned by
@@ -151,7 +151,7 @@ get_device_icon(const char* device, void* icon, int32 size)
 
 			return status;
 		}
-		return errno;
+		return B_FROM_POSIX_ERROR(errno);
 	}
 
 	close(fd);
@@ -225,7 +225,7 @@ get_device_icon(const char* device, uint8** _data, size_t* _size,
 
 	int fd = open(device, O_RDONLY);
 	if (fd < 0)
-		return errno;
+		return B_FROM_POSIX_ERROR(errno);
 
 	// Try to get the icon by name first
 
@@ -251,7 +251,7 @@ get_device_icon(const char* device, uint8** _data, size_t* _size,
 	status_t status = ioctl(fd, B_GET_VECTOR_ICON, &iconData,
 		sizeof(device_icon));
 	if (status != 0)
-		status = errno;
+		status = B_FROM_POSIX_ERROR(errno);
 
 	if (status == B_OK) {
 		*_data = new(std::nothrow) uint8[iconData.icon_size];
@@ -266,7 +266,7 @@ get_device_icon(const char* device, uint8** _data, size_t* _size,
 			status = ioctl(fd, B_GET_VECTOR_ICON, &iconData,
 				sizeof(device_icon));
 			if (status != 0)
-				status = errno;
+				status = B_FROM_POSIX_ERROR(errno);
 		} else
 			memcpy(*_data, data, iconData.icon_size);
 

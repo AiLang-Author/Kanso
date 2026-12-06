@@ -334,6 +334,20 @@ Declared by Haiku headers. The translation kit calls them. No `.cpp` body yet.
 
 ---
 
+## Error codes (RT-013): done, one follow-up
+
+Done: `Errors.h` keeps glibc's `E*` values. POSIX-equivalent Haiku codes are
+`-errno` (`B_ENTRY_NOT_FOUND == -ENOENT`), and Haiku-only codes keep their
+INT_MIN-based values. Kit sites that returned `errno` now return
+`B_FROM_POSIX_ERROR(errno)`. Tested by `src/renku/libs/tests/errors_test.cpp`.
+Note: `B_NOT_ALLOWED == B_ERROR == -EPERM`.
+
+- [ ] `strerror(status_t)`: Haiku code passes status codes to `strerror`. glibc
+  prints "Unknown error -2" for these. Add a Renku `strerror` wrapper that negates
+  `-errno` codes and names the Haiku-only codes, and route Haiku call sites to it.
+
+---
+
 ## Audit schedule
 
 - After each new kit compiles: add any new stubs to this file
