@@ -1,0 +1,1 @@
+../renku/shared/ColorQuantizer.h

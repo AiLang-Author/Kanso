@@ -1,0 +1,1 @@
+../renku/shared/DriverSettingsMessageAdapter.h

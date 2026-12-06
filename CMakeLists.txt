@@ -45,6 +45,11 @@ if(RENKU_BUILD_KITS)
     # --- Translation Kit (depends on interface and textencoding) ---
     add_subdirectory(src/renku/kits/translation)
 
+    # libshared (DragTrackingFilter and the other shared helpers).
+    # _deferred/ is excluded. Interface links it once the target exists.
+    add_subdirectory(src/renku/kits/shared)
+    target_link_libraries(renku_interface PUBLIC renku_shared)
+
     # --- Network Kit (placeholder; another task fills it) ---
     add_subdirectory(src/renku/kits/network)
 

@@ -302,7 +302,7 @@ Haiku's image loading is its own dynamic linker. Linux uses libdl.
 - [ ] `__mutex_unlock` → `pthread_mutex_unlock` (or futex release)
 
 ### Reader/writer lock → `pthread_rwlock_*`
-- [ ] `RWLocker` → wrapper around `pthread_rwlock_init/rdlock/wrlock/unlock/destroy`
+- [ ] `RWLocker` → wrapper around `pthread_rwlock_init/rdlock/wrlock/unlock/destroy`. The Haiku semaphore body now compiles in `kits/shared/RWLocker.cpp`. `RWLockManager.cpp` is deferred (see Deferred files).
 
 Notes: `get_architecture` defined in `libs/libroot/Architecture.cpp`.
 `ServerInterface.h` and `DataExchange.h` match support copies.
@@ -373,6 +373,20 @@ librenku with `-z defs` and counts undefined symbols per lane
 not this file, is the authoritative work list for link-time stubs.
 
 ---
+
+## libshared
+
+45 of 48 `.cpp` files compile into `renku_shared`. No new stub bodies.
+
+- [ ] `_get_key_map` (`input_globals.h`) → Keymap.cpp. Declared only. No body.
+
+### Deferred files
+
+Not compiled. Each one needs a subsystem that is not ported. The subsystem was not stubbed.
+
+- `kits/shared/_deferred/QueryFile.cpp` — includes `tracker/MimeTypes.h` and `tracker/Utilities.h`. The tracker kit is not on main.
+- `kits/shared/_deferred/ExpressionParser.cpp` — calls the MAPM library (`src/libs/mapm`, dozens of C files). MAPM is not ported.
+- `kits/shared/_deferred/RWLockManager.cpp` — writes `get_user_thread()->wait_status`. That is Haiku's libroot thread-block path (`private/libroot/user_thread.h`), not a one-line shim.
 
 ## Audit schedule
 
