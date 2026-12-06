@@ -167,6 +167,11 @@ it blocks 7 milestones. Prioritize it above all else.
 
 ## Key files for reference
 
+- `scripts/link_probe.sh` — progress measure: undefined symbols per lane when all
+  archives + librenku link with `-z defs`. Never raise `docs/plan/link_baseline.txt`
+- `src/renku/libs/librenku/` — libroot replacement; one subdirectory per lane
+- `docs/plan/IPC_TRANSPORT.md` — ports/messaging/cross-process memory design.
+  Read it before touching ports, areas, BMessenger or ServerLink
 - `docs/plan/MASTER_PLAN.md` — full plan with all 84 tasks
 - `docs/plan/TASK_GRAPH.json` — machine-readable task graph
 - `docs/plan/DEPENDENCY_GRAPH.json` — dependency edges

@@ -1,0 +1,10 @@
+158
+# Undefined symbols when linking all kits + librenku with -z defs.
+# Updated by scripts/link_probe.sh --update-baseline on 2026-12-06 at ddc6926.
+# B0: 34
+# L1: 14
+# L2: 14
+# L3: 24
+# L4: 15
+# L5: 42
+# L6: 15

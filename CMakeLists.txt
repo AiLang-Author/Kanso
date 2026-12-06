@@ -63,13 +63,16 @@ endif()
 option(RENKU_BUILD_TESTS "Build test suites" ON)
 if(RENKU_BUILD_TESTS)
     enable_testing()
+    include(${CMAKE_SOURCE_DIR}/cmake/RenkuTesting.cmake)
 endif()
+
+# librenku: libroot replacement. Builds and links without the kits.
+add_subdirectory(src/renku/libs/librenku)
 
 # Display and input. Links and runs without the kits.
 add_subdirectory(src/renku/libs/hw)
 add_subdirectory(src/renku/tools)
 
 if(RENKU_BUILD_TESTS)
-    find_package(GTest QUIET)
     add_subdirectory(src/renku/libs/tests)
 endif()

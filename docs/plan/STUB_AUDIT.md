@@ -352,6 +352,28 @@ Note: `B_NOT_ALLOWED == B_ERROR == -EPERM`.
 
 ---
 
+## Known warnings that are real bugs (don't dismiss)
+
+- [ ] `-Waddress-of-packed-member` in `kits/app/Message.cpp` (788, 801, 803, 817)
+  and `MessageAdapter.cpp` (577, 581, 582). Taking the address of a packed
+  `message_header`/`field_header` member and using it as an aligned `T*` is
+  undefined behavior in C++. x86 tolerates the unaligned load, but the compiler
+  may assume alignment (vectorization, folding). Fix with `memcpy` into a local
+  or accessors that read unaligned. Not a blocker; fix before optimized builds ship.
+- [ ] `-Wformat` at `kits/storage/Entry.cpp:764`: `%d` printed with a glibc
+  `__dev_t` (64-bit). Part of the L5 `dev_t` decision: native Linux types,
+  converted at explicit compatibility boundaries.
+
+## Progress measure
+
+`scripts/link_probe.sh` links every Renku archive (`--whole-archive`) plus
+librenku with `-z defs` and counts undefined symbols per lane
+(`scripts/link_lanes.tsv`). Baseline: `docs/plan/link_baseline.txt`
+(158 on 2026-12-06). The probe fails if the count rises. That list,
+not this file, is the authoritative work list for link-time stubs.
+
+---
+
 ## Audit schedule
 
 - After each new kit compiles: add any new stubs to this file
