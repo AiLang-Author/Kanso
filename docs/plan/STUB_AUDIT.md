@@ -2,8 +2,13 @@
 
 **Purpose**: Every entry here is a declaration or shim added solely to make
 Haiku source compile against glibc. None have implementations. Each must be
-either replaced with a POSIX equivalent or deleted (along with the code that
-calls it) before the kit can link into a running binary.
+either replaced with a Linux syscall/POSIX equivalent or deleted (along with
+the code that calls it) before the kit can link into a running binary.
+
+**Strategy**: Use Linux syscalls directly for the performance spine (IPC,
+threading, shared memory, synchronization). Use glibc for file I/O,
+networking, strings, math. Do not recreate Haiku's kernel semantics — map
+each primitive to the best Linux mechanism. See CLAUDE.md for the full table.
 
 **Rule**: When you add a new stub to compile a kit, add it here. When you
 implement or delete one, check it off. Periodic audits should verify nothing
@@ -245,6 +250,35 @@ Declared by copied Haiku headers. The interface kit calls them. No `.cpp` body y
 - [ ] `hsl_color::to_rgb` (HSL.h) — TextControl.cpp
 
 AGG was not referenced. No interface source included `<ft2build.h>`. No new `_kern_*` declarations.
+
+---
+
+## Media kit calls with no body (13)
+
+Declared by Haiku headers. The media kit calls them. No `.cpp` body yet. Area, port, semaphore, thread, and time calls are already listed under OS.h.
+
+### Scheduler
+- [ ] `suggest_thread_priority` (scheduler.h) — MediaClientNode.cpp, MediaRecorderNode.cpp
+- [ ] `estimate_max_scheduling_latency` (scheduler.h) — MediaEventLooper.cpp
+
+### Add-on images
+- [ ] `load_add_on` (image.h) — AddOnManager.cpp, PluginManager.cpp, DormantNodeManager.cpp
+- [ ] `unload_add_on` (image.h) — same files
+- [ ] `get_image_symbol` (image.h) — same files
+- [ ] `_get_image_info` (image.h, via `get_image_info`) — Controllable.cpp
+
+### Paths and locks
+- [ ] `find_paths_etc` (FindDirectory.h) — AddOnManager.cpp. Storage PathFinder.cpp calls it too
+- [ ] `__mutex_init` (locks.h) — RealtimeAlloc.cpp, TimedEventQueue.cpp
+- [ ] `__mutex_init_etc` (locks.h) — RealtimeAlloc.cpp
+- [ ] `__mutex_destroy` (locks.h) — RealtimeAlloc.cpp
+- [ ] `__mutex_lock` (locks.h) — `MutexLocker` in MediaRoster.cpp, MediaTheme.cpp, RealtimeAlloc.cpp, TimedEventQueue.cpp
+- [ ] `__mutex_unlock` (locks.h) — same `MutexLocker` sites
+
+### Reader/writer lock
+- [ ] `RWLocker` (RWLocker.h) — constructor, destructor, `ReadLock`, `ReadUnlock`, `WriteLock`, `WriteUnlock`. AdapterIO.cpp. No `RWLocker.cpp`
+
+`get_architecture` is defined in `libs/libroot/Architecture.cpp`. `ServerInterface.h` and `DataExchange.h` matched the copies already under support. Flat `Notifications.h` is the media header. The notification kit includes `<notification/Notifications.h>`.
 
 ---
 
