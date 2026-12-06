@@ -1,0 +1,1 @@
+../renku/translation/BitmapStream.h
