@@ -59,8 +59,8 @@ no POSIX wrapper.
 | Ports (IPC) | `io_uring` SQ/CQ or `eventfd` + `epoll` | Socket sendmsg/recvmsg adds copies and context switches; io_uring batches submissions |
 | Semaphores | `futex` (FUTEX_WAIT/WAKE/WAIT_BITSET) | pthread mutex+condvar is two kernel objects and can't do timed acquire with the same semantics |
 | Areas (shared mem) | `memfd_create` + `mmap` + `process_vm_readv` | shm_open needs a filesystem path and cleanup; memfd is anonymous and fd-passable via SCM_RIGHTS |
-| Threads | `clone3` | Full control over flags (CLONE_VM, CLONE_FILES, stack); can emulate Haiku's start-suspended |
-| Teams | `pidfd_open` + `pidfd_send_signal` | Raceless process management; no PID reuse bugs |
+| Threads | `pthread_create` + futex start gate, `gettid`, `tgkill`, `prctl(PR_SET_NAME)` | **Exception: never raw `clone3` for threads.** glibc must create every thread itself or TLS (`errno`), malloc arenas and stack guards break. Syscalls go around the thread, not into creating it |
+| Teams | `posix_spawn`/`fork` + `pidfd_open`, `pidfd_send_signal`, `waitid(P_PIDFD)` | Raceless process management; no PID reuse bugs |
 | wait_for_objects | `epoll_create1` + `eventfd` | Maps almost 1:1 to Haiku's wait model |
 | Time | `clock_gettime` (vDSO, no syscall) | This one IS the POSIX call — it's already optimal |
 | Sleep | `clock_nanosleep` | Same — POSIX is fine here |
@@ -122,7 +122,8 @@ it never switches to 32 bpp, and it assumes BGRA.
 - `#include` paths: `<renku/kits/app/BLooper.h>` not Haiku-style `<app/Looper.h>`
 - Use glibc headers directly — no libroot shims
 - Error codes: map Haiku status_t to errno where needed; see RT-013
-- Threading: `clone3` for creation, futex for synchronization
+- Threading: `pthread_create`/`pthread_exit`/`pthread_join` for lifecycle (never raw `clone3`), futex for synchronization
+- Errors: POSIX-equivalent status codes are `-errno`. Return `B_FROM_POSIX_ERROR(errno)`, never bare `errno`. See RT-013 in `Errors.h`
 - IPC: `io_uring` or `eventfd`+`epoll`; no port_id anywhere
 - Shared memory: `memfd_create` + `mmap`; no area_id anywhere
 - Semaphores: `futex` directly; no Haiku sem API anywhere

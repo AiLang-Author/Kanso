@@ -21,18 +21,20 @@ is left unchecked that has been sitting for more than one milestone.
 These are `extern` declarations in `src/renku/libs/include/renku/kernel/OS.h`
 with no corresponding `.cpp` body anywhere.
 
-### Threading (10) → `clone3` + `pidfd` + `tgkill`
-Haiku threads start suspended; Linux threads don't. Use `clone3` with
-`CLONE_PIDFD` to get a pidfd for each thread, plus a futex gate to
-emulate start-suspended. `prctl(PR_SET_NAME)` for rename.
-- [ ] `spawn_thread` → `clone3(CLONE_VM|CLONE_FS|CLONE_FILES|CLONE_SIGHAND|CLONE_THREAD|CLONE_PIDFD)` + futex gate
-- [ ] `kill_thread` → `tgkill(pid, tid, SIGKILL)`
-- [ ] `resume_thread` → futex wake on the gate
-- [ ] `suspend_thread` → futex wait (cooperative; true suspend needs SIGSTOP)
-- [ ] `rename_thread` → `prctl(PR_SET_NAME)`
-- [ ] `set_thread_priority` → `sched_setparam` or `setpriority`
-- [ ] `exit_thread` → `syscall(SYS_exit, status)` (thread exit, not process)
-- [ ] `wait_for_thread` → `pidfd_poll` or `waitid(P_PID, tid, ...)`
+### Threading (10) → `pthread_create` + futex gate + `gettid`/`tgkill`
+glibc must create every thread (TLS, errno, malloc arenas, stack guard), so
+never raw `clone3`. Haiku threads start suspended and Linux threads don't:
+`spawn_thread` starts a pthread that waits on a futex gate before running the
+user function. thread_id = the kernel TID (`gettid`), kept in a TID → record
+registry with the pthread_t, gate and exit status.
+- [ ] `spawn_thread` → `pthread_create` with a trampoline that blocks on the futex gate
+- [ ] `kill_thread` → `tgkill(getpid(), tid, SIGKILL)` kills the whole process on Linux; use a cancel request plus `pthread_cancel` instead, and document the difference
+- [ ] `resume_thread` → futex wake on the gate (first resume); later resumes wake a suspend
+- [ ] `suspend_thread` → cooperative futex wait at safe points. There is no safe per-thread SIGSTOP; audit callers (TX-008)
+- [ ] `rename_thread` → `pthread_setname_np` (15-char limit)
+- [ ] `set_thread_priority` → `setpriority(PRIO_PROCESS, tid, nice)` from a Haiku priority → nice table; `SCHED_FIFO` only for real-time priorities
+- [ ] `exit_thread` → `pthread_exit` (stores status in the registry)
+- [ ] `wait_for_thread` → `pthread_join`; registry returns the status
 - [ ] `find_thread` → thread-local TID + name→TID registry
 - [ ] `send_signal` → `tgkill`
 
