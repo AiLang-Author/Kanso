@@ -236,6 +236,8 @@ Function.Init_Bringup {
         }
         IfCondition NotEqual(gt, 0) ThenBlock: {
             Init_Spawn(gt, "-L", "ttyS0", "115200", "vt100", 0)
+            // Login on the graphics console too, so the QEMU window is usable.
+            Init_Spawn(gt, "38400", "tty1", 0, 0, 0)
         }
     }
 }
