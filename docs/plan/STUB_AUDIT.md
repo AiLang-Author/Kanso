@@ -66,14 +66,14 @@ Atomic int32 + futex. `acquire_sem_etc` timeout maps to
 Anonymous shared memory via `memfd_create` (no filesystem path, fd-passable
 via `SCM_RIGHTS`). `clone_area` = receive fd + `mmap`. Area registry tracks
 name→fd+addr mapping.
-- [ ] `create_area` → `memfd_create(name)` + `ftruncate` + `mmap`
-- [ ] `clone_area` → receive fd via `SCM_RIGHTS` + `mmap`
-- [ ] `find_area` → name lookup in area registry
-- [ ] `area_for` → address lookup in area registry (walk /proc/self/maps or internal table)
-- [ ] `delete_area` → `munmap` + `close(fd)`
-- [ ] `resize_area` → `ftruncate` + `mremap`
-- [ ] `set_area_protection` → `mprotect`
-- [ ] `_get_area_info` / `_get_next_area_info` → read from area registry
+- [x] `create_area` → `memfd_create(name)` + `ftruncate` + `mmap`
+- [x] `clone_area` → receive fd via `SCM_RIGHTS` + `mmap`
+- [x] `find_area` → name lookup in area registry
+- [x] `area_for` → address lookup in area registry (walk /proc/self/maps or internal table)
+- [x] `delete_area` → `munmap` + `close(fd)`
+- [x] `resize_area` → `ftruncate` + `mremap`
+- [x] `set_area_protection` → `mprotect`
+- [x] `_get_area_info` / `_get_next_area_info` → read from area registry
 
 ### Ports (12) → `io_uring` or `eventfd` + `epoll`
 This is IPC-001, the critical path. Message bytes use an eventfd + epoll + a
@@ -292,13 +292,13 @@ Area, port, semaphore, thread, and time calls already listed under OS.h.
 
 ### Add-on images → `dlopen` / `dlsym` / `dlclose`
 Haiku's image loading is its own dynamic linker. Linux uses libdl.
-- [ ] `load_add_on` → `dlopen(path, RTLD_NOW|RTLD_LOCAL)`
-- [ ] `unload_add_on` → `dlclose`
-- [ ] `get_image_symbol` → `dlsym`
-- [ ] `_get_image_info` → `dlinfo` + `/proc/self/maps` to fill the struct
+- [x] `load_add_on` → `dlopen(path, RTLD_NOW|RTLD_LOCAL)`
+- [x] `unload_add_on` → `dlclose`
+- [x] `get_image_symbol` → `dlsym`
+- [x] `_get_image_info` → `dlinfo` + `/proc/self/maps` to fill the struct
 
 ### Paths and locks
-- [ ] `find_paths_etc` → XDG base dirs (`$XDG_DATA_DIRS`, etc.) + hardcoded Renku paths
+- [x] `find_paths_etc` → XDG base dirs (`$XDG_DATA_DIRS`, etc.) + hardcoded Renku paths
 - [x] `__mutex_init` → `pthread_mutex_init` (or futex init to 0)
 - [x] `__mutex_init_etc` → same with attributes
 - [x] `__mutex_destroy` → `pthread_mutex_destroy` (or no-op for futex)
@@ -326,7 +326,7 @@ ICU symbols resolve to libicu 74.2.
 - [x] `fs_create_index` → `B_UNSUPPORTED` via `IndexQueryBackend` until FS-007 (not a no-op success). InitLocaleKit.cpp
 
 ### Images and one-time init
-- [ ] `_get_next_image_info` → `dl_iterate_phdr` or walk `/proc/self/maps`. LocaleRoster.cpp, MutableLocaleRoster.cpp
+- [x] `_get_next_image_info` → `dl_iterate_phdr` or walk `/proc/self/maps`. LocaleRoster.cpp, MutableLocaleRoster.cpp
 - [x] `__init_once` → futex on the Haiku `int32` control word (`librenku/time/init_once.cpp`), not `pthread_once`. The init status is ignored and the word still becomes `INIT_ONCE_INITIALIZED`. Null control or init returns `B_BAD_VALUE`.
 
 ---

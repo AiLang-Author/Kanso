@@ -38,10 +38,27 @@ target_link_options(renku PRIVATE -Wl,-z,defs)
 if(RENKU_BUILD_TESTS AND TARGET GTest::gtest_main)
 	file(GLOB_RECURSE LIBRENKU_TESTS CONFIGURE_DEPENDS
 		${CMAKE_CURRENT_SOURCE_DIR}/*/tests/*.cpp)
+	# The add-on is its own MODULE. The libbe hook test needs renku_app and
+	# stays out until that link succeeds (see image/tests/libbe/).
+	list(FILTER LIBRENKU_TESTS EXCLUDE REGEX "/tests/(libbe|addon)/")
 	add_executable(librenku_tests ${LIBRENKU_TESTS})
 	target_include_directories(librenku_tests PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
 	target_link_libraries(librenku_tests PRIVATE renku GTest::gtest_main)
 	target_compile_options(librenku_tests PRIVATE -Wall -Wextra -Wno-multichar)
 	include(GoogleTest)
 	gtest_discover_tests(librenku_tests)
+
+	# One test add-on. Not part of the library glob (nested past tests/).
+	add_library(l4_test_addon MODULE
+		${CMAKE_CURRENT_SOURCE_DIR}/image/tests/addon/TestAddOn.cpp)
+	set_target_properties(l4_test_addon PROPERTIES
+		PREFIX ""
+		OUTPUT_NAME l4_test_addon)
+	target_include_directories(l4_test_addon PRIVATE
+		${RENKU_SOURCE_DIR}/libs/include/flat)
+	target_compile_features(l4_test_addon PRIVATE cxx_std_17)
+	add_dependencies(librenku_tests l4_test_addon)
+	file(GENERATE OUTPUT ${CMAKE_CURRENT_BINARY_DIR}/l4_test_addon_path.h
+		CONTENT "#define L4_TEST_ADDON \"$<TARGET_FILE:l4_test_addon>\"\n")
+	target_include_directories(librenku_tests PRIVATE ${CMAKE_CURRENT_BINARY_DIR})
 endif()

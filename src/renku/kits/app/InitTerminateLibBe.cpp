@@ -14,6 +14,7 @@
 #include <pthread.h>
 
 #include <Application.h>
+#include <image.h>
 #include <AppMisc.h>
 #include <LooperList.h>
 #include <MessagePrivate.h>
@@ -28,14 +29,6 @@ extern void __initialize_locale_kit();
 //#define DBG(x) x
 #define DBG(x)
 #define OUT	printf
-
-
-/* BeOS atfork(): register a child-side hook. Haiku implements this in libroot. */
-static void
-atfork(void (*func)(void))
-{
-	pthread_atfork(NULL, NULL, func);
-}
 
 
 static void
@@ -63,7 +56,7 @@ initialize_before(image_id)
 	BMessage::Private::StaticInit();
 	BRoster::Private::InitBeRoster();
 
-	atfork(initialize_forked_child);
+	pthread_atfork(NULL, NULL, initialize_forked_child);
 
 	DBG(OUT("initialize_before() done\n"));
 }
@@ -93,4 +86,52 @@ terminate_after(image_id)
 	BMessage::Private::StaticCacheCleanup();
 
 	DBG(OUT("terminate_after() done\n"));
+}
+
+
+/* ld.so does not call Haiku's image hooks. Priority 101 runs before global
+ * constructors and after global destructors, which is when libbe expects
+ * these. The image_id is whichever image contains the hook.
+ */
+static image_id
+libbe_image_id(const void* address)
+{
+	int32 cookie = 0;
+	image_info info;
+	const char* pointer = static_cast<const char*>(address);
+	while (_get_next_image_info(B_CURRENT_TEAM, &cookie, &info, sizeof(info))
+			== B_OK) {
+		const char* text = static_cast<const char*>(info.text);
+		if (text != nullptr && pointer >= text
+			&& pointer < text + info.text_size) {
+			return info.id;
+		}
+		const char* data = static_cast<const char*>(info.data);
+		if (data != nullptr && pointer >= data
+			&& pointer < data + info.data_size) {
+			return info.id;
+		}
+	}
+	return -1;
+}
+
+
+static void libbe_construct() __attribute__((constructor(101)));
+static void
+libbe_construct()
+{
+	image_id id = libbe_image_id(
+		reinterpret_cast<const void*>(&initialize_before));
+	initialize_before(id);
+	initialize_after(id);
+}
+
+
+static void libbe_destruct() __attribute__((destructor(101)));
+static void
+libbe_destruct()
+{
+	image_id id = libbe_image_id(
+		reinterpret_cast<const void*>(&terminate_after));
+	terminate_after(id);
 }
