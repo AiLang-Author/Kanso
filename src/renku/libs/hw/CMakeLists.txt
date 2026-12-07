@@ -10,6 +10,9 @@ add_library(renku_hw STATIC
 target_include_directories(renku_hw PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
 target_compile_features(renku_hw PUBLIC cxx_std_17)
 target_compile_options(renku_hw PRIVATE -Wall -Wextra)
+# The link probe links this archive into a shared object. The objects have
+# to be position-independent or that link fails on R_X86_64_PC32.
+set_target_properties(renku_hw PROPERTIES POSITION_INDEPENDENT_CODE ON)
 
 if(RENKU_BUILD_TESTS)
 	add_executable(renku_hw_tests

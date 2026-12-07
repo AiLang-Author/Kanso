@@ -14,5 +14,5 @@ L4	^(create_area|clone_area|find_area|area_for|delete_area|resize_area|set_area_
 L5	^_kern_(open|open_entry_ref|open_dir|open_dir_entry_ref|open_parent_dir|open_attr_dir|open_query|close|dup|fsync|seek|read|write|read_dir|rewind_dir|read_stat|write_stat|read_link|create_symlink|create_dir|remove_dir|unlink|rename|remove_attr|rename_attr|lock_node|unlock_node|entry_ref_to_path|write_fs_info|start_watching|stop_watching|stop_notifying)$
 L5	^(fs_|next_dev$|dev_for_path$|convert_to_stat_beos$|convert_from_stat_beos$)
 L6	^(create_port|delete_port|close_port|find_port|read_port|read_port_etc|write_port|write_port_etc|port_count|port_buffer_size|port_buffer_size_etc|_get_port_info|_get_next_port_info|set_port_owner)$
-L6	^(BPrivate::get_launch_daemon_port|_kern_transfer_area|_kern_reserve_address_range|_kern_register_messaging_service|_kern_unregister_messaging_service)$
+L6	^(BPrivate::get_launch_daemon_port|_kern_transfer_area|_kern_reserve_address_range|_kern_register_messaging_service|_kern_unregister_messaging_service|renku_publish_port)$
 TERM	^BFilePanel::

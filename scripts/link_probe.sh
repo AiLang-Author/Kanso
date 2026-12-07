@@ -40,9 +40,11 @@ cmake --build "$BUILD" -j"$(nproc)" >"$OUT/build.log" 2>&1 || {
 }
 
 # Every static library the Haiku userland is built from (kits, libs/libroot,
-# agg, icon ...). Not renku_hw: it is standalone and doesn't link into them.
+# agg, icon, servers ...). renku_hw is not whole-archived with the kits, but
+# input_server calls it, so it is linked afterwards and its definitions count.
 # Third-party test deps live under _deps/ and are not included.
 mapfile -t ARCHIVES < <(find "$BUILD/src/renku" -name '*.a' -not -path '*/libs/hw/*' | sort)
+HW_ARCHIVE=$(find "$BUILD/src/renku/libs/hw" -name 'librenku_hw.a' -print -quit)
 LIBRENKU="$BUILD/src/renku/libs/librenku/librenku.so"
 if [ ${#ARCHIVES[@]} -eq 0 ] || [ ! -f "$LIBRENKU" ]; then
 	echo "no kit archives or librenku.so under $BUILD" >&2
@@ -64,6 +66,7 @@ set +e
 g++ -shared -o "$OUT/probe.so" \
 	-Wl,-z,defs -Wl,--version-script="$VERSCRIPT" \
 	-Wl,--whole-archive "${ARCHIVES[@]}" -Wl,--no-whole-archive \
+	${HW_ARCHIVE:+"$HW_ARCHIVE"} \
 	"$LIBRENKU" $EXTRA_LIBS >"$OUT/link.log" 2>&1
 set -e
 
