@@ -12,10 +12,6 @@
 
 #include "CertificatePrivate.h"
 
-
-#ifdef OPENSSL_ENABLED
-
-
 #include <time.h>
 
 #include <openssl/x509v3.h>
@@ -171,86 +167,3 @@ BCertificate::Private::~Private()
 {
 	X509_free(fX509);
 }
-
-
-#else
-
-
-BCertificate::BCertificate(const BCertificate& other)
-{
-}
-
-
-BCertificate::BCertificate(Private* data)
-{
-}
-
-
-BCertificate::~BCertificate()
-{
-}
-
-
-time_t
-BCertificate::StartDate() const
-{
-	return B_NOT_SUPPORTED;
-}
-
-
-time_t
-BCertificate::ExpirationDate() const
-{
-	return B_NOT_SUPPORTED;
-}
-
-
-bool
-BCertificate::IsValidAuthority() const
-{
-	return false;
-}
-
-
-int
-BCertificate::Version() const
-{
-	return B_NOT_SUPPORTED;
-}
-
-
-BString
-BCertificate::Issuer() const
-{
-	return BString();
-}
-
-
-BString
-BCertificate::Subject() const
-{
-	return BString();
-}
-
-
-BString
-BCertificate::SignatureAlgorithm() const
-{
-	return BString();
-}
-
-
-BString
-BCertificate::String() const
-{
-	return BString();
-}
-
-
-bool
-BCertificate::operator==(const BCertificate& other) const
-{
-	return false;
-}
-
-#endif

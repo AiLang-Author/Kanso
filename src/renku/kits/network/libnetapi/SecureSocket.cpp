@@ -9,11 +9,9 @@
 
 #include <SecureSocket.h>
 
-#ifdef OPENSSL_ENABLED
-#	include <openssl/ssl.h>
-#	include <openssl/ssl3.h> // for TRACE_SESSION_KEY only
-#	include <openssl/err.h>
-#endif
+#include <openssl/ssl.h>
+#include <openssl/ssl3.h> // for TRACE_SESSION_KEY only
+#include <openssl/err.h>
 
 #include <pthread.h>
 
@@ -35,8 +33,6 @@
 
 //#define TRACE_SESSION_KEY
 
-
-#ifdef OPENSSL_ENABLED
 
 #ifdef TRACE_SESSION_KEY
 
@@ -631,115 +627,3 @@ BSecureSocket::_SetupAccept()
 
 	return B_OK;
 }
-
-
-#else	// OPENSSL_ENABLED
-
-
-// #pragma mark - No-SSL stubs
-
-
-BSecureSocket::BSecureSocket()
-{
-}
-
-
-BSecureSocket::BSecureSocket(const BNetworkAddress& peer, bigtime_t timeout)
-{
-	fInitStatus = B_UNSUPPORTED;
-}
-
-
-BSecureSocket::BSecureSocket(const BSecureSocket& other)
-	:
-	BSocket(other)
-{
-}
-
-
-BSecureSocket::~BSecureSocket()
-{
-}
-
-
-bool
-BSecureSocket::CertificateVerificationFailed(BCertificate& certificate, const char*)
-{
-	(void)certificate;
-	return false;
-}
-
-
-status_t
-BSecureSocket::Accept(BAbstractSocket*& _socket)
-{
-	return B_UNSUPPORTED;
-}
-
-
-status_t
-BSecureSocket::Connect(const BNetworkAddress& peer, bigtime_t timeout)
-{
-	return fInitStatus = B_UNSUPPORTED;
-}
-
-
-void
-BSecureSocket::Disconnect()
-{
-}
-
-
-status_t
-BSecureSocket::WaitForReadable(bigtime_t timeout) const
-{
-	return B_UNSUPPORTED;
-}
-
-
-//	#pragma mark - BDataIO implementation
-
-
-ssize_t
-BSecureSocket::Read(void* buffer, size_t size)
-{
-	return B_UNSUPPORTED;
-}
-
-
-ssize_t
-BSecureSocket::Write(const void* buffer, size_t size)
-{
-	return B_UNSUPPORTED;
-}
-
-
-status_t
-BSecureSocket::InitCheck()
-{
-	return B_UNSUPPORTED;
-}
-
-
-status_t
-BSecureSocket::_SetupCommon(const char* host)
-{
-	return B_UNSUPPORTED;
-}
-
-
-status_t
-BSecureSocket::_SetupConnect(const char* host)
-{
-	return B_UNSUPPORTED;
-}
-
-
-status_t
-BSecureSocket::_SetupAccept()
-{
-	return B_UNSUPPORTED;
-}
-
-
-#endif	// !OPENSSL_ENABLED

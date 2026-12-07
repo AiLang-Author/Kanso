@@ -9,9 +9,8 @@ target_include_directories(renku_network PRIVATE
 	${RENKU_SOURCE_DIR}/kits/app
 )
 renku_configure_kit(renku_network)
-find_package(OpenSSL REQUIRED)
+find_package(OpenSSL 3 REQUIRED)
 target_compile_definitions(renku_network PRIVATE
-	OPENSSL_ENABLED
 	OPENSSL_API_COMPAT=30000
 	OPENSSL_NO_DEPRECATED=1
 )

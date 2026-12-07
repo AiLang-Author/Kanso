@@ -6,8 +6,7 @@
 #define _CERTIFICATE_PRIVATE_H
 
 
-#ifdef OPENSSL_ENABLED
-#	include <openssl/ssl.h>
+#include <openssl/ssl.h>
 
 
 class BCertificate::Private {
@@ -18,7 +17,6 @@ public:
 public:
 	X509* fX509;
 };
-#endif
 
 
 #endif
