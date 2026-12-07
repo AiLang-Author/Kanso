@@ -206,6 +206,8 @@ it blocks 7 milestones. Prioritize it above all else.
   over SSH, restarts the changed programs. Seconds, no image rebuild.
   `--src ~/renku-wt/<LANE>` for a lane worktree, `--port N` for another guest.
   `scripts/renku-stage.sh` is the guest file layout, shared with `renku.mk`
+- `scripts/renku-app-smoke.sh` — launches GUI apps in a running guest, reports
+  OK / NOWIN / EXIT / CRASH per app with a screenshot. The bar for a ported app
 - `docs/plan/MASTER_PLAN.md` — full plan with all 84 tasks
 - `docs/plan/TASK_GRAPH.json` — machine-readable task graph
 - `docs/plan/DEPENDENCY_GRAPH.json` — dependency edges

@@ -1,0 +1,103 @@
+#!/bin/sh
+# Smoke-test GUI apps in a running Renku QEMU guest: launch each one, check
+# that it stays up and opens a window, catch crashes, take a screenshot.
+#
+# usage: scripts/renku-app-smoke.sh [--port N] [--monitor SOCK] [--wait S]
+#                                   [--out DIR] [APP...]
+#   APP       program names in the guest's /usr/bin (default: every program
+#             there whose name starts with an upper-case letter, i.e. the apps)
+#   --port    guest SSH port (default 2223)
+#   --monitor QEMU monitor socket for screenshots
+#             (default /tmp/renku-qemu-monitor.sock, run-qemu.sh --headless)
+#   --wait    seconds to let each app start (default 6)
+#   --out     result dir (default build-guest/smoke)
+#
+# Result per app:  OK      running with at least one window
+#                  NOWIN   running, but no window thread (w>...)
+#                  EXIT    exited by itself (log tail shown)
+#                  CRASH   killed by a signal; the kernel's segfault line shown
+# Exit status: number of apps that are not OK.
+#
+# Needs a guest with the desktop up (app_server, registrar, input_server).
+# Never run this against the host desktop.
+set -u
+
+ROOT=$(cd "$(dirname "$0")/.." && pwd)
+PORT=2223
+MON=/tmp/renku-qemu-monitor.sock
+WAIT=6
+OUT=$ROOT/build-guest/smoke
+APPS=""
+while [ $# -gt 0 ]; do
+	case "$1" in
+		--port) PORT=$2; shift ;;
+		--monitor) MON=$2; shift ;;
+		--wait) WAIT=$2; shift ;;
+		--out) OUT=$2; shift ;;
+		-h|--help) sed -n '2,23p' "$0"; exit 0 ;;
+		*) APPS="$APPS $1" ;;
+	esac
+	shift
+done
+mkdir -p "$OUT"
+
+SSH="ssh -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null \
+	-o LogLevel=ERROR -o ConnectTimeout=5 -p $PORT root@127.0.0.1"
+
+$SSH 'pidof app_server >/dev/null' || {
+	echo "no app_server in the guest on port $PORT" >&2
+	exit 255
+}
+[ -n "$APPS" ] || APPS=$($SSH 'ls /usr/bin' | grep '^[A-Z]' | grep -v '^Deskbar$')
+
+shot() {  # shot FILE.png
+	[ -S "$MON" ] || return 0
+	python3 - "$MON" "$1" <<'P' 2>/dev/null
+import socket, sys, time, os
+mon, png = sys.argv[1], sys.argv[2]
+ppm = png[:-4] + ".ppm"
+s = socket.socket(socket.AF_UNIX); s.connect(mon); time.sleep(0.3); s.recv(4096)
+s.sendall(("screendump %s\n" % ppm).encode()); time.sleep(1)
+try:
+    from PIL import Image
+    Image.open(ppm).save(png); os.remove(ppm)
+except Exception:
+    pass  # keep the .ppm if PIL is missing
+P
+}
+
+fail=0
+printf '%-22s %-6s %s\n' APP RESULT DETAIL
+for app in $APPS; do
+	# Launch detached; record the pid, the kernel log position, and the output.
+	res=$($SSH "
+		mark=\$(dmesg | wc -l)
+		( exec /usr/bin/$app >/tmp/smoke-$app.log 2>&1 ) &
+		pid=\$!
+		sleep $WAIT
+		if kill -0 \$pid 2>/dev/null; then
+			if cat /proc/\$pid/task/*/comm 2>/dev/null | grep -q '^w>'; then
+				echo OK; cat /proc/\$pid/task/*/comm | grep '^w>' | tr '\n' ' '
+			else
+				echo NOWIN; tail -n 2 /tmp/smoke-$app.log | tr '\n' ' '
+			fi
+		else
+			seg=\$(dmesg | tail -n +\$((mark + 1)) | grep -m1 \"$app\" )
+			if [ -n \"\$seg\" ]; then
+				echo CRASH; echo \"\$seg\"
+			else
+				echo EXIT; tail -n 2 /tmp/smoke-$app.log | tr '\n' ' '
+			fi
+		fi
+		echo \$pid > /tmp/smoke-$app.pid
+	")
+	status=$(echo "$res" | head -n 1)
+	detail=$(echo "$res" | sed -n 2p | cut -c1-110)
+	shot "$OUT/$app.png"
+	$SSH "kill -9 \$(cat /tmp/smoke-$app.pid) 2>/dev/null; cat /tmp/smoke-$app.log" \
+		>"$OUT/$app.log" 2>&1
+	printf '%-22s %-6s %s\n' "$app" "$status" "$detail"
+	[ "$status" = OK ] || fail=$((fail + 1))
+done
+echo "screenshots and logs: $OUT"
+exit $fail
