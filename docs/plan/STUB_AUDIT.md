@@ -27,40 +27,40 @@ never raw `clone3`. Haiku threads start suspended and Linux threads don't:
 `spawn_thread` starts a pthread that waits on a futex gate before running the
 user function. thread_id = the kernel TID (`gettid`), kept in a TID → record
 registry with the pthread_t, gate and exit status.
-- [ ] `spawn_thread` → `pthread_create` with a trampoline that blocks on the futex gate
-- [ ] `kill_thread` → `tgkill(getpid(), tid, SIGKILL)` kills the whole process on Linux; use a cancel request plus `pthread_cancel` instead, and document the difference
-- [ ] `resume_thread` → futex wake on the gate (first resume); later resumes wake a suspend
-- [ ] `suspend_thread` → cooperative futex wait at safe points. There is no safe per-thread SIGSTOP; audit callers (TX-008)
-- [ ] `rename_thread` → `pthread_setname_np` (15-char limit)
-- [ ] `set_thread_priority` → `setpriority(PRIO_PROCESS, tid, nice)` from a Haiku priority → nice table; `SCHED_FIFO` only for real-time priorities
-- [ ] `exit_thread` → `pthread_exit` (stores status in the registry)
-- [ ] `wait_for_thread` → `pthread_join`; registry returns the status
-- [ ] `find_thread` → thread-local TID + name→TID registry
-- [ ] `send_signal` → `tgkill`
+- [x] `spawn_thread` → `pthread_create` with a trampoline that blocks on the futex gate
+- [x] `kill_thread` → `tgkill(getpid(), tid, SIGKILL)` kills the whole process on Linux; use a cancel request plus `pthread_cancel` instead, and document the difference
+- [x] `resume_thread` → futex wake on the gate (first resume); later resumes wake a suspend
+- [x] `suspend_thread` → cooperative futex wait at safe points. There is no safe per-thread SIGSTOP; audit callers (TX-008)
+- [x] `rename_thread` → `pthread_setname_np` (15-char limit)
+- [x] `set_thread_priority` → `setpriority(PRIO_PROCESS, tid, nice)` from a Haiku priority → nice table; `SCHED_FIFO` only for real-time priorities
+- [x] `exit_thread` → `pthread_exit` (stores status in the registry)
+- [x] `wait_for_thread` → `pthread_join`; registry returns the status
+- [x] `find_thread` → thread-local TID + name→TID registry
+- [x] `send_signal` → `tgkill`
 
 ### Thread/team info (7) → `/proc` reads
-- [ ] `_get_thread_info` → read `/proc/self/task/<tid>/stat`
-- [ ] `_get_next_thread_info` → iterate `/proc/<pid>/task/`
-- [ ] `_get_team_info` → read `/proc/<pid>/stat` + `/proc/<pid>/status`
-- [ ] `_get_next_team_info` → iterate `/proc/`
-- [ ] `kill_team` → `kill(pid, SIGKILL)`
-- [ ] `send_data` / `receive_data` / `has_data` → per-thread `eventfd` + ring buffer, or fold into IPC layer
+- [x] `_get_thread_info` → read `/proc/self/task/<tid>/stat`
+- [x] `_get_next_thread_info` → iterate `/proc/<pid>/task/`
+- [x] `_get_team_info` → read `/proc/<pid>/stat` + `/proc/<pid>/status`
+- [x] `_get_next_team_info` → iterate `/proc/`
+- [x] `kill_team` → `kill(pid, SIGKILL)`
+- [x] `send_data` / `receive_data` / `has_data` → per-thread `eventfd` + ring buffer, or fold into IPC layer
 
 ### Semaphores (7) → `futex` (FUTEX_WAIT / FUTEX_WAKE / FUTEX_WAIT_BITSET)
 Atomic int32 + futex. `acquire_sem_etc` timeout maps to
 `FUTEX_WAIT_BITSET` with `CLOCK_MONOTONIC` abs timeout.
 `get_sem_count` reads the atomic.
-- [ ] `create_sem` → allocate atomic int32 (mmap anon or heap) + metadata
-- [ ] `delete_sem` → wake all waiters, free
-- [ ] `acquire_sem` → atomic decrement, `futex(FUTEX_WAIT)` if contended
-- [ ] `acquire_sem_etc` → `futex(FUTEX_WAIT_BITSET, ..., &timeout)` for timed; `B_CAN_INTERRUPT` maps to SA_RESTART off
-- [ ] `release_sem` → atomic increment, `futex(FUTEX_WAKE, 1)`
-- [ ] `release_sem_etc` → `futex(FUTEX_WAKE, count)`; `B_RELEASE_ALL` → `FUTEX_WAKE(INT_MAX)`
-- [ ] `get_sem_count` → `atomic_load`
+- [x] `create_sem` → allocate atomic int32 (mmap anon or heap) + metadata
+- [x] `delete_sem` → wake all waiters, free
+- [x] `acquire_sem` → atomic decrement, `futex(FUTEX_WAIT)` if contended
+- [x] `acquire_sem_etc` → `futex(FUTEX_WAIT_BITSET, ..., &timeout)` for timed; `B_CAN_INTERRUPT` maps to SA_RESTART off
+- [x] `release_sem` → atomic increment, `futex(FUTEX_WAKE, 1)`
+- [x] `release_sem_etc` → `futex(FUTEX_WAKE, count)`; `B_RELEASE_ALL` → `FUTEX_WAKE(INT_MAX)`
+- [x] `get_sem_count` → `atomic_load`
 
 ### Sem info (2)
-- [ ] `_get_sem_info` → read from sem metadata struct
-- [ ] `_get_next_sem_info` → iterate sem registry
+- [x] `_get_sem_info` → read from sem metadata struct
+- [x] `_get_next_sem_info` → iterate sem registry
 
 ### Areas (8) → `memfd_create` + `mmap` + `mprotect`
 Anonymous shared memory via `memfd_create` (no filesystem path, fd-passable
@@ -299,11 +299,11 @@ Haiku's image loading is its own dynamic linker. Linux uses libdl.
 
 ### Paths and locks
 - [ ] `find_paths_etc` → XDG base dirs (`$XDG_DATA_DIRS`, etc.) + hardcoded Renku paths
-- [ ] `__mutex_init` → `pthread_mutex_init` (or futex init to 0)
-- [ ] `__mutex_init_etc` → same with attributes
-- [ ] `__mutex_destroy` → `pthread_mutex_destroy` (or no-op for futex)
-- [ ] `__mutex_lock` → `pthread_mutex_lock` (or futex acquire)
-- [ ] `__mutex_unlock` → `pthread_mutex_unlock` (or futex release)
+- [x] `__mutex_init` → `pthread_mutex_init` (or futex init to 0)
+- [x] `__mutex_init_etc` → same with attributes
+- [x] `__mutex_destroy` → `pthread_mutex_destroy` (or no-op for futex)
+- [x] `__mutex_lock` → `pthread_mutex_lock` (or futex acquire)
+- [x] `__mutex_unlock` → `pthread_mutex_unlock` (or futex release)
 
 ### Reader/writer lock → `pthread_rwlock_*`
 - [x] `RWLocker` → Haiku body in `kits/shared/RWLocker.cpp` (lane B0). `RWLockManager.cpp` is deferred (see Deferred files).

@@ -1,0 +1,1288 @@
+// Threads and teams. thread_id is the kernel TID (gettid). Threads are
+// pthread_create'd, detached, and created suspended on a futex gate.
+// Records live in an IdTable keyed by TID. Exited records stay until a
+// wait_for_thread collects the status, capped so fire-and-forget threads
+// cannot grow without bound (Haiku keeps them until the team dies).
+#ifndef _GNU_SOURCE
+#define _GNU_SOURCE
+#endif
+
+#include "core/IdTable.h"
+#include "thread/Futex.h"
+
+#include <OS.h>
+#include <image.h>
+
+#include <fcntl.h>
+#include <pthread.h>
+#include <sched.h>
+#include <signal.h>
+#include <sys/resource.h>
+#include <sys/wait.h>
+#include <unistd.h>
+
+#include <sys/syscall.h>
+
+#include <algorithm>
+#include <atomic>
+#include <cerrno>
+#include <cstddef>
+#include <cstdint>
+#include <cstdio>
+#include <cstdlib>
+#include <cstring>
+#include <memory>
+#include <mutex>
+#include <new>
+#include <sstream>
+#include <string>
+#include <vector>
+
+namespace thread_detail {
+
+constexpr size_t kMaxMail = 65536;
+constexpr size_t kMaxZombies = 64;
+constexpr int32 kMinPriority = B_LOWEST_ACTIVE_PRIORITY;
+constexpr int32 kMaxPriority = B_REAL_TIME_PRIORITY;
+
+struct ThreadRecord {
+	std::mutex mu;
+	std::mutex blockMu;
+	std::mutex mailMu;
+	thread_id id = -1;
+	pthread_t pthread{};
+	bool havePthread = false;
+	std::string name;
+	int32 priority = B_NORMAL_PRIORITY;
+	team_id team = 0;
+	std::atomic<int32_t> runGate{0};
+	std::atomic<int32_t> registered{0};
+	std::atomic<int32_t> exitWord{0};
+	std::atomic<int32_t> exitStatus{0};
+	std::atomic<int> waiters{0};
+	std::atomic<uint64_t> exitSeq{0};
+	std::atomic<bool> exited{false};
+	std::atomic<bool> killed{false};
+	std::atomic<bool> receiving{false};
+	bool finished = false;
+	std::atomic<int32_t>* blocking = nullptr;
+
+	bool mailFull = false;
+	bool mailClosed = false;
+	int32 mailCode = 0;
+	thread_id mailSender = -1;
+	std::vector<uint8_t> mailData;
+	std::atomic<int32_t> slotFree{1};
+	std::atomic<int32_t> dataReady{0};
+};
+
+struct LoadedImage {
+	pid_t pid = -1;
+	int resumeWrite = -1;
+	int statusRead = -1;
+	int pidfd = -1;
+	std::atomic<int> resumed{0};
+
+	~LoadedImage()
+	{
+		if (resumeWrite >= 0)
+			close(resumeWrite);
+		if (statusRead >= 0)
+			close(statusRead);
+		if (pidfd >= 0)
+			close(pidfd);
+	}
+};
+
+renku::IdTable<ThreadRecord>&
+Threads()
+{
+	static renku::IdTable<ThreadRecord> table;
+	return table;
+}
+
+renku::IdTable<LoadedImage>&
+Images()
+{
+	static renku::IdTable<LoadedImage> table;
+	return table;
+}
+
+std::atomic<uint64_t> gExitSeq{0};
+std::mutex gTrimMu;
+
+void FinishThread(ThreadRecord* rec, status_t status);
+
+pthread_key_t
+ThreadKey()
+{
+	static pthread_key_t key;
+	static std::once_flag once;
+	std::call_once(once, [] {
+		pthread_key_create(&key, [](void* p) {
+			auto* rec = static_cast<ThreadRecord*>(p);
+			if (rec == nullptr || rec->exited.load(std::memory_order_acquire))
+				return;
+			// Adopted threads (main, glibc) exit without exit_thread.
+			auto held = Threads().Lookup(rec->id);
+			if (held)
+				FinishThread(held.get(), 0);
+		});
+	});
+	return key;
+}
+
+int32
+ClampPriority(int32 priority)
+{
+	if (priority < kMinPriority)
+		return kMinPriority;
+	if (priority > kMaxPriority)
+		return kMaxPriority;
+	return priority;
+}
+
+int
+HaikuToNice(int32 priority)
+{
+	if (priority < 0)
+		priority = 0;
+	if (priority > 99)
+		priority = 99;
+	if (priority <= B_NORMAL_PRIORITY) {
+		if (B_NORMAL_PRIORITY == 0)
+			return 19;
+		return (B_NORMAL_PRIORITY - priority) * 19 / B_NORMAL_PRIORITY;
+	}
+	return -((priority - B_NORMAL_PRIORITY) * 20) / (99 - B_NORMAL_PRIORITY);
+}
+
+void
+ApplyScheduling(pid_t tid, int32 priority)
+{
+	if (priority >= B_FIRST_REAL_TIME_PRIORITY) {
+		sched_param param{};
+		int minPriority = sched_get_priority_min(SCHED_FIFO);
+		int maxPriority = sched_get_priority_max(SCHED_FIFO);
+		int rt = minPriority + (priority - B_FIRST_REAL_TIME_PRIORITY);
+		if (rt < minPriority)
+			rt = minPriority;
+		if (rt > maxPriority)
+			rt = maxPriority;
+		param.sched_priority = rt;
+		// EPERM: no permission to raise. Caller still records the request.
+		sched_setscheduler(tid, SCHED_FIFO, &param);
+		return;
+	}
+
+	sched_param param{};
+	param.sched_priority = 0;
+	sched_setscheduler(tid, SCHED_OTHER, &param);
+	setpriority(PRIO_PROCESS, tid, HaikuToNice(priority));
+}
+
+void
+SetKernelName(pid_t tid, const std::string& name)
+{
+	std::string path = "/proc/self/task/" + std::to_string(tid) + "/comm";
+	int fd = open(path.c_str(), O_WRONLY | O_CLOEXEC);
+	if (fd < 0)
+		return;
+	char shortName[16];
+	if (name.empty())
+		snprintf(shortName, sizeof(shortName), "thread");
+	else
+		snprintf(shortName, sizeof(shortName), "%s", name.c_str());
+	ssize_t wrote = write(fd, shortName, strlen(shortName));
+	(void)wrote;
+	close(fd);
+}
+
+bool
+ReadFile(const std::string& path, std::string* out)
+{
+	FILE* file = fopen(path.c_str(), "re");
+	if (file == nullptr)
+		return false;
+	out->clear();
+	char buf[4096];
+	size_t n = 0;
+	while ((n = fread(buf, 1, sizeof(buf), file)) > 0)
+		out->append(buf, n);
+	fclose(file);
+	return true;
+}
+
+std::string
+CommOf(const std::string& stat)
+{
+	auto open = stat.find('(');
+	auto close = stat.rfind(')');
+	if (open == std::string::npos || close == std::string::npos || close <= open)
+		return {};
+	return stat.substr(open + 1, close - open - 1);
+}
+
+bool
+StatNumbers(const std::string& stat, std::vector<unsigned long long>* nums,
+	std::string* state)
+{
+	auto close = stat.rfind(')');
+	if (close == std::string::npos)
+		return false;
+	std::istringstream in(stat.substr(close + 1));
+	in >> *state;
+	nums->clear();
+	unsigned long long value = 0;
+	while (nums->size() < 22 && (in >> value))
+		nums->push_back(value);
+	return !state->empty() && nums->size() >= 19;
+}
+
+bigtime_t
+TicksToMicros(unsigned long long ticks)
+{
+	long hz = sysconf(_SC_CLK_TCK);
+	if (hz <= 0)
+		hz = 100;
+	return static_cast<bigtime_t>(ticks * 1000000ULL / static_cast<unsigned long long>(hz));
+}
+
+void
+TrimZombies()
+{
+	std::lock_guard<std::mutex> trimLock(gTrimMu);
+	struct Item {
+		uint64_t seq;
+		thread_id id;
+	};
+	std::vector<Item> zombies;
+	int32 cookie = 0;
+	while (auto rec = Threads().NextAfter(&cookie)) {
+		if (rec->exitSeq.load(std::memory_order_acquire) == 0)
+			continue;
+		std::lock_guard<std::mutex> lock(rec->mu);
+		if (rec->finished && rec->waiters.load(std::memory_order_acquire) == 0
+			&& rec->exitSeq.load(std::memory_order_acquire) != 0) {
+			zombies.push_back({rec->exitSeq.load(std::memory_order_relaxed),
+				rec->id});
+		}
+	}
+	if (zombies.size() <= kMaxZombies)
+		return;
+	std::sort(zombies.begin(), zombies.end(),
+		[](const Item& a, const Item& b) { return a.seq < b.seq; });
+	size_t extra = zombies.size() - kMaxZombies;
+	for (size_t i = 0; i < extra; i++) {
+		auto rec = Threads().Lookup(zombies[i].id);
+		if (!rec)
+			continue;
+		bool drop = false;
+		{
+			std::lock_guard<std::mutex> lock(rec->mu);
+			drop = rec->finished && rec->waiters.load() == 0
+				&& rec->exitSeq.load() == zombies[i].seq;
+		}
+		if (drop)
+			Threads().Remove(zombies[i].id);
+	}
+}
+
+void
+CloseMailbox(ThreadRecord* rec)
+{
+	{
+		std::lock_guard<std::mutex> lock(rec->mailMu);
+		rec->mailClosed = true;
+		rec->slotFree.store(1, std::memory_order_release);
+		rec->dataReady.store(1, std::memory_order_release);
+	}
+	renku::FutexWake(&rec->slotFree, INT32_MAX);
+	renku::FutexWake(&rec->dataReady, INT32_MAX);
+}
+
+void
+FinishThread(ThreadRecord* rec, status_t status)
+{
+	bool won = false;
+	{
+		std::lock_guard<std::mutex> lock(rec->mu);
+		if (!rec->finished) {
+			rec->finished = true;
+			rec->exitStatus.store(status, std::memory_order_relaxed);
+			rec->exitSeq.store(gExitSeq.fetch_add(1) + 1, std::memory_order_relaxed);
+			rec->exited.store(true, std::memory_order_release);
+			rec->exitWord.store(1, std::memory_order_release);
+			won = true;
+		}
+	}
+	if (!won)
+		return;
+	renku::FutexWake(&rec->exitWord, INT32_MAX);
+	CloseMailbox(rec);
+	if (rec->waiters.load(std::memory_order_acquire) == 0)
+		TrimZombies();
+}
+
+void
+ThreadCleanup(void* arg)
+{
+	auto* rec = static_cast<ThreadRecord*>(arg);
+	if (rec != nullptr && !rec->exited.load(std::memory_order_acquire))
+		FinishThread(rec, B_INTERRUPTED);
+}
+
+std::shared_ptr<ThreadRecord>
+AdoptTid(pid_t tid, bool current)
+{
+	if (tid <= 0)
+		return nullptr;
+	if (auto existing = Threads().Lookup(tid))
+		return existing;
+
+	std::string stat;
+	std::string path = "/proc/self/task/" + std::to_string(tid) + "/stat";
+	if (!ReadFile(path, &stat))
+		return nullptr;
+
+	auto rec = std::make_shared<ThreadRecord>();
+	rec->id = tid;
+	rec->team = getpid();
+	rec->priority = B_NORMAL_PRIORITY;
+	rec->runGate.store(1, std::memory_order_relaxed);
+	rec->name = CommOf(stat);
+	if (current) {
+		rec->pthread = pthread_self();
+		rec->havePthread = true;
+	}
+	if (!Threads().AddWithId(tid, rec))
+		return Threads().Lookup(tid);
+	if (current)
+		pthread_setspecific(ThreadKey(), rec.get());
+	return rec;
+}
+
+std::shared_ptr<ThreadRecord>
+CurrentRecord()
+{
+	auto* raw = static_cast<ThreadRecord*>(pthread_getspecific(ThreadKey()));
+	if (raw != nullptr) {
+		if (auto held = Threads().Lookup(raw->id))
+			return held;
+	}
+	return AdoptTid(gettid(), true);
+}
+
+// Haiku's <dirent.h> is on the include path and does not match glibc's
+// readdir() layout, so /proc scans use the Linux getdents64 record directly.
+struct LinuxDirent64 {
+	uint64_t ino;
+	int64_t off;
+	unsigned short reclen;
+	unsigned char type;
+	char name[256];
+};
+
+static_assert(offsetof(LinuxDirent64, name) == 19, "linux_dirent64 name");
+
+template<typename Fn>
+status_t
+ForEachDirName(const char* path, Fn&& fn)
+{
+	int fd = open(path, O_RDONLY | O_DIRECTORY | O_CLOEXEC);
+	if (fd < 0)
+		return B_FROM_POSIX_ERROR(errno);
+	alignas(LinuxDirent64) char buf[8192];
+	for (;;) {
+		long n = syscall(SYS_getdents64, fd, buf, sizeof(buf));
+		if (n < 0) {
+			int err = errno;
+			close(fd);
+			return B_FROM_POSIX_ERROR(err);
+		}
+		if (n == 0)
+			break;
+		for (long pos = 0; pos < n;) {
+			auto* ent = reinterpret_cast<LinuxDirent64*>(buf + pos);
+			if (ent->reclen == 0)
+				break;
+			fn(ent->name);
+			pos += ent->reclen;
+		}
+	}
+	close(fd);
+	return B_OK;
+}
+
+void
+AdoptAllTasks()
+{
+	ForEachDirName("/proc/self/task", [](const char* name) {
+		if (name[0] < '0' || name[0] > '9')
+			return;
+		pid_t tid = static_cast<pid_t>(atoi(name));
+		AdoptTid(tid, tid == gettid());
+	});
+}
+
+thread_state
+MapState(const ThreadRecord& rec, const std::string& procState)
+{
+	if (rec.receiving.load(std::memory_order_acquire))
+		return B_THREAD_RECEIVING;
+	if (!rec.exited.load(std::memory_order_acquire)
+		&& rec.runGate.load(std::memory_order_acquire) == 0) {
+		return B_THREAD_SUSPENDED;
+	}
+	if (procState.empty())
+		return B_THREAD_RUNNING;
+	switch (procState[0]) {
+		case 'R':
+			return B_THREAD_RUNNING;
+		case 'D':
+			return B_THREAD_WAITING;
+		case 'T':
+		case 't':
+			return B_THREAD_SUSPENDED;
+		case 'S':
+		default:
+			return B_THREAD_WAITING;
+	}
+}
+
+void
+FillThreadInfo(const ThreadRecord& rec, thread_info* info)
+{
+	memset(info, 0, sizeof(*info));
+	info->thread = rec.id;
+	info->team = rec.team != 0 ? rec.team : getpid();
+	snprintf(info->name, sizeof(info->name), "%s", rec.name.c_str());
+	info->priority = rec.priority;
+	info->sem = -1;
+	info->state = B_THREAD_RUNNING;
+
+	std::string stat;
+	std::string state;
+	std::vector<unsigned long long> nums;
+	if (ReadFile("/proc/self/task/" + std::to_string(rec.id) + "/stat", &stat)
+		&& StatNumbers(stat, &nums, &state) && nums.size() >= 12) {
+		info->user_time = TicksToMicros(nums[10]);
+		info->kernel_time = TicksToMicros(nums[11]);
+		info->state = MapState(rec, state);
+	} else {
+		info->state = MapState(rec, {});
+	}
+
+	std::string maps;
+	if (ReadFile("/proc/self/task/" + std::to_string(rec.id) + "/maps", &maps)) {
+		std::istringstream lines(maps);
+		std::string line;
+		while (std::getline(lines, line)) {
+			if (line.find("[stack]") == std::string::npos)
+				continue;
+			unsigned long start = 0;
+			unsigned long end = 0;
+			if (sscanf(line.c_str(), "%lx-%lx", &start, &end) == 2) {
+				info->stack_base = reinterpret_cast<void*>(start);
+				info->stack_end = reinterpret_cast<void*>(end);
+			}
+			break;
+		}
+	}
+}
+
+struct SpawnArg {
+	thread_func func;
+	void* data;
+	std::shared_ptr<ThreadRecord> rec;
+};
+
+void*
+Trampoline(void* arg)
+{
+	std::unique_ptr<SpawnArg> spawn(static_cast<SpawnArg*>(arg));
+	std::shared_ptr<ThreadRecord> rec = spawn->rec;
+	thread_func func = spawn->func;
+	void* data = spawn->data;
+	spawn.reset();
+
+	pthread_setcancelstate(PTHREAD_CANCEL_ENABLE, nullptr);
+	pthread_setcanceltype(PTHREAD_CANCEL_DEFERRED, nullptr);
+
+	rec->id = gettid();
+	rec->pthread = pthread_self();
+	rec->havePthread = true;
+	rec->team = getpid();
+	if (!Threads().AddWithId(rec->id, rec)) {
+		FinishThread(rec.get(), B_NO_MORE_THREADS);
+		rec->registered.store(2, std::memory_order_release);
+		renku::FutexWake(&rec->registered, 1);
+		return nullptr;
+	}
+	pthread_setspecific(ThreadKey(), rec.get());
+	SetKernelName(rec->id, rec->name);
+	ApplyScheduling(rec->id, rec->priority);
+
+	pthread_cleanup_push(ThreadCleanup, rec.get());
+
+	rec->registered.store(1, std::memory_order_release);
+	renku::FutexWake(&rec->registered, 1);
+
+	while (rec->runGate.load(std::memory_order_acquire) == 0
+		&& !rec->killed.load(std::memory_order_acquire)) {
+		renku::FutexWaitForever(&rec->runGate, 0);
+	}
+
+	status_t status = B_INTERRUPTED;
+	if (!rec->killed.load(std::memory_order_acquire))
+		status = func != nullptr ? func(data) : B_OK;
+
+	int oldState = 0;
+	pthread_setcancelstate(PTHREAD_CANCEL_DISABLE, &oldState);
+	FinishThread(rec.get(), status);
+	pthread_setcancelstate(oldState, nullptr);
+	pthread_cleanup_pop(0);
+	pthread_exit(nullptr);
+	return nullptr;
+}
+
+status_t
+ResumeImage(const std::shared_ptr<LoadedImage>& image)
+{
+	int expected = 0;
+	if (!image->resumed.compare_exchange_strong(expected, 1))
+		return B_BAD_THREAD_STATE;
+	char byte = 1;
+	while (write(image->resumeWrite, &byte, 1) < 0) {
+		if (errno == EINTR)
+			continue;
+		return B_FROM_POSIX_ERROR(errno);
+	}
+	return B_OK;
+}
+
+status_t
+WaitImage(const std::shared_ptr<LoadedImage>& image, status_t* out)
+{
+	if (image->resumed.load(std::memory_order_acquire) == 0) {
+		status_t resume = ResumeImage(image);
+		if (resume != B_OK && resume != B_BAD_THREAD_STATE)
+			return resume;
+	}
+
+	int err = 0;
+	size_t got = 0;
+	while (got < sizeof(err)) {
+		ssize_t n = read(image->statusRead, reinterpret_cast<char*>(&err) + got,
+			sizeof(err) - got);
+		if (n == 0)
+			break;
+		if (n < 0) {
+			if (errno == EINTR)
+				continue;
+			return B_FROM_POSIX_ERROR(errno);
+		}
+		got += static_cast<size_t>(n);
+	}
+
+	siginfo_t info{};
+	while (waitid(P_PIDFD, static_cast<id_t>(image->pidfd), &info, WEXITED) < 0) {
+		if (errno == EINTR)
+			continue;
+		return B_FROM_POSIX_ERROR(errno);
+	}
+	Images().Remove(image->pid);
+
+	if (got == sizeof(err))
+		return B_FROM_POSIX_ERROR(err);
+	if (out != nullptr) {
+		if (info.si_code == CLD_EXITED)
+			*out = info.si_status;
+		else
+			*out = B_INTERRUPTED;
+	}
+	return B_OK;
+}
+
+bool
+TeamExists(team_id team)
+{
+	std::string path = "/proc/" + std::to_string(team);
+	return access(path.c_str(), F_OK) == 0;
+}
+
+}  // namespace thread_detail
+
+using namespace thread_detail;
+
+namespace renku {
+
+void
+ArmThreadBlock(std::atomic<int32_t>* word)
+{
+	auto rec = CurrentRecord();
+	if (!rec)
+		return;
+	std::lock_guard<std::mutex> lock(rec->blockMu);
+	rec->blocking = word;
+	if (rec->killed.load(std::memory_order_acquire)) {
+		word->store(1, std::memory_order_release);
+		FutexWake(word, 1);
+	}
+}
+
+void
+DisarmThreadBlock()
+{
+	auto* raw = static_cast<ThreadRecord*>(pthread_getspecific(ThreadKey()));
+	if (raw == nullptr)
+		return;
+	std::lock_guard<std::mutex> lock(raw->blockMu);
+	raw->blocking = nullptr;
+}
+
+bool
+ThreadKillRequested()
+{
+	auto* raw = static_cast<ThreadRecord*>(pthread_getspecific(ThreadKey()));
+	return raw != nullptr && raw->killed.load(std::memory_order_acquire);
+}
+
+}  // namespace renku
+
+thread_id
+spawn_thread(thread_func func, const char* name, int32 priority, void* data)
+{
+	if (func == nullptr)
+		return B_BAD_VALUE;
+
+	auto rec = std::make_shared<ThreadRecord>();
+	rec->name = name != nullptr ? name : "unnamed thread";
+	rec->priority = ClampPriority(priority);
+	rec->team = getpid();
+	rec->runGate.store(0, std::memory_order_relaxed);
+
+	auto* arg = new (std::nothrow) SpawnArg{func, data, rec};
+	if (arg == nullptr)
+		return B_NO_MEMORY;
+
+	pthread_attr_t attr;
+	pthread_attr_init(&attr);
+	pthread_attr_setdetachstate(&attr, PTHREAD_CREATE_DETACHED);
+	int rc = pthread_create(&rec->pthread, &attr, Trampoline, arg);
+	pthread_attr_destroy(&attr);
+	if (rc != 0) {
+		delete arg;
+		return B_FROM_POSIX_ERROR(rc);
+	}
+
+	while (rec->registered.load(std::memory_order_acquire) == 0)
+		renku::FutexWaitForever(&rec->registered, 0);
+	if (rec->registered.load(std::memory_order_acquire) != 1)
+		return B_NO_MORE_THREADS;
+	return rec->id;
+}
+
+status_t
+kill_thread(thread_id thread)
+{
+	if (thread == gettid())
+		exit_thread(B_INTERRUPTED);
+
+	auto rec = Threads().Lookup(thread);
+	if (!rec || rec->exited.load(std::memory_order_acquire))
+		return B_BAD_THREAD_ID;
+
+	rec->killed.store(true, std::memory_order_release);
+	{
+		std::lock_guard<std::mutex> lock(rec->blockMu);
+		if (rec->blocking != nullptr) {
+			rec->blocking->store(1, std::memory_order_release);
+			renku::FutexWake(rec->blocking, 1);
+		}
+	}
+	rec->runGate.store(1, std::memory_order_release);
+	renku::FutexWake(&rec->runGate, INT32_MAX);
+	CloseMailbox(rec.get());
+	if (!rec->havePthread)
+		return B_NOT_SUPPORTED;
+	int rc = pthread_cancel(rec->pthread);
+	if (rc != 0 && rc != ESRCH)
+		return B_FROM_POSIX_ERROR(rc);
+	return B_OK;
+}
+
+status_t
+resume_thread(thread_id thread)
+{
+	if (auto rec = Threads().Lookup(thread)) {
+		if (rec->exited.load(std::memory_order_acquire))
+			return B_BAD_THREAD_ID;
+		std::lock_guard<std::mutex> lock(rec->mu);
+		if (rec->finished)
+			return B_BAD_THREAD_ID;
+		if (rec->runGate.load(std::memory_order_acquire) != 0)
+			return B_BAD_THREAD_STATE;
+		rec->runGate.store(1, std::memory_order_release);
+		renku::FutexWake(&rec->runGate, 1);
+		return B_OK;
+	}
+	if (auto image = Images().Lookup(thread))
+		return ResumeImage(image);
+	return B_BAD_THREAD_ID;
+}
+
+status_t
+suspend_thread(thread_id thread)
+{
+	if (thread != gettid()) {
+		auto rec = Threads().Lookup(thread);
+		if (!rec || rec->exited.load(std::memory_order_acquire))
+			return B_BAD_THREAD_ID;
+		return B_NOT_SUPPORTED;
+	}
+
+	auto rec = CurrentRecord();
+	if (!rec)
+		return B_BAD_THREAD_ID;
+	{
+		std::lock_guard<std::mutex> lock(rec->mu);
+		if (rec->finished)
+			return B_BAD_THREAD_STATE;
+		rec->runGate.store(0, std::memory_order_release);
+	}
+	while (rec->runGate.load(std::memory_order_acquire) == 0
+		&& !rec->killed.load(std::memory_order_acquire)) {
+		renku::FutexWaitForever(&rec->runGate, 0);
+	}
+	if (rec->killed.load(std::memory_order_acquire))
+		exit_thread(B_INTERRUPTED);
+	return B_OK;
+}
+
+status_t
+rename_thread(thread_id thread, const char* newName)
+{
+	if (newName == nullptr)
+		return B_BAD_VALUE;
+	auto rec = Threads().Lookup(thread);
+	if (!rec)
+		rec = AdoptTid(thread, thread == gettid());
+	if (!rec || rec->exited.load(std::memory_order_acquire))
+		return B_BAD_THREAD_ID;
+	{
+		std::lock_guard<std::mutex> lock(rec->mu);
+		if (rec->finished)
+			return B_BAD_THREAD_ID;
+		rec->name = newName;
+	}
+	SetKernelName(rec->id, newName);
+	return B_OK;
+}
+
+status_t
+set_thread_priority(thread_id thread, int32 newPriority)
+{
+	auto rec = Threads().Lookup(thread);
+	if (!rec)
+		rec = AdoptTid(thread, thread == gettid());
+	if (!rec || rec->exited.load(std::memory_order_acquire))
+		return B_BAD_THREAD_ID;
+
+	newPriority = ClampPriority(newPriority);
+	int32 previous = 0;
+	{
+		std::lock_guard<std::mutex> lock(rec->mu);
+		if (rec->finished)
+			return B_BAD_THREAD_ID;
+		previous = rec->priority;
+		rec->priority = newPriority;
+	}
+	// Raising priority can fail with EPERM. The requested value is already
+	// stored; the thread keeps running at the old Linux scheduling level.
+	ApplyScheduling(rec->id, newPriority);
+	return previous;
+}
+
+void
+exit_thread(status_t status)
+{
+	auto rec = CurrentRecord();
+	if (rec)
+		FinishThread(rec.get(), status);
+	pthread_exit(nullptr);
+}
+
+status_t
+wait_for_thread(thread_id thread, status_t* returnValue)
+{
+	if (auto image = Images().Lookup(thread))
+		return WaitImage(image, returnValue);
+
+	if (thread == gettid())
+		return B_FROM_POSIX_ERROR(EDEADLK);
+
+	auto rec = Threads().Lookup(thread);
+	if (!rec)
+		return B_BAD_THREAD_ID;
+
+	// Upstream resumes a still-suspended target so the wait cannot hang on
+	// the initial gate (kernel wait_for_thread_etc).
+	if (!rec->exited.load(std::memory_order_acquire)
+		&& rec->runGate.load(std::memory_order_acquire) == 0) {
+		resume_thread(thread);
+	}
+
+	rec->waiters.fetch_add(1, std::memory_order_acq_rel);
+	while (rec->exitWord.load(std::memory_order_acquire) == 0)
+		renku::FutexWaitForever(&rec->exitWord, 0);
+
+	status_t status = rec->exitStatus.load(std::memory_order_acquire);
+	if (returnValue != nullptr)
+		*returnValue = status;
+	if (rec->waiters.fetch_sub(1, std::memory_order_acq_rel) == 1)
+		Threads().Remove(thread);
+	return B_OK;
+}
+
+thread_id
+find_thread(const char* name)
+{
+	if (name == nullptr) {
+		AdoptTid(gettid(), true);
+		return gettid();
+	}
+
+	AdoptAllTasks();
+	int32 cookie = 0;
+	while (auto rec = Threads().NextAfter(&cookie)) {
+		if (rec->exited.load(std::memory_order_acquire))
+			continue;
+		std::lock_guard<std::mutex> lock(rec->mu);
+		if (!rec->finished && rec->name == name)
+			return rec->id;
+	}
+	return B_NAME_NOT_FOUND;
+}
+
+status_t
+_get_thread_info(thread_id id, thread_info* info, size_t size)
+{
+	if (info == nullptr || size != sizeof(thread_info) || id < B_OK)
+		return B_BAD_VALUE;
+	auto rec = Threads().Lookup(id);
+	if (!rec)
+		rec = AdoptTid(id, id == gettid());
+	if (!rec || rec->exited.load(std::memory_order_acquire))
+		return B_BAD_THREAD_ID;
+	FillThreadInfo(*rec, info);
+	return B_OK;
+}
+
+status_t
+_get_next_thread_info(team_id team, int32* cookie, thread_info* info, size_t size)
+{
+	if (cookie == nullptr || info == nullptr || size != sizeof(thread_info))
+		return B_BAD_VALUE;
+	if (team < 0)
+		return B_BAD_VALUE;
+	if (team != B_CURRENT_TEAM && team != getpid()) {
+		if (!TeamExists(team))
+			return B_BAD_TEAM_ID;
+		return B_BAD_VALUE;
+	}
+
+	AdoptAllTasks();
+	int32 cursor = *cookie;
+	for (;;) {
+		auto rec = Threads().NextAfter(&cursor);
+		if (!rec)
+			return B_BAD_VALUE;
+		if (rec->exited.load(std::memory_order_acquire))
+			continue;
+		*cookie = cursor;
+		FillThreadInfo(*rec, info);
+		return B_OK;
+	}
+}
+
+status_t
+send_data(thread_id thread, int32 code, const void* buffer, size_t bufferSize)
+{
+	if (bufferSize > kMaxMail)
+		return B_NO_MEMORY;
+	if (bufferSize > 0 && buffer == nullptr)
+		return B_BAD_ADDRESS;
+
+	auto rec = Threads().Lookup(thread);
+	if (!rec)
+		rec = AdoptTid(thread, thread == gettid());
+	if (!rec)
+		return B_BAD_THREAD_ID;
+
+	const auto* bytes = static_cast<const uint8_t*>(buffer);
+	for (;;) {
+		bool filled = false;
+		{
+			std::unique_lock<std::mutex> lock(rec->mailMu);
+			if (rec->mailClosed || rec->exited.load(std::memory_order_acquire))
+				return B_BAD_THREAD_ID;
+			if (!rec->mailFull) {
+				rec->mailCode = code;
+				rec->mailSender = gettid();
+				rec->mailData.assign(bytes, bytes + bufferSize);
+				rec->mailFull = true;
+				rec->dataReady.store(1, std::memory_order_release);
+				filled = true;
+			} else {
+				rec->slotFree.store(0, std::memory_order_release);
+			}
+		}
+		if (filled) {
+			renku::FutexWake(&rec->dataReady, 1);
+			return B_OK;
+		}
+		renku::FutexWaitForever(&rec->slotFree, 0);
+	}
+}
+
+int32
+receive_data(thread_id* sender, void* buffer, size_t bufferSize)
+{
+	auto rec = CurrentRecord();
+	if (!rec)
+		return B_BAD_THREAD_ID;
+
+	rec->receiving.store(true, std::memory_order_release);
+	for (;;) {
+		int32 code = 0;
+		thread_id from = -1;
+		bool got = false;
+		{
+			std::lock_guard<std::mutex> lock(rec->mailMu);
+			if (rec->mailFull) {
+				code = rec->mailCode;
+				from = rec->mailSender;
+				if (buffer != nullptr && bufferSize > 0 && !rec->mailData.empty()) {
+					size_t n = rec->mailData.size();
+					if (n > bufferSize)
+						n = bufferSize;
+					memcpy(buffer, rec->mailData.data(), n);
+				}
+				rec->mailData.clear();
+				rec->mailFull = false;
+				rec->dataReady.store(0, std::memory_order_release);
+				rec->slotFree.store(1, std::memory_order_release);
+				got = true;
+			} else if (rec->mailClosed) {
+				rec->receiving.store(false, std::memory_order_release);
+				return B_BAD_THREAD_ID;
+			} else {
+				rec->dataReady.store(0, std::memory_order_release);
+			}
+		}
+		if (got) {
+			renku::FutexWake(&rec->slotFree, 1);
+			rec->receiving.store(false, std::memory_order_release);
+			if (sender != nullptr)
+				*sender = from;
+			return code;
+		}
+		if (rec->killed.load(std::memory_order_acquire)) {
+			rec->receiving.store(false, std::memory_order_release);
+			exit_thread(B_INTERRUPTED);
+		}
+		renku::FutexWaitForever(&rec->dataReady, 0);
+	}
+}
+
+bool
+has_data(thread_id thread)
+{
+	auto rec = Threads().Lookup(thread);
+	if (!rec)
+		rec = AdoptTid(thread, thread == gettid());
+	if (!rec || rec->exited.load(std::memory_order_acquire))
+		return false;
+	std::lock_guard<std::mutex> lock(rec->mailMu);
+	return rec->mailFull;
+}
+
+status_t
+kill_team(team_id team)
+{
+	if (team <= 0)
+		return B_BAD_TEAM_ID;
+	if (team == getpid()) {
+		int fd = static_cast<int>(syscall(SYS_pidfd_open, team, 0));
+		if (fd >= 0) {
+			syscall(SYS_pidfd_send_signal, fd, SIGKILL, nullptr, 0);
+			close(fd);
+		}
+		raise(SIGKILL);
+		_exit(128 + SIGKILL);
+	}
+
+	int fd = static_cast<int>(syscall(SYS_pidfd_open, team, 0));
+	if (fd < 0) {
+		if (errno == ESRCH || errno == EINVAL)
+			return B_BAD_TEAM_ID;
+		return B_FROM_POSIX_ERROR(errno);
+	}
+	int rc = static_cast<int>(syscall(SYS_pidfd_send_signal, fd, SIGKILL,
+		nullptr, 0));
+	int err = errno;
+	close(fd);
+	if (rc < 0) {
+		if (err == ESRCH)
+			return B_BAD_TEAM_ID;
+		return B_FROM_POSIX_ERROR(err);
+	}
+	return B_OK;
+}
+
+status_t
+_get_team_info(team_id id, team_info* info, size_t size)
+{
+	if (info == nullptr || size != sizeof(team_info))
+		return B_BAD_VALUE;
+	if (id == B_CURRENT_TEAM)
+		id = getpid();
+	if (id <= 0 || !TeamExists(id))
+		return B_BAD_TEAM_ID;
+
+	std::string stat;
+	std::string status;
+	std::string cmdline;
+	if (!ReadFile("/proc/" + std::to_string(id) + "/stat", &stat))
+		return B_BAD_TEAM_ID;
+	ReadFile("/proc/" + std::to_string(id) + "/status", &status);
+	ReadFile("/proc/" + std::to_string(id) + "/cmdline", &cmdline);
+
+	std::string state;
+	std::vector<unsigned long long> nums;
+	if (!StatNumbers(stat, &nums, &state) || nums.size() < 19)
+		return B_BAD_TEAM_ID;
+
+	memset(info, 0, sizeof(*info));
+	info->team = id;
+	info->debugger_nub_thread = -1;
+	info->debugger_nub_port = -1;
+	info->parent = static_cast<team_id>(nums[0]);
+	info->group_id = static_cast<pid_t>(nums[1]);
+	info->session_id = static_cast<pid_t>(nums[2]);
+	info->start_time = TicksToMicros(nums[18]);
+	snprintf(info->name, sizeof(info->name), "%s", CommOf(stat).c_str());
+
+	info->argc = 0;
+	std::string args;
+	for (size_t i = 0; i < cmdline.size();) {
+		if (cmdline[i] == '\0') {
+			i++;
+			continue;
+		}
+		if (info->argc > 0)
+			args.push_back(' ');
+		while (i < cmdline.size() && cmdline[i] != '\0')
+			args.push_back(cmdline[i++]);
+		info->argc++;
+	}
+	snprintf(info->args, sizeof(info->args), "%s", args.c_str());
+
+	auto field = status.find("Threads:");
+	if (field != std::string::npos)
+		info->thread_count = atoi(status.c_str() + field + strlen("Threads:"));
+
+	field = status.find("Uid:");
+	if (field != std::string::npos) {
+		unsigned real = 0;
+		unsigned effective = 0;
+		sscanf(status.c_str() + field + 4, "%u %u", &real, &effective);
+		info->real_uid = real;
+		info->uid = effective;
+	}
+	field = status.find("Gid:");
+	if (field != std::string::npos) {
+		unsigned real = 0;
+		unsigned effective = 0;
+		sscanf(status.c_str() + field + 4, "%u %u", &real, &effective);
+		info->real_gid = real;
+		info->gid = effective;
+	}
+
+	std::string maps;
+	if (ReadFile("/proc/" + std::to_string(id) + "/maps", &maps)) {
+		std::istringstream lines(maps);
+		std::string line;
+		while (std::getline(lines, line)) {
+			if (line.empty())
+				continue;
+			info->area_count++;
+			if (line.find(" r-x") != std::string::npos
+				|| line.find(" rwx") != std::string::npos) {
+				if (line.find('/') != std::string::npos)
+					info->image_count++;
+			}
+		}
+	}
+	return B_OK;
+}
+
+status_t
+_get_next_team_info(int32* cookie, team_info* info, size_t size)
+{
+	if (cookie == nullptr || info == nullptr || size != sizeof(team_info))
+		return B_BAD_VALUE;
+
+	team_id next = INT32_MAX;
+	bool found = false;
+	status_t scan = ForEachDirName("/proc", [&](const char* name) {
+		if (name[0] < '0' || name[0] > '9')
+			return;
+		long pid = strtol(name, nullptr, 10);
+		if (pid <= *cookie || pid > INT32_MAX)
+			return;
+		if (static_cast<team_id>(pid) < next) {
+			next = static_cast<team_id>(pid);
+			found = true;
+		}
+	});
+	if (scan != B_OK)
+		return scan;
+	if (!found)
+		return B_BAD_TEAM_ID;
+	*cookie = next;
+	return _get_team_info(next, info, size);
+}
+
+int
+send_signal(thread_id threadID, unsigned int signal)
+{
+	if (threadID <= 0)
+		return B_BAD_THREAD_ID;
+	if (syscall(SYS_tgkill, getpid(), threadID, signal) < 0) {
+		if (errno == ESRCH)
+			return B_BAD_THREAD_ID;
+		return B_FROM_POSIX_ERROR(errno);
+	}
+	return B_OK;
+}
+
+// Child side of load_image. Only async-signal-safe calls run here.
+[[noreturn]] static void
+ExecSuspended(int resumeRead, int statusWrite, const char* path,
+	char* const* argv, char* const* envp)
+{
+	char byte = 0;
+	for (;;) {
+		ssize_t n = read(resumeRead, &byte, 1);
+		if (n == 1)
+			break;
+		if (n == 0 || errno != EINTR)
+			_exit(127);
+	}
+	close(resumeRead);
+	execve(path, argv, envp);
+	int err = errno;
+	const char* cursor = reinterpret_cast<const char*>(&err);
+	size_t left = sizeof(err);
+	while (left > 0) {
+		ssize_t n = write(statusWrite, cursor, left);
+		if (n < 0) {
+			if (errno == EINTR)
+				continue;
+			break;
+		}
+		cursor += n;
+		left -= static_cast<size_t>(n);
+	}
+	_exit(127);
+}
+
+thread_id
+load_image(int32 argc, const char** argv, const char** env)
+{
+	if (argc < 1 || argv == nullptr || argv[0] == nullptr || argv[0][0] == '\0'
+		|| env == nullptr) {
+		return B_BAD_VALUE;
+	}
+	for (int32 i = 0; i < argc; i++) {
+		if (argv[i] == nullptr)
+			return B_BAD_VALUE;
+	}
+
+	if (access(argv[0], X_OK) != 0)
+		return B_FROM_POSIX_ERROR(errno);
+
+	try {
+		std::vector<std::string> argStore(static_cast<size_t>(argc));
+		std::vector<char*> argPtrs(static_cast<size_t>(argc) + 1);
+		for (int32 i = 0; i < argc; i++) {
+			argStore[static_cast<size_t>(i)] = argv[i];
+			argPtrs[static_cast<size_t>(i)] =
+				argStore[static_cast<size_t>(i)].data();
+		}
+		argPtrs[static_cast<size_t>(argc)] = nullptr;
+
+		std::vector<std::string> envStore;
+		for (int32 i = 0; env[i] != nullptr; i++)
+			envStore.emplace_back(env[i]);
+		std::vector<char*> envPtrs(envStore.size() + 1);
+		for (size_t i = 0; i < envStore.size(); i++)
+			envPtrs[i] = envStore[i].data();
+		envPtrs[envStore.size()] = nullptr;
+
+		int resumePipe[2] = {-1, -1};
+		int statusPipe[2] = {-1, -1};
+		if (pipe2(resumePipe, O_CLOEXEC) != 0)
+			return B_FROM_POSIX_ERROR(errno);
+		if (pipe2(statusPipe, O_CLOEXEC) != 0) {
+			int err = errno;
+			close(resumePipe[0]);
+			close(resumePipe[1]);
+			return B_FROM_POSIX_ERROR(err);
+		}
+
+		pid_t pid = fork();
+		if (pid < 0) {
+			int err = errno;
+			close(resumePipe[0]);
+			close(resumePipe[1]);
+			close(statusPipe[0]);
+			close(statusPipe[1]);
+			return B_FROM_POSIX_ERROR(err);
+		}
+		if (pid == 0) {
+			close(resumePipe[1]);
+			close(statusPipe[0]);
+			ExecSuspended(resumePipe[0], statusPipe[1], argPtrs[0],
+				argPtrs.data(), envPtrs.data());
+		}
+
+		close(resumePipe[0]);
+		close(statusPipe[1]);
+		int pidfd = static_cast<int>(syscall(SYS_pidfd_open, pid, 0));
+		if (pidfd < 0) {
+			int err = errno;
+			close(resumePipe[1]);
+			close(statusPipe[0]);
+			kill(pid, SIGKILL);
+			waitpid(pid, nullptr, 0);
+			return B_FROM_POSIX_ERROR(err);
+		}
+
+		auto image = std::make_shared<LoadedImage>();
+		image->pid = pid;
+		image->resumeWrite = resumePipe[1];
+		image->statusRead = statusPipe[0];
+		image->pidfd = pidfd;
+		if (!Images().AddWithId(pid, image)) {
+			kill(pid, SIGKILL);
+			waitpid(pid, nullptr, 0);
+			return B_NO_MORE_TEAMS;
+		}
+		return pid;
+	} catch (const std::bad_alloc&) {
+		return B_NO_MEMORY;
+	}
+}

@@ -1,0 +1,430 @@
+#include <OS.h>
+#include <image.h>
+
+#include <pthread.h>
+#include <signal.h>
+#include <sys/syscall.h>
+#include <unistd.h>
+#include <sys/wait.h>
+
+#include <atomic>
+#include <chrono>
+#include <cstdio>
+#include <cstring>
+#include <string>
+#include <thread>
+#include <vector>
+
+#include <gtest/gtest.h>
+
+extern char** environ;
+
+namespace {
+
+struct Alarm {
+	explicit Alarm(unsigned seconds) { alarm(seconds); }
+	~Alarm() { alarm(0); }
+};
+
+pid_t
+Tid()
+{
+	return static_cast<pid_t>(syscall(SYS_gettid));
+}
+
+status_t
+ReturnCode(void* data)
+{
+	return static_cast<status_t>(reinterpret_cast<intptr_t>(data));
+}
+
+status_t
+RenameVisible(void* data)
+{
+	auto* name = static_cast<std::string*>(data);
+	thread_info info;
+	if (get_thread_info(find_thread(nullptr), &info) != B_OK)
+		return B_ERROR;
+	*name = info.name;
+	return B_OK;
+}
+
+status_t
+SelfSuspend(void* gate)
+{
+	auto* phase = static_cast<std::atomic<int>*>(gate);
+	phase->store(1);
+	status_t status = suspend_thread(find_thread(nullptr));
+	phase->store(2);
+	return status;
+}
+
+status_t
+KillSelf(void*)
+{
+	return kill_thread(find_thread(nullptr));
+}
+
+status_t
+BlockOnSem(void* data)
+{
+	return acquire_sem(*static_cast<sem_id*>(data));
+}
+
+status_t
+CountExit(void* data)
+{
+	static_cast<std::atomic<int>*>(data)->fetch_add(1);
+	return B_OK;
+}
+
+status_t
+HoldUntilFlag(void* data)
+{
+	while (static_cast<std::atomic<int>*>(data)->load() == 0)
+		std::this_thread::yield();
+	return B_OK;
+}
+
+status_t
+SleepForever(void*)
+{
+	for (;;)
+		std::this_thread::sleep_for(std::chrono::seconds(30));
+	return B_OK;
+}
+
+status_t
+TakeTwo(void* data)
+{
+	auto* phase = static_cast<std::atomic<int>*>(data);
+	while (phase->load() < 1)
+		std::this_thread::yield();
+	receive_data(nullptr, nullptr, 0);
+	phase->store(2);
+	while (phase->load() < 3)
+		std::this_thread::yield();
+	receive_data(nullptr, nullptr, 0);
+	return B_OK;
+}
+
+status_t
+ReceiveOne(void* data)
+{
+	auto* out = static_cast<int32*>(data);
+	thread_id from = -1;
+	char buf[8] = {};
+	int32 code = receive_data(&from, buf, sizeof(buf));
+	if (code < 0 && code != -5)
+		return code;
+	*out = code;
+	return from > 0 ? B_OK : B_ERROR;
+}
+
+}  // namespace
+
+TEST(L2_Thread, FindMainAndPriorityRoundTrip)
+{
+	thread_id self = find_thread(nullptr);
+	EXPECT_EQ(self, Tid());
+
+	thread_info info;
+	ASSERT_EQ(get_thread_info(self, &info), B_OK);
+	EXPECT_EQ(info.thread, self);
+	EXPECT_EQ(info.team, getpid());
+
+	const int32 first = B_URGENT_DISPLAY_PRIORITY;
+	int32 previous = set_thread_priority(self, first);
+	EXPECT_EQ(previous, B_NORMAL_PRIORITY);
+	previous = set_thread_priority(self, B_DISPLAY_PRIORITY);
+	EXPECT_EQ(previous, first);
+	ASSERT_EQ(get_thread_info(self, &info), B_OK);
+	EXPECT_EQ(info.priority, B_DISPLAY_PRIORITY);
+
+	previous = set_thread_priority(self, B_REAL_TIME_DISPLAY_PRIORITY);
+	EXPECT_EQ(previous, B_DISPLAY_PRIORITY);
+	ASSERT_EQ(get_thread_info(self, &info), B_OK);
+	EXPECT_EQ(info.priority, B_REAL_TIME_DISPLAY_PRIORITY);
+
+	set_thread_priority(self, B_NORMAL_PRIORITY);
+}
+
+TEST(L2_Thread, SpawnRenameResumeWait1000)
+{
+	Alarm alarm(30);
+	for (int i = 0; i < 1000; i++) {
+		thread_id id = spawn_thread(ReturnCode, "brief", B_LOW_PRIORITY,
+			reinterpret_cast<void*>(intptr_t{42}));
+		ASSERT_GT(id, 0) << i;
+		char name[64];
+		snprintf(name, sizeof(name), "renku-loop-name-%04d-extended", i);
+		ASSERT_EQ(rename_thread(id, name), B_OK);
+		ASSERT_EQ(find_thread(name), id);
+		ASSERT_EQ(resume_thread(id), B_OK);
+		status_t status = -1;
+		ASSERT_EQ(wait_for_thread(id, &status), B_OK);
+		ASSERT_EQ(status, 42);
+		EXPECT_EQ(find_thread(name), B_NAME_NOT_FOUND);
+	}
+}
+
+TEST(L2_Thread, WaitResumesSuspendedThread)
+{
+	thread_id id = spawn_thread(ReturnCode, "still-suspended", B_NORMAL_PRIORITY,
+		reinterpret_cast<void*>(intptr_t{7}));
+	ASSERT_GT(id, 0);
+	thread_info info;
+	ASSERT_EQ(get_thread_info(id, &info), B_OK);
+	EXPECT_EQ(info.state, B_THREAD_SUSPENDED);
+
+	status_t status = -1;
+	ASSERT_EQ(wait_for_thread(id, &status), B_OK);
+	EXPECT_EQ(status, 7);
+	EXPECT_EQ(wait_for_thread(id, &status), B_BAD_THREAD_ID);
+}
+
+TEST(L2_Thread, ResumeRunningIsBadState)
+{
+	std::atomic<int> release{0};
+	thread_id id = spawn_thread(HoldUntilFlag, "hold", B_NORMAL_PRIORITY,
+		&release);
+	ASSERT_GT(id, 0);
+	ASSERT_EQ(resume_thread(id), B_OK);
+	EXPECT_EQ(resume_thread(id), B_BAD_THREAD_STATE);
+	release.store(1);
+	status_t status = -1;
+	ASSERT_EQ(wait_for_thread(id, &status), B_OK);
+	EXPECT_EQ(resume_thread(id), B_BAD_THREAD_ID);
+}
+
+TEST(L2_Thread, SuspendSelfAndOther)
+{
+	std::atomic<int> phase{0};
+	thread_id id = spawn_thread(SelfSuspend, "self-suspend", B_NORMAL_PRIORITY,
+		&phase);
+	ASSERT_GT(id, 0);
+	ASSERT_EQ(resume_thread(id), B_OK);
+	while (phase.load() == 0)
+		std::this_thread::yield();
+
+	thread_info info;
+	for (int i = 0; i < 1000 && phase.load() == 1; i++) {
+		if (get_thread_info(id, &info) == B_OK && info.state == B_THREAD_SUSPENDED)
+			break;
+		std::this_thread::sleep_for(std::chrono::milliseconds(1));
+	}
+	ASSERT_EQ(get_thread_info(id, &info), B_OK);
+	EXPECT_EQ(info.state, B_THREAD_SUSPENDED);
+	EXPECT_EQ(suspend_thread(id), B_NOT_SUPPORTED);
+	ASSERT_EQ(resume_thread(id), B_OK);
+	status_t status = -1;
+	ASSERT_EQ(wait_for_thread(id, &status), B_OK);
+	EXPECT_EQ(status, B_OK);
+	EXPECT_EQ(phase.load(), 2);
+}
+
+TEST(L2_Thread, FullNameAndKernelComm)
+{
+	const char* full = "abcdefghijklmnopqrstuvwxyz0123456789";
+	std::string seen;
+	thread_id id = spawn_thread(RenameVisible, "x", B_NORMAL_PRIORITY, &seen);
+	ASSERT_GT(id, 0);
+	ASSERT_EQ(rename_thread(id, full), B_OK);
+	ASSERT_EQ(resume_thread(id), B_OK);
+	status_t status = -1;
+	ASSERT_EQ(wait_for_thread(id, &status), B_OK);
+	EXPECT_EQ(status, B_OK);
+	EXPECT_EQ(seen, std::string(full).substr(0, B_OS_NAME_LENGTH - 1));
+
+	thread_id id2 = spawn_thread(SleepForever, "comm", B_NORMAL_PRIORITY,
+		nullptr);
+	ASSERT_GT(id2, 0);
+	ASSERT_EQ(rename_thread(id2, full), B_OK);
+	std::string path = "/proc/self/task/" + std::to_string(id2) + "/comm";
+	FILE* file = fopen(path.c_str(), "re");
+	ASSERT_NE(file, nullptr);
+	char comm[64] = {};
+	ASSERT_NE(fgets(comm, sizeof(comm), file), nullptr);
+	fclose(file);
+	comm[strcspn(comm, "\n")] = '\0';
+	EXPECT_EQ(std::string(comm), std::string(full).substr(0, 15));
+	ASSERT_EQ(find_thread(full), id2);
+	kill_thread(id2);
+	wait_for_thread(id2, &status);
+}
+
+TEST(L2_Thread, KillWakesWaiterAndKillSelf)
+{
+	Alarm alarm(5);
+	sem_id sem = create_sem(0, "kill-block");
+	ASSERT_GT(sem, 0);
+	thread_id id = spawn_thread(BlockOnSem, "victim", B_NORMAL_PRIORITY, &sem);
+	ASSERT_GT(id, 0);
+	ASSERT_EQ(resume_thread(id), B_OK);
+	int32 count = 0;
+	for (int i = 0; i < 1000 && count != -1; i++) {
+		get_sem_count(sem, &count);
+		std::this_thread::yield();
+	}
+	ASSERT_EQ(count, -1);
+	ASSERT_EQ(kill_thread(id), B_OK);
+	status_t status = 0;
+	ASSERT_EQ(wait_for_thread(id, &status), B_OK);
+	EXPECT_EQ(status, B_INTERRUPTED);
+	EXPECT_EQ(wait_for_thread(id, &status), B_BAD_THREAD_ID);
+	delete_sem(sem);
+
+	thread_id self = spawn_thread(KillSelf, "suicide", B_NORMAL_PRIORITY, nullptr);
+	ASSERT_GT(self, 0);
+	ASSERT_EQ(resume_thread(self), B_OK);
+	ASSERT_EQ(wait_for_thread(self, &status), B_OK);
+	EXPECT_EQ(status, B_INTERRUPTED);
+}
+
+TEST(L2_Thread, Mailbox)
+{
+	int32 code = 0;
+	thread_id id = spawn_thread(ReceiveOne, "inbox", B_NORMAL_PRIORITY, &code);
+	ASSERT_GT(id, 0);
+	const char payload[] = "hi";
+	ASSERT_EQ(send_data(id, -5, payload, sizeof(payload)), B_OK);
+	EXPECT_TRUE(has_data(id));
+	status_t status = -1;
+	ASSERT_EQ(resume_thread(id), B_OK);
+	ASSERT_EQ(wait_for_thread(id, &status), B_OK);
+	EXPECT_EQ(status, B_OK);
+	EXPECT_EQ(code, -5);
+	EXPECT_FALSE(has_data(-1));
+	EXPECT_EQ(send_data(-1, 1, payload, 1), B_BAD_THREAD_ID);
+}
+
+TEST(L2_Thread, SenderBlocksUntilReceive)
+{
+	Alarm alarm(5);
+	std::atomic<int> phase{0};
+	thread_id id = spawn_thread(TakeTwo, "slot", B_NORMAL_PRIORITY, &phase);
+	ASSERT_GT(id, 0);
+	ASSERT_EQ(resume_thread(id), B_OK);
+	ASSERT_EQ(send_data(id, 1, nullptr, 0), B_OK);
+
+	std::atomic<int> sent{0};
+	std::thread extra([&] {
+		ASSERT_EQ(send_data(id, 2, nullptr, 0), B_OK);
+		sent.store(1);
+	});
+	std::this_thread::sleep_for(std::chrono::milliseconds(50));
+	EXPECT_EQ(sent.load(), 0);
+	phase.store(1);
+	while (phase.load() < 2)
+		std::this_thread::yield();
+	extra.join();
+	EXPECT_EQ(sent.load(), 1);
+	phase.store(3);
+	status_t status = -1;
+	ASSERT_EQ(wait_for_thread(id, &status), B_OK);
+}
+
+TEST(L2_Thread, EnumerateAndSignal)
+{
+	thread_id self = find_thread(nullptr);
+	int32 cookie = 0;
+	bool saw = false;
+	for (;;) {
+		thread_info info;
+		status_t status = get_next_thread_info(B_CURRENT_TEAM, &cookie, &info);
+		if (status != B_OK)
+			break;
+		if (info.thread == self)
+			saw = true;
+	}
+	EXPECT_TRUE(saw);
+	EXPECT_EQ(send_signal(self, 0), B_OK);
+	EXPECT_EQ(send_signal(-4, 0), B_BAD_THREAD_ID);
+	EXPECT_EQ(wait_for_thread(self, nullptr), B_FROM_POSIX_ERROR(EDEADLK));
+}
+
+TEST(L2_Thread, FireAndForgetIsCapped)
+{
+	Alarm alarm(20);
+	constexpr int kSpawn = 300;
+	std::atomic<int> done{0};
+	std::vector<thread_id> ids;
+	ids.reserve(kSpawn);
+	for (int i = 0; i < kSpawn; i++) {
+		thread_id id = spawn_thread(CountExit, "ff", B_NORMAL_PRIORITY, &done);
+		ASSERT_GT(id, 0);
+		ASSERT_EQ(resume_thread(id), B_OK);
+		ids.push_back(id);
+	}
+	while (done.load() < kSpawn)
+		std::this_thread::yield();
+	std::this_thread::sleep_for(std::chrono::milliseconds(100));
+
+	int kept = 0;
+	for (thread_id id : ids) {
+		status_t status = -1;
+		status_t wait = wait_for_thread(id, &status);
+		if (wait == B_OK) {
+			kept++;
+			EXPECT_EQ(status, B_OK);
+		} else {
+			EXPECT_EQ(wait, B_BAD_THREAD_ID);
+		}
+	}
+	EXPECT_EQ(kept, 64);
+}
+
+TEST(L2_Thread, TeamInfoKillAndLoadImage)
+{
+	team_info team;
+	ASSERT_EQ(get_team_info(B_CURRENT_TEAM, &team), B_OK);
+	EXPECT_EQ(team.team, getpid());
+	EXPECT_GT(team.thread_count, 0);
+	EXPECT_GT(team.argc, 0);
+
+	int32 cookie = 0;
+	bool sawSelf = false;
+	for (;;) {
+		team_info info;
+		status_t status = get_next_team_info(&cookie, &info);
+		if (status != B_OK) {
+			EXPECT_EQ(status, B_BAD_TEAM_ID);
+			break;
+		}
+		if (info.team == getpid())
+			sawSelf = true;
+	}
+	EXPECT_TRUE(sawSelf);
+
+	EXPECT_EQ(kill_team(0), B_BAD_TEAM_ID);
+	EXPECT_EQ(kill_team(-3), B_BAD_TEAM_ID);
+	pid_t child = fork();
+	ASSERT_GE(child, 0);
+	if (child == 0)
+		_exit(0);
+	int wstatus = 0;
+	ASSERT_EQ(waitpid(child, &wstatus, 0), child);
+	EXPECT_EQ(kill_team(child), B_BAD_TEAM_ID);
+
+	const char* yes[] = {"/bin/true", nullptr};
+	thread_id image = load_image(1, yes, const_cast<const char**>(environ));
+	ASSERT_GT(image, 0);
+	EXPECT_EQ(resume_thread(image), B_OK);
+	EXPECT_EQ(resume_thread(image), B_BAD_THREAD_STATE);
+	status_t status = -1;
+	ASSERT_EQ(wait_for_thread(image, &status), B_OK);
+	EXPECT_EQ(status, 0);
+
+	const char* no[] = {"/bin/false", nullptr};
+	image = load_image(1, no, const_cast<const char**>(environ));
+	ASSERT_GT(image, 0);
+	status = -1;
+	ASSERT_EQ(wait_for_thread(image, &status), B_OK);
+	EXPECT_EQ(status, 1);
+
+	const char* missing[] = {"/no/such/renku-executable", nullptr};
+	thread_id bad = load_image(1, missing, const_cast<const char**>(environ));
+	EXPECT_LT(bad, 0);
+
+	EXPECT_EQ(load_image(0, yes, const_cast<const char**>(environ)), B_BAD_VALUE);
+}
