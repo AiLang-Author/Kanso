@@ -192,3 +192,13 @@ build the library or application they belong to: `libmedia.rdef`,
 `libtextencoding.rdef` (text encoding is folded into `libtranslation`;
 that kit does not open its own resources), `libmail.rdef`, the package
 kit rdefs, preference rdefs, and `DeskbarViewIcons.rdef`.
+
+## Deskbar menu_entries
+
+A `directory` value in `menu_entries` may be a `find_directory` constant
+name (`B_USER_DESKBAR_DIRECTORY`) or that name plus a relative suffix
+(`B_USER_DATA_DIRECTORY/deskbar/menu`). `VirtualDirectoryManager` resolves
+it for the user who reads the file. An absolute path is unchanged. A
+token that does not resolve is skipped, so one bad line does not drop
+the rest of the menu. There is one code path. Renku does not write a
+per-user copy of the file at login.

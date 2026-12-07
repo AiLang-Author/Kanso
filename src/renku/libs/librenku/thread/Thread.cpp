@@ -689,6 +689,19 @@ kill_thread(thread_id thread)
 	if (thread == gettid())
 		exit_thread(B_INTERRUPTED);
 
+	// load_image() returns the child pid and keeps it out of the thread
+	// table until resume. A failed launch kills that id.
+	if (auto image = Images().Lookup(thread)) {
+		if (image->pid > 0) {
+			kill(image->pid, SIGKILL);
+			int status = 0;
+			while (waitpid(image->pid, &status, 0) < 0 && errno == EINTR)
+				continue;
+		}
+		Images().Remove(thread);
+		return B_OK;
+	}
+
 	auto rec = Threads().Lookup(thread);
 	if (!rec || rec->exited.load(std::memory_order_acquire))
 		return B_BAD_THREAD_ID;
@@ -870,6 +883,27 @@ _get_thread_info(thread_id id, thread_info* info, size_t size)
 {
 	if (info == nullptr || size != sizeof(thread_info) || id < B_OK)
 		return B_BAD_VALUE;
+	// A loaded image is a new team, not a thread of this one. Launch asks
+	// for its team id before resume_thread() lets it exec.
+	if (auto image = Images().Lookup(id)) {
+		memset(info, 0, sizeof(*info));
+		info->thread = id;
+		info->team = image->pid;
+		info->priority = B_NORMAL_PRIORITY;
+		info->sem = -1;
+		info->state = image->resumed.load(std::memory_order_acquire) != 0
+			? B_THREAD_RUNNING : B_THREAD_SUSPENDED;
+		std::string comm;
+		if (ReadFile("/proc/" + std::to_string(image->pid) + "/comm", &comm)) {
+			while (!comm.empty()
+				&& (comm.back() == '\n' || comm.back() == '\r')) {
+				comm.pop_back();
+			}
+			snprintf(info->name, sizeof(info->name), "%s", comm.c_str());
+		} else
+			snprintf(info->name, sizeof(info->name), "image");
+		return B_OK;
+	}
 	auto rec = Threads().Lookup(id);
 	if (!rec)
 		rec = AdoptTid(id, id == gettid());

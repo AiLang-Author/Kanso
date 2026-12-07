@@ -1,6 +1,6 @@
 # Haiku command-line tools that Renku ships in /usr/bin.
 # resattr and mimeset build the MIME database at boot
-# (scripts/renku-mimedb.sh, run by AOS Init).
+# (scripts/renku-bootattrs.sh, run by AOS Init).
 if(NOT RENKU_LINK_PROGRAMS)
 	return()
 endif()

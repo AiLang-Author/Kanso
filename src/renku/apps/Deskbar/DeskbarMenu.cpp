@@ -422,11 +422,8 @@ TDeskbarMenu::ScreenLocation()
 BMessenger
 TDeskbarMenu::DefaultTarget()
 {
-	// if Tracker is not available we target the BarApp
-	BMessenger target(kTrackerSignature);
-	if (target.IsValid())
-		return target;
-
+	// Launch here. An entry_ref only resolves in a process that has already
+	// opened that directory, and Tracker has not opened the menu directories.
 	return BMessenger(be_app);
 }
 

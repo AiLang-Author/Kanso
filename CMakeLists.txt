@@ -158,6 +158,7 @@ if(RENKU_BUILD_KITS AND TARGET renku_be)
     add_subdirectory(src/renku/bin)
     if(RENKU_RC)
         add_subdirectory(src/renku/data/mime_db)
+        add_subdirectory(src/renku/data/directory_attrs)
     endif()
 endif()
 

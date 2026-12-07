@@ -1,5 +1,5 @@
 # Haiku's system MIME types (src/data/mime_db upstream). Each rdef compiles to
-# a resource file; scripts/renku-mimedb.sh turns those into the attribute
+# a resource file; scripts/renku-bootattrs.sh turns those into the attribute
 # database at boot (xattrs don't survive staging or buildroot's rsync).
 #   <super>.super        -> mime_db-rsrc/<super>.rsrc
 #   <super>/<subtype>    -> mime_db-rsrc/<super>/<subtype>.rsrc

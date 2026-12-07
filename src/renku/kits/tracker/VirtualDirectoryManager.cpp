@@ -9,12 +9,16 @@
 
 #include "VirtualDirectoryManager.h"
 
+#include <cstring>
 #include <errno.h>
 
 #include <new>
 
 #include <Directory.h>
 #include <File.h>
+#include <FindDirectory.h>
+#include <Path.h>
+#include <String.h>
 #include <StringList.h>
 
 #include <AutoDeleter.h>
@@ -32,6 +36,180 @@ namespace BPrivate {
 static const size_t kMaxVirtualDirectoryFileSize = 10 * 1024;
 static const char* const kTemporaryDefinitionFileBaseDirectoryPath
 	= "/tmp/tracker/virtual-directories";
+
+
+// menu_entries may name a find_directory constant, or that name plus a
+// relative suffix. Resolved for the user who reads the file. An absolute
+// path is kept as written.
+struct DirectoryWhichName {
+	const char* name;
+	directory_which which;
+};
+
+#define DIR_WHICH(name) { #name, name }
+
+static const DirectoryWhichName kDirectoryWhichNames[] = {
+	DIR_WHICH(B_DESKTOP_DIRECTORY),
+	DIR_WHICH(B_TRASH_DIRECTORY),
+	DIR_WHICH(B_SYSTEM_DIRECTORY),
+	DIR_WHICH(B_SYSTEM_ADDONS_DIRECTORY),
+	DIR_WHICH(B_SYSTEM_BOOT_DIRECTORY),
+	DIR_WHICH(B_SYSTEM_FONTS_DIRECTORY),
+	DIR_WHICH(B_SYSTEM_LIB_DIRECTORY),
+	DIR_WHICH(B_SYSTEM_SERVERS_DIRECTORY),
+	DIR_WHICH(B_SYSTEM_APPS_DIRECTORY),
+	DIR_WHICH(B_SYSTEM_BIN_DIRECTORY),
+	DIR_WHICH(B_SYSTEM_DOCUMENTATION_DIRECTORY),
+	DIR_WHICH(B_SYSTEM_PREFERENCES_DIRECTORY),
+	DIR_WHICH(B_SYSTEM_TRANSLATORS_DIRECTORY),
+	DIR_WHICH(B_SYSTEM_MEDIA_NODES_DIRECTORY),
+	DIR_WHICH(B_SYSTEM_SOUNDS_DIRECTORY),
+	DIR_WHICH(B_SYSTEM_DATA_DIRECTORY),
+	DIR_WHICH(B_SYSTEM_DEVELOP_DIRECTORY),
+	DIR_WHICH(B_SYSTEM_PACKAGES_DIRECTORY),
+	DIR_WHICH(B_SYSTEM_HEADERS_DIRECTORY),
+	DIR_WHICH(B_SYSTEM_DESKBAR_DIRECTORY),
+	DIR_WHICH(B_SYSTEM_ETC_DIRECTORY),
+	DIR_WHICH(B_SYSTEM_SETTINGS_DIRECTORY),
+	DIR_WHICH(B_SYSTEM_LOG_DIRECTORY),
+	DIR_WHICH(B_SYSTEM_SPOOL_DIRECTORY),
+	DIR_WHICH(B_SYSTEM_TEMP_DIRECTORY),
+	DIR_WHICH(B_SYSTEM_VAR_DIRECTORY),
+	DIR_WHICH(B_SYSTEM_CACHE_DIRECTORY),
+	DIR_WHICH(B_SYSTEM_NONPACKAGED_DIRECTORY),
+	DIR_WHICH(B_SYSTEM_NONPACKAGED_ADDONS_DIRECTORY),
+	DIR_WHICH(B_SYSTEM_NONPACKAGED_TRANSLATORS_DIRECTORY),
+	DIR_WHICH(B_SYSTEM_NONPACKAGED_MEDIA_NODES_DIRECTORY),
+	DIR_WHICH(B_SYSTEM_NONPACKAGED_BIN_DIRECTORY),
+	DIR_WHICH(B_SYSTEM_NONPACKAGED_DATA_DIRECTORY),
+	DIR_WHICH(B_SYSTEM_NONPACKAGED_FONTS_DIRECTORY),
+	DIR_WHICH(B_SYSTEM_NONPACKAGED_SOUNDS_DIRECTORY),
+	DIR_WHICH(B_SYSTEM_NONPACKAGED_DOCUMENTATION_DIRECTORY),
+	DIR_WHICH(B_SYSTEM_NONPACKAGED_LIB_DIRECTORY),
+	DIR_WHICH(B_SYSTEM_NONPACKAGED_HEADERS_DIRECTORY),
+	DIR_WHICH(B_SYSTEM_NONPACKAGED_DEVELOP_DIRECTORY),
+	DIR_WHICH(B_USER_DIRECTORY),
+	DIR_WHICH(B_USER_CONFIG_DIRECTORY),
+	DIR_WHICH(B_USER_ADDONS_DIRECTORY),
+	DIR_WHICH(B_USER_BOOT_DIRECTORY),
+	DIR_WHICH(B_USER_FONTS_DIRECTORY),
+	DIR_WHICH(B_USER_LIB_DIRECTORY),
+	DIR_WHICH(B_USER_SETTINGS_DIRECTORY),
+	DIR_WHICH(B_USER_DESKBAR_DIRECTORY),
+	DIR_WHICH(B_USER_PRINTERS_DIRECTORY),
+	DIR_WHICH(B_USER_TRANSLATORS_DIRECTORY),
+	DIR_WHICH(B_USER_MEDIA_NODES_DIRECTORY),
+	DIR_WHICH(B_USER_SOUNDS_DIRECTORY),
+	DIR_WHICH(B_USER_DATA_DIRECTORY),
+	DIR_WHICH(B_USER_CACHE_DIRECTORY),
+	DIR_WHICH(B_USER_PACKAGES_DIRECTORY),
+	DIR_WHICH(B_USER_HEADERS_DIRECTORY),
+	DIR_WHICH(B_USER_NONPACKAGED_DIRECTORY),
+	DIR_WHICH(B_USER_NONPACKAGED_ADDONS_DIRECTORY),
+	DIR_WHICH(B_USER_NONPACKAGED_TRANSLATORS_DIRECTORY),
+	DIR_WHICH(B_USER_NONPACKAGED_MEDIA_NODES_DIRECTORY),
+	DIR_WHICH(B_USER_NONPACKAGED_BIN_DIRECTORY),
+	DIR_WHICH(B_USER_NONPACKAGED_DATA_DIRECTORY),
+	DIR_WHICH(B_USER_NONPACKAGED_FONTS_DIRECTORY),
+	DIR_WHICH(B_USER_NONPACKAGED_SOUNDS_DIRECTORY),
+	DIR_WHICH(B_USER_NONPACKAGED_DOCUMENTATION_DIRECTORY),
+	DIR_WHICH(B_USER_NONPACKAGED_LIB_DIRECTORY),
+	DIR_WHICH(B_USER_NONPACKAGED_HEADERS_DIRECTORY),
+	DIR_WHICH(B_USER_NONPACKAGED_DEVELOP_DIRECTORY),
+	DIR_WHICH(B_USER_DEVELOP_DIRECTORY),
+	DIR_WHICH(B_USER_DOCUMENTATION_DIRECTORY),
+	DIR_WHICH(B_USER_SERVERS_DIRECTORY),
+	DIR_WHICH(B_USER_APPS_DIRECTORY),
+	DIR_WHICH(B_USER_BIN_DIRECTORY),
+	DIR_WHICH(B_USER_PREFERENCES_DIRECTORY),
+	DIR_WHICH(B_USER_ETC_DIRECTORY),
+	DIR_WHICH(B_USER_LOG_DIRECTORY),
+	DIR_WHICH(B_USER_SPOOL_DIRECTORY),
+	DIR_WHICH(B_USER_VAR_DIRECTORY),
+	DIR_WHICH(B_APPS_DIRECTORY),
+	DIR_WHICH(B_PREFERENCES_DIRECTORY),
+	DIR_WHICH(B_UTILITIES_DIRECTORY),
+	DIR_WHICH(B_PACKAGE_LINKS_DIRECTORY),
+	DIR_WHICH(B_BEOS_DIRECTORY),
+	DIR_WHICH(B_BEOS_SYSTEM_DIRECTORY),
+	DIR_WHICH(B_BEOS_ADDONS_DIRECTORY),
+	DIR_WHICH(B_BEOS_BOOT_DIRECTORY),
+	DIR_WHICH(B_BEOS_FONTS_DIRECTORY),
+	DIR_WHICH(B_BEOS_LIB_DIRECTORY),
+	DIR_WHICH(B_BEOS_SERVERS_DIRECTORY),
+	DIR_WHICH(B_BEOS_APPS_DIRECTORY),
+	DIR_WHICH(B_BEOS_BIN_DIRECTORY),
+	DIR_WHICH(B_BEOS_ETC_DIRECTORY),
+	DIR_WHICH(B_BEOS_DOCUMENTATION_DIRECTORY),
+	DIR_WHICH(B_BEOS_PREFERENCES_DIRECTORY),
+	DIR_WHICH(B_BEOS_TRANSLATORS_DIRECTORY),
+	DIR_WHICH(B_BEOS_MEDIA_NODES_DIRECTORY),
+	DIR_WHICH(B_BEOS_SOUNDS_DIRECTORY),
+};
+
+#undef DIR_WHICH
+
+static status_t
+directory_which_from_name(const char* name, directory_which& which)
+{
+	if (name == NULL || name[0] == '\0')
+		return B_BAD_VALUE;
+
+	size_t count = sizeof(kDirectoryWhichNames) / sizeof(kDirectoryWhichNames[0]);
+	for (size_t i = 0; i < count; i++) {
+		if (strcmp(kDirectoryWhichNames[i].name, name) == 0) {
+			which = kDirectoryWhichNames[i].which;
+			return B_OK;
+		}
+	}
+	return B_BAD_VALUE;
+}
+
+
+static status_t
+expand_directory_token(const char* token, BString& expanded)
+{
+	if (token == NULL || token[0] == '\0')
+		return B_BAD_VALUE;
+
+	if (token[0] == '/') {
+		expanded.SetTo(token);
+		return expanded.Length() > 0 ? B_OK : B_NO_MEMORY;
+	}
+
+	const char* slash = strchr(token, '/');
+	BString whichName;
+	const char* rest = NULL;
+	if (slash != NULL) {
+		whichName.SetTo(token, static_cast<int32>(slash - token));
+		rest = slash + 1;
+		if (whichName.Length() == 0 || rest[0] == '\0')
+			return B_BAD_VALUE;
+	} else {
+		whichName.SetTo(token);
+		if (whichName.Length() == 0)
+			return B_NO_MEMORY;
+	}
+
+	directory_which which;
+	status_t error = directory_which_from_name(whichName.String(), which);
+	if (error != B_OK)
+		return error;
+
+	BPath path;
+	error = find_directory(which, &path, false);
+	if (error != B_OK)
+		return error;
+
+	if (rest != NULL) {
+		error = path.Append(rest);
+		if (error != B_OK)
+			return error;
+	}
+
+	expanded.SetTo(path.Path());
+	return expanded.Length() > 0 ? B_OK : B_BAD_VALUE;
+}
 
 
 // #pragma mark - VirtualDirectoryManager::Info
@@ -266,8 +444,16 @@ public:
 			= driverSettings.ParameterIterator("directory");
 		while (it.HasNext()) {
 			BDriverParameter parameter = it.Next();
-			for (int32 i = 0; i < parameter.CountValues(); i++)
-				fDirectoryPaths.Add(parameter.ValueAt(i));
+			for (int32 i = 0; i < parameter.CountValues(); i++) {
+				// Skip a token that does not resolve. One bad line must
+				// not drop the rest of the menu.
+				BString expanded;
+				if (expand_directory_token(parameter.ValueAt(i), expanded)
+					!= B_OK) {
+					continue;
+				}
+				fDirectoryPaths.Add(expanded);
+			}
 		}
 
 		// update file time and check whether something has changed

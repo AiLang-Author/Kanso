@@ -33,12 +33,33 @@ for t in renku-fbtest renku-evtest renku-hwdemo; do
 	put "$BUILD/src/renku/tools/$t" "/usr/bin/$t"
 done
 
-# The system MIME types, compiled; Init builds the database from them at boot.
+# Deskbar menu. Links are generated from the binaries just staged.
+DATA=$(cd "$(dirname "$0")/../src/renku/data" && pwd)
+if [ -f "$DATA/deskbar/menu_entries" ]; then
+	install -D -m 0644 "$DATA/deskbar/menu_entries" \
+		"$DEST/usr/share/renku/deskbar/menu_entries"
+fi
+if [ -f "$DATA/deskbar/categories" ]; then
+	"$(dirname "$0")/renku-deskbar-links.sh" "$DEST" \
+		"$DATA/deskbar/categories"
+fi
+
+# MIME types and directory attributes. xattrs are applied at boot.
+need_bootattrs=0
 if [ -d "$BUILD/mime_db-rsrc" ]; then
 	mkdir -p "$DEST/usr/share/renku"
 	rm -rf "$DEST/usr/share/renku/mime_db-src"
-	cp -r "$BUILD/mime_db-rsrc" "$DEST/usr/share/renku/mime_db-src"
-	put "$(dirname "$0")/renku-mimedb.sh" /usr/lib/renku/renku-mimedb
+	cp -a "$BUILD/mime_db-rsrc" "$DEST/usr/share/renku/mime_db-src"
+	need_bootattrs=1
+fi
+if [ -d "$BUILD/directory_attrs-rsrc" ]; then
+	mkdir -p "$DEST/usr/share/renku"
+	rm -rf "$DEST/usr/share/renku/directory_attrs-src"
+	cp -a "$BUILD/directory_attrs-rsrc" "$DEST/usr/share/renku/directory_attrs-src"
+	need_bootattrs=1
+fi
+if [ "$need_bootattrs" -eq 1 ]; then
+	put "$(dirname "$0")/renku-bootattrs.sh" /usr/lib/renku/renku-bootattrs
 fi
 
 put "$BUILD/renku-init" /sbin/init

@@ -38,7 +38,9 @@ All rights reserved.
 
 #include <locale.h>
 #include <strings.h>
+#include <unistd.h>
 
+#include <Alert.h>
 #include <AppFileInfo.h>
 #include <Autolock.h>
 #include <Bitmap.h>
@@ -50,12 +52,14 @@ All rights reserved.
 #include <File.h>
 #include <FindDirectory.h>
 #include <IconUtils.h>
+#include <image.h>
 #include <Locale.h>
 #include <Message.h>
 #include <Messenger.h>
 #include <Mime.h>
 #include <Path.h>
 #include <Roster.h>
+#include <String.h>
 
 #include <DeskbarPrivate.h>
 #include <RosterPrivate.h>
@@ -697,7 +701,9 @@ TBarApp::MessageReceived(BMessage* message)
 		case kShutdownSystem:
 		{
 			bool reboot = (message->what == kRebootSystem);
-			bool confirm;
+			// The Shutdown item sets confirm. Power off and Restart do not.
+			// A missing field means no extra confirm dialog.
+			bool confirm = false;
 			message->FindBool("confirm", &confirm);
 
 			BRoster roster;
@@ -747,12 +753,47 @@ TBarApp::RefsReceived(BMessage* refs)
 {
 	entry_ref ref;
 	for (int32 i = 0; refs->FindRef("refs", i, &ref) == B_OK; i++) {
-		BMessage refsReceived(B_REFS_RECEIVED);
-		refsReceived.AddRef("refs", &ref);
+		// The registrar accepts an entry_ref only when that process has
+		// already opened the parent directory. It has opened /usr/bin (its
+		// own executable) and has not opened the deskbar menu directories.
+		// Follow the link and hand Tracker the binary.
+		entry_ref target;
+		BEntry entry(&ref, true);
+		if (entry.GetRef(&target) != B_OK) {
+			entry.SetTo(&ref, false);
+			target = ref;
+		}
+		if (entry.IsDirectory())
+			continue;
 
-		BEntry entry(&ref);
-		if (!entry.IsDirectory())
-			TrackerLaunch(&refsReceived, false);
+		// BRoster::Launch pre-registers the new team and then transfers a
+		// port to it. set_port_owner() of another team returns
+		// B_NOT_SUPPORTED, so that launch never resumes the image. Start
+		// the binary here. It registers itself, the same way Init starts
+		// this deskbar.
+		extern char** environ;
+		BPath path;
+		status_t error = path.SetTo(&target);
+		thread_id image = -1;
+		if (error == B_OK) {
+			const char* argv[] = { path.Path(), NULL };
+			image = load_image(1, argv, const_cast<const char**>(environ));
+			if (image >= 0)
+				error = resume_thread(image);
+			else
+				error = image;
+		}
+		if (error != B_OK) {
+			if (image >= 0)
+				kill_thread(image);
+			BString text;
+			text.SetToFormat("Could not open \"%s\" (%s).",
+				target.name != NULL ? target.name : ref.name, strerror(error));
+			BAlert* alert = new BAlert("", text.String(), "Cancel",
+				NULL, NULL, B_WIDTH_AS_USUAL, B_WARNING_ALERT);
+			alert->SetFlags(alert->Flags() | B_CLOSE_ON_ESCAPE);
+			alert->Go();
+		}
 	}
 }
 

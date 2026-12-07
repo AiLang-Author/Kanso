@@ -410,6 +410,11 @@ TEST(L2_Thread, TeamInfoKillAndLoadImage)
 	const char* yes[] = {"/bin/true", nullptr};
 	thread_id image = load_image(1, yes, const_cast<const char**>(environ));
 	ASSERT_GT(image, 0);
+	thread_info imageInfo;
+	EXPECT_EQ(get_thread_info(image, &imageInfo), B_OK);
+	EXPECT_EQ(imageInfo.thread, image);
+	EXPECT_EQ(imageInfo.team, image);
+	EXPECT_EQ(imageInfo.state, B_THREAD_SUSPENDED);
 	EXPECT_EQ(resume_thread(image), B_OK);
 	EXPECT_EQ(resume_thread(image), B_BAD_THREAD_STATE);
 	status_t status = -1;

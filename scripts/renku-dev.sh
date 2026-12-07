@@ -123,7 +123,7 @@ do_push() {
 		set -e
 		d=/.renku-push; rm -rf $d; mkdir -p $d; tar -xf - -C $d
 		cd $d
-		find . -type f | while read -r f; do
+		find . \( -type f -o -type l \) | while IFS= read -r f; do
 			t=${f#.}; mkdir -p "${t%/*}"; mv -f "$f" "$t"
 		done
 		cd /; rm -rf $d
@@ -131,11 +131,14 @@ do_push() {
 	rsync -a "$STAGE/" "$PUSHED/"
 	echo "push: $n file(s)"
 	sed 's/^/  \//' "$CHANGED"
-	# New apps or MIME types: rebuild the MIME database (Init does it at boot).
-	# The running registrar caches types; restarting the desktop picks them up.
-	if grep -q '^usr/bin/\|^usr/share/renku/mime_db-src/' "$CHANGED"; then
-		$SSH '[ -x /usr/lib/renku/renku-mimedb ] && /usr/lib/renku/renku-mimedb' ||
-			echo "push: renku-mimedb failed" >&2
+	# New apps, MIME types, directory attributes, or menu links: rewrite
+	# the xattrs (Init does it at boot). The running registrar caches
+	# types; restarting the desktop picks them up.
+	if grep -q \
+		'^usr/bin/\|^usr/share/renku/mime_db-src/\|^usr/share/renku/directory_attrs-src/\|^usr/share/renku/deskbar/\|^usr/lib/renku/renku-bootattrs$' \
+		"$CHANGED"; then
+		$SSH 'rm -f /usr/lib/renku/renku-mimedb; [ -x /usr/lib/renku/renku-bootattrs ] && /usr/lib/renku/renku-bootattrs' ||
+			echo "push: renku-bootattrs failed" >&2
 	fi
 }
 

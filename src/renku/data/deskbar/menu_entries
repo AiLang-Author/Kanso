@@ -1,0 +1,5 @@
+directory B_USER_DESKBAR_DIRECTORY
+directory B_USER_NONPACKAGED_DATA_DIRECTORY/deskbar/menu
+directory B_USER_DATA_DIRECTORY/deskbar/menu
+directory B_SYSTEM_NONPACKAGED_DATA_DIRECTORY/deskbar/menu
+directory B_SYSTEM_DESKBAR_DIRECTORY
