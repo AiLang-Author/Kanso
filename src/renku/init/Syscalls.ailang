@@ -93,6 +93,7 @@ FixedPool.RkConst {
     "AF_UNIX":       Initialize=1
     "AF_INET":       Initialize=2
     "SOCK_STREAM":   Initialize=1
+    "SOCK_SEQPACKET": Initialize=5
     "SOL_SOCKET":    Initialize=1
     "SO_PEERCRED":   Initialize=17
     "WNOHANG":       Initialize=1

@@ -179,7 +179,9 @@ struct Port {
 	int epollFd = -1;
 	int wakeFd = -1;
 	int listenFd = -1;
+	// A port can be published under two names (registrar and system:roster).
 	std::atomic<int> serviceFd{-1};
+	std::atomic<int> serviceExtraFd{-1};
 	std::vector<int> clients;
 	pthread_t thread{};
 	bool hasThread = false;
@@ -194,6 +196,7 @@ struct Port {
 		};
 		drop(listenFd);
 		drop(serviceFd.load());
+		drop(serviceExtraFd.load());
 		for (int fd : clients)
 			drop(fd);
 		drop(wakeFd);
@@ -766,7 +769,7 @@ Listen(Port& port)
 		if (port.stop.load(std::memory_order_acquire))
 			return;
 
-		pollfd pfds[3 + kMaxClients];
+		pollfd pfds[4 + kMaxClients];
 		int slots = 0;
 		pfds[slots].fd = port.wakeFd;
 		pfds[slots].events = POLLIN;
@@ -786,6 +789,14 @@ Listen(Port& port)
 			pfds[slots].events = POLLIN;
 			pfds[slots].revents = 0;
 			serviceSlot = slots++;
+		}
+		int serviceExtraSlot = -1;
+		int serviceExtraFd = port.serviceExtraFd.load(std::memory_order_acquire);
+		if (serviceExtraFd >= 0) {
+			pfds[slots].fd = serviceExtraFd;
+			pfds[slots].events = POLLIN;
+			pfds[slots].revents = 0;
+			serviceExtraSlot = slots++;
 		}
 		int clientBase = slots;
 		size_t clientCount = port.clients.size();
@@ -818,6 +829,10 @@ Listen(Port& port)
 		if (serviceSlot >= 0 && (pfds[serviceSlot].revents & POLLIN) != 0
 			&& port.clients.size() < kMaxClients)
 			AcceptClient(port, serviceFd, true);
+		if (serviceExtraSlot >= 0
+			&& (pfds[serviceExtraSlot].revents & POLLIN) != 0
+			&& port.clients.size() < kMaxClients)
+			AcceptClient(port, serviceExtraFd, true);
 
 		for (int i = 0; i < static_cast<int>(clientCount); ++i) {
 			short rev = pfds[clientBase + i].revents;
@@ -911,16 +926,20 @@ StopListener(Port& port)
 	// or replace one this thread is about to close.
 	int listenFd = -1;
 	int serviceFd = -1;
+	int serviceExtraFd = -1;
 	std::vector<int> clients;
 	{
 		std::lock_guard<std::mutex> lock(port.mu);
 		listenFd = port.listenFd;
 		port.listenFd = -1;
 		serviceFd = port.serviceFd.exchange(-1, std::memory_order_acq_rel);
+		serviceExtraFd = port.serviceExtraFd.exchange(-1,
+			std::memory_order_acq_rel);
 		clients.swap(port.clients);
 	}
 	CloseTracked(port, listenFd);
 	CloseTracked(port, serviceFd);
+	CloseTracked(port, serviceExtraFd);
 	for (int fd : clients)
 		CloseTracked(port, fd);
 }
@@ -1671,11 +1690,16 @@ renku_publish_port(port_id id, const char* name)
 			::close(fd);
 			return B_BAD_PORT_ID;
 		}
-		if (port->serviceFd.load(std::memory_order_acquire) >= 0) {
-			::close(fd);
-			return B_BUSY;
+		int expected = -1;
+		if (!port->serviceFd.compare_exchange_strong(expected, fd,
+				std::memory_order_release, std::memory_order_acquire)) {
+			expected = -1;
+			if (!port->serviceExtraFd.compare_exchange_strong(expected, fd,
+					std::memory_order_release, std::memory_order_acquire)) {
+				::close(fd);
+				return B_BUSY;
+			}
 		}
-		port->serviceFd.store(fd, std::memory_order_release);
 		EpollAdd(*port, fd);
 	}
 	if (port->wakeFd >= 0) {

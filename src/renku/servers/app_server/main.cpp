@@ -19,8 +19,17 @@ main(int argc, char** argv)
 
 	status_t status;
 	AppServer* server = new AppServer(&status);
-	if (status == B_OK)
-		server->Run();
+	if (status != B_OK)
+		return EXIT_FAILURE;
 
-	return status == B_OK ? EXIT_SUCCESS : EXIT_FAILURE;
+	// glibc exits the whole process when main returns. Haiku only exits
+	// that thread, and BLooper::Run() returns as soon as the looper thread
+	// is running. Wait so app_server stays up until the looper exits.
+	thread_id thread = server->Run();
+	if (thread < B_OK)
+		return EXIT_FAILURE;
+	status_t threadStatus = B_OK;
+	while (wait_for_thread(thread, &threadStatus) == B_INTERRUPTED)
+		;
+	return threadStatus == B_OK ? EXIT_SUCCESS : EXIT_FAILURE;
 }

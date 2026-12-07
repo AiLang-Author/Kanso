@@ -4,10 +4,35 @@
 
 LibraryImport.Arena
 LibraryImport.Env
+LibraryImport.Socket
 
 Import.Syscalls
 Import.Util
 Import.Control
+
+Function.Stub_Listen {
+    Input: path: Address
+    Output: Integer
+    Body: {
+        sock = Socket.Create(RkConst.AF_UNIX, RkConst.SOCK_SEQPACKET)
+        IfCondition LessThan(sock, 0) ThenBlock: {
+            ReturnValue(-1)
+        }
+        rc = Socket.BindUnix(sock, path)
+        IfCondition LessThan(rc, 0) ThenBlock: {
+            SystemCall(RkSys.SYS_CLOSE, sock, 0, 0)
+            ReturnValue(-1)
+        }
+        rc = Socket.Listen(sock, 8)
+        IfCondition LessThan(rc, 0) ThenBlock: {
+            SystemCall(RkSys.SYS_CLOSE, sock, 0, 0)
+            ReturnValue(-1)
+        }
+        Socket.SetNonBlock(sock)
+        SystemCall(RkSys.SYS_FCNTL, sock, 2, 1)
+        ReturnValue(sock)
+    }
+}
 
 Function.Stub_Run {
     Body: {
@@ -35,7 +60,9 @@ Function.Stub_Run {
         p1 = StringConcat("@renku/", ustr)
         p2 = StringConcat(p1, "/service/")
         path = StringConcat(p2, name)
-        fd = Ctrl_Listen(path)
+        // Same socket type as a published port. Svc_SockUp connects with
+        // SOCK_SEQPACKET; a stream listener never looks ready.
+        fd = Stub_Listen(path)
         IfCondition LessThan(fd, 0) ThenBlock: {
             PrintMessage("[STUB] listen failed\n")
         }

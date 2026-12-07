@@ -23,6 +23,7 @@
 #include <Window.h>
 
 #include <AutoDeleter.h>
+#include <MessengerPrivate.h>
 #include <ServerLink.h>
 #include <ServerProtocol.h>
 #include <WindowInfo.h>
@@ -223,6 +224,15 @@ create_desktop_connection(ServerLink* link, const char* name, int32 capacity)
 	request.AddString("target", getenv("TARGET_SCREEN"));
 
 	BMessenger server("application/x-vnd.Haiku-app_server");
+	// app_server is a BLooper, not a registered BApplication, and there is
+	// no launch_daemon. It publishes its looper port as "app_server".
+	if (!server.IsValid()) {
+		port_id serverPort = find_port("app_server");
+		port_info info;
+		if (serverPort >= 0 && get_port_info(serverPort, &info) == B_OK)
+			BMessenger::Private(server).SetTo(info.team, serverPort,
+				B_PREFERRED_TOKEN);
+	}
 	BMessage reply;
 	status_t status = server.SendMessage(&request, &reply);
 	if (status != B_OK)
@@ -232,6 +242,9 @@ create_desktop_connection(ServerLink* link, const char* name, int32 capacity)
 	if (desktopPort < 0)
 		return desktopPort;
 
+	// The desktop port id belongs to app_server. A later ServerLink flush
+	// has to name that team or SendToPort treats the id as local.
+	link->SetTargetTeam(server.Team());
 	link->SetSenderPort(desktopPort);
 	return B_OK;
 }

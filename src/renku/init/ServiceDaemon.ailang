@@ -135,7 +135,9 @@ Function.Svc_SockUp {
     Input: path: Address
     Output: Integer
     Body: {
-        s = Socket.Create(RkConst.AF_UNIX, RkConst.SOCK_STREAM)
+        // Published ports listen with SOCK_SEQPACKET. A stream connect
+        // fails with EPROTOTYPE, so the dependency never looks ready.
+        s = Socket.Create(RkConst.AF_UNIX, RkConst.SOCK_SEQPACKET)
         IfCondition LessThan(s, 0) ThenBlock: {
             ReturnValue(0)
         }

@@ -511,7 +511,12 @@ TEST(L6_Port, PublishAndFindLocal)
 	EXPECT_EQ(renku_publish_port(port, "a/b"), B_BAD_VALUE);
 	ASSERT_EQ(renku_publish_port(port, name), B_OK);
 	EXPECT_EQ(renku_publish_port(port, name), B_NAME_IN_USE);
-	EXPECT_EQ(renku_publish_port(port, "l6-other-name"), B_BUSY);
+	char other[64];
+	std::snprintf(other, sizeof(other), "l6-other-%d",
+		static_cast<int>(::getpid()));
+	ASSERT_EQ(renku_publish_port(port, other), B_OK);
+	EXPECT_EQ(find_port(other), port);
+	EXPECT_EQ(renku_publish_port(port, "l6-third-name"), B_BUSY);
 
 	EXPECT_EQ(find_port(name), port);
 	port_info info;

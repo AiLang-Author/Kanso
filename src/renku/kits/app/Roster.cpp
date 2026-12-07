@@ -2702,6 +2702,19 @@ BRoster::_InitMessenger()
 				B_PREFERRED_TOKEN);
 		}
 	}
+	// Renku has no launch_daemon. The registrar publishes this name
+	// from ReadyToRun, and clients resolve it with find_port.
+	if (!fMessenger.IsValid()) {
+		port_id rosterPort = find_port(B_REGISTRAR_PORT_NAME);
+		port_info info;
+		if (rosterPort >= 0 && get_port_info(rosterPort, &info) == B_OK
+			&& info.team != current_team()) {
+			DBG(OUT("  found roster port\n"));
+
+			BMessenger::Private(fMessenger).SetTo(info.team, rosterPort,
+				B_PREFERRED_TOKEN);
+		}
+	}
 #else
 	port_id rosterPort = find_port(B_REGISTRAR_PORT_NAME);
 	port_info info;

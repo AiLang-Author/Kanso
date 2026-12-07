@@ -539,7 +539,8 @@ BApplication::_InitData(const char* signature, bool initGUI, status_t* _error)
 	if (_error != NULL) {
 		*_error = fInitError;
 	} else if (fInitError != B_OK) {
-		DBG(OUT("BApplication::InitData() failed: %s\n", strerror(fInitError)));
+		printf("BApplication::InitData() failed: %s (%d)\n",
+			strerror(fInitError), static_cast<int>(fInitError));
 		exit(0);
 	}
 DBG(OUT("BApplication::InitData() done\n"));

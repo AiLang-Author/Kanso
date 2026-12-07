@@ -40,6 +40,10 @@ function(renku_whole_archive target)
 	set(files "")
 	foreach(arc ${ARGN})
 		add_dependencies(${target} ${arc})
+		# The archive is named on the link line, not as a CMake library, so
+		# Ninja would not relink when its contents change.
+		set_property(TARGET ${target} APPEND PROPERTY
+			LINK_DEPENDS "$<TARGET_FILE:${arc}>")
 		list(APPEND files "$<TARGET_FILE:${arc}>")
 	endforeach()
 	list(JOIN files " " joined)
@@ -88,6 +92,7 @@ add_custom_command(
 	VERBATIM)
 add_custom_target(renku_shared_for_be DEPENDS "${_be_shared}")
 add_dependencies(renku_be renku_shared_for_be)
+set_property(TARGET renku_be APPEND PROPERTY LINK_DEPENDS "${_be_shared}")
 target_link_options(renku_be PRIVATE
 	"SHELL:-Wl,--whole-archive ${_be_shared} -Wl,--no-whole-archive")
 target_link_libraries(renku_be PRIVATE renku ${RENKU_ICU_LIBRARIES} z zstd m)
