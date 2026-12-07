@@ -7,23 +7,16 @@
 #include <NetworkRoster.h>
 
 #include <errno.h>
-#include <sys/sockio.h>
+#include <net/if.h>
 
 #include <NetworkDevice.h>
 #include <NetworkInterface.h>
 
-#ifdef __HAIKU__
-#include <net_notifications.h>
-#endif
-#include <AutoDeleter.h>
 #include <NetServer.h>
 
+#include "linux/Netlink.h"
 
-// TODO: using AF_INET for the socket isn't really a smart idea, as one
-// could completely remove IPv4 support from the stack easily.
-// Since in the stack, device_interfaces are pretty much interfaces now, we
-// could get rid of them more or less, and make AF_LINK provide the same
-// information as AF_INET for the interface functions mostly.
+#include <vector>
 
 
 BNetworkRoster BNetworkRoster::sDefault;
@@ -39,22 +32,10 @@ BNetworkRoster::Default()
 size_t
 BNetworkRoster::CountInterfaces() const
 {
-#ifdef __HAIKU__
-
-	FileDescriptorCloser socket(::socket(AF_INET, SOCK_DGRAM, 0));
-	if (!socket.IsSet())
+	std::vector<renku::LinkSnapshot> links;
+	if (renku::ListLinks(links) != B_OK)
 		return 0;
-
-	ifconf config;
-	config.ifc_len = sizeof(config.ifc_value);
-	if (ioctl(socket.Get(), SIOCGIFCOUNT, &config, sizeof(struct ifconf)) != 0)
-		return 0;
-
-	return (size_t)config.ifc_value;
-#else
-	/* RENKU-TODO(NET): SIOCGIFCOUNT. Haiku overloads ifconf.ifc_value; Linux ifconf does not. */
-	return 0;
-#endif
+	return links.size();
 }
 
 
@@ -62,85 +43,31 @@ status_t
 BNetworkRoster::GetNextInterface(uint32* cookie,
 	BNetworkInterface& interface) const
 {
-#ifdef __HAIKU__
-
-	// TODO: think about caching the interfaces!
-
 	if (cookie == NULL)
 		return B_BAD_VALUE;
 
-	// get a list of all interfaces
-
-	FileDescriptorCloser socket (::socket(AF_INET, SOCK_DGRAM, 0));
-	if (!socket.IsSet())
-		return B_FROM_POSIX_ERROR(errno);
-
-	ifconf config;
-	config.ifc_len = sizeof(config.ifc_value);
-	if (ioctl(socket.Get(), SIOCGIFCOUNT, &config, sizeof(struct ifconf)) < 0)
-		return B_FROM_POSIX_ERROR(errno);
-
-	size_t count = (size_t)config.ifc_value;
-	if (count == 0)
+	std::vector<renku::LinkSnapshot> links;
+	status_t status = renku::ListLinks(links);
+	if (status != B_OK)
+		return status;
+	if (*cookie >= links.size())
 		return B_BAD_VALUE;
 
-	char* buffer = (char*)malloc(count * sizeof(struct ifreq));
-	if (buffer == NULL)
-		return B_NO_MEMORY;
-
-	MemoryDeleter deleter(buffer);
-
-	config.ifc_len = count * sizeof(struct ifreq);
-	config.ifc_buf = buffer;
-	if (ioctl(socket.Get(), SIOCGIFCONF, &config, sizeof(struct ifconf)) < 0)
-		return B_FROM_POSIX_ERROR(errno);
-
-	ifreq* interfaces = (ifreq*)buffer;
-	ifreq* end = (ifreq*)(buffer + config.ifc_len);
-
-	for (uint32 i = 0; interfaces < end; i++) {
-		interface.SetTo(interfaces[0].ifr_name);
-		if (i == *cookie) {
-			(*cookie)++;
-			return B_OK;
-		}
-
-		interfaces = (ifreq*)((uint8*)interfaces
-			+ _SIZEOF_ADDR_IFREQ(interfaces[0]));
-	}
-
-	return B_BAD_VALUE;
-#else
-	/* RENKU-TODO(NET): SIOCGIFCONF walks a Haiku ifreq array (sa_len sized). */
-	(void)cookie;
-	(void)interface;
-	return B_UNSUPPORTED;
-#endif
+	interface.SetTo(links[*cookie].name);
+	(*cookie)++;
+	return B_OK;
 }
 
 
 status_t
 BNetworkRoster::AddInterface(const char* name)
 {
-#ifdef __HAIKU__
-
-	FileDescriptorCloser socket (::socket(AF_INET, SOCK_DGRAM, 0));
-	if (!socket.IsSet())
-		return B_FROM_POSIX_ERROR(errno);
-
-	ifaliasreq request;
-	memset(&request, 0, sizeof(ifaliasreq));
-	strlcpy(request.ifra_name, name, IF_NAMESIZE);
-
-	if (ioctl(socket.Get(), SIOCAIFADDR, &request, sizeof(request)) != 0)
-		return B_FROM_POSIX_ERROR(errno);
-
-	return B_OK;
-#else
-	/* RENKU-TODO(NET): SIOCAIFADDR via Haiku ifaliasreq. */
-	(void)name;
-	return B_UNSUPPORTED;
-#endif
+	/* Bring an existing link up. This does not invent a device. */
+	renku::LinkSnapshot link;
+	status_t status = renku::FindLink(name, link);
+	if (status != B_OK)
+		return status;
+	return renku::SetLinkFlags(link.index, IFF_UP, IFF_UP);
 }
 
 
@@ -154,26 +81,12 @@ BNetworkRoster::AddInterface(const BNetworkInterface& interface)
 status_t
 BNetworkRoster::RemoveInterface(const char* name)
 {
-#ifdef __HAIKU__
-
-	FileDescriptorCloser socket(::socket(AF_INET, SOCK_DGRAM, 0));
-	if (!socket.IsSet())
-		return B_FROM_POSIX_ERROR(errno);
-
-	ifreq request;
-	strlcpy(request.ifr_name, name, IF_NAMESIZE);
-
-	request.ifr_addr.sa_family = AF_UNSPEC;
-
-	if (ioctl(socket.Get(), SIOCDIFADDR, &request, sizeof(request)) != 0)
-		return B_FROM_POSIX_ERROR(errno);
-
-	return B_OK;
-#else
-	/* RENKU-TODO(NET): SIOCDIFADDR via Haiku ifreq. */
-	(void)name;
-	return B_UNSUPPORTED;
-#endif
+	/* Clear IFF_UP. The link stays; this is not a device delete. */
+	renku::LinkSnapshot link;
+	status_t status = renku::FindLink(name, link);
+	if (status != B_OK)
+		return status;
+	return renku::SetLinkFlags(link.index, 0, IFF_UP);
 }
 
 

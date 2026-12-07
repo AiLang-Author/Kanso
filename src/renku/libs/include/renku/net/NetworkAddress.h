@@ -8,15 +8,20 @@
 
 #include <netinet/in.h>
 #include <sys/socket.h>
-#ifdef __HAIKU__
-#include <net/if_dl.h>
-#endif
 
 #include <Archivable.h>
 #include <NetworkAddressResolver.h>
 #include <String.h>
 
 
+/* A link-level address is stored as sockaddr_ll (family AF_PACKET).
+   LinkLevelType() is an ARPHRD_* value. The hardware address is at most
+   8 bytes because sockaddr_ll::sll_addr is 8 bytes.
+
+   Flatten() writes Length() bytes of the native sockaddr: sockaddr_in,
+   sockaddr_in6, or sockaddr_ll. Unflatten() accepts AF_INET, AF_INET6,
+   AF_UNSPEC, and AF_PACKET when the buffer holds a sockaddr_ll of that
+   size. */
 class BNetworkAddress : public BFlattenable {
 public:
 								BNetworkAddress();
@@ -33,9 +38,6 @@ public:
 									const sockaddr_storage& address);
 								BNetworkAddress(const sockaddr_in& address);
 								BNetworkAddress(const sockaddr_in6& address);
-#ifdef __HAIKU__
-								BNetworkAddress(const sockaddr_dl& address);
-#endif
 								BNetworkAddress(in_addr_t address,
 									uint16 port = 0);
 								BNetworkAddress(const in6_addr& address,
@@ -60,9 +62,6 @@ public:
 			void				SetTo(const sockaddr_storage& address);
 			void				SetTo(const sockaddr_in& address);
 			void				SetTo(const sockaddr_in6& address);
-#ifdef __HAIKU__
-			void				SetTo(const sockaddr_dl& address);
-#endif
 			void				SetTo(in_addr_t address, uint16 port = 0);
 			void				SetTo(const in6_addr& address, uint16 port = 0);
 			void				SetTo(const BNetworkAddress& other);
@@ -84,7 +83,7 @@ public:
 			void				SetToLinkLevel(const char* name);
 			void				SetToLinkLevel(uint32 index);
 			void				SetLinkLevelIndex(uint32 index);
-			void				SetLinkLevelType(uint8 type);
+			void				SetLinkLevelType(uint16 type);
 			void				SetLinkLevelFrameType(uint16 frameType);
 
 			int					Family() const;
@@ -110,7 +109,7 @@ public:
 
 			uint32				LinkLevelIndex() const;
 			BString				LinkLevelInterface() const;
-			uint8				LinkLevelType() const;
+			uint16				LinkLevelType() const;
 			uint16				LinkLevelFrameType() const;
 			uint8*				LinkLevelAddress() const;
 			size_t				LinkLevelAddressLength() const;

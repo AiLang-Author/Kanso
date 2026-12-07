@@ -7,14 +7,14 @@
 
 
 #include <net/if.h>
-#include <net/if_types.h>
 
 #include <ObjectList.h>
 #include <NetworkAddress.h>
 
-/* Userspace counters for GetStats(). Not an ifreq and not passed
-   to ioctl. RENKU-TODO(NET): Haiku fills this with SIOCGIFSTATS
-   through struct ifreq, whose layout is not Linux's. */
+/* Userspace counters for GetStats(). Filled from IFLA_STATS64.
+   Not an ifreq and not passed to ioctl. Packet counters are uint32;
+   a larger kernel counter saturates at 0xffffffff. send.multicast_packets
+   stays 0: the kernel has one multicast counter, copied to receive. */
 struct ifreq_stats {
 	struct {
 		uint32		packets;
@@ -93,15 +93,23 @@ public:
 			uint32				Index() const;
 			uint32				Flags() const;
 			uint32				MTU() const;
-			int32				Media() const;
+			/* Mbit/s from ethtool, or -1 when the speed is unknown. */
+			int32				LinkSpeed() const;
+			bool				IsFullDuplex() const;
+			bool				AutoNegotiation() const;
+			/* Linux has no per-interface metric. Metric() is 0.
+			   SetMetric() returns B_NOT_SUPPORTED. Route metric is separate. */
 			uint32				Metric() const;
+			/* ARPHRD_* from the link. */
 			uint32				Type() const;
 			status_t			GetStats(ifreq_stats& stats);
+			/* True when the kernel reports IFF_LOWER_UP (bit 16). */
 			bool				HasLink() const;
 
 			status_t			SetFlags(uint32 flags);
 			status_t			SetMTU(uint32 mtu);
-			status_t			SetMedia(int32 media);
+			status_t			SetLinkSettings(int32 speedMbit, bool fullDuplex,
+									bool autoneg);
 			status_t			SetMetric(uint32 metric);
 
 			int32				CountAddresses() const;

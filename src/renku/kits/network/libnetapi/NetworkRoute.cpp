@@ -5,14 +5,19 @@
 
 #include <NetworkRoute.h>
 
+#include <NetworkAddress.h>
+
 #include <errno.h>
 #include <net/if.h>
 #include <netinet/in.h>
+#include <netpacket/packet.h>
 #include <stdlib.h>
 #include <string.h>
-#include <sys/sockio.h>
 
-#include <AutoDeleter.h>
+#include <new>
+#include <vector>
+
+#include "linux/Netlink.h"
 
 
 static socklen_t
@@ -23,6 +28,8 @@ renku_sockaddr_length(const sockaddr& address)
 			return sizeof(sockaddr_in);
 		case AF_INET6:
 			return sizeof(sockaddr_in6);
+		case AF_PACKET:
+			return sizeof(sockaddr_ll);
 		default:
 			return 0;
 	}
@@ -218,20 +225,35 @@ BNetworkRoute::AddressFamily() const
 }
 
 
+static bool
+IsDefault(const BNetworkRoute& route)
+{
+	const sockaddr* mask = route.Mask();
+	if (mask == NULL || mask->sa_family == AF_UNSPEC)
+		return true;
+	BNetworkAddress parsed;
+	parsed.SetTo(*mask);
+	return parsed.PrefixLength() == 0;
+}
+
+
 status_t
 BNetworkRoute::GetDefaultRoute(int family, const char* interfaceName,
 	BNetworkRoute& route)
 {
 	BObjectList<BNetworkRoute, true> routes(1);
-	status_t result = GetRoutes(family, interfaceName, RTF_DEFAULT, routes);
+	status_t result = GetRoutes(family, interfaceName, 0, routes);
 	if (result != B_OK)
 		return result;
 
-	if (routes.CountItems() == 0)
-		return B_ENTRY_NOT_FOUND;
-
-	route.Adopt(*routes.ItemAt(0));
-	return B_OK;
+	for (int32 i = 0; i < routes.CountItems(); i++) {
+		BNetworkRoute* item = routes.ItemAt(i);
+		if (item != NULL && IsDefault(*item)) {
+			route.Adopt(*item);
+			return B_OK;
+		}
+	}
+	return B_ENTRY_NOT_FOUND;
 }
 
 
@@ -249,11 +271,8 @@ BNetworkRoute::GetDefaultGateway(int family, const char* interfaceName,
 		return B_ENTRY_NOT_FOUND;
 
 	socklen_t length = renku_sockaddr_length(*defaultGateway);
-	if (length == 0) {
-		/* RENKU-TODO(NET): BSD sockaddr.sa_len is not in Linux sockaddr.
-		   AF_LINK / sockaddr_dl is not copied into a kernel address. */
+	if (length == 0)
 		return B_UNSUPPORTED;
-	}
 	memcpy(&gateway, defaultGateway, length);
 	return B_OK;
 }
@@ -274,99 +293,109 @@ BNetworkRoute::GetRoutes(int family, const char* interfaceName,
 }
 
 
-status_t
-BNetworkRoute::GetRoutes(int family, const char* interfaceName,
-	uint32 filterFlags, BObjectList<BNetworkRoute, true>& routes)
+static status_t
+FillAddress(BNetworkAddress& target, int family, const uint8* bytes, int length,
+	bool wildcardWhenEmpty)
 {
-#ifdef __HAIKU__
-
-	FileDescriptorCloser socket(::socket(family, SOCK_DGRAM, 0));
-	if (!socket.IsSet())
-		return B_FROM_POSIX_ERROR(errno);
-
-	ifconf config;
-	config.ifc_len = sizeof(config.ifc_value);
-	if (ioctl(socket.Get(), SIOCGRTSIZE, &config, sizeof(struct ifconf)) < 0)
-		return B_FROM_POSIX_ERROR(errno);
-
-	uint32 size = (uint32)config.ifc_value;
-	if (size == 0)
-		return B_OK;
-
-	void* buffer = malloc(size);
-	if (buffer == NULL)
-		return B_NO_MEMORY;
-
-	MemoryDeleter bufferDeleter(buffer);
-	config.ifc_len = size;
-	config.ifc_buf = buffer;
-
-	if (ioctl(socket.Get(), SIOCGRTTABLE, &config, sizeof(struct ifconf)) < 0)
-		return B_FROM_POSIX_ERROR(errno);
-
-	ifreq* interface = (ifreq*)buffer;
-	ifreq* end = (ifreq*)((uint8*)buffer + size);
-
-	while (interface < end) {
-		route_entry& routeEntry = interface->ifr_route;
-
-		if ((interfaceName == NULL
-				|| strcmp(interface->ifr_name, interfaceName) == 0)
-			&& (filterFlags == 0 || (routeEntry.flags & filterFlags) != 0)) {
-
-			BNetworkRoute* route = new(std::nothrow) BNetworkRoute;
-			if (route == NULL)
-				return B_NO_MEMORY;
-
-			// Note that source is not provided in the buffer.
-			routeEntry.source = NULL;
-
-			status_t result = route->SetTo(routeEntry);
-			if (result != B_OK) {
-				delete route;
-				return result;
-			}
-
-			if (!routes.AddItem(route)) {
-				delete route;
-				return B_NO_MEMORY;
-			}
-		}
-
-		size_t addressSize = 0;
-		if (routeEntry.destination != NULL)
-			addressSize += routeEntry.destination->sa_len;
-		if (routeEntry.mask != NULL)
-			addressSize += routeEntry.mask->sa_len;
-		if (routeEntry.gateway != NULL)
-			addressSize += routeEntry.gateway->sa_len;
-
-		interface = (ifreq *)((addr_t)interface + IF_NAMESIZE
-			+ sizeof(route_entry) + addressSize);
+	if (length <= 0) {
+		if (!wildcardWhenEmpty)
+			return B_OK;
+		return target.SetToWildcard(family);
 	}
-
-	return B_OK;
-#else
-	/* RENKU-TODO(NET): SIOCGRTSIZE / SIOCGRTTABLE read Haiku ifreq.ifr_route.
-	   Linux routing is rtnetlink. */
-	(void)family;
-	(void)interfaceName;
-	(void)filterFlags;
-	(void)routes;
+	if (family == AF_INET && length >= 4) {
+		in_addr addr;
+		memcpy(&addr, bytes, 4);
+		target.SetTo(addr.s_addr);
+		return target.InitCheck();
+	}
+	if (family == AF_INET6 && length >= 16) {
+		in6_addr addr;
+		memcpy(&addr, bytes, 16);
+		target.SetTo(addr);
+		return target.InitCheck();
+	}
 	return B_UNSUPPORTED;
-#endif
 }
 
 
 status_t
-BNetworkRoute::_AllocateAndSetAddress(const sockaddr& from,
-	sockaddr*& to)
+BNetworkRoute::GetRoutes(int family, const char* interfaceName,
+	uint32 filterFlags, BObjectList<BNetworkRoute, true>& routes)
+{
+	if (family != AF_INET && family != AF_INET6)
+		return B_BAD_VALUE;
+
+	unsigned wantIndex = 0;
+	if (interfaceName != NULL && interfaceName[0] != '\0') {
+		wantIndex = if_nametoindex(interfaceName);
+		if (wantIndex == 0)
+			return B_NAME_NOT_FOUND;
+	}
+
+	std::vector<renku::RouteSnapshot> snapshots;
+	status_t status = renku::ListRoutes(family, snapshots);
+	if (status != B_OK)
+		return status;
+
+	for (size_t i = 0; i < snapshots.size(); i++) {
+		const renku::RouteSnapshot& snapshot = snapshots[i];
+		if (snapshot.family != family)
+			continue;
+		if (wantIndex != 0 && (unsigned)snapshot.oif != wantIndex)
+			continue;
+		if (filterFlags != 0 && (snapshot.flags & filterFlags) == 0)
+			continue;
+
+		BNetworkRoute* route = new(std::nothrow) BNetworkRoute;
+		if (route == NULL)
+			return B_NO_MEMORY;
+
+		BNetworkAddress destination;
+		status = FillAddress(destination, family, snapshot.dst, snapshot.dstLen,
+			true);
+		if (status == B_OK)
+			status = route->SetDestination(destination.SockAddr());
+		if (status == B_OK) {
+			BNetworkAddress mask;
+			status = mask.SetToMask(family, snapshot.dstPrefix);
+			if (status == B_OK)
+				status = route->SetMask(mask.SockAddr());
+		}
+		if (status == B_OK && snapshot.gatewayLen > 0) {
+			BNetworkAddress gateway;
+			status = FillAddress(gateway, family, snapshot.gateway,
+				snapshot.gatewayLen, false);
+			if (status == B_OK)
+				status = route->SetGateway(gateway.SockAddr());
+		}
+		if (status == B_OK && snapshot.prefsrcLen > 0) {
+			BNetworkAddress source;
+			status = FillAddress(source, family, snapshot.prefsrc,
+				snapshot.prefsrcLen, false);
+			if (status == B_OK)
+				status = route->SetSource(source.SockAddr());
+		}
+		if (status != B_OK) {
+			delete route;
+			return status;
+		}
+		route->SetFlags(snapshot.flags);
+		route->SetMTU(snapshot.mtu);
+		if (!routes.AddItem(route)) {
+			delete route;
+			return B_NO_MEMORY;
+		}
+	}
+	return B_OK;
+}
+
+
+status_t
+BNetworkRoute::_AllocateAndSetAddress(const sockaddr& from, sockaddr*& to)
 {
 	socklen_t length = renku_sockaddr_length(from);
-	if (length == 0 || length > sizeof(sockaddr_storage)) {
-		/* RENKU-TODO(NET): BSD sockaddr.sa_len is not in Linux sockaddr. */
+	if (length == 0 || length > sizeof(sockaddr_storage))
 		return B_UNSUPPORTED;
-	}
 
 	if (to == NULL) {
 		to = (sockaddr*)malloc(sizeof(sockaddr_storage));
@@ -374,6 +403,7 @@ BNetworkRoute::_AllocateAndSetAddress(const sockaddr& from,
 			return B_NO_MEMORY;
 	}
 
+	memset(to, 0, sizeof(sockaddr_storage));
 	memcpy(to, &from, length);
 	return B_OK;
 }

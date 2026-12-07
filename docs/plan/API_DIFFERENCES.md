@@ -1,0 +1,102 @@
+# API differences
+
+Public Haiku APIs that Renku implements differently. Apps ported from Haiku
+read this file. Other lanes append their own sections.
+
+## Network (libnetapi)
+
+### Link-level addresses
+
+Haiku's link family is `AF_LINK` / `sockaddr_dl` / `IFT_*`. Renku does not
+define those. `BNetworkAddress` stores a link address as `sockaddr_ll`
+(`AF_PACKET`).
+`Family()` of a link address is `AF_PACKET`. `LinkLevelType()` returns
+`uint16` and the value is an `ARPHRD_*` hardware type (`ARPHRD_ETHER`,
+`ARPHRD_LOOPBACK` is 772 and does not fit in the old `uint8`).
+
+`SetLinkLevelIndex` is `sll_ifindex`. `LinkLevelInterface` is
+`if_indextoname`. `LinkLevelFrameType` is `sll_protocol` in host order.
+`LinkLevelAddress` / `LinkLevelAddressLength` are `sll_addr` / `sll_halen`.
+`sll_addr` is 8 bytes, so a longer hardware address is truncated.
+
+Flatten writes `Length()` bytes of the native sockaddr. Unflatten accepts
+`AF_INET`, `AF_INET6`, `AF_UNSPEC`, and `AF_PACKET` when the buffer is a
+`sockaddr_ll`. `SetTo(AF_PACKET, host, ...)` parses colon-separated hex
+and keeps the original string as the host name.
+
+### Link settings
+
+`Media()` / `SetMedia(int32)` and the `IFM_*` media words are removed.
+The accessors are `LinkSpeed` (Mbit/s, or -1 when ethtool has no speed),
+`IsFullDuplex`, `AutoNegotiation`, and
+`SetLinkSettings(int32 speedMbit, bool fullDuplex, bool autoneg)`.
+ethtool `ETHTOOL_GLINKSETTINGS` / `ETHTOOL_SLINKSETTINGS` backs them.
+A device with no ethtool support returns `B_NOT_SUPPORTED` from the setter.
+
+`HasLink()` is `IFF_LOWER_UP` (bit 16 of `ifi_flags`). glibc's
+`ifr_flags` is a `short` and would drop that bit, so flags come from
+rtnetlink.
+
+### Routes
+
+Flags on `BNetworkRoute` are Linux `rtm_flags` from `<net/route.h>`.
+A default route is a destination whose prefix length is 0.
+`AddRoute` sends the kernel `rtm_flags` 0, protocol `RTPROT_STATIC`,
+table `RT_TABLE_MAIN`, and `NLM_F_CREATE|NLM_F_EXCL`. The route's own
+metric is `RTA_PRIORITY`. Its MTU, when set, is nested
+`RTA_METRICS` / `RTAX_MTU`.
+
+`GetRoutes` with a non-zero filter keeps routes where
+`(rtm_flags & filterFlags) != 0`. An unknown family is `B_BAD_VALUE`.
+A sockaddr family the helper cannot size is `B_UNSUPPORTED`.
+
+### Interfaces
+
+`BNetworkRoster::AddInterface` sets `IFF_UP` on an existing link.
+`RemoveInterface` clears `IFF_UP`. Neither creates nor deletes a
+netdevice. A name the kernel does not have is `B_NAME_NOT_FOUND`.
+
+`BNetworkInterface::SetMetric` returns `B_NOT_SUPPORTED`. `Metric()`
+returns 0. Address flags copied from the kernel are Linux `IFA_F_*`.
+`GetStats` fills `ifreq_stats` from `IFLA_STATS64`. Packet counters
+saturate to `uint32`. `send.multicast_packets` stays 0.
+`Type()` is `ifi_type` (`ARPHRD_*`).
+
+`IsAutoConfigure` does not test interface flags. Linux has no
+auto-config flag in `ifi_flags`. An address with no configured value
+falls through to the persistent `auto_config` setting.
+
+### Wireless
+
+`IsWireless` is true when `/sys/class/net/<if>/wireless` or `phy80211`
+exists. Tests may also point `RENKU_WPA_CTRL_DIR` at a directory of
+control sockets; a socket whose name matches the interface counts only
+when that variable is set. The production path is
+`/var/run/wpa_supplicant/<ifname>`.
+
+Wireless methods on a non-wireless name return `B_NOT_SUPPORTED`.
+A missing control socket returns `B_ENTRY_NOT_FOUND`. `SCAN` that
+answers `FAIL-BUSY` is treated as a scan already running.
+`Control(int, void*)` returns `B_NOT_SUPPORTED`.
+
+### Notifications
+
+`start_watching_network` subscribes to rtnetlink groups for links,
+IPv4 and IPv6 addresses, and IPv4 and IPv6 routes. Address and route
+events use opcode `B_NETWORK_INTERFACE_CHANGED` and a string field
+`event` of `address-added`, `address-removed`, `route-added`, or
+`route-removed`. A change of `IFF_LOWER_UP` uses
+`B_NETWORK_DEVICE_LINK_CHANGED` and adds `link speed` when ethtool
+knows it.
+
+The watcher stores the `BMessenger` so start and stop still match.
+Delivery is `renku::NetworkEventSink` until lane L6 phase A can send
+on `BMessenger` (`TODO(L6-phase-A)` in `linux/NetworkSink.h`).
+
+### TLS
+
+`BSecureSocket` and `BCertificate` use the OpenSSL 3 API
+(`OPENSSL_API_COMPAT=30000`): `TLS_method`,
+`SSL_CTX_set_default_verify_paths`, `ASN1_TIME_to_tm`,
+`X509_get0_notBefore` / `X509_get0_notAfter`. The build without
+OpenSSL keeps the previous `B_UNSUPPORTED` bodies.

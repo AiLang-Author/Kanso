@@ -12,9 +12,13 @@
 #include <arpa/inet.h>
 #include <ctype.h>
 #include <errno.h>
+#include <net/if.h>
 #include <netinet/in.h>
+#include <netpacket/packet.h>
 #include <stdio.h>
-#include <sys/sockio.h>
+#include <unistd.h>
+
+#include <sys/socket.h>
 
 
 /* The GCC builtin below only exists in > GCC 3.4
@@ -108,12 +112,7 @@ BNetworkAddress::BNetworkAddress(const sockaddr_in6& address)
 }
 
 
-#ifdef __HAIKU__
-BNetworkAddress::BNetworkAddress(const sockaddr_dl& address)
-{
-	SetTo(address);
-}
-#endif
+
 
 
 
@@ -218,17 +217,11 @@ BNetworkAddress::SetTo(const char* host, const char* service, uint32 flags)
 status_t
 BNetworkAddress::SetTo(int family, const char* host, uint16 port, uint32 flags)
 {
-#ifdef __HAIKU__
-	if (family == AF_LINK) {
+	if (family == AF_PACKET) {
 		if (port != 0)
 			return B_BAD_VALUE;
 		return _ParseLinkAddress(host);
-			// SetToLinkAddress takes care of setting fStatus
 	}
-#else
-	/* RENKU-TODO(NET): AF_LINK is not a Linux address family.
-	   Link-level addresses are AF_PACKET / struct sockaddr_ll. */
-#endif
 
 	BReference<const BNetworkAddressResolver> resolver
 		= BNetworkAddressResolver::Resolve(family, host, port, flags);
@@ -252,17 +245,11 @@ status_t
 BNetworkAddress::SetTo(int family, const char* host, const char* service,
 	uint32 flags)
 {
-#ifdef __HAIKU__
-	if (family == AF_LINK) {
+	if (family == AF_PACKET) {
 		if (service != NULL)
 			return B_BAD_VALUE;
 		return _ParseLinkAddress(host);
-			// SetToLinkAddress takes care of setting fStatus
 	}
-#else
-	/* RENKU-TODO(NET): AF_LINK is not a Linux address family.
-	   Link-level addresses are AF_PACKET / struct sockaddr_ll. */
-#endif
 
 	BReference<const BNetworkAddressResolver> resolver
 		= BNetworkAddressResolver::Resolve(family, host, service, flags);
@@ -285,32 +272,6 @@ BNetworkAddress::SetTo(int family, const char* host, const char* service,
 void
 BNetworkAddress::SetTo(const sockaddr& address)
 {
-#ifdef __HAIKU__
-
-	if (address.sa_family == AF_UNSPEC) {
-		Unset();
-		return;
-	}
-
-	size_t length = min_c(sizeof(sockaddr_storage), address.sa_len);
-	switch (address.sa_family) {
-		case AF_INET:
-			length = sizeof(sockaddr_in);
-			break;
-		case AF_INET6:
-			length = sizeof(sockaddr_in6);
-			break;
-		case AF_LINK:
-		{
-			sockaddr_dl& link = (sockaddr_dl&)address;
-			length = sizeof(sockaddr_dl) - sizeof(link.sdl_data) + link.sdl_alen
-				+ link.sdl_nlen + link.sdl_slen;
-			break;
-		}
-	}
-
-	SetTo(address, length);
-#else
 	if (address.sa_family == AF_UNSPEC) {
 		Unset();
 		return;
@@ -323,16 +284,15 @@ BNetworkAddress::SetTo(const sockaddr& address)
 		case AF_INET6:
 			length = sizeof(sockaddr_in6);
 			break;
+		case AF_PACKET:
+			length = sizeof(sockaddr_ll);
+			break;
 		default:
-			/* RENKU-TODO(NET): Linux sockaddr has no sa_len. AF_LINK /
-			   sockaddr_dl is not stored in sockaddr_storage. Link
-			   addresses are AF_PACKET / sockaddr_ll. */
 			Unset();
 			fStatus = B_UNSUPPORTED;
 			return;
 	}
 	SetTo(address, length);
-#endif
 }
 
 
@@ -372,16 +332,6 @@ BNetworkAddress::SetTo(const sockaddr_in6& address)
 {
 	SetTo((sockaddr&)address);
 }
-
-
-#ifdef __HAIKU__
-void
-BNetworkAddress::SetTo(const sockaddr_dl& address)
-{
-	SetTo((sockaddr&)address);
-}
-#endif
-
 
 
 void
@@ -577,132 +527,98 @@ BNetworkAddress::SetPort(uint16 port)
 }
 
 
+static sockaddr_ll&
+LinkStorage(sockaddr_storage& storage)
+{
+	return (sockaddr_ll&)storage;
+}
+
+
 void
 BNetworkAddress::SetToLinkLevel(const uint8* address, size_t length)
 {
-#ifdef __HAIKU__
+	if (length > sizeof(sockaddr_ll::sll_addr))
+		length = sizeof(sockaddr_ll::sll_addr);
 
-	sockaddr_dl& link = (sockaddr_dl&)fAddress;
-	memset(&link, 0, sizeof(sockaddr_dl));
-
-	link.sdl_family = AF_LINK;
-	link.sdl_alen = length;
-	memcpy(LLADDR(&link), address, length);
-
-	link.sdl_len = sizeof(sockaddr_dl);
-	if (length > sizeof(link.sdl_data))
-		link.sdl_len += length - sizeof(link.sdl_data);
-
-	fStatus = B_OK;
-#else
-	/* RENKU-TODO(NET): AF_LINK / sockaddr_dl. Linux link addresses
-	   are AF_PACKET / struct sockaddr_ll. Do not store a BSD
-	   sockaddr_dl in sockaddr_storage. */
-	(void)address;
-	(void)length;
-	fStatus = B_UNSUPPORTED;
-#endif
+	sockaddr_ll link;
+	memset(&link, 0, sizeof(link));
+	link.sll_family = AF_PACKET;
+	link.sll_halen = (uint8)length;
+	if (address != NULL && length > 0)
+		memcpy(link.sll_addr, address, length);
+	SetTo((const sockaddr&)link, sizeof(link));
 }
 
 
 void
 BNetworkAddress::SetToLinkLevel(const char* name)
 {
-#ifdef __HAIKU__
-
-	sockaddr_dl& link = (sockaddr_dl&)fAddress;
-	memset(&link, 0, sizeof(sockaddr_dl));
-
-	size_t length = strlen(name);
-	if (length > sizeof(fAddress) - sizeof(sockaddr_dl) + sizeof(link.sdl_data))
-		length = sizeof(fAddress) - sizeof(sockaddr_dl) + sizeof(link.sdl_data);
-
-	link.sdl_family = AF_LINK;
-	link.sdl_nlen = length;
-
-	memcpy(link.sdl_data, name, link.sdl_nlen);
-
-	link.sdl_len = sizeof(sockaddr_dl);
-	if (link.sdl_nlen > sizeof(link.sdl_data))
-		link.sdl_len += link.sdl_nlen - sizeof(link.sdl_data);
-
-	fStatus = B_OK;
-#else
-	/* RENKU-TODO(NET): AF_LINK / sockaddr_dl interface name.
-	   Linux link addresses are AF_PACKET / struct sockaddr_ll. */
-	(void)name;
-	fStatus = B_UNSUPPORTED;
-#endif
+	if (name == NULL) {
+		fStatus = B_BAD_VALUE;
+		return;
+	}
+	sockaddr_ll link;
+	memset(&link, 0, sizeof(link));
+	link.sll_family = AF_PACKET;
+	link.sll_ifindex = if_nametoindex(name);
+	SetTo((const sockaddr&)link, sizeof(link));
+	fHostName = name;
+	if (link.sll_ifindex == 0)
+		fStatus = B_NAME_NOT_FOUND;
 }
 
 
 void
 BNetworkAddress::SetToLinkLevel(uint32 index)
 {
-#ifdef __HAIKU__
-
-	sockaddr_dl& link = (sockaddr_dl&)fAddress;
-	memset(&link, 0, sizeof(sockaddr_dl));
-
-	link.sdl_family = AF_LINK;
-	link.sdl_len = sizeof(sockaddr_dl);
-	link.sdl_index = index;
-
-	fStatus = B_OK;
-#else
-	/* RENKU-TODO(NET): AF_LINK / sockaddr_dl interface index.
-	   Linux link addresses are AF_PACKET / struct sockaddr_ll. */
-	(void)index;
-	fStatus = B_UNSUPPORTED;
-#endif
+	sockaddr_ll link;
+	memset(&link, 0, sizeof(link));
+	link.sll_family = AF_PACKET;
+	link.sll_ifindex = index;
+	SetTo((const sockaddr&)link, sizeof(link));
 }
 
 
 void
 BNetworkAddress::SetLinkLevelIndex(uint32 index)
 {
-#ifdef __HAIKU__
-
-	sockaddr_dl& link = (sockaddr_dl&)fAddress;
-	link.sdl_index = index;
-#else
-	/* RENKU-TODO(NET): sockaddr_dl.sdl_index. No AF_LINK address
-	   is stored on Linux. */
-	(void)index;
-	fStatus = B_UNSUPPORTED;
-#endif
+	if (fAddress.ss_family != AF_PACKET)
+		SetToLinkLevel(index);
+	else
+		LinkStorage(fAddress).sll_ifindex = index;
+	fStatus = B_OK;
 }
 
 
 void
-BNetworkAddress::SetLinkLevelType(uint8 type)
+BNetworkAddress::SetLinkLevelType(uint16 type)
 {
-#ifdef __HAIKU__
-
-	sockaddr_dl& link = (sockaddr_dl&)fAddress;
-	link.sdl_type = type;
-#else
-	/* RENKU-TODO(NET): sockaddr_dl.sdl_type. No AF_LINK address
-	   is stored on Linux. */
-	(void)type;
-	fStatus = B_UNSUPPORTED;
-#endif
+	if (fAddress.ss_family != AF_PACKET) {
+		sockaddr_ll link;
+		memset(&link, 0, sizeof(link));
+		link.sll_family = AF_PACKET;
+		link.sll_hatype = type;
+		SetTo((const sockaddr&)link, sizeof(link));
+		return;
+	}
+	LinkStorage(fAddress).sll_hatype = type;
+	fStatus = B_OK;
 }
 
 
 void
 BNetworkAddress::SetLinkLevelFrameType(uint16 frameType)
 {
-#ifdef __HAIKU__
-
-	sockaddr_dl& link = (sockaddr_dl&)fAddress;
-	link.sdl_e_type = htons(frameType);
-#else
-	/* RENKU-TODO(NET): sockaddr_dl.sdl_e_type. No AF_LINK address
-	   is stored on Linux. */
-	(void)frameType;
-	fStatus = B_UNSUPPORTED;
-#endif
+	if (fAddress.ss_family != AF_PACKET) {
+		sockaddr_ll link;
+		memset(&link, 0, sizeof(link));
+		link.sll_family = AF_PACKET;
+		link.sll_protocol = htons(frameType);
+		SetTo((const sockaddr&)link, sizeof(link));
+		return;
+	}
+	LinkStorage(fAddress).sll_protocol = htons(frameType);
+	fStatus = B_OK;
 }
 
 
@@ -985,85 +901,57 @@ BNetworkAddress::PrefixLength() const
 uint32
 BNetworkAddress::LinkLevelIndex() const
 {
-#ifdef __HAIKU__
-
-	return ((sockaddr_dl&)fAddress).sdl_index;
-#else
-	/* RENKU-TODO(NET): sockaddr_dl.sdl_index. */
-	return 0;
-#endif
+	if (fAddress.ss_family != AF_PACKET)
+		return 0;
+	return ((const sockaddr_ll&)fAddress).sll_ifindex;
 }
 
 
 BString
 BNetworkAddress::LinkLevelInterface() const
 {
-#ifdef __HAIKU__
-
-	sockaddr_dl& address = (sockaddr_dl&)fAddress;
-	if (address.sdl_nlen == 0)
-		return "";
-
-	BString name;
-	name.SetTo((const char*)address.sdl_data, address.sdl_nlen);
-
-	return name;
-#else
-	/* RENKU-TODO(NET): sockaddr_dl.sdl_data name. */
-	return BString();
-#endif
+	if (fAddress.ss_family != AF_PACKET)
+		return BString();
+	char name[IF_NAMESIZE];
+	if (if_indextoname(((const sockaddr_ll&)fAddress).sll_ifindex, name) == NULL)
+		return BString();
+	return BString(name);
 }
 
 
-uint8
+uint16
 BNetworkAddress::LinkLevelType() const
 {
-#ifdef __HAIKU__
-
-	return ((sockaddr_dl&)fAddress).sdl_type;
-#else
-	/* RENKU-TODO(NET): sockaddr_dl.sdl_type. */
-	return 0;
-#endif
+	if (fAddress.ss_family != AF_PACKET)
+		return 0;
+	return ((const sockaddr_ll&)fAddress).sll_hatype;
 }
 
 
 uint16
 BNetworkAddress::LinkLevelFrameType() const
 {
-#ifdef __HAIKU__
-
-	return ntohs(((sockaddr_dl&)fAddress).sdl_e_type);
-#else
-	/* RENKU-TODO(NET): sockaddr_dl.sdl_e_type. */
-	return 0;
-#endif
+	if (fAddress.ss_family != AF_PACKET)
+		return 0;
+	return ntohs(((const sockaddr_ll&)fAddress).sll_protocol);
 }
 
 
 uint8*
 BNetworkAddress::LinkLevelAddress() const
 {
-#ifdef __HAIKU__
-
-	return LLADDR(&(sockaddr_dl&)fAddress);
-#else
-	/* RENKU-TODO(NET): LLADDR(sockaddr_dl). */
-	return NULL;
-#endif
+	if (fAddress.ss_family != AF_PACKET)
+		return NULL;
+	return ((sockaddr_ll&)fAddress).sll_addr;
 }
 
 
 size_t
 BNetworkAddress::LinkLevelAddressLength() const
 {
-#ifdef __HAIKU__
-
-	return ((sockaddr_dl&)fAddress).sdl_alen;
-#else
-	/* RENKU-TODO(NET): sockaddr_dl.sdl_alen. */
-	return 0;
-#endif
+	if (fAddress.ss_family != AF_PACKET)
+		return 0;
+	return ((const sockaddr_ll&)fAddress).sll_halen;
 }
 
 
@@ -1075,34 +963,33 @@ BNetworkAddress::ResolveForDestination(const BNetworkAddress& destination)
 	if (destination.fAddress.ss_family != fAddress.ss_family)
 		return B_BAD_VALUE;
 
-#ifdef __HAIKU__
-	char buffer[2048];
-	memset(buffer, 0, sizeof(buffer));
-
-	route_entry* route = (route_entry*)buffer;
-	route->destination = (sockaddr*)&destination.fAddress;
-
-	int socket = ::socket(fAddress.ss_family, SOCK_DGRAM, 0);
-	if (socket < 0)
+	/* UDP connect selects the source address. It does not change routes. */
+	int fd = ::socket(fAddress.ss_family, SOCK_DGRAM | SOCK_CLOEXEC, 0);
+	if (fd < 0)
 		return B_FROM_POSIX_ERROR(errno);
 
-	if (ioctl(socket, SIOCGETRT, route, sizeof(buffer)) != 0) {
-		close(socket);
-		return B_FROM_POSIX_ERROR(errno);
+	const sockaddr& peer = destination.SockAddr();
+	socklen_t peerLength = destination.Length();
+	if (connect(fd, &peer, peerLength) != 0) {
+		int error = errno;
+		close(fd);
+		return B_FROM_POSIX_ERROR(error);
 	}
 
-	uint16 port = Port();
-	memcpy(&fAddress, route->source, sizeof(sockaddr_storage));
-	SetPort(port);
+	sockaddr_storage local;
+	memset(&local, 0, sizeof(local));
+	socklen_t localLength = sizeof(local);
+	if (getsockname(fd, (sockaddr*)&local, &localLength) != 0) {
+		int error = errno;
+		close(fd);
+		return B_FROM_POSIX_ERROR(error);
+	}
+	close(fd);
 
-	close(socket);
+	uint16 port = Port();
+	SetTo((const sockaddr&)local, localLength);
+	SetPort(port);
 	return B_OK;
-#else
-	/* RENKU-TODO(NET): SIOCGETRT passes a Haiku route_entry of sockaddr
-	   pointers. Linux routing is rtnetlink, not this ioctl buffer. */
-	(void)destination;
-	return B_UNSUPPORTED;
-#endif
 }
 
 
@@ -1138,8 +1025,7 @@ BNetworkAddress::ToString(bool includePort) const
 				buffer, sizeof(buffer));
 			break;
 
-#ifdef __HAIKU__
-		case AF_LINK:
+		case AF_PACKET:
 		{
 			uint8 *byte = LinkLevelAddress();
 			char* target = buffer;
@@ -1163,7 +1049,6 @@ BNetworkAddress::ToString(bool includePort) const
 			}
 			break;
 		}
-#endif
 
 		default:
 			return "";
@@ -1301,10 +1186,12 @@ BNetworkAddress::Unflatten(type_code code, const void* buffer, ssize_t size)
 		case AF_UNSPEC:
 			fLength = 0;
 			break;
+		case AF_PACKET:
+			if (size < (ssize_t)sizeof(sockaddr_ll))
+				return fStatus = B_BAD_VALUE;
+			fLength = sizeof(sockaddr_ll);
+			break;
 		default:
-			/* RENKU-TODO(NET): a flattened AF_LINK address is a BSD
-			   sockaddr_dl. That layout is not written into Linux
-			   sockaddr_storage. */
 			Unset();
 			return fStatus = B_UNSUPPORTED;
 	}
@@ -1372,18 +1259,15 @@ BNetworkAddress::operator<(const BNetworkAddress& other) const
 			break;
 		}
 
-#ifdef __HAIKU__
-		case AF_LINK:
+		case AF_PACKET:
 			if (LinkLevelAddressLength() < other.LinkLevelAddressLength())
 				return true;
 			if (LinkLevelAddressLength() > other.LinkLevelAddressLength())
-				return true;
+				return false;
 
-			// TODO: could compare index, and name, too
 			compare = memcmp(LinkLevelAddress(), other.LinkLevelAddress(),
 				LinkLevelAddressLength());
 			break;
-#endif
 	}
 
 	if (compare < 0)
@@ -1440,6 +1324,7 @@ BNetworkAddress::_ParseLinkAddress(const char* address)
 	if (address == NULL)
 		return B_BAD_VALUE;
 
+	const char* original = address;
 	uint8 linkAddress[128];
 	uint32 length = 0;
 	while (length < sizeof(linkAddress)) {
@@ -1457,7 +1342,7 @@ BNetworkAddress::_ParseLinkAddress(const char* address)
 		address += 3;
 	}
 
-	fHostName = address;
+	fHostName = original;
 
 	SetToLinkLevel(linkAddress, length);
 	return fStatus;

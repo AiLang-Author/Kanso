@@ -700,8 +700,7 @@ BNetworkSettings::_ConvertNetworkToSettings(BMessage& message)
 	if (result == B_OK)
 		message.RemoveName("address");
 
-#ifdef __HAIKU__
-	if (result == B_OK && address.Family() == AF_LINK) {
+	if (result == B_OK && address.Family() == AF_PACKET) {
 		size_t addressLength = address.LinkLevelAddressLength();
 		uint8* macAddress = address.LinkLevelAddress();
 		bool usable = false;
@@ -711,8 +710,8 @@ BNetworkSettings::_ConvertNetworkToSettings(BMessage& message)
 			if (index > 0)
 				formatted.Append(":");
 			char buffer[3];
-			snprintf(buffer, sizeof(buffer), "%2x", macAddress[index]);
-			formatted.Append(buffer, sizeof(buffer));
+			snprintf(buffer, sizeof(buffer), "%02x", macAddress[index]);
+			formatted.Append(buffer);
 
 			if (macAddress[index] != 0)
 				usable = true;
@@ -721,11 +720,6 @@ BNetworkSettings::_ConvertNetworkToSettings(BMessage& message)
 		if (usable)
 			message.AddString("mac", formatted);
 	}
-#else
-	/* RENKU-TODO(NET): AF_LINK / sockaddr_dl MAC in settings.
-	   Linux link addresses are AF_PACKET / sockaddr_ll. */
-	(void)address;
-#endif
 
 	uint32 authentication = 0;
 	result = message.FindUInt32("authentication_mode", &authentication);
@@ -1246,14 +1240,8 @@ bool
 BNetworkInterfaceSettings::IsAutoConfigure(int family) const
 {
 	BNetworkInterface interface(fName);
-	// TODO: this needs to happen at protocol level
-#ifdef __HAIKU__
-	if ((interface.Flags() & (IFF_AUTO_CONFIGURED | IFF_CONFIGURING)) != 0)
-		return true;
-#else
-	/* RENKU-TODO(NET): IFF_AUTO_CONFIGURED and IFF_CONFIGURING are Haiku
-	   flags. Those values are IFF_PORTSEL and IFF_AUTOMEDIA on Linux. */
-#endif
+	// Linux has no interface flag for "auto configuration in progress".
+	// An empty address falls through to the persistent auto_config setting.
 
 	BNetworkInterfaceAddress address;
 	status_t status = B_ERROR;

@@ -99,8 +99,11 @@ public:
 			uint32				Flags() const;
 			bool				HasLink() const;
 
-			int32				Media() const;
-			status_t			SetMedia(int32 media);
+			int32				LinkSpeed() const;
+			bool				IsFullDuplex() const;
+			bool				AutoNegotiation() const;
+			status_t			SetLinkSettings(int32 speedMbit, bool fullDuplex,
+									bool autoneg);
 
 			status_t			GetHardwareAddress(BNetworkAddress& address);
 

@@ -6,6 +6,8 @@
 
 #include <Certificate.h>
 
+#include <string.h>
+
 #include <String.h>
 
 #include "CertificatePrivate.h"
@@ -14,37 +16,33 @@
 #ifdef OPENSSL_ENABLED
 
 
+#include <time.h>
+
 #include <openssl/x509v3.h>
 
 
 static time_t
-parse_ASN1(ASN1_GENERALIZEDTIME *asn1)
+parse_ASN1(const ASN1_TIME* asn1)
 {
-	// Get the raw string data out of the ASN1 container. It looks like this:
-	// "YYMMDDHHMMSSZ"
 	struct tm time;
-
-	if (sscanf((char*)asn1->data, "%2d%2d%2d%2d%2d%2d", &time.tm_year,
-			&time.tm_mon, &time.tm_mday, &time.tm_hour, &time.tm_min,
-			&time.tm_sec) == 6) {
-
-		// Month is 0 based, and year is 1900-based for mktime.
-		time.tm_year += 100;
-		time.tm_mon -= 1;
-
-		return mktime(&time);
-	}
-	return B_BAD_DATA;
+	memset(&time, 0, sizeof(time));
+	if (asn1 == NULL || ASN1_TIME_to_tm(asn1, &time) != 1)
+		return (time_t)B_BAD_DATA;
+	return timegm(&time);
 }
 
 
 static BString
-decode_X509_NAME(X509_NAME* name)
+decode_X509_NAME(const X509_NAME* name)
 {
-	char* buffer = X509_NAME_oneline(name, NULL, 0);
-
-	BString result(buffer);
-	OPENSSL_free(buffer);
+	BIO* buffer = BIO_new(BIO_s_mem());
+	if (buffer == NULL)
+		return BString();
+	X509_NAME_print_ex(buffer, name, 0, XN_FLAG_ONELINE);
+	char* pointer = NULL;
+	long length = BIO_get_mem_data(buffer, &pointer);
+	BString result(pointer, length);
+	BIO_free(buffer);
 	return result;
 }
 
@@ -80,14 +78,14 @@ BCertificate::Version() const
 time_t
 BCertificate::StartDate() const
 {
-	return parse_ASN1(X509_getm_notBefore(fPrivate->fX509));
+	return parse_ASN1(X509_get0_notBefore(fPrivate->fX509));
 }
 
 
 time_t
 BCertificate::ExpirationDate() const
 {
-	return parse_ASN1(X509_getm_notAfter(fPrivate->fX509));
+	return parse_ASN1(X509_get0_notAfter(fPrivate->fX509));
 }
 
 

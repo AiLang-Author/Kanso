@@ -293,20 +293,19 @@ static void apps_ssl_info_callback(const SSL *s, int where, int ret)
 /* static */ void
 BSecureSocket::Private::_CreateContext()
 {
-	// "SSLv23" means "any SSL or TLS version". We disable SSL v2 and v3 below
-	// to keep only TLS 1.0 and above.
-	sContext = SSL_CTX_new(SSLv23_method());
+	// TLS_method() negotiates TLS 1.0 and later. It does not offer SSLv2
+	// or SSLv3, so those protocol bits are not set.
+	sContext = SSL_CTX_new(TLS_method());
 
 #if TRACE_SSL
 	// For debugging purposes: get all SSL messages to the standard error.
 	SSL_CTX_set_info_callback(sContext, apps_ssl_info_callback);
 #endif
 
-	// Disable legacy protocols. They have known vulnerabilities.
-	SSL_CTX_set_options(sContext, SSL_OP_NO_SSLv2 | SSL_OP_NO_SSLv3);
-
 	// Disable SSL/TLS compression to prevent the CRIME attack.
+#ifdef SSL_OP_NO_COMPRESSION
 	SSL_CTX_set_options(sContext, SSL_OP_NO_COMPRESSION);
+#endif
 
 	// Don't bother us with ERROR_WANT_READ.
 	SSL_CTX_set_mode(sContext, SSL_MODE_AUTO_RETRY);
@@ -314,10 +313,10 @@ BSecureSocket::Private::_CreateContext()
 	// Setup cipher suites.
 	// Only accept reasonably secure ones ("HIGH") and disable some known
 	// broken stuff (https://wiki.openssl.org/index.php/SSL/TLS_Client)
-	SSL_CTX_set_cipher_list(sContext, "HIGH:!aNULL:!PSK:!SRP:!MD5:!RC4");
+	SSL_CTX_set_cipher_list(sContext, "HIGH:!aNULL:!MD5:!RC4");
 
-	// Setup certificate verification
-	SSL_CTX_set_default_verify_file(sContext);
+	// Default verify paths, including SSL_CERT_FILE when a test sets it.
+	SSL_CTX_set_default_verify_paths(sContext);
 
 	// Setup certificate callback
 	// OpenSSL defaults to SSL_VERIFY_NONE, which will trust any certificate

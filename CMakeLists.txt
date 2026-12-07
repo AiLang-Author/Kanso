@@ -77,6 +77,12 @@ if(RENKU_BUILD_TESTS)
     include(${CMAKE_SOURCE_DIR}/cmake/RenkuTesting.cmake)
 endif()
 
+# Network tests need GTest, which RenkuTesting defines above. The kit
+# itself is configured earlier, before that target exists.
+if(RENKU_BUILD_TESTS AND RENKU_BUILD_KITS AND TARGET renku_network AND TARGET GTest::gtest_main)
+    add_subdirectory(src/renku/kits/network/tests)
+endif()
+
 # librenku: libroot replacement. Builds and links without the kits.
 add_subdirectory(src/renku/libs/librenku)
 

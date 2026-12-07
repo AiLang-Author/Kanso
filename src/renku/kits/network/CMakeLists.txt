@@ -1,4 +1,5 @@
 file(GLOB_RECURSE SOURCES CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/*.cpp")
+list(FILTER SOURCES EXCLUDE REGEX "/tests/")
 add_library(renku_network STATIC ${SOURCES})
 target_include_directories(renku_network PRIVATE
 	${RENKU_SOURCE_DIR}/libs/include/flat
@@ -11,7 +12,7 @@ renku_configure_kit(renku_network)
 find_package(OpenSSL REQUIRED)
 target_compile_definitions(renku_network PRIVATE
 	OPENSSL_ENABLED
-	OPENSSL_API_COMPAT=10101
+	OPENSSL_API_COMPAT=30000
 	OPENSSL_NO_DEPRECATED=1
 )
 target_link_libraries(renku_network PUBLIC

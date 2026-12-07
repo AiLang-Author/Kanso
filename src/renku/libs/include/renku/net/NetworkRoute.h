@@ -5,16 +5,17 @@
 #ifndef _NETWORK_ROUTE_H
 #define _NETWORK_ROUTE_H
 
+#include <net/route.h>
 #include <sys/socket.h>
 
 #include <ObjectList.h>
 #include <SupportDefs.h>
 
-/* In-memory route record for BNetworkRoute. Not an ioctl argument.
-   RENKU-TODO(NET): Haiku SIOCGRTTABLE returns this inside struct ifreq.
-   That ioctl is not issued. Linux routes are rtnetlink / struct rtentry.
-   The RTF_* values below are Haiku's. They are stored on the record and
-   are not passed to a Linux SIOCADDRT. */
+/* In-memory route record. Not an ioctl argument and not passed to the
+   kernel. flags is Linux rtm_flags from <net/route.h> (RTF_GATEWAY and
+   the rest of that header). A default route is destination prefix
+   length 0, not a flag bit. Adding a route sends rtm_flags 0; the
+   gateway, prefix, and output interface are attributes. */
 struct route_entry {
 	struct sockaddr*	destination;
 	struct sockaddr*	mask;
@@ -23,37 +24,6 @@ struct route_entry {
 	uint32				flags;
 	uint32				mtu;
 };
-
-#ifndef RTF_UP
-#define RTF_UP			0x00000001
-#endif
-#ifndef RTF_GATEWAY
-#define RTF_GATEWAY		0x00000002
-#endif
-#ifndef RTF_HOST
-#define RTF_HOST		0x00000004
-#endif
-#ifndef RTF_REJECT
-#define RTF_REJECT		0x00000008
-#endif
-#ifndef RTF_DYNAMIC
-#define RTF_DYNAMIC		0x00000010
-#endif
-#ifndef RTF_MODIFIED
-#define RTF_MODIFIED	0x00000020
-#endif
-#ifndef RTF_DEFAULT
-#define RTF_DEFAULT		0x00000080
-#endif
-#ifndef RTF_STATIC
-#define RTF_STATIC		0x00000800
-#endif
-#ifndef RTF_BLACKHOLE
-#define RTF_BLACKHOLE	0x00001000
-#endif
-#ifndef RTF_LOCAL
-#define RTF_LOCAL		0x00200000
-#endif
 
 
 class BNetworkRoute {

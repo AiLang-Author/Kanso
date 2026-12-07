@@ -390,103 +390,37 @@ Not compiled. Each one needs a subsystem that is not ported. The subsystem was n
 - `kits/shared/_deferred/ExpressionParser.cpp` — calls the MAPM library (`src/libs/mapm`, dozens of C files). MAPM is not ported.
 - `kits/shared/_deferred/RWLockManager.cpp` — writes `get_user_thread()->wait_status`. That is Haiku's libroot thread-block path (`private/libroot/user_thread.h`), not a one-line shim.
 
-## Network: BSD → Linux
+## Network: native Linux
 
-Being replaced by a native Linux port (lane NET, `docs/plan/lanes/G6-NET-libnetapi-native.md`,
-register rows S-09/S-10). The notes below describe the interim compiled-but-unsupported state.
+Done (lane NET, `docs/plan/lanes/G6-NET-libnetapi-native.md`). Register rows
+S-09 and S-10 are deleted. `sockio.h`, `if_media.h`, and `if_types.h` are
+gone, including their flat links. No `__HAIKU__` guard, `RENKU-TODO(NET)`,
+`AF_LINK`, `sockaddr_dl`, `IFM_*`, or `IFT_*` remains under
+`kits/network/` or `libs/include/renku/net/`.
 
-`kits/network/libnetapi/` (20) compiles into `renku_network`. OpenSSL 3
-implements `BCertificate` and `BSecureSocket`. TCP, UDP, and
-`getaddrinfo` use glibc. `libnetservices` and `libnetservices2` are not
-in this target.
+`renku_network` talks to the kernel with rtnetlink (`NETLINK_ROUTE`),
+`sockaddr_ll`, `SIOCETHTOOL`, and the wpa_supplicant control socket.
+OpenSSL 3 (`OPENSSL_API_COMPAT=30000`) implements `BCertificate` and
+`BSecureSocket`. The build without OpenSSL still has the old
+`B_UNSUPPORTED` bodies. TCP, UDP, and `getaddrinfo` use glibc.
+`libnetservices` and `libnetservices2` are not in this target.
 
-No Haiku `struct ifreq`, `ifaliasreq`, `ifconf`, or `sockaddr_dl` is
-defined. `sockaddr` / `sockaddr_storage` stay the glibc layouts.
-`BNetworkAddress::fLength` holds the length because Linux has no
-`sa_len` / `ss_len`. `IF_NAMESIZE` is Linux's 16.
+No Haiku `struct ifreq` or `sockaddr_dl` is defined. `ifreq_stats` and
+`route_entry` are userspace snapshots. `IF_NAMESIZE` is Linux's 16.
+Public differences are listed in `docs/plan/API_DIFFERENCES.md`.
 
-`renku/net/sockio.h` is constants only. Each macro is `#ifndef`, so
-Linux `SIOCATMARK`, `SIOCSPGRP`, and `SIOCGPGRP` are not replaced.
-No function compiled for Linux issues those ioctls. The Haiku bodies
-remain under `#ifdef __HAIKU__`.
+Operations that stay unsupported, on purpose:
 
-`ifreq_stats` in `NetworkInterface.h` and `route_entry` in
-`NetworkRoute.h` are in-memory records. They are not passed to `ioctl`.
+- `BNetworkInterface::SetMetric` returns `B_NOT_SUPPORTED`. `Metric()` returns 0. Route metric is `RTA_PRIORITY`.
+- `BNetworkDevice::Control` returns `B_NOT_SUPPORTED`. nl80211 is a later lane.
+- A name that is not a wireless interface returns `B_NOT_SUPPORTED` from the wireless methods.
+- No wpa_supplicant socket for that interface returns `B_ENTRY_NOT_FOUND`.
+- An unknown sockaddr family returns `B_UNSUPPORTED`.
+- `AddInterface` / `RemoveInterface` on a missing name return `B_NAME_NOT_FOUND`. They bring an existing link up or down. They do not create or delete a device.
+- `GetStats` with no `IFLA_STATS64` returns `B_OK` and a zeroed snapshot. `send.multicast_packets` stays 0 because that counter is not in `IFLA_STATS64`.
+- Network-monitor delivery is `renku::NetworkEventSink`. `BMessenger::SendMessage` waits on L6 phase A (`TODO(L6-phase-A)`).
 
-glibc has no `EAI_PROTOCOL` or `EAI_BADHINTS`. Those `getaddrinfo`
-cases are omitted. Unknown codes still fall through to `B_ERROR`.
-
-Each site below returns `B_UNSUPPORTED` when the return type is
-`status_t`. Counts and flags return 0, `Media()` returns -1,
-`Exists()` / `HasLink()` return false, and the find methods return -1.
-
-### NetworkAddress.cpp
-
-- `SetTo(family, host, port)` and `SetTo(family, host, service)`: `AF_LINK` is not a Linux address family.
-- `SetTo(const sockaddr&)`: no `sa_len`. Unknown families, including link addresses, are rejected.
-- `SetToLinkLevel` (bytes, name, index), `SetLinkLevelIndex`, `SetLinkLevelType`, `SetLinkLevelFrameType`: would write `sockaddr_dl`.
-- `LinkLevelIndex`, `LinkLevelInterface`, `LinkLevelType`, `LinkLevelFrameType`, `LinkLevelAddress`, `LinkLevelAddressLength`: would read `sockaddr_dl`.
-- `ResolveForDestination`: `SIOCGETRT` with a Haiku `route_entry` of `sockaddr*`.
-- `Unflatten`: a buffer whose family is not `AF_INET`, `AF_INET6`, or `AF_UNSPEC`.
-- `ToString` and `operator<` drop the `AF_LINK` case. Link addresses are not stored.
-
-### NetworkDevice.cpp
-
-The 802.11 helpers (`get_80211`, `set_80211`, scan parsing) and
-`<net80211/ieee80211_ioctl.h>` are under `#ifdef __HAIKU__` only.
-
-- `Exists`, `Index`: `SIOCGIFINDEX` on an `AF_LINK` socket.
-- `Flags`: `SIOCGIFFLAGS`.
-- `HasLink`: `IFF_LINK`. On Linux `0x1000` is `IFF_MULTICAST`.
-- `Media`, `SetMedia`: `SIOCGIFMEDIA` / `SIOCSIFMEDIA` and `ifr_media`.
-- `GetHardwareAddress`: `SIOCGIFADDR` on `AF_LINK`. Linux is `AF_PACKET`.
-- `Control`: casts the caller buffer to Haiku `ifreq` or `ieee80211req`.
-- `Scan`: `ieee80211_scan_req` / `SIOCS80211`.
-- `GetNetworks`, `GetNetwork(name)`, `GetNetwork(address)`: 802.11 scan results. The address match wants `AF_LINK`.
-- `GetNextAssociatedNetwork(address)`: `IEEE80211_IOC_BSSID`.
-
-`JoinNetwork` / `LeaveNetwork` only build a `BMessage`. `IEEE80211_REASON_UNSPECIFIED` is the userspace value 1 in that message, not an ioctl struct.
-
-### NetworkInterface.cpp
-
-- `do_ifaliasreq`: Haiku `ifaliasreq` and `B_SOCKET_*`.
-- `do_request`: Haiku `ifreq` layout and ioctl numbers.
-- `SetTo(index)`: `SIOCGIFNAME` / `ifr_index`.
-- `Exists`, `Index`: `SIOCGIFINDEX`.
-- `Flags`, `SetFlags`: `SIOCGIFFLAGS` / `SIOCSIFFLAGS`. Flag values differ.
-- `MTU`, `SetMTU`: `SIOCGIFMTU` / `SIOCSIFMTU`.
-- `Media`, `SetMedia`: `ifr_media`.
-- `Metric`, `SetMetric`: `SIOCGIFMETRIC` / `SIOCSIFMETRIC`.
-- `Type`: `SIOCGIFTYPE`. Linux has no `ifr_type`.
-- `GetStats`: `SIOCGIFSTATS`. `ifreq_stats` is not an ioctl buffer.
-- `HasLink`: `IFF_LINK` versus Linux `IFF_MULTICAST`.
-- `CountAddresses`: `B_SOCKET_COUNT_ALIASES` / `ifr_count`.
-- `FindAddress`, `FindFirstAddress`: `B_SOCKET_GET_ALIAS`.
-- `RemoveAddress` (both overloads): `B_SOCKET_REMOVE_ALIAS`.
-- `GetHardwareAddress`: `socket(AF_LINK)` plus `SIOCGIFADDR`.
-- `AddRoute`: `SIOCADDRT` / `ifr_route`. Linux uses `struct rtentry`.
-- `RemoveRoute(family, route)`: `SIOCDELRT` / `ifr_route`.
-
-### NetworkRoster.cpp
-
-- `CountInterfaces`: `SIOCGIFCOUNT`. Haiku stores the count in `ifconf.ifc_value`.
-- `GetNextInterface`: `SIOCGIFCONF` over a Haiku `ifreq` array sized with `sa_len`.
-- `AddInterface(name)`: `SIOCAIFADDR` / `ifaliasreq`.
-- `RemoveInterface(name)`: `SIOCDIFADDR` / `ifreq`.
-
-### NetworkRoute.cpp
-
-- `GetRoutes`: `SIOCGRTSIZE` / `SIOCGRTTABLE` read `ifr_route`.
-- `GetDefaultGateway` and `_AllocateAndSetAddress`: no `sa_len`. Only `AF_INET` and `AF_INET6` are copied. `RTF_*` values stored on `route_entry` are Haiku's and are not passed to Linux `SIOCADDRT`.
-
-### NetworkSettings.cpp
-
-- `_ConvertNetworkToSettings`: `AF_LINK` MAC formatting.
-- `IsAutoConfigure`: `IFF_AUTO_CONFIGURED` and `IFF_CONFIGURING` are Haiku flags. Those values are `IFF_PORTSEL` and `IFF_AUTOMEDIA` on Linux.
-
-### notifications.cpp
-
-- `start_watching_network(flags, messenger)`: `_kern_generic_syscall(NET_NOTIFICATIONS_SYSCALLS)`. The other overloads forward to this one.
+`AutoConfigure` and the persistent-network methods still send to `net_server`. That is the previous behavior.
 
 ## Audit schedule
 

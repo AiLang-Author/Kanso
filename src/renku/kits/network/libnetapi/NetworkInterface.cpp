@@ -7,12 +7,21 @@
 
 #include <errno.h>
 #include <net/if.h>
-#include <sys/sockio.h>
+#include <netinet/in.h>
+#include <string.h>
 
-#include <AutoDeleter.h>
 #include <Messenger.h>
 #include <NetServer.h>
 #include <NetworkRoute.h>
+
+#include "linux/Ethtool.h"
+#include "linux/Netlink.h"
+
+#include <vector>
+
+
+static const unsigned kChangeableFlags = IFF_UP | IFF_DEBUG | IFF_NOARP
+	| IFF_PROMISC | IFF_ALLMULTI | IFF_MULTICAST;
 
 
 static int
@@ -24,91 +33,162 @@ family_from_interface_address(const BNetworkInterfaceAddress& address)
 		return address.Mask().Family();
 	if (address.Destination().Family() != AF_UNSPEC)
 		return address.Destination().Family();
-
 	return AF_INET;
 }
 
 
-static status_t
-do_ifaliasreq(const char* name, int32 option, BNetworkInterfaceAddress& address,
-	bool readBack = false)
+static uint32
+Saturate(uint64 value)
 {
-#ifdef __HAIKU__
+	if (value > 0xffffffffu)
+		return 0xffffffffu;
+	return (uint32)value;
+}
 
-	int family = AF_INET;
-	if (!readBack)
-		family = family_from_interface_address(address);
 
-	FileDescriptorCloser socket(::socket(family, SOCK_DGRAM, 0));
-	if (!socket.IsSet())
-		return B_FROM_POSIX_ERROR(errno);
+static status_t
+LoadLink(const char* name, renku::LinkSnapshot& link)
+{
+	return renku::FindLink(name, link);
+}
 
-	ifaliasreq request;
-	strlcpy(request.ifra_name, name, IF_NAMESIZE);
-	request.ifra_index = address.Index();
-	request.ifra_flags = address.Flags();
 
-	memcpy(&request.ifra_addr, &address.Address().SockAddr(),
-		address.Address().Length());
-	memcpy(&request.ifra_mask, &address.Mask().SockAddr(),
-		address.Mask().Length());
-	memcpy(&request.ifra_broadaddr, &address.Broadcast().SockAddr(),
-		address.Broadcast().Length());
-
-	if (ioctl(socket.Get(), option, &request, sizeof(struct ifaliasreq)) < 0)
-		return B_FROM_POSIX_ERROR(errno);
-
-	if (readBack) {
-		address.SetFlags(request.ifra_flags);
-		address.Address().SetTo(request.ifra_addr);
-		address.Mask().SetTo(request.ifra_mask);
-		address.Broadcast().SetTo(request.ifra_broadaddr);
+static status_t
+CollectAddresses(const char* name, std::vector<renku::AddrSnapshot>& out)
+{
+	out.clear();
+	renku::LinkSnapshot link;
+	status_t status = LoadLink(name, link);
+	if (status != B_OK)
+		return status;
+	std::vector<renku::AddrSnapshot> all;
+	status = renku::ListAddresses(all);
+	if (status != B_OK)
+		return status;
+	for (size_t i = 0; i < all.size(); i++) {
+		if (all[i].ifindex != link.index)
+			continue;
+		if (all[i].family != AF_INET && all[i].family != AF_INET6)
+			continue;
+		out.push_back(all[i]);
 	}
-
 	return B_OK;
-#else
-	/* RENKU-TODO(NET): Haiku struct ifaliasreq ioctl (B_SOCKET_*). Linux has no ifaliasreq. */
-	(void)name;
-	(void)option;
-	(void)address;
-	(void)readBack;
-	return B_UNSUPPORTED;
-#endif
+}
+
+
+static void
+AddressFromBytes(BNetworkAddress& target, int family, const uint8* bytes,
+	int length)
+{
+	target.Unset();
+	if (bytes == NULL || length <= 0)
+		return;
+	if (family == AF_INET && length >= 4) {
+		in_addr addr;
+		memcpy(&addr, bytes, 4);
+		target.SetTo(addr.s_addr);
+		return;
+	}
+	if (family == AF_INET6 && length >= 16) {
+		in6_addr addr;
+		memcpy(&addr, bytes, 16);
+		target.SetTo(addr);
+	}
+}
+
+
+static const uint8*
+BytesFromAddress(const sockaddr* address, int family, size_t& length)
+{
+	length = 0;
+	if (address == NULL || address->sa_family == AF_UNSPEC)
+		return NULL;
+	if (family == AF_INET && address->sa_family == AF_INET) {
+		length = 4;
+		return reinterpret_cast<const uint8*>(
+			&reinterpret_cast<const sockaddr_in*>(address)->sin_addr);
+	}
+	if (family == AF_INET6 && address->sa_family == AF_INET6) {
+		length = 16;
+		return reinterpret_cast<const uint8*>(
+			&reinterpret_cast<const sockaddr_in6*>(address)->sin6_addr);
+	}
+	return NULL;
+}
+
+
+static int
+PrefixOf(const BNetworkInterfaceAddress& address, int family)
+{
+	if (address.Mask().Family() == AF_INET
+		|| address.Mask().Family() == AF_INET6) {
+		ssize_t bits = address.Mask().PrefixLength();
+		if (bits >= 0)
+			return (int)bits;
+	}
+	return family == AF_INET6 ? 128 : 32;
+}
+
+
+static int
+RoutePrefix(const BNetworkRoute& route, int family)
+{
+	const sockaddr* mask = route.Mask();
+	if (mask != NULL && mask->sa_family != AF_UNSPEC) {
+		BNetworkAddress parsed;
+		parsed.SetTo(*mask);
+		ssize_t bits = parsed.PrefixLength();
+		if (bits >= 0)
+			return (int)bits;
+	}
+	const sockaddr* destination = route.Destination();
+	if (destination == NULL || destination->sa_family == AF_UNSPEC)
+		return 0;
+	BNetworkAddress parsed;
+	parsed.SetTo(*destination);
+	if (parsed.IsEmpty() || parsed.IsWildcard())
+		return 0;
+	return family == AF_INET6 ? 128 : 32;
 }
 
 
 static status_t
-do_ifaliasreq(const char* name, int32 option,
-	const BNetworkInterfaceAddress& address)
+ApplyRoute(bool add, const char* name, int family, const BNetworkRoute& route)
 {
-	return do_ifaliasreq(name, option,
-		const_cast<BNetworkInterfaceAddress&>(address));
+	if (family != AF_INET && family != AF_INET6)
+		return B_BAD_VALUE;
+	renku::LinkSnapshot link;
+	status_t status = LoadLink(name, link);
+	if (status != B_OK)
+		return status;
+
+	int prefix = RoutePrefix(route, family);
+	size_t destinationLength = 0;
+	const uint8* destination = NULL;
+	if (prefix > 0) {
+		destination = BytesFromAddress(route.Destination(), family,
+			destinationLength);
+	}
+	size_t gatewayLength = 0;
+	const uint8* gateway = BytesFromAddress(route.Gateway(), family,
+		gatewayLength);
+	size_t sourceLength = 0;
+	const uint8* source = BytesFromAddress(route.Source(), family,
+		sourceLength);
+	return renku::ChangeRoute(add, family, link.index, prefix, destination,
+		destinationLength, gateway, gatewayLength, source, sourceLength,
+		route.MTU());
 }
 
 
-template<typename T> status_t
-do_request(int family, T& request, const char* name, int option)
+static bool
+SameAddress(const renku::AddrSnapshot& item, const BNetworkAddress& address)
 {
-#ifdef __HAIKU__
-
-	FileDescriptorCloser socket(::socket(family, SOCK_DGRAM, 0));
-	if (!socket.IsSet())
-		return B_FROM_POSIX_ERROR(errno);
-
-	strlcpy(((struct ifreq&)request).ifr_name, name, IF_NAMESIZE);
-
-	if (ioctl(socket.Get(), option, &request, sizeof(T)) < 0)
-		return B_FROM_POSIX_ERROR(errno);
-
-	return B_OK;
-#else
-	/* RENKU-TODO(NET): Haiku struct ifreq. Linux ifreq has a different layout and ioctl encoding. */
-	(void)family;
-	(void)request;
-	(void)name;
-	(void)option;
-	return B_UNSUPPORTED;
-#endif
+	if (item.family != address.Family() || item.localLen <= 0)
+		return false;
+	BNetworkAddress local;
+	AddressFromBytes(local, item.family, item.local, item.localLen);
+	return local.Equals(address, false);
 }
 
 
@@ -131,8 +211,26 @@ BNetworkInterfaceAddress::~BNetworkInterfaceAddress()
 status_t
 BNetworkInterfaceAddress::SetTo(const BNetworkInterface& interface, int32 index)
 {
+	std::vector<renku::AddrSnapshot> addresses;
+	status_t status = CollectAddresses(interface.Name(), addresses);
+	if (status != B_OK)
+		return status;
+	if (index < 0 || (size_t)index >= addresses.size())
+		return B_BAD_VALUE;
+
+	const renku::AddrSnapshot& item = addresses[index];
+	AddressFromBytes(fAddress, item.family, item.local, item.localLen);
+	BNetworkAddress mask;
+	mask.SetToMask(item.family, item.prefix);
+	fMask = mask;
+	if (item.broadcastLen > 0)
+		AddressFromBytes(fBroadcast, item.family, item.broadcast,
+			item.broadcastLen);
+	else
+		fBroadcast.Unset();
+	fFlags = item.flags;
 	fIndex = index;
-	return do_ifaliasreq(interface.Name(), B_SOCKET_GET_ALIAS, *this, true);
+	return B_OK;
 }
 
 
@@ -188,6 +286,7 @@ BNetworkInterface::BNetworkInterface(const char* name)
 
 BNetworkInterface::BNetworkInterface(uint32 index)
 {
+	Unset();
 	SetTo(index);
 }
 
@@ -207,6 +306,10 @@ BNetworkInterface::Unset()
 void
 BNetworkInterface::SetTo(const char* name)
 {
+	if (name == NULL) {
+		Unset();
+		return;
+	}
 	strlcpy(fName, name, IF_NAMESIZE);
 }
 
@@ -214,36 +317,20 @@ BNetworkInterface::SetTo(const char* name)
 status_t
 BNetworkInterface::SetTo(uint32 index)
 {
-#ifdef __HAIKU__
-
-	ifreq request;
-	request.ifr_index = index;
-
-	status_t status = do_request(AF_INET, request, "", SIOCGIFNAME);
+	renku::LinkSnapshot link;
+	status_t status = renku::FindLinkByIndex(index, link);
 	if (status != B_OK)
 		return status;
-
-	strlcpy(fName, request.ifr_name, IF_NAMESIZE);
+	strlcpy(fName, link.name, IF_NAMESIZE);
 	return B_OK;
-#else
-	/* RENKU-TODO(NET): SIOCGIFNAME via Haiku ifr_index. */
-	(void)index;
-	return B_UNSUPPORTED;
-#endif
 }
 
 
 bool
 BNetworkInterface::Exists() const
 {
-#ifdef __HAIKU__
-
-	ifreq request;
-	return do_request(AF_INET, request, Name(), SIOCGIFINDEX) == B_OK;
-#else
-	/* RENKU-TODO(NET): SIOCGIFINDEX via Haiku ifreq. */
-	return false;
-#endif
+	renku::LinkSnapshot link;
+	return LoadLink(Name(), link) == B_OK;
 }
 
 
@@ -257,216 +344,161 @@ BNetworkInterface::Name() const
 uint32
 BNetworkInterface::Index() const
 {
-#ifdef __HAIKU__
-
-	ifreq request;
-	if (do_request(AF_INET, request, Name(), SIOCGIFINDEX) != B_OK)
+	renku::LinkSnapshot link;
+	if (LoadLink(Name(), link) != B_OK)
 		return 0;
-
-	return request.ifr_index;
-#else
-	/* RENKU-TODO(NET): SIOCGIFINDEX / ifr_index. */
-	return 0;
-#endif
+	return (uint32)link.index;
 }
 
 
 uint32
 BNetworkInterface::Flags() const
 {
-#ifdef __HAIKU__
-
-	ifreq request;
-	if (do_request(AF_INET, request, Name(), SIOCGIFFLAGS) != B_OK)
+	renku::LinkSnapshot link;
+	if (LoadLink(Name(), link) != B_OK)
 		return 0;
-
-	return request.ifr_flags;
-#else
-	/* RENKU-TODO(NET): SIOCGIFFLAGS. Haiku and Linux flag values differ. */
-	return 0;
-#endif
+	return link.flags;
 }
 
 
 uint32
 BNetworkInterface::MTU() const
 {
-#ifdef __HAIKU__
-
-	ifreq request;
-	if (do_request(AF_INET, request, Name(), SIOCGIFMTU) != B_OK)
+	renku::LinkSnapshot link;
+	if (LoadLink(Name(), link) != B_OK)
 		return 0;
-
-	return request.ifr_mtu;
-#else
-	/* RENKU-TODO(NET): SIOCGIFMTU via Haiku ifreq. */
-	return 0;
-#endif
+	return link.mtu;
 }
 
 
 int32
-BNetworkInterface::Media() const
+BNetworkInterface::LinkSpeed() const
 {
-#ifdef __HAIKU__
-
-	ifreq request;
-	if (do_request(AF_INET, request, Name(), SIOCGIFMEDIA) != B_OK)
+	renku::LinkMedia media;
+	if (renku::GetLinkMedia(Name(), media) != B_OK)
 		return -1;
+	return media.speedMbit;
+}
 
-	return request.ifr_media;
-#else
-	/* RENKU-TODO(NET): SIOCGIFMEDIA / ifr_media. Linux ifreq has no ifr_media. */
-	return -1;
-#endif
+
+bool
+BNetworkInterface::IsFullDuplex() const
+{
+	renku::LinkMedia media;
+	if (renku::GetLinkMedia(Name(), media) != B_OK)
+		return false;
+	return media.fullDuplex;
+}
+
+
+bool
+BNetworkInterface::AutoNegotiation() const
+{
+	renku::LinkMedia media;
+	if (renku::GetLinkMedia(Name(), media) != B_OK)
+		return false;
+	return media.autoneg;
 }
 
 
 uint32
 BNetworkInterface::Metric() const
 {
-#ifdef __HAIKU__
-
-	ifreq request;
-	if (do_request(AF_INET, request, Name(), SIOCGIFMETRIC) != B_OK)
-		return 0;
-
-	return request.ifr_metric;
-#else
-	/* RENKU-TODO(NET): SIOCGIFMETRIC via Haiku ifreq. */
+	/* Linux has no per-interface metric. Route metric is RTA_PRIORITY. */
 	return 0;
-#endif
 }
 
 
 uint32
 BNetworkInterface::Type() const
 {
-#ifdef __HAIKU__
-
-	ifreq request;
-	if (do_request(AF_INET, request, Name(), SIOCGIFTYPE) != B_OK)
+	renku::LinkSnapshot link;
+	if (LoadLink(Name(), link) != B_OK)
 		return 0;
-
-	return request.ifr_type;
-#else
-	/* RENKU-TODO(NET): SIOCGIFTYPE. Linux has no ifr_type. */
-	return 0;
-#endif
+	return link.type;
 }
 
 
 status_t
 BNetworkInterface::GetStats(ifreq_stats& stats)
 {
-#ifdef __HAIKU__
-
-	ifreq request;
-	status_t status = do_request(AF_INET, request, Name(), SIOCGIFSTATS);
+	memset(&stats, 0, sizeof(stats));
+	renku::LinkSnapshot link;
+	status_t status = LoadLink(Name(), link);
 	if (status != B_OK)
 		return status;
+	if (!link.hasStats)
+		return B_OK;
 
-	memcpy(&stats, &request.ifr_stats, sizeof(ifreq_stats));
+	stats.receive.packets = Saturate(link.stats.rx_packets);
+	stats.receive.errors = Saturate(link.stats.rx_errors);
+	stats.receive.bytes = link.stats.rx_bytes;
+	stats.receive.multicast_packets = Saturate(link.stats.multicast);
+	stats.receive.dropped = Saturate(link.stats.rx_dropped);
+	stats.send.packets = Saturate(link.stats.tx_packets);
+	stats.send.errors = Saturate(link.stats.tx_errors);
+	stats.send.bytes = link.stats.tx_bytes;
+	stats.send.multicast_packets = 0;
+	stats.send.dropped = Saturate(link.stats.tx_dropped);
+	stats.collisions = Saturate(link.stats.collisions);
 	return B_OK;
-#else
-	/* RENKU-TODO(NET): SIOCGIFSTATS. ifreq_stats is not an ioctl buffer. */
-	(void)stats;
-	return B_UNSUPPORTED;
-#endif
 }
 
 
 bool
 BNetworkInterface::HasLink() const
 {
-#ifdef __HAIKU__
-
-	return (Flags() & IFF_LINK) != 0;
-#else
-	/* RENKU-TODO(NET): IFF_LINK is a Haiku flag. On Linux 0x1000 is IFF_MULTICAST. */
-	return false;
-#endif
+	return (Flags() & renku::kIffLowerUp) != 0;
 }
 
 
 status_t
 BNetworkInterface::SetFlags(uint32 flags)
 {
-#ifdef __HAIKU__
-
-	ifreq request;
-	request.ifr_flags = flags;
-	return do_request(AF_INET, request, Name(), SIOCSIFFLAGS);
-#else
-	/* RENKU-TODO(NET): SIOCSIFFLAGS via Haiku ifreq. */
-	(void)flags;
-	return B_UNSUPPORTED;
-#endif
+	renku::LinkSnapshot link;
+	status_t status = LoadLink(Name(), link);
+	if (status != B_OK)
+		return status;
+	return renku::SetLinkFlags(link.index, flags & kChangeableFlags,
+		kChangeableFlags);
 }
 
 
 status_t
 BNetworkInterface::SetMTU(uint32 mtu)
 {
-#ifdef __HAIKU__
-
-	ifreq request;
-	request.ifr_mtu = mtu;
-	return do_request(AF_INET, request, Name(), SIOCSIFMTU);
-#else
-	/* RENKU-TODO(NET): SIOCSIFMTU via Haiku ifreq. */
-	(void)mtu;
-	return B_UNSUPPORTED;
-#endif
+	renku::LinkSnapshot link;
+	status_t status = LoadLink(Name(), link);
+	if (status != B_OK)
+		return status;
+	return renku::SetLinkMtu(link.index, mtu);
 }
 
 
 status_t
-BNetworkInterface::SetMedia(int32 media)
+BNetworkInterface::SetLinkSettings(int32 speedMbit, bool fullDuplex,
+	bool autoneg)
 {
-#ifdef __HAIKU__
-
-	ifreq request;
-	request.ifr_media = media;
-	return do_request(AF_INET, request, Name(), SIOCSIFMEDIA);
-#else
-	/* RENKU-TODO(NET): SIOCSIFMEDIA / ifr_media. */
-	(void)media;
-	return B_UNSUPPORTED;
-#endif
+	return renku::SetLinkMedia(Name(), speedMbit, fullDuplex, autoneg);
 }
 
 
 status_t
 BNetworkInterface::SetMetric(uint32 metric)
 {
-#ifdef __HAIKU__
-
-	ifreq request;
-	request.ifr_metric = metric;
-	return do_request(AF_INET, request, Name(), SIOCSIFMETRIC);
-#else
-	/* RENKU-TODO(NET): SIOCSIFMETRIC via Haiku ifreq. */
+	/* Linux has no per-interface metric. */
 	(void)metric;
-	return B_UNSUPPORTED;
-#endif
+	return B_NOT_SUPPORTED;
 }
 
 
 int32
 BNetworkInterface::CountAddresses() const
 {
-#ifdef __HAIKU__
-
-	ifreq request;
-	if (do_request(AF_INET, request, Name(), B_SOCKET_COUNT_ALIASES) != B_OK)
+	std::vector<renku::AddrSnapshot> addresses;
+	if (CollectAddresses(Name(), addresses) != B_OK)
 		return 0;
-
-	return request.ifr_count;
-#else
-	/* RENKU-TODO(NET): B_SOCKET_COUNT_ALIASES / ifr_count. */
-	return 0;
-#endif
+	return (int32)addresses.size();
 }
 
 
@@ -480,67 +512,52 @@ BNetworkInterface::GetAddressAt(int32 index, BNetworkInterfaceAddress& address)
 int32
 BNetworkInterface::FindAddress(const BNetworkAddress& address)
 {
-#ifdef __HAIKU__
-
-	FileDescriptorCloser socket(::socket(address.Family(), SOCK_DGRAM, 0));
-	if (!socket.IsSet())
+	std::vector<renku::AddrSnapshot> addresses;
+	if (CollectAddresses(Name(), addresses) != B_OK)
 		return -1;
-
-	ifaliasreq request;
-	memset(&request, 0, sizeof(ifaliasreq));
-
-	strlcpy(request.ifra_name, Name(), IF_NAMESIZE);
-	request.ifra_index = -1;
-	memcpy(&request.ifra_addr, &address.SockAddr(), address.Length());
-
-	if (ioctl(socket.Get(), B_SOCKET_GET_ALIAS, &request,
-		sizeof(struct ifaliasreq)) < 0) {
-		return -1;
+	for (size_t i = 0; i < addresses.size(); i++) {
+		if (SameAddress(addresses[i], address))
+			return (int32)i;
 	}
-
-	return request.ifra_index;
-#else
-	/* RENKU-TODO(NET): B_SOCKET_GET_ALIAS via Haiku ifaliasreq. */
-	(void)address;
 	return -1;
-#endif
 }
 
 
 int32
 BNetworkInterface::FindFirstAddress(int family)
 {
-#ifdef __HAIKU__
-
-	FileDescriptorCloser socket(::socket(family, SOCK_DGRAM, 0));
-	if (!socket.IsSet())
+	std::vector<renku::AddrSnapshot> addresses;
+	if (CollectAddresses(Name(), addresses) != B_OK)
 		return -1;
-
-	ifaliasreq request;
-	memset(&request, 0, sizeof(ifaliasreq));
-
-	strlcpy(request.ifra_name, Name(), IF_NAMESIZE);
-	request.ifra_index = -1;
-	request.ifra_addr.ss_family = AF_UNSPEC;
-
-	if (ioctl(socket.Get(), B_SOCKET_GET_ALIAS, &request,
-		sizeof(struct ifaliasreq)) < 0) {
-		return -1;
+	for (size_t i = 0; i < addresses.size(); i++) {
+		if (addresses[i].family == family)
+			return (int32)i;
 	}
-
-	return request.ifra_index;
-#else
-	/* RENKU-TODO(NET): B_SOCKET_GET_ALIAS via Haiku ifaliasreq. */
-	(void)family;
 	return -1;
-#endif
 }
 
 
 status_t
 BNetworkInterface::AddAddress(const BNetworkInterfaceAddress& address)
 {
-	return do_ifaliasreq(Name(), B_SOCKET_ADD_ALIAS, address);
+	renku::LinkSnapshot link;
+	status_t status = LoadLink(Name(), link);
+	if (status != B_OK)
+		return status;
+
+	int family = family_from_interface_address(address);
+	size_t length = 0;
+	const uint8* bytes = BytesFromAddress(&address.Address().SockAddr(),
+		family, length);
+	if (bytes == NULL)
+		return B_BAD_VALUE;
+
+	int prefix = PrefixOf(address, family);
+	size_t broadcastLength = 0;
+	const uint8* broadcast = BytesFromAddress(&address.Broadcast().SockAddr(),
+		family, broadcastLength);
+	return renku::AddInterfaceAddress(link.index, family, bytes, length,
+		prefix, broadcast, broadcastLength);
 }
 
 
@@ -549,51 +566,44 @@ BNetworkInterface::AddAddress(const BNetworkAddress& local)
 {
 	BNetworkInterfaceAddress address;
 	address.SetAddress(local);
-
-	return do_ifaliasreq(Name(), B_SOCKET_ADD_ALIAS, address);
+	return AddAddress(address);
 }
 
 
 status_t
 BNetworkInterface::SetAddress(const BNetworkInterfaceAddress& address)
 {
-	return do_ifaliasreq(Name(), B_SOCKET_SET_ALIAS, address);
+	if (address.Index() >= 0) {
+		BNetworkInterfaceAddress existing;
+		if (GetAddressAt(address.Index(), existing) == B_OK)
+			RemoveAddress(existing.Address());
+	}
+	return AddAddress(address);
 }
 
 
 status_t
 BNetworkInterface::RemoveAddress(const BNetworkInterfaceAddress& address)
 {
-#ifdef __HAIKU__
-
-	ifreq request;
-	memcpy(&request.ifr_addr, &address.Address().SockAddr(),
-		address.Address().Length());
-
-	return do_request(family_from_interface_address(address), request, Name(),
-		B_SOCKET_REMOVE_ALIAS);
-#else
-	/* RENKU-TODO(NET): B_SOCKET_REMOVE_ALIAS via Haiku ifreq. */
-	(void)address;
-	return B_UNSUPPORTED;
-#endif
+	return RemoveAddress(address.Address());
 }
 
 
 status_t
 BNetworkInterface::RemoveAddress(const BNetworkAddress& address)
 {
-#ifdef __HAIKU__
-
-	ifreq request;
-	memcpy(&request.ifr_addr, &address.SockAddr(), address.Length());
-
-	return do_request(address.Family(), request, Name(), B_SOCKET_REMOVE_ALIAS);
-#else
-	/* RENKU-TODO(NET): B_SOCKET_REMOVE_ALIAS via Haiku ifreq. */
-	(void)address;
-	return B_UNSUPPORTED;
-#endif
+	std::vector<renku::AddrSnapshot> addresses;
+	status_t status = CollectAddresses(Name(), addresses);
+	if (status != B_OK)
+		return status;
+	for (size_t i = 0; i < addresses.size(); i++) {
+		if (!SameAddress(addresses[i], address))
+			continue;
+		return renku::DeleteInterfaceAddress(addresses[i].ifindex,
+			addresses[i].family, addresses[i].local, addresses[i].localLen,
+			addresses[i].prefix);
+	}
+	return B_ENTRY_NOT_FOUND;
 }
 
 
@@ -604,7 +614,6 @@ BNetworkInterface::RemoveAddressAt(int32 index)
 	status_t status = GetAddressAt(index, address);
 	if (status != B_OK)
 		return status;
-
 	return RemoveAddress(address);
 }
 
@@ -612,45 +621,24 @@ BNetworkInterface::RemoveAddressAt(int32 index)
 status_t
 BNetworkInterface::GetHardwareAddress(BNetworkAddress& address)
 {
-#ifdef __HAIKU__
-
-	FileDescriptorCloser socket(::socket(AF_LINK, SOCK_DGRAM, 0));
-	if (!socket.IsSet())
-		return B_FROM_POSIX_ERROR(errno);
-
-	ifreq request;
-	strlcpy(request.ifr_name, Name(), IF_NAMESIZE);
-
-	if (ioctl(socket.Get(), SIOCGIFADDR, &request, sizeof(struct ifreq)) < 0)
-		return B_FROM_POSIX_ERROR(errno);
-
-	address.SetTo(request.ifr_addr);
-	return B_OK;
-#else
-	/* RENKU-TODO(NET): socket(AF_LINK) plus SIOCGIFADDR. Linux is AF_PACKET / sockaddr_ll. */
-	(void)address;
-	return B_UNSUPPORTED;
-#endif
+	renku::LinkSnapshot link;
+	status_t status = LoadLink(Name(), link);
+	if (status != B_OK)
+		return status;
+	address.SetToLinkLevel(link.hw, link.hwLen);
+	address.SetLinkLevelIndex((uint32)link.index);
+	address.SetLinkLevelType((uint16)link.type);
+	return address.InitCheck();
 }
 
 
 status_t
 BNetworkInterface::AddRoute(const BNetworkRoute& route)
 {
-#ifdef __HAIKU__
-
 	int family = route.AddressFamily();
 	if (family == AF_UNSPEC)
 		return B_BAD_VALUE;
-
-	ifreq request;
-	request.ifr_route = route.RouteEntry();
-	return do_request(family, request, Name(), SIOCADDRT);
-#else
-	/* RENKU-TODO(NET): SIOCADDRT via Haiku ifr_route. Linux uses struct rtentry. */
-	(void)route;
-	return B_UNSUPPORTED;
-#endif
+	return ApplyRoute(true, Name(), family, route);
 }
 
 
@@ -661,8 +649,8 @@ BNetworkInterface::AddDefaultRoute(const BNetworkAddress& gateway)
 	status_t result = route.SetGateway(gateway);
 	if (result != B_OK)
 		return result;
-
-	route.SetFlags(RTF_STATIC | RTF_DEFAULT | RTF_GATEWAY);
+	/* Prefix length 0 plus the gateway. Linux rtm_flags stay 0 on the
+	   netlink message; a default route is not a Haiku RTF_DEFAULT bit. */
 	return AddRoute(route);
 }
 
@@ -673,7 +661,6 @@ BNetworkInterface::RemoveRoute(const BNetworkRoute& route)
 	int family = route.AddressFamily();
 	if (family == AF_UNSPEC)
 		return B_BAD_VALUE;
-
 	return RemoveRoute(family, route);
 }
 
@@ -681,17 +668,7 @@ BNetworkInterface::RemoveRoute(const BNetworkRoute& route)
 status_t
 BNetworkInterface::RemoveRoute(int family, const BNetworkRoute& route)
 {
-#ifdef __HAIKU__
-
-	ifreq request;
-	request.ifr_route = route.RouteEntry();
-	return do_request(family, request, Name(), SIOCDELRT);
-#else
-	/* RENKU-TODO(NET): SIOCDELRT via Haiku ifr_route. */
-	(void)family;
-	(void)route;
-	return B_UNSUPPORTED;
-#endif
+	return ApplyRoute(false, Name(), family, route);
 }
 
 
@@ -699,7 +676,9 @@ status_t
 BNetworkInterface::RemoveDefaultRoute(int family)
 {
 	BNetworkRoute route;
-	route.SetFlags(RTF_STATIC | RTF_DEFAULT);
+	status_t status = GetDefaultRoute(family, route);
+	if (status != B_OK)
+		return status;
 	return RemoveRoute(family, route);
 }
 

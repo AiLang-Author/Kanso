@@ -1,604 +1,176 @@
 /*
- * Copyright 2010-2015, Axel Dörfler, axeld@pinc-software.de.
+ * Copyright 2008-2012, Haiku, Inc. All rights reserved.
  * Distributed under the terms of the MIT License.
+ *
+ * Authors:
+ *		Axel Dörfler, axeld@pinc-software.de
+ *		Colin Günther, coling@gmx.de
  */
-
 
 #include <NetworkDevice.h>
 
+#include <ctype.h>
 #include <errno.h>
-#include <net/if.h>
-#include <net/if_media.h>
 #include <stdio.h>
-#include <sys/sockio.h>
+#include <stdlib.h>
+#include <string.h>
 
-#include <Looper.h>
-#include <Messenger.h>
+#include <new>
+#include <string>
+#include <vector>
 
-#include <AutoDeleter.h>
-#include <NetServer.h>
-#include <NetworkNotifications.h>
+#include <net/if.h>
+#include <net/if_arp.h>
 
-#ifdef __HAIKU__
-extern "C" {
-#	include <compat/sys/cdefs.h>
-#	include <compat/sys/ioccom.h>
-#	include <net80211/ieee80211_ioctl.h>
-}
-#endif
-#ifndef __HAIKU__
-/* Userspace 802.11 reason code carried in a BMessage, not an ioctl struct. */
-#define IEEE80211_REASON_UNSPECIFIED 1
-#endif
+#include <NetworkInterface.h>
 
-
-//#define TRACE_DEVICE
-#ifdef TRACE_DEVICE
-#	define TRACE(x, ...) printf(x, __VA_ARGS__);
-#else
-#	define TRACE(x, ...) ;
-#endif
-
-
-#ifdef __HAIKU__
-namespace {
-
-
-struct ie_data {
-	uint8	type;
-	uint8	length;
-	uint8	data[1];
-};
-
-
-// #pragma mark - private functions (code shared with net_server)
-
-
-static status_t
-get_80211(const char* name, int32 type, void* data, int32& length)
-{
-	FileDescriptorCloser socket(::socket(AF_INET, SOCK_DGRAM, 0));
-	if (!socket.IsSet())
-		return B_FROM_POSIX_ERROR(errno);
-
-	struct ieee80211req ireq;
-	strlcpy(ireq.i_name, name, IF_NAMESIZE);
-	ireq.i_type = type;
-	ireq.i_val = 0;
-	ireq.i_len = length;
-	ireq.i_data = data;
-
-	if (ioctl(socket.Get(), SIOCG80211, &ireq, sizeof(struct ieee80211req))
-		< 0)
-		return B_FROM_POSIX_ERROR(errno);
-
-	length = ireq.i_len;
-	return B_OK;
-}
-
-
-static status_t
-set_80211(const char* name, int32 type, void* data,
-	int32 length = 0, int32 value = 0)
-{
-	FileDescriptorCloser socket(::socket(AF_INET, SOCK_DGRAM, 0));
-	if (!socket.IsSet())
-		return B_FROM_POSIX_ERROR(errno);
-
-	struct ieee80211req ireq;
-	strlcpy(ireq.i_name, name, IF_NAMESIZE);
-	ireq.i_type = type;
-	ireq.i_val = value;
-	ireq.i_len = length;
-	ireq.i_data = data;
-
-	if (ioctl(socket.Get(), SIOCS80211, &ireq, sizeof(struct ieee80211req))
-		< 0)
-		return B_FROM_POSIX_ERROR(errno);
-
-	return B_OK;
-}
-
-
-template<typename T> status_t
-do_request(T& request, const char* name, int option)
-{
-	FileDescriptorCloser socket(::socket(AF_LINK, SOCK_DGRAM, 0));
-	if (!socket.IsSet())
-		return B_FROM_POSIX_ERROR(errno);
-
-	strlcpy(((struct ifreq&)request).ifr_name, name, IF_NAMESIZE);
-
-	if (ioctl(socket.Get(), option, &request, sizeof(T)) < 0)
-		return B_FROM_POSIX_ERROR(errno);
-
-	return B_OK;
-}
-
-
-template<> status_t
-do_request<ieee80211req>(ieee80211req& request, const char* name, int option)
-{
-	FileDescriptorCloser socket(::socket(AF_INET, SOCK_DGRAM, 0));
-	if (!socket.IsSet())
-		return B_FROM_POSIX_ERROR(errno);
-
-	strlcpy(((struct ieee80211req&)request).i_name, name, IFNAMSIZ);
-
-	if (ioctl(socket.Get(), option, &request, sizeof(request)) < 0)
-		return B_FROM_POSIX_ERROR(errno);
-
-	return B_OK;
-}
-
-
-//! Read a 16 bit little endian value
-static uint16
-read_le16(uint8*& data, int32& length)
-{
-	uint16 value = B_LENDIAN_TO_HOST_INT16(*(uint16*)data);
-	data += 2;
-	length -= 2;
-	return value;
-}
-
-
-//! Read a 32 bit little endian value
-static uint32
-read_le32(uint8*& data, int32& length)
-{
-	uint32 value = B_LENDIAN_TO_HOST_INT32(*(uint32*)data);
-	data += 4;
-	length -= 4;
-	return value;
-}
+#include "linux/Ethtool.h"
+#include "linux/Wpa.h"
 
 
 static uint32
-from_rsn_cipher(uint32 cipher)
+CipherFromToken(const std::string& flags)
 {
-	if ((cipher & 0xffffff) != RSN_OUI)
+	if (flags.find("CCMP") != std::string::npos)
 		return B_NETWORK_CIPHER_CCMP;
-
-	switch (cipher >> 24) {
-		case RSN_CSE_NULL:
-			return B_NETWORK_CIPHER_NONE;
-		case RSN_CSE_WEP40:
-			return B_NETWORK_CIPHER_WEP_40;
-		case RSN_CSE_WEP104:
-			return B_NETWORK_CIPHER_WEP_104;
-		case RSN_CSE_TKIP:
-			return B_NETWORK_CIPHER_TKIP;
-		default:
-		case RSN_CSE_CCMP:
-			return B_NETWORK_CIPHER_CCMP;
-		case RSN_CSE_WRAP:
-			return B_NETWORK_CIPHER_AES_128_CMAC;
-	}
+	if (flags.find("TKIP") != std::string::npos)
+		return B_NETWORK_CIPHER_TKIP;
+	if (flags.find("WEP") != std::string::npos)
+		return B_NETWORK_CIPHER_WEP_40;
+	return B_NETWORK_CIPHER_NONE;
 }
 
 
-static uint32
-from_rsn_key_mode(uint32 mode)
-{
-	if ((mode & 0xffffff) != RSN_OUI)
-		return B_KEY_MODE_IEEE802_1X;
-
-	switch (mode >> 24) {
-		default:
-		case RSN_ASE_8021X_UNSPEC:
-			return B_KEY_MODE_IEEE802_1X;
-		case RSN_ASE_8021X_PSK:
-			return B_KEY_MODE_PSK;
-		// the following are currently not defined in net80211
-		case 3:
-			return B_KEY_MODE_FT_IEEE802_1X;
-		case 4:
-			return B_KEY_MODE_FT_PSK;
-		case 5:
-			return B_KEY_MODE_IEEE802_1X_SHA256;
-		case 6:
-			return B_KEY_MODE_PSK_SHA256;
-	}
-}
-
-
-//! Parse RSN/WPA information elements common data
 static void
-parse_ie_rsn_wpa(wireless_network& network, uint8*& data, int32& length)
+FillFromFlags(wireless_network& network, const std::string& flags)
 {
-	if (length >= 4) {
-		// parse group cipher
-		network.group_cipher = from_rsn_cipher(read_le32(data, length));
-	} else if (length > 0)
-		return;
+	network.flags = 0;
+	network.authentication_mode = B_NETWORK_AUTHENTICATION_NONE;
+	network.cipher = B_NETWORK_CIPHER_NONE;
+	network.group_cipher = B_NETWORK_CIPHER_NONE;
+	network.key_mode = B_KEY_MODE_NONE;
 
-	if (length >= 2) {
-		// parse unicast cipher
-		uint16 count = read_le16(data, length);
-		network.cipher = 0;
+	if (flags.find("WPA2") != std::string::npos)
+		network.authentication_mode = B_NETWORK_AUTHENTICATION_WPA2;
+	else if (flags.find("WPA") != std::string::npos)
+		network.authentication_mode = B_NETWORK_AUTHENTICATION_WPA;
+	else if (flags.find("WEP") != std::string::npos)
+		network.authentication_mode = B_NETWORK_AUTHENTICATION_WEP;
 
-		for (uint16 i = 0; i < count; i++) {
-			if (length < 4)
-				return;
-			network.cipher |= from_rsn_cipher(read_le32(data, length));
-		}
-	} else if (length > 0)
-		return;
-
-	if (length >= 2) {
-		// parse key management mode
-		uint16 count = read_le16(data, length);
-		network.key_mode = 0;
-
-		for (uint16 i = 0; i < count; i++) {
-			if (length < 4)
-				return;
-			network.key_mode |= from_rsn_key_mode(read_le32(data, length));
-		}
-	} else if (length > 0)
-		return;
-
-	// TODO: capabilities, and PMKID following in case of RSN
-}
-
-
-//! Parse RSN (Robust Security Network) information element.
-static void
-parse_ie_rsn(wireless_network& network, ie_data* ie)
-{
-	network.authentication_mode = B_NETWORK_AUTHENTICATION_WPA2;
-	network.cipher = B_NETWORK_CIPHER_CCMP;
-	network.group_cipher = B_NETWORK_CIPHER_CCMP;
-	network.key_mode = B_KEY_MODE_IEEE802_1X;
-
-	int32 length = ie->length;
-	if (length < 2)
-		return;
-
-	uint8* data = ie->data;
-
-	uint16 version = read_le16(data, length);
-	if (version != RSN_VERSION)
-		return;
-
-	parse_ie_rsn_wpa(network, data, length);
-}
-
-
-//! Parse WPA information element.
-static bool
-parse_ie_wpa(wireless_network& network, ie_data* ie)
-{
-	int32 length = ie->length;
-	if (length < 6)
-		return false;
-
-	uint8* data = ie->data;
-
-	uint32 oui = read_le32(data, length);
-	TRACE("  oui: %" B_PRIx32 "\n", oui);
-	if (oui != ((WPA_OUI_TYPE << 24) | WPA_OUI))
-		return false;
-
-	uint16 version = read_le16(data, length);
-	if (version != WPA_VERSION)
-		return false;
-
-	network.authentication_mode = B_NETWORK_AUTHENTICATION_WPA;
-	network.cipher = B_NETWORK_CIPHER_TKIP;
-	network.group_cipher = B_NETWORK_CIPHER_TKIP;
-	network.key_mode = B_KEY_MODE_IEEE802_1X;
-
-	parse_ie_rsn_wpa(network, data, length);
-	return true;
-}
-
-
-//! Parse information elements.
-static void
-parse_ie(wireless_network& network, uint8* _ie, int32 ieLength)
-{
-	struct ie_data* ie = (ie_data*)_ie;
-	bool hadRSN = false;
-	bool hadWPA = false;
-
-	while (ieLength > 1) {
-		TRACE("ie type %u\n", ie->type);
-		switch (ie->type) {
-			case IEEE80211_ELEMID_SSID:
-				strlcpy(network.name, (char*)ie->data,
-					min_c(ie->length + 1, (int)sizeof(network.name)));
-				break;
-			case IEEE80211_ELEMID_RSN:
-				parse_ie_rsn(network, ie);
-				hadRSN = true;
-				break;
-			case IEEE80211_ELEMID_VENDOR:
-				if (!hadRSN && parse_ie_wpa(network, ie))
-					hadWPA = true;
-				break;
-		}
-
-		ieLength -= 2 + ie->length;
-		ie = (ie_data*)((uint8*)ie + 2 + ie->length);
+	network.cipher = CipherFromToken(flags);
+	network.group_cipher = network.cipher;
+	if (flags.find("PSK") != std::string::npos)
+		network.key_mode = B_KEY_MODE_PSK;
+	else if (flags.find("EAP") != std::string::npos
+		|| flags.find("IEEE8021X") != std::string::npos) {
+		network.key_mode = B_KEY_MODE_IEEE802_1X;
 	}
 
-	if (hadRSN || hadWPA) {
-		// Determine authentication mode
-
-		if ((network.key_mode & (B_KEY_MODE_IEEE802_1X_SHA256
-				| B_KEY_MODE_PSK_SHA256)) != 0) {
-			network.authentication_mode = B_NETWORK_AUTHENTICATION_WPA2;
-		} else if ((network.key_mode & (B_KEY_MODE_IEEE802_1X
-				| B_KEY_MODE_PSK | B_KEY_MODE_FT_IEEE802_1X
-				| B_KEY_MODE_FT_PSK)) != 0) {
-			if (!hadRSN)
-				network.authentication_mode = B_NETWORK_AUTHENTICATION_WPA;
-		} else if ((network.key_mode & B_KEY_MODE_NONE) != 0) {
-			if ((network.cipher & (B_NETWORK_CIPHER_WEP_40
-					| B_NETWORK_CIPHER_WEP_104)) != 0)
-				network.authentication_mode = B_NETWORK_AUTHENTICATION_WEP;
-			else
-				network.authentication_mode = B_NETWORK_AUTHENTICATION_NONE;
-		}
-	}
+	if (network.authentication_mode != B_NETWORK_AUTHENTICATION_NONE)
+		network.flags |= B_NETWORK_IS_ENCRYPTED;
 }
 
 
-static void
-parse_ie(wireless_network& network, struct ieee80211req_sta_info& info)
+static uint8
+SignalFromLevel(const char* text)
 {
-	parse_ie(network, (uint8*)&info + info.isi_ie_off, info.isi_ie_len);
-}
-
-
-static void
-parse_ie(wireless_network& network, struct ieee80211req_scan_result& result)
-{
-	parse_ie(network, (uint8*)&result + result.isr_ie_off + result.isr_ssid_len
-			+ result.isr_meshid_len, result.isr_ie_len);
-}
-
-
-static bool
-get_ssid_from_ie(char* name, uint8* _ie, int32 ieLength)
-{
-	struct ie_data* ie = (ie_data*)_ie;
-
-	while (ieLength > 1) {
-		switch (ie->type) {
-			case IEEE80211_ELEMID_SSID:
-				strlcpy(name, (char*)ie->data, min_c(ie->length + 1, 32));
-				return true;
-		}
-
-		ieLength -= 2 + ie->length;
-		ie = (ie_data*)((uint8*)ie + 2 + ie->length);
-	}
-	return false;
-}
-
-
-static bool
-get_ssid_from_ie(char* name, struct ieee80211req_sta_info& info)
-{
-	return get_ssid_from_ie(name, (uint8*)&info + info.isi_ie_off,
-		info.isi_ie_len);
-}
-
-
-static void
-fill_wireless_network(wireless_network& network,
-	struct ieee80211req_sta_info& info)
-{
-	network.name[0] = '\0';
-	network.address.SetToLinkLevel(info.isi_macaddr,
-		IEEE80211_ADDR_LEN);
-	network.signal_strength = info.isi_rssi;
-	network.noise_level = info.isi_noise;
-	network.flags |= (info.isi_capinfo & IEEE80211_CAPINFO_PRIVACY) != 0
-		? B_NETWORK_IS_ENCRYPTED : 0;
-
-	network.authentication_mode = 0;
-	network.cipher = 0;
-	network.group_cipher = 0;
-	network.key_mode = 0;
-
-	parse_ie(network, info);
-}
-
-
-static void
-fill_wireless_network(wireless_network& network, const char* networkName,
-	struct ieee80211req_scan_result& result)
-{
-	strlcpy(network.name, networkName, sizeof(network.name));
-	network.address.SetToLinkLevel(result.isr_bssid,
-		IEEE80211_ADDR_LEN);
-	network.signal_strength = result.isr_rssi;
-	network.noise_level = result.isr_noise;
-	network.flags = (result.isr_capinfo & IEEE80211_CAPINFO_PRIVACY)
-		!= 0 ? B_NETWORK_IS_ENCRYPTED : 0;
-
-	network.authentication_mode = 0;
-	network.cipher = 0;
-	network.group_cipher = 0;
-	network.key_mode = 0;
-
-	parse_ie(network, result);
+	int level = atoi(text);
+	if (level < 0)
+		level = -level;
+	if (level > 255)
+		level = 255;
+	return (uint8)level;
 }
 
 
 static status_t
-get_scan_results(const char* device, wireless_network*& networks, uint32& count)
+ParseScanResults(const std::string& text, wireless_network*& networks,
+	uint32& count)
 {
-	if (networks != NULL)
-		return B_BAD_VALUE;
-
-	// TODO: Find some way to reduce code duplication with the following function!
-	const size_t kBufferSize = 65535;
-	uint8* buffer = (uint8*)malloc(kBufferSize);
-	if (buffer == NULL)
-		return B_NO_MEMORY;
-	MemoryDeleter deleter(buffer);
-
-	int32 length = kBufferSize;
-	status_t status = get_80211(device, IEEE80211_IOC_SCAN_RESULTS, buffer,
-		length);
-	if (status != B_OK)
-		return status;
-
-	BObjectList<wireless_network> networksList(true);
-
-	int32 bytesLeft = length;
-	uint8* entry = buffer;
-
-	while (bytesLeft > (int32)sizeof(struct ieee80211req_scan_result)) {
-		ieee80211req_scan_result* result
-			= (ieee80211req_scan_result*)entry;
-
-		char networkName[32];
-		strlcpy(networkName, (char*)(result + 1),
-			min_c((int)sizeof(networkName), result->isr_ssid_len + 1));
-
-		wireless_network* network = new wireless_network;
-		fill_wireless_network(*network, networkName, *result);
-		networksList.AddItem(network);
-
-		entry += result->isr_len;
-		bytesLeft -= result->isr_len;
-	}
-
+	networks = NULL;
 	count = 0;
-	if (!networksList.IsEmpty()) {
-		networks = new wireless_network[networksList.CountItems()];
-		for (int32 i = 0; i < networksList.CountItems(); i++) {
-			networks[i] = *networksList.ItemAt(i);
-			count++;
+	std::vector<wireless_network> found;
+	size_t cursor = 0;
+	while (cursor < text.size()) {
+		size_t end = text.find('\n', cursor);
+		if (end == std::string::npos)
+			end = text.size();
+		std::string line = text.substr(cursor, end - cursor);
+		cursor = end + 1;
+		if (line.empty() || line.compare(0, 5, "bssid") == 0)
+			continue;
+
+		std::string fields[5];
+		size_t start = 0;
+		int field = 0;
+		for (size_t i = 0; i <= line.size() && field < 5; i++) {
+			if (i == line.size() || line[i] == '\t') {
+				fields[field++] = line.substr(start, i - start);
+				start = i + 1;
+			}
 		}
+		if (field < 5)
+			continue;
+
+		wireless_network network;
+		memset(network.name, 0, sizeof(network.name));
+		snprintf(network.name, sizeof(network.name), "%s", fields[4].c_str());
+		uint8 mac[6];
+		memset(mac, 0, sizeof(mac));
+		unsigned values[6];
+		if (sscanf(fields[0].c_str(), "%x:%x:%x:%x:%x:%x", &values[0],
+				&values[1], &values[2], &values[3], &values[4],
+				&values[5]) == 6) {
+			for (int i = 0; i < 6; i++)
+				mac[i] = (uint8)values[i];
+		}
+		network.address.SetToLinkLevel(mac, 6);
+		network.address.SetLinkLevelType(ARPHRD_ETHER);
+		network.noise_level = 0;
+		network.signal_strength = SignalFromLevel(fields[2].c_str());
+		FillFromFlags(network, fields[3]);
+		found.push_back(network);
 	}
 
+	count = (uint32)found.size();
+	if (count == 0)
+		return B_OK;
+	networks = new(std::nothrow) wireless_network[count];
+	if (networks == NULL)
+		return B_NO_MEMORY;
+	for (uint32 i = 0; i < count; i++)
+		networks[i] = found[i];
 	return B_OK;
 }
 
 
 static status_t
-get_scan_result(const char* device, wireless_network& network, uint32 index,
-	const BNetworkAddress* address, const char* name)
+RequireWireless(const char* name)
 {
-	if (address != NULL && address->Family() != AF_LINK)
+	if (name == NULL || name[0] == '\0')
 		return B_BAD_VALUE;
-
-	// TODO: Find some way to reduce code duplication with the preceding function!
-	const size_t kBufferSize = 65535;
-	uint8* buffer = (uint8*)malloc(kBufferSize);
-	if (buffer == NULL)
-		return B_NO_MEMORY;
-
-	MemoryDeleter deleter(buffer);
-
-	int32 length = kBufferSize;
-	status_t status = get_80211(device, IEEE80211_IOC_SCAN_RESULTS, buffer,
-		length);
-	if (status != B_OK)
-		return status;
-
-	int32 bytesLeft = length;
-	uint8* entry = buffer;
-	uint32 count = 0;
-
-	while (bytesLeft > (int32)sizeof(struct ieee80211req_scan_result)) {
-		ieee80211req_scan_result* result
-			= (ieee80211req_scan_result*)entry;
-
-		char networkName[32];
-		strlcpy(networkName, (char*)(result + 1),
-			min_c((int)sizeof(networkName), result->isr_ssid_len + 1));
-
-		if (index == count || (address != NULL && !memcmp(
-				address->LinkLevelAddress(), result->isr_bssid,
-				IEEE80211_ADDR_LEN))
-			|| (name != NULL && !strcmp(networkName, name))) {
-			// Fill wireless_network with scan result data
-			fill_wireless_network(network, networkName, *result);
-			return B_OK;
-		}
-
-		entry += result->isr_len;
-		bytesLeft -= result->isr_len;
-		count++;
-	}
-
-	return B_ENTRY_NOT_FOUND;
-}
-
-
-static status_t
-get_station(const char* device, wireless_network& network, uint32 index,
-	const BNetworkAddress* address, const char* name)
-{
-	if (address != NULL && address->Family() != AF_LINK)
-		return B_BAD_VALUE;
-
-	const size_t kBufferSize = 65535;
-	uint8* buffer = (uint8*)malloc(kBufferSize);
-	if (buffer == NULL)
-		return B_NO_MEMORY;
-
-	MemoryDeleter deleter(buffer);
-
-	struct ieee80211req_sta_req& request = *(ieee80211req_sta_req*)buffer;
-	if (address != NULL) {
-		memcpy(request.is_u.macaddr, address->LinkLevelAddress(),
-			IEEE80211_ADDR_LEN);
-	} else
-		memset(request.is_u.macaddr, 0xff, IEEE80211_ADDR_LEN);
-
-	int32 length = kBufferSize;
-	status_t status = get_80211(device, IEEE80211_IOC_STA_INFO, &request,
-		length);
-	if (status != B_OK)
-		return status;
-
-	int32 bytesLeft = length;
-	uint8* entry = (uint8*)&request.info[0];
-	uint32 count = 0;
-
-	while (bytesLeft > (int32)sizeof(struct ieee80211req_sta_info)) {
-		ieee80211req_sta_info* info = (ieee80211req_sta_info*)entry;
-
-		char networkName[32];
-		get_ssid_from_ie(networkName, *info);
-		if (index == count || address != NULL
-			|| (name != NULL && !strcmp(networkName, name))) {
-			fill_wireless_network(network, *info);
-			return B_OK;
-		}
-
-		entry += info->isi_len;
-		bytesLeft -= info->isi_len;
-		count++;
-	}
-
-	return B_ENTRY_NOT_FOUND;
-}
-
-
-static status_t
-get_network(const char* device, wireless_network& network, uint32 index,
-	const BNetworkAddress* address, const char* name)
-{
-	status_t status = get_station(device, network, index, address, name);
-	if (status != B_OK)
-		return get_scan_result(device, network, index, address, name);
-
+	if (!renku::IsWirelessName(name))
+		return B_NOT_SUPPORTED;
+	if (!renku::WpaControlPresent(name))
+		return B_ENTRY_NOT_FOUND;
 	return B_OK;
 }
 
 
-}	// namespace
-#endif
+static status_t
+QuoteCommand(const char* format, int id, const char* value, std::string& out)
+{
+	if (value == NULL)
+		return B_BAD_VALUE;
+	for (const char* cursor = value; *cursor != '\0'; cursor++) {
+		if (*cursor == '"' || *cursor == '\\' || *cursor == '\n')
+			return B_BAD_VALUE;
+	}
+	char buffer[256];
+	snprintf(buffer, sizeof(buffer), format, id, value);
+	out = buffer;
+	return B_OK;
+}
 
 
 // #pragma mark -
@@ -631,6 +203,10 @@ BNetworkDevice::Unset()
 void
 BNetworkDevice::SetTo(const char* name)
 {
+	if (name == NULL) {
+		Unset();
+		return;
+	}
 	strlcpy(fName, name, IF_NAMESIZE);
 }
 
@@ -645,288 +221,147 @@ BNetworkDevice::Name() const
 bool
 BNetworkDevice::Exists() const
 {
-#ifdef __HAIKU__
-
-	ifreq request;
-	return do_request(request, Name(), SIOCGIFINDEX) == B_OK;
-#else
-	/* RENKU-TODO(NET): SIOCGIFINDEX via Haiku ifreq. socket(AF_LINK) is not Linux. */
-	return false;
-#endif
+	return BNetworkInterface(Name()).Exists();
 }
 
 
 uint32
 BNetworkDevice::Index() const
 {
-#ifdef __HAIKU__
-
-	ifreq request;
-	if (do_request(request, Name(), SIOCGIFINDEX) != B_OK)
-		return 0;
-
-	return request.ifr_index;
-#else
-	/* RENKU-TODO(NET): SIOCGIFINDEX / ifr_index on an AF_LINK socket. */
-	return 0;
-#endif
+	return BNetworkInterface(Name()).Index();
 }
 
 
 uint32
 BNetworkDevice::Flags() const
 {
-#ifdef __HAIKU__
-
-	ifreq request;
-	if (do_request(request, Name(), SIOCGIFFLAGS) != B_OK)
-		return 0;
-
-	return request.ifr_flags;
-#else
-	/* RENKU-TODO(NET): SIOCGIFFLAGS via Haiku ifreq. */
-	return 0;
-#endif
+	return BNetworkInterface(Name()).Flags();
 }
 
 
 bool
 BNetworkDevice::HasLink() const
 {
-#ifdef __HAIKU__
-
-	return (Flags() & IFF_LINK) != 0;
-#else
-	/* RENKU-TODO(NET): IFF_LINK is a Haiku flag. On Linux 0x1000 is IFF_MULTICAST. */
-	return false;
-#endif
+	return BNetworkInterface(Name()).HasLink();
 }
 
 
 int32
-BNetworkDevice::Media() const
+BNetworkDevice::LinkSpeed() const
 {
-#ifdef __HAIKU__
+	return BNetworkInterface(Name()).LinkSpeed();
+}
 
-	ifreq request;
-	if (do_request(request, Name(), SIOCGIFMEDIA) != B_OK)
-		return -1;
 
-	return request.ifr_media;
-#else
-	/* RENKU-TODO(NET): SIOCGIFMEDIA / ifr_media. */
-	return -1;
-#endif
+bool
+BNetworkDevice::IsFullDuplex() const
+{
+	return BNetworkInterface(Name()).IsFullDuplex();
+}
+
+
+bool
+BNetworkDevice::AutoNegotiation() const
+{
+	return BNetworkInterface(Name()).AutoNegotiation();
 }
 
 
 status_t
-BNetworkDevice::SetMedia(int32 media)
+BNetworkDevice::SetLinkSettings(int32 speedMbit, bool fullDuplex, bool autoneg)
 {
-#ifdef __HAIKU__
-
-	ifreq request;
-	request.ifr_media = media;
-	return do_request(request, Name(), SIOCSIFMEDIA);
-#else
-	/* RENKU-TODO(NET): SIOCSIFMEDIA / ifr_media. */
-	(void)media;
-	return B_UNSUPPORTED;
-#endif
+	return BNetworkInterface(Name()).SetLinkSettings(speedMbit, fullDuplex,
+		autoneg);
 }
 
 
 status_t
 BNetworkDevice::GetHardwareAddress(BNetworkAddress& address)
 {
-#ifdef __HAIKU__
-
-	ifreq request;
-	status_t status = do_request(request, Name(), SIOCGIFADDR);
-	if (status != B_OK)
-		return status;
-
-	address.SetTo(request.ifr_addr);
-	return B_OK;
-#else
-	/* RENKU-TODO(NET): SIOCGIFADDR on AF_LINK. Linux hardware addresses are AF_PACKET. */
-	(void)address;
-	return B_UNSUPPORTED;
-#endif
+	return BNetworkInterface(Name()).GetHardwareAddress(address);
 }
 
 
 bool
 BNetworkDevice::IsEthernet()
 {
-	return IFM_TYPE(Media()) == IFM_ETHER;
+	return BNetworkInterface(Name()).Type() == ARPHRD_ETHER;
 }
 
 
 bool
 BNetworkDevice::IsWireless()
 {
-	return IFM_TYPE(Media()) == IFM_IEEE80211;
+	return renku::IsWirelessName(Name());
 }
 
 
 status_t
 BNetworkDevice::Control(int option, void* request)
 {
-#ifdef __HAIKU__
-
-	switch (IFM_TYPE(Media())) {
-		case IFM_ETHER:
-			return do_request(*reinterpret_cast<ifreq*>(request),
-				&fName[0], option);
-
-		case IFM_IEEE80211:
-			return do_request(*reinterpret_cast<ieee80211req*>(request),
-				&fName[0], option);
-
-		default:
-			return B_ERROR;
-	}
-#else
-	/* RENKU-TODO(NET): caller buffer cast to Haiku ifreq or ieee80211req. */
+	/* No Haiku ieee80211 ioctl. nl80211 is a later lane. */
 	(void)option;
 	(void)request;
-	return B_UNSUPPORTED;
-#endif
+	return B_NOT_SUPPORTED;
 }
 
 
 status_t
 BNetworkDevice::Scan(bool wait, bool forceRescan)
 {
-#ifdef __HAIKU__
-
-	// Network status listener for change notifications
-	class ScanListener : public BLooper {
-	public:
-		ScanListener(BString iface)
-			:
-			fInterface(iface)
-		{
-			start_watching_network(B_WATCH_NETWORK_WLAN_CHANGES, this);
-		}
-		virtual ~ScanListener()
-		{
-			stop_watching_network(this);
-		}
-
-	protected:
-		virtual void MessageReceived(BMessage *message)
-		{
-			if (message->what != B_NETWORK_MONITOR) {
-				BLooper::MessageReceived(message);
-				return;
-			}
-
-			BString interfaceName;
-			if (message->FindString("interface", &interfaceName) != B_OK)
-				return;
-			// See comment in AutoconfigLooper::_NetworkMonitorNotification
-			// for the reason as to why we use FindFirst instead of ==.
-			if (fInterface.FindFirst(interfaceName) < 0)
-				return;
-			if (message->FindInt32("opcode") != B_NETWORK_WLAN_SCANNED)
-				return;
-
-			Lock();
-			Quit();
-		}
-
-	private:
-		BString fInterface;
-	};
-
-	ScanListener* listener = NULL;
-	if (wait)
-		listener = new ScanListener(Name());
-
-	// Trigger the scan
-	struct ieee80211_scan_req request;
-	memset(&request, 0, sizeof(request));
-	request.sr_flags = IEEE80211_IOC_SCAN_ACTIVE
-		| IEEE80211_IOC_SCAN_BGSCAN
-		| IEEE80211_IOC_SCAN_NOPICK
-		| IEEE80211_IOC_SCAN_ONCE
-		| (forceRescan ? IEEE80211_IOC_SCAN_FLUSH : 0);
-	request.sr_duration = IEEE80211_IOC_SCAN_FOREVER;
-	request.sr_nssid = 0;
-
-	status_t status = set_80211(Name(), IEEE80211_IOC_SCAN_REQ, &request,
-		sizeof(request));
-
-	// If there are no VAPs running, the net80211 layer will return ENXIO.
-	// Try to bring up the interface (which should start a VAP) and try again.
-	if (status == ENXIO) {
-		struct ieee80211req dummy;
-		status = set_80211(Name(), IEEE80211_IOC_HAIKU_COMPAT_WLAN_UP, &dummy,
-			sizeof(dummy));
-		if (status != B_OK)
-			return status;
-
-		status = set_80211(Name(), IEEE80211_IOC_SCAN_REQ, &request,
-			sizeof(request));
-	}
-
-	// If there is already a scan currently running, it's probably an "infinite"
-	// one, which we of course don't want to wait for. So just return immediately
-	// if that's the case.
-	if (status == EINPROGRESS) {
-		delete listener;
-		return B_OK;
-	}
-
-	if (!wait || status != B_OK) {
-		delete listener;
+	status_t status = RequireWireless(Name());
+	if (status != B_OK)
 		return status;
-	}
 
-	while (wait_for_thread(listener->Run(), NULL) == B_INTERRUPTED)
-		;
-	return B_OK;
-#else
-	/* RENKU-TODO(NET): ieee80211_scan_req / SIOCS80211. */
-	(void)wait;
-	(void)forceRescan;
-	return B_UNSUPPORTED;
-#endif
+	std::string reply;
+	if (forceRescan) {
+		status = renku::WpaCommand(Name(), "SCAN", reply);
+		if (status != B_OK && reply.find("FAIL-BUSY") == std::string::npos)
+			return status;
+	}
+	if (!wait)
+		return B_OK;
+	return renku::WpaCommand(Name(), "SCAN_RESULTS", reply);
 }
 
 
 status_t
 BNetworkDevice::GetNetworks(wireless_network*& networks, uint32& count)
 {
-#ifdef __HAIKU__
+	networks = NULL;
+	count = 0;
+	status_t status = RequireWireless(Name());
+	if (status != B_OK)
+		return status;
 
-	return get_scan_results(Name(), networks, count);
-#else
-	/* RENKU-TODO(NET): IEEE80211_IOC_SCAN_RESULTS. */
-	(void)networks;
-	(void)count;
-	return B_UNSUPPORTED;
-#endif
+	std::string reply;
+	status = renku::WpaCommand(Name(), "SCAN_RESULTS", reply);
+	if (status != B_OK)
+		return status;
+	return ParseScanResults(reply, networks, count);
 }
 
 
 status_t
 BNetworkDevice::GetNetwork(const char* name, wireless_network& network)
 {
-#ifdef __HAIKU__
-
-	if (name == NULL || name[0] == '\0')
+	if (name == NULL)
 		return B_BAD_VALUE;
-
-	return get_network(Name(), network, UINT32_MAX, NULL, name);
-#else
-	/* RENKU-TODO(NET): IEEE80211 scan result lookup. */
-	(void)name;
-	(void)network;
-	return B_UNSUPPORTED;
-#endif
+	wireless_network* list = NULL;
+	uint32 count = 0;
+	status_t status = GetNetworks(list, count);
+	if (status != B_OK)
+		return status;
+	status = B_ENTRY_NOT_FOUND;
+	for (uint32 i = 0; i < count; i++) {
+		if (strncmp(list[i].name, name, sizeof(list[i].name)) == 0) {
+			network = list[i];
+			status = B_OK;
+			break;
+		}
+	}
+	delete[] list;
+	return status;
 }
 
 
@@ -934,46 +369,77 @@ status_t
 BNetworkDevice::GetNetwork(const BNetworkAddress& address,
 	wireless_network& network)
 {
-#ifdef __HAIKU__
+	wireless_network* list = NULL;
+	uint32 count = 0;
+	status_t status = GetNetworks(list, count);
+	if (status != B_OK)
+		return status;
+	status = B_ENTRY_NOT_FOUND;
+	for (uint32 i = 0; i < count; i++) {
+		if (list[i].address.Equals(address, false)) {
+			network = list[i];
+			status = B_OK;
+			break;
+		}
+	}
+	delete[] list;
+	return status;
+}
 
-	if (address.Family() != AF_LINK)
+
+static status_t
+JoinNamed(const char* device, const char* name, const char* password)
+{
+	status_t status = RequireWireless(device);
+	if (status != B_OK)
+		return status;
+	if (name == NULL || name[0] == '\0')
 		return B_BAD_VALUE;
 
-	return get_network(Name(), network, UINT32_MAX, &address, NULL);
-#else
-	/* RENKU-TODO(NET): scan match on AF_LINK / sockaddr_dl. */
-	(void)address;
-	(void)network;
-	return B_UNSUPPORTED;
-#endif
+	std::string reply;
+	status = renku::WpaCommand(device, "ADD_NETWORK", reply);
+	if (status != B_OK)
+		return status;
+	int id = atoi(reply.c_str());
+
+	std::string command;
+	status = QuoteCommand("SET_NETWORK %d ssid \"%s\"", id, name, command);
+	if (status != B_OK)
+		return status;
+	status = renku::WpaCommand(device, command.c_str(), reply);
+	if (status != B_OK)
+		return status;
+
+	if (password != NULL && password[0] != '\0') {
+		status = QuoteCommand("SET_NETWORK %d psk \"%s\"", id, password,
+			command);
+		if (status != B_OK)
+			return status;
+		status = renku::WpaCommand(device, command.c_str(), reply);
+		if (status != B_OK)
+			return status;
+		char keyMgmt[64];
+		snprintf(keyMgmt, sizeof(keyMgmt), "SET_NETWORK %d key_mgmt WPA-PSK",
+			id);
+		status = renku::WpaCommand(device, keyMgmt, reply);
+	} else {
+		char keyMgmt[64];
+		snprintf(keyMgmt, sizeof(keyMgmt), "SET_NETWORK %d key_mgmt NONE", id);
+		status = renku::WpaCommand(device, keyMgmt, reply);
+	}
+	if (status != B_OK)
+		return status;
+
+	char select[64];
+	snprintf(select, sizeof(select), "SELECT_NETWORK %d", id);
+	return renku::WpaCommand(device, select, reply);
 }
 
 
 status_t
 BNetworkDevice::JoinNetwork(const char* name, const char* password)
 {
-	if (name == NULL || name[0] == '\0')
-		return B_BAD_VALUE;
-
-	BMessage message(kMsgJoinNetwork);
-	status_t status = message.AddString("device", Name());
-
-	if (status == B_OK)
-		status = message.AddString("name", name);
-	if (status == B_OK && password != NULL)
-		status = message.AddString("password", password);
-	if (status != B_OK)
-		return status;
-
-	// Send message to the net_server
-
-	BMessenger networkServer(kNetServerSignature);
-	BMessage reply;
-	status = networkServer.SendMessage(&message, &reply);
-	if (status == B_OK)
-		reply.FindInt32("status", &status);
-
-	return status;
+	return JoinNamed(Name(), name, password);
 }
 
 
@@ -981,7 +447,7 @@ status_t
 BNetworkDevice::JoinNetwork(const wireless_network& network,
 	const char* password)
 {
-	return JoinNetwork(network.address, password);
+	return JoinNamed(Name(), network.name, password);
 }
 
 
@@ -989,29 +455,59 @@ status_t
 BNetworkDevice::JoinNetwork(const BNetworkAddress& address,
 	const char* password)
 {
-	if (address.InitCheck() != B_OK)
-		return B_BAD_VALUE;
+	wireless_network network;
+	status_t status = GetNetwork(address, network);
+	if (status != B_OK)
+		return status;
+	return JoinNamed(Name(), network.name, password);
+}
 
-	BMessage message(kMsgJoinNetwork);
-	status_t status = message.AddString("device", Name());
 
-	if (status == B_OK) {
-		status = message.AddFlat("address",
-			const_cast<BNetworkAddress*>(&address));
-	}
-	if (status == B_OK && password != NULL)
-		status = message.AddString("password", password);
+static status_t
+LeaveNamed(const char* device, const char* name)
+{
+	status_t status = RequireWireless(device);
 	if (status != B_OK)
 		return status;
 
-	// Send message to the net_server
+	std::string reply;
+	status = renku::WpaCommand(device, "LIST_NETWORKS", reply);
+	if (status != B_OK)
+		return status;
 
-	BMessenger networkServer(kNetServerSignature);
-	BMessage reply;
-	status = networkServer.SendMessage(&message, &reply);
-	if (status == B_OK)
-		reply.FindInt32("status", &status);
+	int id = -1;
+	size_t cursor = 0;
+	while (name != NULL && cursor < reply.size()) {
+		size_t end = reply.find('\n', cursor);
+		if (end == std::string::npos)
+			end = reply.size();
+		std::string line = reply.substr(cursor, end - cursor);
+		cursor = end + 1;
+		if (line.compare(0, 10, "network id") == 0)
+			continue;
+		size_t tab = line.find('\t');
+		size_t tab2 = tab == std::string::npos ? std::string::npos
+			: line.find('\t', tab + 1);
+		if (tab == std::string::npos || tab2 == std::string::npos)
+			continue;
+		std::string ssid = line.substr(tab + 1, tab2 - tab - 1);
+		if (ssid == name) {
+			id = atoi(line.c_str());
+			break;
+		}
+	}
 
+	std::string disconnect;
+	status = renku::WpaCommand(device, "DISCONNECT", disconnect);
+	if (id < 0)
+		return status == B_OK ? B_ENTRY_NOT_FOUND : status;
+
+	char remove[64];
+	snprintf(remove, sizeof(remove), "REMOVE_NETWORK %d", id);
+	std::string removed;
+	status_t removeStatus = renku::WpaCommand(device, remove, removed);
+	if (removeStatus != B_OK)
+		return removeStatus;
 	return status;
 }
 
@@ -1019,53 +515,98 @@ BNetworkDevice::JoinNetwork(const BNetworkAddress& address,
 status_t
 BNetworkDevice::LeaveNetwork(const char* name)
 {
-	BMessage message(kMsgLeaveNetwork);
-	status_t status = message.AddString("device", Name());
-	if (status == B_OK)
-		status = message.AddString("name", name);
-	if (status == B_OK)
-		status = message.AddInt32("reason", IEEE80211_REASON_UNSPECIFIED);
-	if (status != B_OK)
-		return status;
-
-	BMessenger networkServer(kNetServerSignature);
-	BMessage reply;
-	status = networkServer.SendMessage(&message, &reply);
-	if (status == B_OK)
-		reply.FindInt32("status", &status);
-
-	return status;
+	return LeaveNamed(Name(), name);
 }
 
 
 status_t
 BNetworkDevice::LeaveNetwork(const wireless_network& network)
 {
-	return LeaveNetwork(network.address);
+	return LeaveNamed(Name(), network.name);
 }
 
 
 status_t
 BNetworkDevice::LeaveNetwork(const BNetworkAddress& address)
 {
-	BMessage message(kMsgLeaveNetwork);
-	status_t status = message.AddString("device", Name());
-	if (status == B_OK) {
-		status = message.AddFlat("address",
-			const_cast<BNetworkAddress*>(&address));
-	}
-	if (status == B_OK)
-		status = message.AddInt32("reason", IEEE80211_REASON_UNSPECIFIED);
+	wireless_network network;
+	status_t status = GetNetwork(address, network);
+	if (status != B_OK)
+		return status;
+	return LeaveNamed(Name(), network.name);
+}
+
+
+static status_t
+Associated(const char* device, uint32& cookie, wireless_network* network,
+	BNetworkAddress* address)
+{
+	status_t status = RequireWireless(device);
+	if (status != B_OK)
+		return status;
+	if (cookie != 0)
+		return B_BAD_VALUE;
+
+	std::string reply;
+	status = renku::WpaCommand(device, "STATUS", reply);
 	if (status != B_OK)
 		return status;
 
-	BMessenger networkServer(kNetServerSignature);
-	BMessage reply;
-	status = networkServer.SendMessage(&message, &reply);
-	if (status == B_OK)
-		reply.FindInt32("status", &status);
+	std::string ssid;
+	std::string bssid;
+	std::string state;
+	std::string keyMgmt;
+	std::string pairwise;
+	size_t cursor = 0;
+	while (cursor < reply.size()) {
+		size_t end = reply.find('\n', cursor);
+		if (end == std::string::npos)
+			end = reply.size();
+		std::string line = reply.substr(cursor, end - cursor);
+		cursor = end + 1;
+		size_t eq = line.find('=');
+		if (eq == std::string::npos)
+			continue;
+		std::string key = line.substr(0, eq);
+		std::string value = line.substr(eq + 1);
+		if (key == "ssid")
+			ssid = value;
+		else if (key == "bssid")
+			bssid = value;
+		else if (key == "wpa_state")
+			state = value;
+		else if (key == "key_mgmt")
+			keyMgmt = value;
+		else if (key == "pairwise_cipher")
+			pairwise = value;
+	}
+	if (state != "COMPLETED")
+		return B_ENTRY_NOT_FOUND;
 
-	return status;
+	wireless_network filled;
+	memset(filled.name, 0, sizeof(filled.name));
+	snprintf(filled.name, sizeof(filled.name), "%s", ssid.c_str());
+	uint8 mac[6];
+	memset(mac, 0, sizeof(mac));
+	unsigned values[6];
+	if (sscanf(bssid.c_str(), "%x:%x:%x:%x:%x:%x", &values[0], &values[1],
+			&values[2], &values[3], &values[4], &values[5]) == 6) {
+		for (int i = 0; i < 6; i++)
+			mac[i] = (uint8)values[i];
+	}
+	filled.address.SetToLinkLevel(mac, 6);
+	filled.noise_level = 0;
+	filled.signal_strength = 0;
+	FillFromFlags(filled, keyMgmt + pairwise);
+	if (keyMgmt == "NONE")
+		filled.authentication_mode = B_NETWORK_AUTHENTICATION_NONE;
+
+	if (network != NULL)
+		*network = filled;
+	if (address != NULL)
+		*address = filled.address;
+	cookie = 1;
+	return B_OK;
 }
 
 
@@ -1073,12 +614,7 @@ status_t
 BNetworkDevice::GetNextAssociatedNetwork(uint32& cookie,
 	wireless_network& network)
 {
-	BNetworkAddress address;
-	status_t status = GetNextAssociatedNetwork(cookie, address);
-	if (status != B_OK)
-		return status;
-
-	return GetNetwork(address, network);
+	return Associated(Name(), cookie, &network, NULL);
 }
 
 
@@ -1086,30 +622,5 @@ status_t
 BNetworkDevice::GetNextAssociatedNetwork(uint32& cookie,
 	BNetworkAddress& address)
 {
-#ifdef __HAIKU__
-
-	// We currently support only a single associated network
-	if (cookie != 0)
-		return B_ENTRY_NOT_FOUND;
-
-	uint8 mac[IEEE80211_ADDR_LEN];
-	int32 length = IEEE80211_ADDR_LEN;
-	status_t status = get_80211(Name(), IEEE80211_IOC_BSSID, mac, length);
-	if (status != B_OK)
-		return status;
-
-	if (mac[0] == 0 && mac[1] == 0 && mac[2] == 0 && mac[3] == 0 && mac[4] == 0
-			&& mac[5] == 0) {
-		return B_ENTRY_NOT_FOUND;
-	}
-
-	address.SetToLinkLevel(mac, IEEE80211_ADDR_LEN);
-	cookie++;
-	return B_OK;
-#else
-	/* RENKU-TODO(NET): IEEE80211_IOC_BSSID into a link-level address. */
-	(void)cookie;
-	(void)address;
-	return B_UNSUPPORTED;
-#endif
+	return Associated(Name(), cookie, NULL, &address);
 }
