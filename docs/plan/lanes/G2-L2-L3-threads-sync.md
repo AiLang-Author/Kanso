@@ -131,6 +131,18 @@ your semaphores), don't recreate the Haiku calls. Then un-defer it in
 None registered today. Don't add any: thread and sync semantics are product
 code (Haiku public API on Linux), not shims.
 
+
+## Server-side additions (SYSCALL_AUDIT section 3; component lanes G7–G10 will need them)
+- `send_signal(thread_id, sig)`: `tgkill` for a thread of this process, `kill`
+  (or `pidfd_send_signal`) when the ID is a team. Haiku signal numbers vs Linux:
+  check upstream `signal.h`; map at this boundary, never redefine `SIG*`.
+- `get_extended_team_info` (Terminal): `/proc/<pid>/{stat,status,cmdline,cwd}`
+  into the upstream message layout.
+- `_kern_load_image` and `__flatten_process_args` (Tracker): the same path as
+  `load_image`.
+- Do **not** implement `_kern_shutdown` (approved decision: registrar asks AOS
+  Init over `\0renku/init/control`).
+
 ## Acceptance
 - Probe: L2 = 0 and L3 = 0 (or each leftover explained).
 - A stress test: 32 threads × 10k acquire/release on one sem; final count

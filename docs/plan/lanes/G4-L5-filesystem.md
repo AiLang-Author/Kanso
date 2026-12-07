@@ -106,6 +106,12 @@ These are part of L5, not optional cleanup:
 - Platform guards in `kits/storage/CopyEngine.cpp`, `Resources.cpp`,
   `mime/database_support.cpp`: keep one path each.
 
+
+## Server-side additions (SYSCALL_AUDIT section 3)
+- `fs_mount_volume`/`fs_unmount_volume` (launch_daemon, Tracker): the new
+  mount API (`fsopen`/`fsconfig`/`fsmount`/`move_mount`) or `mount(2)`;
+  privileged, so permission errors map to `B_PERMISSION_DENIED`.
+
 ## Acceptance
 - Probe: L5 = 0, or only the node-monitor delivery sink left, explained.
 - Tests in a temp directory: create/read/write/rename/unlink through the

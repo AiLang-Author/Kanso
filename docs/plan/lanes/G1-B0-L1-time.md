@@ -92,6 +92,14 @@ Port from upstream where it exists: `src/system/libroot/os/time.cpp`,
 - Platform guards in `libs/libroot/driver_settings.cpp` and `KMessage.cpp`
   (moving into `librenku/compat/`): keep one path each, delete the guards.
 
+
+## Server-side additions (SYSCALL_AUDIT section 3; component lanes G7–G10 will need them)
+- `get_cpuid` (app_server): port upstream semantics onto `__get_cpuid_count`.
+- `debug_printf` as a real function (S-08) has 130+ server call sites; make it
+  thread-safe and line-buffered.
+- Do **not** implement `_kern_set_timezone`/`_kern_set_real_time_clock_is_gmt`
+  (approved decision: privileged helper, not librenku).
+
 ## Acceptance
 - Probe: B0 = 0, L1 = 0 (or each leftover explained).
 - Tests cover: clock monotonicity, snooze duration within tolerance, snooze

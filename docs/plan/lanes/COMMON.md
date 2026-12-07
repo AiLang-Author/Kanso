@@ -81,6 +81,27 @@ config). Never `git stash` (the stash is shared). Use WIP commits on your branch
 - Your goal: your lane's count goes to 0, or you report exactly what's left and why.
 - The total must never rise above `docs/plan/link_baseline.txt`.
 
+## 5b. Lanes that compile new components (servers, apps)
+
+Component lanes (G7–G10) compile Haiku servers and apps the same way the kits
+were compiled: copy sources from upstream into `src/renku/servers/<name>/` or
+`src/renku/apps/<name>/`, compile, resolve headers, port. Rules on top of the above:
+
+- Build each component as a **static library** `renku_<name>` (everything but
+  `main()`), plus an executable target only when `RENKU_LINK_PROGRAMS=ON`
+  (default OFF until librenku is complete). The probe picks up the archive
+  automatically, so the linker reports what the component needs.
+- **Raising the baseline**: adding a component adds undefined symbols. The
+  commit that adds an archive may raise `link_baseline.txt` once, by exactly the
+  new symbols. Your report lists every new symbol and its owner. Zero
+  `unassigned`: add rows to `scripts/link_lanes.tsv`, putting librenku-level
+  symbols in the librenku lane that owns that area (L1–L6). Symbols that are
+  your own component's business get your lane ID.
+- Things the syscall audit says to **delete with their callers**
+  (`docs/plan/SYSCALL_AUDIT.md` section 3) are deleted, not stubbed.
+- `suspend_thread` on another thread, `_kern_*` debugger/tracing calls, and
+  anything in SYSCALL_AUDIT's "Port the callers" table: port the caller.
+
 ## 6. Landing your work
 
 ```bash
