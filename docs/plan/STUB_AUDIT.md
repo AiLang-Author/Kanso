@@ -79,22 +79,22 @@ name→fd+addr mapping.
 This is IPC-001, the critical path. Message bytes use an eventfd + epoll + a
 shared ring first, and io_uring later. A Unix socket is only for connection
 setup, discovery, and passing the ring's memfd (SCM_RIGHTS).
-- [ ] `create_port` → `eventfd(0, EFD_NONBLOCK)` + ring buffer in shared mem
+- [x] `create_port` → `IdTable<Port>` + `eventfd` doorbell + epoll fd (`librenku/port/port.cpp`)
 - [ ] `find_port` → name lookup in the discovery registry (Unix socket namespace, not the data path)
-- [ ] `read_port` → `read(eventfd)` + dequeue from ring buffer
-- [ ] `write_port` → enqueue to ring buffer + `write(eventfd, 1)`
-- [ ] `close_port` → mark closed, wake waiters
-- [ ] `delete_port` → `close(eventfd)` + free ring buffer
-- [ ] `port_buffer_size` → peek ring buffer head
-- [ ] `port_count` → atomic read of ring buffer count
-- [ ] `port_buffer_size_etc` → peek with timeout via `epoll_wait`
-- [ ] `read_port_etc` → `epoll_wait` with timeout + dequeue
-- [ ] `write_port_etc` → enqueue with timeout via `epoll_wait` on writable
-- [ ] `set_port_owner` → update metadata (access control check)
+- [x] `read_port` → dequeue from the process-local queue
+- [x] `write_port` → enqueue + `eventfd` doorbell
+- [x] `close_port` → mark closed, wake waiters; readers drain, writers fail
+- [x] `delete_port` → unpublish id, wake waiters with `B_BAD_PORT_ID`
+- [x] `port_buffer_size` → peek queue head
+- [x] `port_count` → queued message count
+- [x] `port_buffer_size_etc` → peek with `Timeout.h` deadline
+- [x] `read_port_etc` → futex wait + dequeue; short buffer truncates
+- [x] `write_port_etc` → capacity futex, not epoll
+- [x] `set_port_owner` → same team `B_OK`, other team `B_NOT_SUPPORTED`
 
 ### Port info (2)
-- [ ] `_get_port_info` → read from port registry
-- [ ] `_get_next_port_info` → iterate port registry
+- [x] `_get_port_info` → read from port registry
+- [x] `_get_next_port_info` → iterate this team's open ports
 
 ### Time (5) → `clock_gettime` (vDSO, zero syscall overhead)
 These are trivial. `clock_gettime(CLOCK_MONOTONIC)` for system_time,

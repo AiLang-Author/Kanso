@@ -320,7 +320,7 @@ typedef struct port_message_info {
 	team_id		sender_team;
 } port_message_info;
 
-/* Port API stubs — to be replaced by socket IPC per IPC-001 */
+/* Port API — librenku/port (docs/plan/IPC_TRANSPORT.md). */
 extern port_id		create_port(int32 capacity, const char *name);
 extern port_id		find_port(const char *name);
 extern ssize_t		read_port(port_id port, int32 *code, void *buffer,
@@ -338,6 +338,9 @@ extern ssize_t		read_port_etc(port_id port, int32 *code, void *buffer,
 extern status_t		write_port_etc(port_id port, int32 code, const void *buffer,
 						size_t bufferSize, uint32 flags, bigtime_t timeout);
 extern status_t		set_port_owner(port_id port, team_id team);
+extern status_t		_get_port_message_info_etc(port_id port,
+						port_message_info *info, size_t infoSize, uint32 flags,
+						bigtime_t timeout);
 
 /* Signal */
 int		send_signal(thread_id threadID, unsigned int signal);

@@ -48,7 +48,7 @@ that's right for Renku, delete the guard, note the decision in the commit.
 
 | File | Owner |
 |---|---|
-| `src/renku/libs/libroot/driver_settings.cpp`, `src/renku/libs/libroot/KMessage.cpp` (moving to `librenku/compat/`) | G1 with Bucket 0 |
+| `src/renku/libs/librenku/compat/driver_settings.cpp`, `src/renku/libs/librenku/compat/KMessage.cpp` | G1 with Bucket 0 |
 | `src/renku/kits/app/RegistrarDefs.cpp`, `src/renku/kits/interface/Window.cpp` | L6 (G5), messaging paths |
 | `src/renku/kits/storage/CopyEngine.cpp`, `src/renku/kits/storage/Resources.cpp`, `src/renku/kits/storage/mime/database_support.cpp` | L5 (G4) |
 | `src/renku/kits/support/BlockCache.cpp`, `src/renku/kits/support/String.cpp`, `src/renku/kits/support/Url.cpp`, `src/renku/kits/translation/TranslationUtils.cpp`, `src/renku/kits/shared/Keymap.cpp`, `src/renku/libs/include/renku/shared/EntryFilter.h`, `src/renku/libs/icon/IconUtils.cpp` | audit pass (unassigned) |
