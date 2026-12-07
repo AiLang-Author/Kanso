@@ -416,7 +416,9 @@ Desktop::Desktop(uid_t userID, const char* targetScreen)
 	MessageLooper("desktop"),
 
 	fUserID(userID),
-	fTargetScreen(strdup(targetScreen)),
+	// NULL means the default screen. Haiku's strdup(NULL) returns NULL;
+	// glibc's crashes.
+	fTargetScreen(targetScreen != NULL ? strdup(targetScreen) : NULL),
 	fSettings(NULL),
 	fSharedReadOnlyArea(-1),
 	fSharedSize(0),

@@ -68,6 +68,7 @@ do_build() {
 		-DCMAKE_BUILD_TYPE=RelWithDebInfo \
 		-DFETCHCONTENT_FULLY_DISCONNECTED=ON \
 		-DRENKU_BUILD_KITS=ON \
+		-DRENKU_LINK_PROGRAMS=ON \
 		-DRENKU_BUILD_TESTS=$tests >/dev/null
 	ninja -C "$BUILD"
 	if [ "$INIT" -eq 1 ]; then

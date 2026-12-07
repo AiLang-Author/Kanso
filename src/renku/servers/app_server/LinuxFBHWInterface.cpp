@@ -196,6 +196,11 @@ LinuxFBHWInterface::Initialize()
 		return B_NO_MEMORY;
 	}
 	fInitStatus = B_OK;
+	// Initialize already sets fMode to the device mode, so Screen::SetMode
+	// sees no change and never calls our SetMode. DrawingEngines attach
+	// their Painter only on this notification; without it they draw
+	// through a null buffer.
+	_NotifyFrameBufferChanged();
 	return B_OK;
 }
 
@@ -235,6 +240,8 @@ LinuxFBHWInterface::SetMode(const display_mode& mode)
 		return fInitStatus;
 	if (ModeSizeMatches(mode, Device().Width(), Device().Height(),
 			FrontSpace())) {
+		// Callers expect attached engines to be (re)notified on success.
+		_NotifyFrameBufferChanged();
 		return B_OK;
 	}
 	// fbdev mode switches are not reliable. KMS is GFX-012.
