@@ -14,7 +14,8 @@ for those commits. Then:
    KMessage, ...) must end up in `librenku.so`, not in a separate static lib.
    `git mv` those sources into `librenku/compat/` (headers into
    `librenku/compat/include/`, added as a PRIVATE include dir in librenku's
-   CMakeLists; this is the one librenku CMake edit you may make). Then delete the
+   CMakeLists; this is the one librenku CMake edit you may make). **Delete `stack_protector.cpp`** instead of moving it
+   (register row S-14: it would override glibc's stack protection). Then delete the
    `libs/libroot` target and its `add_subdirectory`. agg, icon and libshared stay
    separate static libs (they're part of libbe, not the runtime).
 2. **Build every remaining B0 symbol from upstream source**, not new code:

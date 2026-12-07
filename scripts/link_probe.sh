@@ -56,7 +56,8 @@ grep -rhoE '"[A-Za-z_0-9]+@@?[A-Z_0-9]+"' "$ROOT/src/renku" \
 	| sed -E 's/.*@@?([A-Z_0-9]+)"/\1/' | sort -u \
 	| awk '{print $1 " { };"}' >"$VERSCRIPT"
 
-EXTRA_LIBS="$(pkg-config --libs icu-uc icu-i18n 2>/dev/null || true) -lz -lzstd"
+# Third-party libraries the kits link (not Renku work): ICU, zlib, zstd, OpenSSL.
+EXTRA_LIBS="$(pkg-config --libs icu-uc icu-i18n openssl 2>/dev/null || true) -lz -lzstd"
 
 set +e
 # shellcheck disable=SC2086

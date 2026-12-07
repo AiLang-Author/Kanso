@@ -38,6 +38,7 @@ Haiku kernel. Each such guard is resolved by keeping exactly one path.
 | S-11 | `src/renku/libs/include/renku/system/syscalls.h` | 48 Haiku `_kern_*` syscall declarations, implemented in librenku | The kits call Haiku's syscall layer | Transitional boundary. TX-017 replaces each `_kern_*` call in the kits with the direct Linux call; delete declarations as their callers go; delete the header | L5, L6, then TX-017 |
 | S-12 | `src/renku/kits/app/InitTerminateLibBe.cpp` | `static atfork()` wrapper over `pthread_atfork` | Haiku libroot API | Call `pthread_atfork` directly; delete the wrapper | L4 (G3) |
 | S-13 | `config/buildroot/configs/renku_qemu_x86_64_defconfig` | BusyBox init as PID 1 | Bring-up before AOS Init | INIT-001 (AOS Init) | init |
+| S-14 | `src/renku/libs/libroot/stack_protector.cpp` | Defines `__stack_chk_fail`, `__stack_chk_fail_local`, `__stack_chk_guard` | Haiku's libroot provides stack protection itself | **Delete** (don't move it into librenku): glibc provides these, and an override would replace glibc's stack-smashing protection | G1 (B0) |
 
 ## Upstream platform guards to resolve (one path each)
 
