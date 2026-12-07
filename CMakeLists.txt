@@ -162,4 +162,9 @@ if(RENKU_BUILD_KITS AND TARGET renku_be)
     endif()
 endif()
 
+if(RENKU_BUILD_TESTS AND RENKU_BUILD_KITS AND NOT CMAKE_CROSSCOMPILING
+		AND TARGET renku_be AND TARGET renku_registrar_bin AND TARGET renku-rc)
+	add_subdirectory(src/renku/servers/registrar/tests)
+endif()
+
 renku_attach_recorded_resources()

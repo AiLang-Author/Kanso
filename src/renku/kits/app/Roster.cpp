@@ -1437,6 +1437,14 @@ BRoster::_AddApplication(const char* signature, const entry_ref* ref,
 	if (error == B_OK && ref != NULL)
 		error = request.AddRef("ref", ref);
 
+	// The registrar can resolve an entry_ref only after it has opened that
+	// directory. Send the path this process already resolved.
+	if (error == B_OK && ref != NULL) {
+		BPath path;
+		if (path.SetTo(ref) == B_OK)
+			error = request.AddString("path", path.Path());
+	}
+
 	if (error == B_OK)
 		error = request.AddInt32("flags", (int32)flags);
 
@@ -1663,6 +1671,11 @@ BRoster::_IsAppRegistered(const entry_ref* ref, team_id team,
 	BMessage request(B_REG_IS_APP_REGISTERED);
 	if (ref)
 		error = request.AddRef("ref", ref);
+	if (error == B_OK && ref != NULL) {
+		BPath path;
+		if (path.SetTo(ref) == B_OK)
+			error = request.AddString("path", path.Path());
+	}
 	if (error == B_OK && team >= 0)
 		error = request.AddInt32("team", team);
 	if (error == B_OK && token > 0)
@@ -2585,6 +2598,45 @@ BRoster::_GetFileType(const entry_ref* file, BNodeInfo* nodeInfo,
 }
 
 
+static void
+add_launch_messages(BMessage* bag, int argc, const char* const* args,
+	const BList* messageList, const entry_ref* ref, bool alreadyRunning)
+{
+	if (messageList != NULL) {
+		for (int32 i = 0;
+				BMessage* message = (BMessage*)messageList->ItemAt(i); i++) {
+			bag->AddMessage("messages", message);
+		}
+	}
+
+	if (args != NULL && argc > 1) {
+		BMessage message(B_ARGV_RECEIVED);
+		message.AddInt32("argc", argc);
+		for (int32 i = 0; i < argc; i++)
+			message.AddString("argv", args[i]);
+
+		char cwd[B_PATH_NAME_LENGTH];
+		if (getcwd(cwd, B_PATH_NAME_LENGTH) != NULL)
+			message.AddString("cwd", cwd);
+
+		bag->AddMessage("messages", &message);
+	} else if (ref != NULL) {
+		BMessage message(B_REFS_RECEIVED);
+		message.AddRef("refs", ref);
+		bag->AddMessage("messages", &message);
+	} else if (alreadyRunning
+		&& (messageList == NULL || messageList->IsEmpty())) {
+		BMessage message(B_SILENT_RELAUNCH);
+		bag->AddMessage("messages", &message);
+	}
+
+	if (!alreadyRunning) {
+		BMessage message(B_READY_TO_RUN);
+		bag->AddMessage("messages", &message);
+	}
+}
+
+
 /*!	Sends messages to a running team.
 
 	In particular those messages are \c B_ARGV_RECEIVED, \c B_REFS_RECEIVED,
@@ -2623,48 +2675,40 @@ BRoster::_SendToRunning(team_id team, int argc, const char* const* args,
 	// since the target application may be B_ARGV_ONLY.
 	app_info info;
 	error = GetRunningAppInfo(team, &info);
-	if (error == B_OK) {
-		BMessenger messenger;
-		BMessenger::Private(messenger).SetTo(team, info.port,
-			B_PREFERRED_TOKEN);
+	if (error != B_OK)
+		return error;
 
-		// send messages from the list
-		if (messageList != NULL) {
-			for (int32 i = 0;
-					BMessage* message = (BMessage*)messageList->ItemAt(i);
-					i++) {
-				messenger.SendMessage(message);
-			}
+	BMessage bag;
+	add_launch_messages(&bag, argc, args, messageList, ref, alreadyRunning);
+
+	// The app has not created its port yet. The registrar keeps these
+	// messages and delivers them, in order, from CompleteRegistration.
+	// Waiting here would deadlock launchSuspended: that call returns
+	// before the app is resumed, so the app cannot register yet.
+	if (info.port < 0) {
+		BMessage request(B_REG_QUEUE_LAUNCH_MESSAGES);
+		error = request.AddInt32("team", team);
+		BMessage message;
+		for (int32 i = 0; error == B_OK
+				&& bag.FindMessage("messages", i, &message) == B_OK; i++) {
+			error = request.AddMessage("messages", &message);
 		}
 
-		// send B_ARGV_RECEIVED or B_REFS_RECEIVED or B_SILENT_RELAUNCH
-		// (if already running)
-		if (args != NULL && argc > 1) {
-			BMessage message(B_ARGV_RECEIVED);
-			message.AddInt32("argc", argc);
-			for (int32 i = 0; i < argc; i++)
-				message.AddString("argv", args[i]);
-
-			// also add current working directory
-			char cwd[B_PATH_NAME_LENGTH];
-			if (getcwd(cwd, B_PATH_NAME_LENGTH) != NULL)
-				message.AddString("cwd", cwd);
-
-			messenger.SendMessage(&message);
-		} else if (ref != NULL) {
-			DBG(OUT("_SendToRunning : B_REFS_RECEIVED\n"));
-			BMessage message(B_REFS_RECEIVED);
-			message.AddRef("refs", ref);
-			messenger.SendMessage(&message);
-		} else if (alreadyRunning && (!messageList || messageList->IsEmpty()))
-			messenger.SendMessage(B_SILENT_RELAUNCH);
-
-		if (!alreadyRunning) {
-			// send B_READY_TO_RUN
-			DBG(OUT("_SendToRunning : B_READY_TO_RUN\n"));
-			messenger.SendMessage(B_READY_TO_RUN);
+		BMessage reply;
+		if (error == B_OK)
+			error = fMessenger.SendMessage(&request, &reply);
+		if (error == B_OK && reply.what != B_REG_SUCCESS
+			&& reply.FindInt32("error", &error) != B_OK) {
+			error = B_ERROR;
 		}
+		return error;
 	}
+
+	BMessenger messenger;
+	BMessenger::Private(messenger).SetTo(team, info.port, B_PREFERRED_TOKEN);
+	BMessage message;
+	for (int32 i = 0; bag.FindMessage("messages", i, &message) == B_OK; i++)
+		messenger.SendMessage(&message);
 
 	return error;
 }

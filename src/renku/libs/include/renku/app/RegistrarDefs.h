@@ -55,6 +55,8 @@ enum {
 	B_REG_REMOVE_PRE_REGISTERED_APP			= 'rgrp',
 	B_REG_REMOVE_APP						= 'rgra',
 	B_REG_SET_THREAD_AND_TEAM				= 'rgtt',
+	// Launch messages that arrived before the app had a port.
+	B_REG_QUEUE_LAUNCH_MESSAGES				= 'rglm',
 	B_REG_SET_SIGNATURE						= 'rgss',
 	B_REG_GET_APP_INFO						= 'rgai',
 	B_REG_GET_APP_LIST						= 'rgal',

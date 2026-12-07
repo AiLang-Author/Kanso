@@ -40,6 +40,7 @@ public:
 			void			HandleRemovePreRegApp(BMessage* request);
 			void			HandleRemoveApp(BMessage* request);
 			void			HandleSetThreadAndTeam(BMessage* request);
+			void			HandleQueueLaunchMessages(BMessage* request);
 			void			HandleSetSignature(BMessage* request);
 			void			HandleGetAppInfo(BMessage* request);
 			void			HandleGetAppList(BMessage* request);
@@ -101,6 +102,11 @@ private:
 								const RosterAppInfo* info);
 			void			_ReplyToIARRequest(BMessage* request,
 								const RosterAppInfo* info);
+			void			_FailIARRequests(IARRequestMap& map, int32 key);
+			void			_DropLaunchMessages(team_id team);
+			status_t		_DeliverLaunchMessage(const RosterAppInfo* info,
+								BMessage* message);
+			void			_FlushLaunchMessages(RosterAppInfo* info);
 
 			void			_HandleGetRecentEntries(BMessage* request);
 
@@ -118,6 +124,8 @@ private:
 			AppInfoList		fEarlyPreRegisteredApps;
 			IARRequestMap	fIARRequestsByID;
 			IARRequestMap	fIARRequestsByToken;
+			// Messages for a pre-registered team whose port is still -1.
+			map<team_id, BMessageQueue*>	fPendingLaunchMessages;
 			RosterAppInfo*	fActiveApp;
 			WatchingService	fWatchingService;
 			RecentApps		fRecentApps;

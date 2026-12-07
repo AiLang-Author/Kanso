@@ -132,6 +132,22 @@ area_id. `clone_area(id)` works for this process's areas and returns
 | `find_port` for unpublished names | `B_NAME_NOT_FOUND` | no global namespace |
 | `_get_port_info`/`port_count` for remote ports | `B_BAD_PORT_ID` | no global namespace |
 | `set_port_owner(port, other_team)` | `B_NOT_SUPPORTED` (same team: `B_OK`) | ports die with their process |
+
+`BRoster::Launch` does not create the new app's looper port. The app creates
+that port in its own process and sends it with `CompleteRegistration`. The
+registrar used to create the port and call `set_port_owner` to hand it over;
+that call returns `B_NOT_SUPPORTED`, so launch never resumed the image.
+
+Launch messages (`B_ARGV_RECEIVED`, `B_REFS_RECEIVED`, `B_READY_TO_RUN`, and
+any caller-supplied messages) can be ready before the app has a port. The
+registrar holds them on the pre-registered team and writes them, in the order
+they were queued, once `CompleteRegistration` stores the port. A launch whose
+port is already known is sent immediately, so a message is not sent twice.
+`launchSuspended` returns after the messages are accepted and before the app
+runs. Waiting for registration there would deadlock: the caller has to resume
+the thread before the app can register. There is no sleep. If the process
+exits first, `TeamWatch` drops the held messages, removes the pre-registered
+entry, and fails a waiting `IsAppRegistered` request.
 | `clone_area` of a foreign area_id | `B_BAD_VALUE` | memfd over a socket instead |
 | `_kern_register_messaging_service` | removed with its caller | Haiku kernel messaging |
 

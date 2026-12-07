@@ -202,3 +202,22 @@ it for the user who reads the file. An absolute path is unchanged. A
 token that does not resolve is skipped, so one bad line does not drop
 the rest of the menu. There is one code path. Renku does not write a
 per-user copy of the file at login.
+
+## Roster launch
+
+A Renku port stays in the process that created it. `set_port_owner` of
+another team returns `B_NOT_SUPPORTED`. `BRoster::Launch` therefore does
+not install a registrar-created looper port. The new app keeps the port
+`BLooper` created and passes it to `CompleteRegistration`.
+
+Messages for an app that has no port yet are given to the registrar
+(`B_REG_QUEUE_LAUNCH_MESSAGES`). It delivers them when the port arrives.
+An app that exits before then is removed by the registrar's pidfd watch,
+and a later launch of that signature is not `B_ALREADY_RUNNING`.
+
+`AddApplication` and `IsAppRegistered` carry the path the caller already
+resolved. The registrar opens that path's parent directory and then
+checks the `entry_ref`. An `entry_ref` whose directory this process has
+never opened still fails in `resolve_node` (`path_cache.cpp`) with
+`B_ENTRY_NOT_FOUND`. A path that does not exist does not make the check
+succeed.

@@ -316,6 +316,9 @@ Registrar::_MessageReceived(BMessage *message)
 		case B_REG_SET_THREAD_AND_TEAM:
 			fRoster->HandleSetThreadAndTeam(message);
 			break;
+		case B_REG_QUEUE_LAUNCH_MESSAGES:
+			fRoster->HandleQueueLaunchMessages(message);
+			break;
 		case B_REG_SET_SIGNATURE:
 			fRoster->HandleSetSignature(message);
 			break;

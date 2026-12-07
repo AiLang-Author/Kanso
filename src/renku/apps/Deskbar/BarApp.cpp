@@ -38,7 +38,6 @@ All rights reserved.
 
 #include <locale.h>
 #include <strings.h>
-#include <unistd.h>
 
 #include <Alert.h>
 #include <AppFileInfo.h>
@@ -49,10 +48,10 @@ All rights reserved.
 #include <Debug.h>
 #include <Directory.h>
 #include <Dragger.h>
+#include <Entry.h>
 #include <File.h>
 #include <FindDirectory.h>
 #include <IconUtils.h>
-#include <image.h>
 #include <Locale.h>
 #include <Message.h>
 #include <Messenger.h>
@@ -753,42 +752,17 @@ TBarApp::RefsReceived(BMessage* refs)
 {
 	entry_ref ref;
 	for (int32 i = 0; refs->FindRef("refs", i, &ref) == B_OK; i++) {
-		// The registrar accepts an entry_ref only when that process has
-		// already opened the parent directory. It has opened /usr/bin (its
-		// own executable) and has not opened the deskbar menu directories.
-		// Follow the link and hand Tracker the binary.
-		entry_ref target;
-		BEntry entry(&ref, true);
-		if (entry.GetRef(&target) != B_OK) {
-			entry.SetTo(&ref, false);
-			target = ref;
-		}
-		if (entry.IsDirectory())
+		BEntry entry(&ref, false);
+		if (entry.InitCheck() == B_OK && entry.IsDirectory())
 			continue;
 
-		// BRoster::Launch pre-registers the new team and then transfers a
-		// port to it. set_port_owner() of another team returns
-		// B_NOT_SUPPORTED, so that launch never resumes the image. Start
-		// the binary here. It registers itself, the same way Init starts
-		// this deskbar.
-		extern char** environ;
-		BPath path;
-		status_t error = path.SetTo(&target);
-		thread_id image = -1;
-		if (error == B_OK) {
-			const char* argv[] = { path.Path(), NULL };
-			image = load_image(1, argv, const_cast<const char**>(environ));
-			if (image >= 0)
-				error = resume_thread(image);
-			else
-				error = image;
-		}
+		status_t error = be_roster->Launch(&ref);
+		if (error == B_ALREADY_RUNNING)
+			error = B_OK;
 		if (error != B_OK) {
-			if (image >= 0)
-				kill_thread(image);
 			BString text;
 			text.SetToFormat("Could not open \"%s\" (%s).",
-				target.name != NULL ? target.name : ref.name, strerror(error));
+				ref.name != NULL ? ref.name : "", strerror(error));
 			BAlert* alert = new BAlert("", text.String(), "Cancel",
 				NULL, NULL, B_WIDTH_AS_USUAL, B_WARNING_ALERT);
 			alert->SetFlags(alert->Flags() | B_CLOSE_ON_ESCAPE);

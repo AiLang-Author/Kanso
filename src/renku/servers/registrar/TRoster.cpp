@@ -149,6 +149,31 @@ TRoster::TRoster()
 */
 TRoster::~TRoster()
 {
+	for (map<team_id, BMessageQueue*>::iterator it
+			= fPendingLaunchMessages.begin();
+			it != fPendingLaunchMessages.end(); ++it) {
+		delete it->second;
+	}
+}
+
+
+static void
+open_parent_directory(const char* path)
+{
+	// entry_ref resolution only works for a directory this process has
+	// opened. The caller already resolved the path, so open that parent.
+	if (path == NULL || path[0] == '\0')
+		return;
+
+	BPath file;
+	if (file.SetTo(path) != B_OK)
+		return;
+	BPath parent;
+	if (file.GetParent(&parent) != B_OK)
+		return;
+
+	BDirectory directory;
+	directory.SetTo(parent.Path());
 }
 
 
@@ -197,6 +222,9 @@ TRoster::HandleAddApplication(BMessage* request)
 	uint32 token = 0;
 
 	uint32 launchFlags = flags & B_LAUNCH_MASK;
+	const char* path = NULL;
+	for (int32 i = 0; request->FindString("path", i, &path) == B_OK; i++)
+		open_parent_directory(path);
 	BEntry entry(&ref);
 	if (!entry.Exists())
 		SET_ERROR(error, B_ENTRY_NOT_FOUND);
@@ -347,6 +375,7 @@ TRoster::HandleCompleteRegistration(BMessage* request)
 				info->port = port;
 				info->state = APP_STATE_REGISTERED;
 				_AppAdded(info);
+				_FlushLaunchMessages(info);
 			} else
 				SET_ERROR(error, B_REG_APP_NOT_PRE_REGISTERED);
 		} else
@@ -394,7 +423,11 @@ TRoster::HandleIsAppRegistered(BMessage* request)
 		ref.name);
 
 	// check the parameters
-	// entry_ref
+	// entry_ref. Open any path the caller could already resolve so this
+	// process can turn the ref into a directory it has seen.
+	const char* path = NULL;
+	for (int32 i = 0; request->FindString("path", i, &path) == B_OK; i++)
+		open_parent_directory(path);
 	if (error == B_OK && !BEntry(&ref).Exists())
 		SET_ERROR(error, B_ENTRY_NOT_FOUND);
 	// team/token
@@ -456,6 +489,7 @@ TRoster::HandleRemovePreRegApp(BMessage* request)
 	if (error == B_OK) {
 		RosterAppInfo* info = fEarlyPreRegisteredApps.InfoForToken(token);
 		if (info) {
+			_FailIARRequests(fIARRequestsByToken, (int32)token);
 			fEarlyPreRegisteredApps.RemoveInfo(info);
 			delete info;
 		} else
@@ -496,8 +530,11 @@ TRoster::HandleRemoveApp(BMessage* request)
 		if (RosterAppInfo* info = fRegisteredApps.InfoFor(team)) {
 			RemoveApp(info);
 			delete info;
-		} else
+		} else {
+			_DropLaunchMessages(team);
+			_FailIARRequests(fIARRequestsByID, team);
 			SET_ERROR(error, B_REG_APP_NOT_REGISTERED);
+		}
 	}
 	// reply to the request
 	if (error == B_OK) {
@@ -550,26 +587,17 @@ TRoster::HandleSetThreadAndTeam(BMessage* request)
 	if (error == B_OK) {
 		RosterAppInfo* info = fEarlyPreRegisteredApps.InfoForToken(token);
 		if (info != NULL) {
-			// Set thread and team, create a port for the application and
-			// move the app_info from the list of the early pre-registered
-			// apps to the list of the (pre-)registered apps.
+			// Record the team and move the info onto the pre-registered
+			// list. The app creates its own looper port and sends it with
+			// CompleteRegistration. A Renku port cannot change teams.
+			// AddApp starts the pidfd watch here, before the app runs.
 			fEarlyPreRegisteredApps.RemoveInfo(info);
 			info->team = team;
 			info->thread = thread;
-			// create and transfer the port
-			info->port = port = create_port(B_REG_APP_LOOPER_PORT_CAPACITY,
-				kRAppLooperPortName);
-			if (info->port < 0)
-				SET_ERROR(error, info->port);
-			if (error == B_OK)
-				SET_ERROR(error, set_port_owner(info->port, team));
-			// add the info to the registered apps list
+			info->port = -1;
 			if (error == B_OK)
 				SET_ERROR(error, AddApp(info));
-			// cleanup on failure
 			if (error != B_OK) {
-				if (info->port >= 0)
-					delete_port(info->port);
 				delete info;
 				info = NULL;
 			}
@@ -598,6 +626,75 @@ TRoster::HandleSetThreadAndTeam(BMessage* request)
 	if (error == B_OK) {
 		BMessage reply(B_REG_SUCCESS);
 		reply.AddInt32("port", port);
+		request->SendReply(&reply);
+	} else {
+		BMessage reply(B_REG_ERROR);
+		reply.AddInt32("error", error);
+		request->SendReply(&reply);
+	}
+
+	FUNCTION_END();
+}
+
+
+void
+TRoster::HandleQueueLaunchMessages(BMessage* request)
+{
+	FUNCTION_START();
+
+	BAutolock _(fLock);
+
+	team_id team = -1;
+	if (request->FindInt32("team", &team) != B_OK)
+		team = -1;
+
+	status_t error = B_OK;
+	if (fShuttingDown)
+		error = B_SHUTTING_DOWN;
+	if (error == B_OK && team < 0)
+		error = B_BAD_TEAM_ID;
+
+	RosterAppInfo* info = NULL;
+	if (error == B_OK) {
+		info = fRegisteredApps.InfoFor(team);
+		if (info == NULL)
+			error = B_BAD_TEAM_ID;
+	}
+
+	if (error == B_OK && info->port >= 0) {
+		BMessage message;
+		for (int32 i = 0;
+				request->FindMessage("messages", i, &message) == B_OK; i++) {
+			status_t deliver = _DeliverLaunchMessage(info, &message);
+			if (deliver != B_OK)
+				error = deliver;
+		}
+	} else if (error == B_OK) {
+		BMessageQueue* queue = NULL;
+		map<team_id, BMessageQueue*>::iterator it
+			= fPendingLaunchMessages.find(team);
+		if (it == fPendingLaunchMessages.end()) {
+			queue = new(nothrow) BMessageQueue;
+			if (queue == NULL)
+				error = B_NO_MEMORY;
+			else
+				fPendingLaunchMessages[team] = queue;
+		} else
+			queue = it->second;
+
+		BMessage message;
+		for (int32 i = 0; error == B_OK
+				&& request->FindMessage("messages", i, &message) == B_OK; i++) {
+			BMessage* copy = new(nothrow) BMessage(message);
+			if (copy == NULL)
+				error = B_NO_MEMORY;
+			else
+				queue->AddMessage(copy);
+		}
+	}
+
+	if (error == B_OK) {
+		BMessage reply(B_REG_SUCCESS);
 		request->SendReply(&reply);
 	} else {
 		BMessage reply(B_REG_ERROR);
@@ -1281,6 +1378,9 @@ TRoster::RemoveApp(RosterAppInfo* info)
 	BAutolock _(fLock);
 
 	if (info) {
+		_DropLaunchMessages(info->team);
+		_FailIARRequests(fIARRequestsByID, info->team);
+		_FailIARRequests(fIARRequestsByToken, (int32)info->token);
 		if (fTeamWatch != NULL && info->team >= 0)
 			fTeamWatch->Unwatch(info->team);
 		if (fRegisteredApps.RemoveInfo(info)) {
@@ -1676,6 +1776,68 @@ TRoster::_NextToken()
 	\param key The key under which to add the request.
 	\param request The request message to be added.
 */
+void
+TRoster::_FailIARRequests(IARRequestMap& map, int32 key)
+{
+	IARRequestMap::iterator it = map.find(key);
+	if (it == map.end())
+		return;
+
+	BMessageQueue* requests = it->second;
+	_ReplyToIARRequests(requests, NULL);
+	delete requests;
+	map.erase(it);
+}
+
+
+void
+TRoster::_DropLaunchMessages(team_id team)
+{
+	map<team_id, BMessageQueue*>::iterator it
+		= fPendingLaunchMessages.find(team);
+	if (it == fPendingLaunchMessages.end())
+		return;
+	delete it->second;
+	fPendingLaunchMessages.erase(it);
+}
+
+
+status_t
+TRoster::_DeliverLaunchMessage(const RosterAppInfo* info, BMessage* message)
+{
+	if (info == NULL || message == NULL || info->port < 0)
+		return B_BAD_VALUE;
+	if (MessageDeliverer::Default() == NULL)
+		return B_NO_INIT;
+
+	BMessenger target;
+	BMessenger::Private(target).SetTo(info->team, info->port,
+		B_PREFERRED_TOKEN);
+	return MessageDeliverer::Default()->DeliverMessage(message, target);
+}
+
+
+void
+TRoster::_FlushLaunchMessages(RosterAppInfo* info)
+{
+	if (info == NULL)
+		return;
+
+	map<team_id, BMessageQueue*>::iterator it
+		= fPendingLaunchMessages.find(info->team);
+	if (it == fPendingLaunchMessages.end())
+		return;
+
+	BMessageQueue* queue = it->second;
+	fPendingLaunchMessages.erase(it);
+	while (BMessage* message = queue->NextMessage()) {
+		_DeliverLaunchMessage(info, message);
+		delete message;
+	}
+	delete queue;
+}
+
+
 void
 TRoster::_AddIARRequest(IARRequestMap& map, int32 key, BMessage* request)
 {
