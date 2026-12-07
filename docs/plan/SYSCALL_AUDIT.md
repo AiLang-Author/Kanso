@@ -90,17 +90,20 @@ existing lanes. A few are decisions.
 | `debug_thread` | app_server | Haiku debugger API |
 | `_kern_register/unregister_messaging_service` | registrar | Haiku kernel → registrar messaging; Renku's registrar gets its events from inotify/rtnetlink/its own sockets |
 
-## 4. Decisions for the user
+## 4. Decisions (approved by the user, 2026-12-06)
 
-1. **User accounts.** Haiku's registrar includes an authentication server with
-   its own passwd/group/shadow parsing. Recommendation: drop it; Renku uses the
-   Linux user database through glibc (`getpwnam`, `getgrouplist`, NSS, PAM later).
-   Registrar keeps app roster, MIME and clipboard duties only.
-2. **Shutdown/reboot.** Recommendation: registrar decides *what* to quit (apps,
-   in Haiku's order), AOS Init does the actual power-off/reboot. That needs an
-   INIT control-socket message.
-3. **Timezone/RTC settings.** Recommendation: a small privileged helper owned
-   by the time preferences app, not librenku.
+1. **User accounts: the registrar's authentication server is dropped.** Renku
+   uses the Linux user database through glibc (`getpwnam`, `getgrouplist`, NSS;
+   PAM later). Don't port `AuthenticationManager`, `parse_passwd_line`,
+   `parse_group_line`, `parse_shadow_pwd_line` or
+   `set_registrar_authentication_port`; delete their callers. Registrar keeps the
+   app roster, MIME and clipboard duties only.
+2. **Shutdown/reboot: registrar decides, AOS Init acts.** Registrar quits apps
+   in Haiku's order, then asks AOS Init over its control socket to power off or
+   reboot (INIT-007). No `_kern_shutdown` in librenku.
+3. **Timezone/RTC: a small privileged helper** owned by the time preferences
+   app writes `/etc/localtime` and `/etc/adjtime`. Not librenku; no
+   `_kern_set_timezone`/`_kern_set_real_time_clock_is_gmt`.
 
 ## 5. Totals
 

@@ -44,6 +44,10 @@ Never commit changes inside them. Read from them, write to `src/renku/`.
 - xattr replaces typed filesystem attributes
 - inotify replaces node monitoring
 - AOS Init (AILang PID 1) — not systemd, not OpenRC
+- User accounts come from the Linux user database via glibc/NSS. Haiku's
+  registrar authentication server is not ported
+- Shutdown/reboot: registrar quits apps, AOS Init powers off (no `_kern_shutdown`)
+- Timezone/RTC: a privileged helper for the time preferences app, not librenku
 
 ### Linux syscall strategy — prefer direct syscalls over POSIX wrappers
 
