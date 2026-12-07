@@ -7,7 +7,6 @@
 #include <kernel/util/KMessage.h>
 
 #include <new>
-#include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 
@@ -15,44 +14,18 @@
 #include <OS.h>
 #include <TypeConstants.h>
 
-// Internal corruption is fatal. debugger() is L1 and may not be linked yet;
-// abort rather than leaving an undefined reference in this .so.
+#include <malloc.h>
+
+// Userland path: report through debugger(), then abort so a caught SIGTRAP
+// cannot resume on a corrupt buffer. Renku is not the kernel or the boot loader.
 #define PANIC(str) \
-	do { fprintf(stderr, "KMessage: %s\n", (str)); abort(); } while (0)
+	do { debugger(str); abort(); } while (0)
 
-
-#if defined(_KERNEL_MODE)
-#	include <debug.h>
-#else
-#	include <Debug.h>
-#endif
-
+// glibc memalign honors the alignment. malloc would ignore it.
+#define MEMALIGN(alignment, size)	memalign((alignment), (size))
 
 // TODO: Add a field index using a hash map, so that lookup improves to O(1)
 // (is now O(n)).
-
-
-// define the PANIC macro
-#ifndef PANIC
-#	if defined(_KERNEL_MODE) || defined(_BOOT_MODE)
-#		define PANIC(str)	panic(str)
-#	else
-#		define PANIC(str)	debugger(str)
-#	endif
-#endif
-
-
-#if !defined(HAIKU_TARGET_PLATFORM_HAIKU) || defined(_BOOT_MODE) \
-	|| defined(_LOADER_MODE)
-#	define MEMALIGN(alignment, size)	malloc(size)
-	// Built as part of a build tool or the boot or runtime loader.
-#else
-#	include <malloc.h>
-#	define MEMALIGN(alignment, size)	memalign(alignment, size)
-	// Built as part of the kernel or userland. Using memalign allows use of
-	// special heap implementations that might otherwise return unaligned
-	// buffers for debugging purposes.
-#endif
 
 
 static const int32 kMessageReallocChunkSize = 64;
@@ -913,15 +886,8 @@ KMessage::_AllocateSpace(int32 size, bool alignAddress, bool alignSize,
 	} else {
 		if (newSize > fBufferCapacity) {
 			// if we don't own the buffer, we can't resize it
-			if (!(fFlags & KMESSAGE_OWNS_BUFFER)) {
-#if defined(_KERNEL_MODE)
-				// optional debugging to find insufficiently sized KMessage
-				// buffers (e.g. for in-kernel notifications)
-				KDEBUG_ONLY(panic("KMessage: out of space: available: %" B_PRId32
-					", needed: %" B_PRId32 "\n", fBufferCapacity, newSize));
-#endif
+			if (!(fFlags & KMESSAGE_OWNS_BUFFER))
 				return B_BUFFER_OVERFLOW;
-			}
 
 			int32 newCapacity = _CapacityFor(newSize);
 			void* newBuffer = realloc(fBuffer, newCapacity);

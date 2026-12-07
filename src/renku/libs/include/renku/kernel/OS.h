@@ -22,10 +22,10 @@ extern "C" {
 #define B_OS_NAME_LENGTH	32
 #define B_INFINITE_TIMEOUT	(0x7FFFFFFFFFFFFFFFLL)
 
-#ifndef PAGESIZE
-#define PAGESIZE 4096
-#endif
-#define B_PAGE_SIZE			PAGESIZE
+/* x86-64 page size. librenku compares this with sysconf(_SC_PAGESIZE) at
+   load and aborts if the host disagrees. Not a PAGESIZE macro: that name
+   belongs to the system headers. */
+#define B_PAGE_SIZE			4096
 
 enum {
 	B_TIMEOUT					= 0x8,
@@ -198,8 +198,60 @@ extern nanotime_t	system_time_nsecs(void);
 extern void			debugger(const char *message);
 extern int			disable_debugger(int state);
 
-/* Haiku debug trace. Stub prints to stderr until a real log sink exists. */
-#define debug_printf(fmt, ...) fprintf(stderr, fmt, ##__VA_ARGS__)
+/* stderr, printf-checked. Thread-safe; flushed when the text contains a newline. */
+extern int			debug_printf(const char *format, ...)
+						__attribute__((format(printf, 1, 2)));
+
+#if defined(__i386__) || defined(__x86_64__)
+typedef union {
+	struct {
+		uint32	max_eax;
+		char	vendor_id[12];
+	} eax_0;
+
+	struct {
+		uint32	stepping		: 4;
+		uint32	model			: 4;
+		uint32	family			: 4;
+		uint32	type			: 2;
+		uint32	reserved_0		: 2;
+		uint32	extended_model	: 4;
+		uint32	extended_family	: 8;
+		uint32	reserved_1		: 4;
+
+		uint32	brand_index		: 8;
+		uint32	clflush			: 8;
+		uint32	logical_cpus	: 8;
+		uint32	apic_id			: 8;
+
+		uint32	features;
+		uint32	extended_features;
+	} eax_1;
+
+	struct {
+		uint8	call_num;
+		uint8	cache_descriptors[15];
+	} eax_2;
+
+	struct {
+		uint32	reserved[2];
+		uint32	serial_number_high;
+		uint32	serial_number_low;
+	} eax_3;
+
+	char		as_chars[16];
+
+	struct {
+		uint32	eax;
+		uint32	ebx;
+		uint32	edx;
+		uint32	ecx;
+	} regs;
+} cpuid_info;
+
+extern status_t		get_cpuid(cpuid_info *info, uint32 eaxRegister,
+						uint32 cpuNum);
+#endif
 
 /* System info (subset needed for compilation) */
 typedef struct {

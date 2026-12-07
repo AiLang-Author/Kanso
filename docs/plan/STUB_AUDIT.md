@@ -100,23 +100,24 @@ setup, discovery, and passing the ring's memfd (SCM_RIGHTS).
 These are trivial. `clock_gettime(CLOCK_MONOTONIC)` for system_time,
 `clock_gettime(CLOCK_REALTIME)` for real_time_clock. The vDSO makes
 these userspace reads with no kernel transition.
-- [ ] `real_time_clock` → `clock_gettime(CLOCK_REALTIME)` → tv_sec
-- [ ] `set_real_time_clock` → `clock_settime(CLOCK_REALTIME)` (needs CAP_SYS_TIME)
-- [ ] `real_time_clock_usecs` → `clock_gettime(CLOCK_REALTIME)` → µs
-- [ ] `system_time` → `clock_gettime(CLOCK_MONOTONIC)` → µs
-- [ ] `system_time_nsecs` → `clock_gettime(CLOCK_MONOTONIC)` → ns
+- [x] `real_time_clock` → `clock_gettime(CLOCK_REALTIME)` → tv_sec (`librenku/time/time.cpp`, via `renku::RealtimeMicros`)
+- [x] `set_real_time_clock` → `clock_settime(CLOCK_REALTIME)`. The header returns `void`, so EPERM cannot come back as `B_PERMISSION_DENIED`.
+- [x] `real_time_clock_usecs` → `clock_gettime(CLOCK_REALTIME)` → µs
+- [x] `system_time` → `renku::MonotonicMicros()` (`CLOCK_MONOTONIC`)
+- [x] `system_time_nsecs` → `clock_gettime(CLOCK_MONOTONIC)` → ns
 
 ### Sleep (3) → `clock_nanosleep`
-- [ ] `snooze` → `clock_nanosleep(CLOCK_MONOTONIC, 0, &relative_ts)`
-- [ ] `snooze_etc` → `clock_nanosleep` with `TIMER_ABSTIME` flag when `B_ABSOLUTE_TIMEOUT`
-- [ ] `snooze_until` → `clock_nanosleep(timeBase, TIMER_ABSTIME, &abs_ts)`
+- [x] `snooze` → `snooze_etc` with `B_RELATIVE_TIMEOUT|B_CAN_INTERRUPT` (the kernel ORs the interrupt bit; the libroot wrapper does not)
+- [x] `snooze_etc` → `renku::MakeDeadline` + `clock_nanosleep` `TIMER_ABSTIME` on that deadline's clock. `B_CAN_INTERRUPT` returns `B_INTERRUPTED`; otherwise EINTR retries the same deadline. Completed sleep is `B_OK`. Haiku time base `-1` is realtime; `0` is monotonic. Never pass a Haiku time base to `clock_nanosleep`.
+- [x] `snooze_until` → absolute `snooze_etc` with `B_CAN_INTERRUPT`
 
 ### Debugger (2)
-- [ ] `debugger` → `raise(SIGTRAP)` or `abort()` with message to stderr
-- [ ] `disable_debugger` → `prctl(PR_SET_DUMPABLE, 0)`
+- [x] `debugger` → stderr `debugger(): <msg>`, then `raise(SIGTRAP)` unless disabled (`librenku/time/debugger.cpp`)
+- [x] `disable_debugger` → returns 1 if it was enabled; nonzero disables and `prctl(PR_SET_DUMPABLE, 0)`, zero re-enables and sets dumpable to 1
 
 ### System info (1) → `/proc` + `sysinfo`
-- [ ] `get_system_info` → `sysinfo()` + `/proc/cpuinfo` + `/proc/meminfo` + `uname()`
+- [x] `get_system_info` → `sysinfo` + `sysconf(_SC_NPROCESSORS_ONLN)` + `/proc/meminfo` + `/proc/vmstat` + `uname` (`librenku/time/system_info.cpp`). Left 0: block cache, ignored pages, needed memory, sem/port/thread/team max and used, kernel build date/time, `kernel_version`. `cpu_info` is not filled.
+- [x] `get_cpuid` → `__get_cpuid_count` with subleaf 0 (`librenku/time/cpuid.cpp`). `cpuNum` must be below the online CPU count; the instruction runs on the calling thread. A leaf the CPU does not support returns `B_NOT_SUPPORTED`.
 
 ### Wait (2) → `epoll_create1` + `epoll_wait`
 - [ ] `wait_for_objects` → build `epoll` set from object_wait_info array, `epoll_wait(-1)`
@@ -246,8 +247,8 @@ Declared by copied Haiku headers. The storage kit calls them. No `.cpp` body yet
 - [x] `unload_driver_settings` → free the parsed struct
 - [x] `parse_driver_settings_string` → same parser on a string buffer
 - [x] `get_driver_settings` → return parsed struct
-- [ ] `__gUmask` (data) → `umask(0); umask(old)` to read, or just track in a global
-- [ ] `__get_safemode_boolean` → check a boot param or env var; hardcode false initially
+- [x] `__gUmask` (data) → load-time `umask(0); umask(old)` in an init_array (`librenku/time/umask.cpp`). Later `umask()` calls are not copied.
+- [x] `__get_safemode_boolean` → compiled header is `bool(const char*, bool defaultValue)`, not `status_t` with a `bool*`. No safemode file, so the default is returned. `B_ENTRY_NOT_FOUND` would be a true bool and would turn safemode on.
 
 `kits/storage/mime/` (16) and `kits/storage/sniffer/` (9) compile into
 `renku_storage`. MIME attributes go through `fs_read_attr` / `fs_write_attr`
@@ -286,8 +287,8 @@ Declared by Haiku headers. The media kit calls them. No `.cpp` body yet.
 Area, port, semaphore, thread, and time calls already listed under OS.h.
 
 ### Scheduler → `sched_setattr` / `sched_getattr`
-- [ ] `suggest_thread_priority` → return mapped nice/sched_priority based on media role; policy table, no kernel equivalent
-- [ ] `estimate_max_scheduling_latency` → `sched_rr_get_interval` or hardcode conservative value; real-time media uses `SCHED_FIFO`
+- [x] `suggest_thread_priority` → upstream `scheduler.c` table (`librenku/time/scheduler.cpp`). `period`, `jitter`, and `length` are unused, as upstream.
+- [x] `estimate_max_scheduling_latency` → `sched_rr_get_interval(0)`, or 10 ms if that is 0 or fails. The Haiku thread id is ignored (per-thread ids are L2).
 
 ### Add-on images → `dlopen` / `dlsym` / `dlclose`
 Haiku's image loading is its own dynamic linker. Linux uses libdl.
@@ -307,7 +308,7 @@ Haiku's image loading is its own dynamic linker. Linux uses libdl.
 ### Reader/writer lock → `pthread_rwlock_*`
 - [x] `RWLocker` → Haiku body in `kits/shared/RWLocker.cpp` (lane B0). `RWLockManager.cpp` is deferred (see Deferred files).
 
-Notes: `get_architecture` defined in `libs/librenku/compat/Architecture.cpp` (x86-64 only; no secondary architectures). `KMessage` container API is upstream in `compat/KMessage.cpp`; port delivery returns `B_NOT_SUPPORTED` until L6 ports exist. `BIconUtils` is upstream `libicon` (`libs/icon`, static) plus `libs/agg`.
+Notes: `get_architecture` defined in `libs/librenku/compat/Architecture.cpp` (x86-64 only; no secondary architectures). `KMessage` container API is upstream in `compat/KMessage.cpp`; `SendTo` / `ReceiveFrom` return `B_NOT_SUPPORTED` (process-local ports are not wired in). `PANIC` calls `debugger` then `abort`. `BIconUtils` is upstream `libicon` (`libs/icon`, static) plus `libs/agg`.
 `ServerInterface.h` and `DataExchange.h` match support copies.
 Flat `Notifications.h` is the media header; notification kit uses `<notification/Notifications.h>`.
 
@@ -326,7 +327,7 @@ ICU symbols resolve to libicu 74.2.
 
 ### Images and one-time init
 - [ ] `_get_next_image_info` → `dl_iterate_phdr` or walk `/proc/self/maps`. LocaleRoster.cpp, MutableLocaleRoster.cpp
-- [ ] `__init_once` → `pthread_once`. LocaleRoster.cpp. Roster.cpp calls it too
+- [x] `__init_once` → futex on the Haiku `int32` control word (`librenku/time/init_once.cpp`), not `pthread_once`. The init status is ignored and the word still becomes `INIT_ONCE_INITIALIZED`. Null control or init returns `B_BAD_VALUE`.
 
 ---
 
@@ -349,9 +350,7 @@ INT_MIN-based values. Kit sites that returned `errno` now return
 `B_FROM_POSIX_ERROR(errno)`. Tested by `src/renku/libs/tests/errors_test.cpp`.
 Note: `B_NOT_ALLOWED == B_ERROR == -EPERM`.
 
-- [ ] `strerror(status_t)`: Haiku code passes status codes to `strerror`. glibc
-  prints "Unknown error -2" for these. Add a Renku `strerror` wrapper that negates
-  `-errno` codes and names the Haiku-only codes, and route Haiku call sites to it.
+- [x] `strerror(status_t)`: `librenku/time/strerror.cpp` provides `strerror`. Positive errno and `-errno` (up to `B_RENKU_MAX_ERRNO`) use glibc `__xpg_strerror_r` into a thread-local buffer. Haiku-only codes use the upstream table. Anything else is `Unknown error %d`.
 
 ---
 
