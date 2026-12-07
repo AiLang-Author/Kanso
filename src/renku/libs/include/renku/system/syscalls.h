@@ -88,12 +88,6 @@ extern status_t  _kern_stop_watching(dev_t device, ino_t node, port_id port,
                     uint32 token);
 extern status_t  _kern_stop_notifying(port_id port, uint32 token);
 
-/* Team image load. Body is L2. Tracker calls this from FSUtils. */
-extern thread_id _kern_load_image(const char* const* flatArgs,
-                    size_t flatArgsSize, int32 argCount, int32 envCount,
-                    int32 priority, uint32 flags, port_id errorPort,
-                    uint32 errorToken);
-
 #ifdef __cplusplus
 }
 #endif

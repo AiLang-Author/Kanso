@@ -47,6 +47,7 @@ respective holders. All rights reserved.
 
 #include <ctype.h>
 #include <errno.h>
+#include <string>
 #include <strings.h>
 #include <unistd.h>
 
@@ -74,9 +75,8 @@ respective holders. All rights reserved.
 #include <sys/utsname.h>
 
 #include <AutoLocker.h>
-#include <libroot/libroot_private.h>
-#include <system/syscalls.h>
-#include <system/syscall_load_image.h>
+
+#include "RenkuLoaderError.h"
 
 #include "Attributes.h"
 #include "Bitmaps.h"
@@ -3589,9 +3589,6 @@ _TrackerLaunchAppWithDocuments(const entry_ref* appRef, const BMessage* refs,
 }
 
 
-extern "C" char** environ;
-
-
 static status_t
 LoaderErrorDetails(const entry_ref* app, BString &details)
 {
@@ -3602,91 +3599,13 @@ LoaderErrorDetails(const entry_ref* app, BString &details)
 	if (result != B_OK)
 		return result;
 
-	char* argv[2] = { const_cast<char*>(path.Path()), 0};
-
-	port_id errorPort = create_port(1, "Tracker loader error");
-
-	// count environment variables
-	int32 envCount = 0;
-	while (environ[envCount] != NULL)
-		envCount++;
-
-	char** flatArgs = NULL;
-	size_t flatArgsSize;
-	result = __flatten_process_args((const char**)argv, 1,
-		environ, &envCount, argv[0], &flatArgs, &flatArgsSize);
+	// Comma-separated names, same text the alert puts after "Missing libraries:".
+	std::string text;
+	result = RenkuLoaderErrorDetails(path.Path(), text);
 	if (result != B_OK)
 		return result;
 
-	result = _kern_load_image(flatArgs, flatArgsSize, 1, envCount,
-		B_NORMAL_PRIORITY, B_WAIT_TILL_LOADED, errorPort, 0);
-	if (result == B_OK) {
-		// we weren't supposed to be able to start the application...
-		return B_ERROR;
-	}
-
-	// read error message from port and construct details string
-
-	ssize_t bufferSize;
-
-	do {
-		bufferSize = port_buffer_size_etc(errorPort, B_RELATIVE_TIMEOUT, 0);
-	} while (bufferSize == B_INTERRUPTED);
-
-	if (bufferSize <= B_OK) {
-		delete_port(errorPort);
-		return bufferSize;
-	}
-
-	uint8* buffer = (uint8*)malloc(bufferSize);
-	if (buffer == NULL) {
-		delete_port(errorPort);
-		return B_NO_MEMORY;
-	}
-
-	bufferSize = read_port_etc(errorPort, NULL, buffer, bufferSize,
-		B_RELATIVE_TIMEOUT, 0);
-	delete_port(errorPort);
-
-	if (bufferSize < B_OK) {
-		free(buffer);
-		return bufferSize;
-	}
-
-	BMessage message;
-	result = message.Unflatten(buffer, bufferSize);
-	free(buffer);
-
-	if (result != B_OK)
-		return result;
-
-	int32 errorCode = B_ERROR;
-	result = message.FindInt32("error", &errorCode);
-	if (result != B_OK)
-		return result;
-
-	const char* detailName = NULL;
-	switch (errorCode) {
-		case B_MISSING_LIBRARY:
-			detailName = "missing library";
-			break;
-
-		case B_MISSING_SYMBOL:
-			detailName = "missing symbol";
-			break;
-	}
-
-	if (detailName == NULL)
-		return B_ERROR;
-
-	const char* detail;
-	for (int32 i = 0; message.FindString(detailName, i, &detail) == B_OK;
-			i++) {
-		if (i > 0)
-			details += ", ";
-		details += detail;
-	}
-
+	details += text.c_str();
 	return B_OK;
 }
 

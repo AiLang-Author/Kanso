@@ -203,6 +203,7 @@ equivalent — `*at` variants for safety with fd-relative paths.
 - [x] `_kern_start_watching` → `inotify_add_watch`. Events go to an internal sink. `TODO(L6-node-monitor-sink)` for `BMessenger`.
 - [x] `_kern_stop_watching` → `inotify_rm_watch`
 - [x] `_kern_stop_notifying` → drop listeners for that port/token, then `inotify_rm_watch` when the mask is empty
+- [x] `_kern_load_image` → declaration removed. Tracker `LoaderErrorDetails` names missing libraries with `posix_spawn` and `LD_TRACE_LOADED_OBJECTS=1` (`kits/tracker/RenkuLoaderError.cpp`). `__flatten_process_args` had no other `src/renku` caller; its declaration is removed.
 
 ---
 
