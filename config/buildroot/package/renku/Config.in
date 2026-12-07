@@ -13,6 +13,7 @@ if BR2_PACKAGE_RENKU
 config BR2_PACKAGE_RENKU_KITS
 	bool "build the Haiku kits"
 	select BR2_PACKAGE_ICU
+	select BR2_PACKAGE_OPENSSL
 	select BR2_PACKAGE_ZLIB
 	select BR2_PACKAGE_ZSTD
 	help
