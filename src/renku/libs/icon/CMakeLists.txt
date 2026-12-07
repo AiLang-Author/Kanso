@@ -1,0 +1,47 @@
+# Haiku libicon (BIconUtils and the flat-icon renderer). Static lib, not
+# part of librenku. Depends on renku_agg. Sources stay in haiku-upstream.
+
+set(ICON_SRC ${HAIKU_SOURCE_DIR}/src/libs/icon)
+set(ICON_SOURCES
+	${ICON_SRC}/flat_icon/FlatIconFormat.cpp
+	${ICON_SRC}/flat_icon/FlatIconImporter.cpp
+	${ICON_SRC}/flat_icon/LittleEndianBuffer.cpp
+	${ICON_SRC}/flat_icon/PathCommandQueue.cpp
+	${ICON_SRC}/message/Defines.cpp
+	${ICON_SRC}/message/MessageImporter.cpp
+	${ICON_SRC}/shape/PathSourceShape.cpp
+	${ICON_SRC}/shape/ReferenceImage.cpp
+	${ICON_SRC}/shape/Shape.cpp
+	${ICON_SRC}/shape/VectorPath.cpp
+	${ICON_SRC}/style/GradientTransformable.cpp
+	${ICON_SRC}/style/Style.cpp
+	${ICON_SRC}/transformable/Transformable.cpp
+	${ICON_SRC}/transformer/AffineTransformer.cpp
+	${ICON_SRC}/transformer/CompoundStyleTransformer.cpp
+	${ICON_SRC}/transformer/ContourTransformer.cpp
+	${ICON_SRC}/transformer/PathSource.cpp
+	${ICON_SRC}/transformer/PerspectiveTransformer.cpp
+	${ICON_SRC}/transformer/StrokeTransformer.cpp
+	${ICON_SRC}/transformer/StyleTransformer.cpp
+	${ICON_SRC}/transformer/TransformerFactory.cpp
+	${ICON_SRC}/Icon.cpp
+	${ICON_SRC}/IconRenderer.cpp
+	${ICON_SRC}/IconUtils.cpp
+)
+
+add_library(renku_icon STATIC ${ICON_SOURCES})
+target_include_directories(renku_icon PRIVATE
+	${ICON_SRC}
+	${ICON_SRC}/flat_icon
+	${ICON_SRC}/generic
+	${ICON_SRC}/message
+	${ICON_SRC}/shape
+	${ICON_SRC}/style
+	${ICON_SRC}/transformable
+	${ICON_SRC}/transformer
+	${HAIKU_SOURCE_DIR}/headers/libs/agg
+	${HAIKU_SOURCE_DIR}/headers/libs/icon
+	${RENKU_SOURCE_DIR}/libs/include/flat
+)
+renku_configure_kit(renku_icon)
+target_link_libraries(renku_icon PUBLIC renku_agg)

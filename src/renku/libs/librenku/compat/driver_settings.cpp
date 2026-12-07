@@ -33,9 +33,7 @@
 #endif
 
 #include <BeBuild.h>
-#include <directories.h>
 #include <driver_settings.h>
-#include <FindDirectory.h>
 #include <OS.h>
 
 #ifdef _KERNEL_MODE
@@ -50,16 +48,16 @@
 #ifdef _BOOT_MODE
 #	include <boot/kernel_args.h>
 #	include <boot/stage2.h>
-#else
-#	include <find_directory_private.h>
 #endif
 
+#include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include <strings.h>
 #include <unistd.h>
 #include <fcntl.h>
 #include <ctype.h>
+#include <sys/stat.h>
 
 
 #define SETTINGS_DIRECTORY "/kernel/drivers/"
@@ -714,6 +712,28 @@ unload_driver_settings(void *_handle)
 }
 
 
+#ifndef _BOOT_MODE
+// Base directory for driver settings. find_directory is L4; this stays
+// inside librenku so -z defs does not depend on it.
+static status_t
+renku_settings_directory(char* path, size_t pathSize)
+{
+	const char* xdg = getenv("XDG_CONFIG_HOME");
+	if (xdg != NULL && xdg[0] != '\0') {
+		snprintf(path, pathSize, "%s/renku", xdg);
+		return B_OK;
+	}
+	const char* home = getenv("HOME");
+	if (home != NULL && home[0] != '\0') {
+		snprintf(path, pathSize, "%s/.config/renku", home);
+		return B_OK;
+	}
+	snprintf(path, pathSize, "/etc/renku");
+	return B_OK;
+}
+#endif
+
+
 void *
 load_driver_settings(const char *driverName)
 {
@@ -785,17 +805,20 @@ load_driver_settings(const char *driverName)
 
 #ifdef _BOOT_MODE
 		strcpy(path, kUserSettingsDirectory);
+		strlcat(path, SETTINGS_DIRECTORY, sizeof(path));
+		strlcat(path, driverName, sizeof(path));
+		file = open(path, O_RDONLY);
 #else
-		// TODO: use B_SYSTEM_SETTINGS_DIRECTORY instead!
-		if (__find_directory(B_USER_SETTINGS_DIRECTORY, -1, false, path,
-				sizeof(path)) == B_OK)
-#endif
-		{
+		// No find_directory here: that symbol belongs to L4, and librenku
+		// links with -z defs. User settings are $XDG_CONFIG_HOME/renku,
+		// else ~/.config/renku, else /etc/renku, plus the Haiku relative
+		// "kernel/drivers/<driver>".
+		if (renku_settings_directory(path, sizeof(path)) == B_OK) {
 			strlcat(path, SETTINGS_DIRECTORY, sizeof(path));
 			strlcat(path, driverName, sizeof(path));
+			file = open(path, O_RDONLY);
 		}
-
-		file = open(path, O_RDONLY);
+#endif
 	} else
 		file = open(driverName, O_RDONLY);
 

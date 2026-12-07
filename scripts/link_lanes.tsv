@@ -3,11 +3,12 @@
 # Anything that matches no row shows up as "unassigned" and needs an owner.
 B0	^(get_architecture|get_architectures|get_secondary_architectures|get_driver_settings|load_driver_settings|unload_driver_settings|parse_driver_settings_string|parsedate)$
 B0	^(BPrivate::KMessage|BPrivate::KMessageField|BIconUtils::|BPrivate::Storage::Mime::|BPrivate::Storage::Sniffer::|BPrivate::BCharacterSet|convert_from_utf8$|convert_to_utf8$|BPrivate::DragTrackingFilter)
+B0	^hsl_color::
+B0	^RWLocker::
 L1	^(system_time|system_time_nsecs|real_time_clock|real_time_clock_usecs|set_real_time_clock|snooze|snooze_etc|snooze_until|set_alarm|get_system_info|get_cpu_info|debugger|disable_debugger|__init_once|__libc_argc|__libc_argv|__gUmask|__get_safemode_boolean|estimate_max_scheduling_latency|suggest_thread_priority|__swap_float|__swap_double|get_stack_frame)$
-L1	^hsl_color::
 L2	^(spawn_thread|resume_thread|suspend_thread|wait_for_thread|exit_thread|kill_thread|rename_thread|set_thread_priority|find_thread|_get_thread_info|_get_next_thread_info|send_data|receive_data|has_data|kill_team|_get_team_info|_get_next_team_info|load_image|wait_for_team|send_signal)$
 L3	^(create_sem|delete_sem|acquire_sem|acquire_sem_etc|release_sem|release_sem_etc|get_sem_count|_get_sem_info|_get_next_sem_info)$
-L3	^(__mutex_|__recursive_lock_|__rw_lock_|RWLocker::)
+L3	^(__mutex_|__recursive_lock_|__rw_lock_)
 L4	^(load_add_on|unload_add_on|get_image_symbol|get_nth_image_symbol|_get_image_info|_get_next_image_info|find_directory|find_path|find_path_etc|find_path_for_path|find_path_for_path_etc|find_paths|find_paths_etc)$
 L4	^(create_area|clone_area|find_area|area_for|delete_area|resize_area|set_area_protection|_get_area_info|_get_next_area_info)$
 L5	^_kern_(open|open_entry_ref|open_dir|open_dir_entry_ref|open_parent_dir|open_attr_dir|open_query|close|dup|fsync|seek|read|write|read_dir|rewind_dir|read_stat|write_stat|read_link|create_symlink|create_dir|remove_dir|unlink|rename|remove_attr|rename_attr|lock_node|unlock_node|entry_ref_to_path|write_fs_info|start_watching|stop_watching|stop_notifying)$

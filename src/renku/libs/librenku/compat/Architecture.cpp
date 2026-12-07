@@ -4,30 +4,32 @@
  */
 
 
-#include <architecture_private.h>
+#include <OS.h>
 
 #include <stdio.h>
 #include <string.h>
 #include <sys/stat.h>
 
-#include <OS.h>
-
-#include <directories.h>
-#include <find_directory_private.h>
-#include <runtime_loader.h>
-
+// Renku is x86-64 only. Haiku's primary packaging arch is a build-system
+// define; there is no runtime loader and no secondary architecture.
+#ifndef __HAIKU_PRIMARY_PACKAGING_ARCH
+#	define __HAIKU_PRIMARY_PACKAGING_ARCH "x86_64"
+#endif
+#ifndef kSystemLibDirectory
+#	define kSystemLibDirectory "/boot/system/lib"
+#endif
 
 static const char* const kArchitecture = B_HAIKU_ABI_NAME;
 static const char* const kPrimaryArchitecture = __HAIKU_PRIMARY_PACKAGING_ARCH;
 
 #ifdef __HAIKU_ARCH_X86
 	static const char* const kSiblingArchitectures[] = {"x86_gcc2", "x86"};
+	static const size_t kSiblingArchitectureCount
+		= sizeof(kSiblingArchitectures) / sizeof(const char*);
 #else
-	static const char* const kSiblingArchitectures[] = {};
+	static const char* const* kSiblingArchitectures = nullptr;
+	static const size_t kSiblingArchitectureCount = 0;
 #endif
-
-static const size_t kSiblingArchitectureCount
-	= sizeof(kSiblingArchitectures) / sizeof(const char*);
 
 
 static bool
@@ -46,6 +48,9 @@ has_secondary_architecture(const char* architecture)
 
 
 // #pragma mark -
+
+
+extern "C" {
 
 
 const char*
@@ -99,26 +104,15 @@ __get_architectures(const char** architectures, size_t count)
 const char*
 __guess_architecture_for_path(const char* path)
 {
-	if (kSiblingArchitectureCount == 0)
+	// x86-64 has no sibling packaging architectures, so the upstream runtime
+	// loader / path guess (which would pull in L4's find_paths) never runs.
+	if (kSiblingArchitectureCount == 0) {
+		(void)path;
 		return kPrimaryArchitecture;
-
-	// ask the runtime loader
-	const char* architecture;
-	if (__gRuntimeLoader->get_executable_architecture(path, &architecture)
-			== B_OK) {
-		// verify that it is one of the sibling architectures
-		for (size_t i = 0; i < kSiblingArchitectureCount; i++) {
-			if (strcmp(architecture, kSiblingArchitectures[i]) == 0)
-				return kSiblingArchitectures[i];
-		}
 	}
 
-	// guess from the given path
-	architecture = __guess_secondary_architecture_from_path(path,
-		kSiblingArchitectures, kSiblingArchitectureCount);
-
-	return architecture != NULL && has_secondary_architecture(architecture)
-		? architecture : kPrimaryArchitecture;
+	(void)path;
+	return kPrimaryArchitecture;
 }
 
 
@@ -127,3 +121,5 @@ B_DEFINE_WEAK_ALIAS(__get_primary_architecture, get_primary_architecture);
 B_DEFINE_WEAK_ALIAS(__get_secondary_architectures, get_secondary_architectures);
 B_DEFINE_WEAK_ALIAS(__get_architectures, get_architectures);
 B_DEFINE_WEAK_ALIAS(__guess_architecture_for_path, guess_architecture_for_path);
+
+}

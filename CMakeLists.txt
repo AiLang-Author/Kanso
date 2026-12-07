@@ -50,6 +50,12 @@ if(RENKU_BUILD_KITS)
     add_subdirectory(src/renku/kits/shared)
     target_link_libraries(renku_interface PUBLIC renku_shared)
 
+    # agg + icon stay static libs (libbe, not the runtime). The link probe
+    # whole-archives every .a under src/renku, which is what resolves BIconUtils.
+    add_subdirectory(src/renku/libs/agg)
+    add_subdirectory(src/renku/libs/icon)
+    target_link_libraries(renku_interface PUBLIC renku_icon)
+
     # --- Network Kit (placeholder; another task fills it) ---
     add_subdirectory(src/renku/kits/network)
 

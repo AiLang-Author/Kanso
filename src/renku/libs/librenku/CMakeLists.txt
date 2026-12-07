@@ -28,7 +28,8 @@ add_library(renku SHARED ${LIBRENKU_SOURCES})
 set_target_properties(renku PROPERTIES OUTPUT_NAME renku)
 target_include_directories(renku
 	PUBLIC ${RENKU_SOURCE_DIR}/libs/include/flat
-	PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
+	PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}
+	PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/compat/include)
 target_compile_features(renku PUBLIC cxx_std_17)
 target_compile_options(renku PRIVATE -Wall -Wextra -Wno-multichar)
 # Every symbol in librenku must resolve against glibc (or another lane).

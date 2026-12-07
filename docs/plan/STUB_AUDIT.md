@@ -242,10 +242,10 @@ Declared by copied Haiku headers. The storage kit calls them. No `.cpp` body yet
 - [ ] `convert_from_stat_beos` → identity or field-width widening
 
 ### Driver settings, umask, safemode
-- [ ] `load_driver_settings` → parse a config file from `/etc/renku/` or XDG config
-- [ ] `unload_driver_settings` → free the parsed struct
-- [ ] `parse_driver_settings_string` → same parser on a string buffer
-- [ ] `get_driver_settings` → return parsed struct
+- [x] `load_driver_settings` → parse a config file from `/etc/renku/` or XDG config (`librenku/compat/driver_settings.cpp`; `$XDG_CONFIG_HOME/renku` or `~/.config/renku`, else `/etc/renku`, plus `kernel/drivers/<name>`)
+- [x] `unload_driver_settings` → free the parsed struct
+- [x] `parse_driver_settings_string` → same parser on a string buffer
+- [x] `get_driver_settings` → return parsed struct
 - [ ] `__gUmask` (data) → `umask(0); umask(old)` to read, or just track in a global
 - [ ] `__get_safemode_boolean` → check a boot param or env var; hardcode false initially
 
@@ -273,8 +273,8 @@ Declared by copied Haiku headers. The interface kit calls them. No `.cpp` body y
 - [ ] `__gABIVersion` → hardcode `B_HAIKU_ABI_GCC_4` (we're GCC 13, always GCC4+ ABI); single `int32` global
 
 ### Color conversion → implement directly (pure math, ~20 lines each)
-- [ ] `hsl_color::from_rgb` → standard RGB→HSL conversion
-- [ ] `hsl_color::to_rgb` → standard HSL→RGB conversion
+- [x] `hsl_color::from_rgb` → standard RGB→HSL conversion (`kits/shared/HSL.cpp`, lane B0)
+- [x] `hsl_color::to_rgb` → standard HSL→RGB conversion (`kits/shared/HSL.cpp`, lane B0)
 
 AGG was not referenced. No interface source included `<ft2build.h>`. No new `_kern_*` declarations.
 
@@ -305,9 +305,9 @@ Haiku's image loading is its own dynamic linker. Linux uses libdl.
 - [ ] `__mutex_unlock` → `pthread_mutex_unlock` (or futex release)
 
 ### Reader/writer lock → `pthread_rwlock_*`
-- [ ] `RWLocker` → wrapper around `pthread_rwlock_init/rdlock/wrlock/unlock/destroy`. The Haiku semaphore body now compiles in `kits/shared/RWLocker.cpp`. `RWLockManager.cpp` is deferred (see Deferred files).
+- [x] `RWLocker` → Haiku body in `kits/shared/RWLocker.cpp` (lane B0). `RWLockManager.cpp` is deferred (see Deferred files).
 
-Notes: `get_architecture` defined in `libs/libroot/Architecture.cpp`.
+Notes: `get_architecture` defined in `libs/librenku/compat/Architecture.cpp` (x86-64 only; no secondary architectures). `KMessage` container API is upstream in `compat/KMessage.cpp`; port delivery returns `B_NOT_SUPPORTED` until L6 ports exist. `BIconUtils` is upstream `libicon` (`libs/icon`, static) plus `libs/agg`.
 `ServerInterface.h` and `DataExchange.h` match support copies.
 Flat `Notifications.h` is the media header; notification kit uses `<notification/Notifications.h>`.
 
