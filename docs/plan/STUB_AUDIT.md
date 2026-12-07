@@ -118,6 +118,7 @@ these userspace reads with no kernel transition.
 ### System info (1) → `/proc` + `sysinfo`
 - [x] `get_system_info` → `sysinfo` + `sysconf(_SC_NPROCESSORS_ONLN)` + `/proc/meminfo` + `/proc/vmstat` + `uname` (`librenku/time/system_info.cpp`). Left 0: block cache, ignored pages, needed memory, sem/port/thread/team max and used, kernel build date/time, `kernel_version`. `cpu_info` is not filled.
 - [x] `get_cpuid` → `__get_cpuid_count` with subleaf 0 (`librenku/time/cpuid.cpp`). `cpuNum` must be below the online CPU count; the instruction runs on the calling thread. A leaf the CPU does not support returns `B_NOT_SUPPORTED`.
+- [x] `get_cpu_info` → one `pread` pass over `/proc/stat` (user+nice+system+irq+softirq+steal, not idle or iowait; `_SC_CLK_TCK` to µs), `scaling_cur_freq` (kHz×1000, 0 if the file is absent), and `cpuN/online` (a missing file means online). The range check uses `get_system_info`'s `_SC_NPROCESSORS_ONLN`. Offline CPUs keep their slot. (`librenku/time/system_info.cpp`)
 
 ### Wait (2) → `epoll_create1` + `epoll_wait`
 - [ ] `wait_for_objects` → build `epoll` set from object_wait_info array, `epoll_wait(-1)`

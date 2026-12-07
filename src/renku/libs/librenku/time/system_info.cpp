@@ -2,10 +2,16 @@
 
 #include <config/HaikuVersion.h>
 
+#include <cerrno>
+#include <climits>
+#include <cstdint>
 #include <cstdio>
 #include <cstring>
 #include <ctime>
+#include <string>
+#include <vector>
 
+#include <fcntl.h>
 #include <sys/sysinfo.h>
 #include <sys/utsname.h>
 #include <unistd.h>
@@ -90,6 +96,188 @@ ReadPageFaults()
 	return static_cast<uint32>(faults);
 }
 
+// One pass over /proc/stat per get_cpu_info call. pread, not a read per CPU.
+status_t
+ReadProcStat(std::string* out)
+{
+	const int fd = ::open("/proc/stat", O_RDONLY | O_CLOEXEC);
+	if (fd < 0)
+		return B_FROM_POSIX_ERROR(errno);
+
+	std::string data;
+	data.resize(8192);
+	size_t filled = 0;
+	for (;;) {
+		if (filled == data.size()) {
+			if (data.size() >= 8u * 1024u * 1024u)
+				break;
+			data.resize(data.size() * 2);
+		}
+		const ssize_t n = ::pread(fd, data.data() + filled,
+			data.size() - filled, static_cast<off_t>(filled));
+		if (n < 0) {
+			const int err = errno;
+			::close(fd);
+			return B_FROM_POSIX_ERROR(err);
+		}
+		if (n == 0)
+			break;
+		filled += static_cast<size_t>(n);
+	}
+	::close(fd);
+	data.resize(filled);
+	*out = std::move(data);
+	return B_OK;
+}
+
+bool
+ParseU64(const char*& p, const char* end, uint64* out)
+{
+	if (p >= end || *p < '0' || *p > '9')
+		return false;
+	uint64 value = 0;
+	while (p < end && *p >= '0' && *p <= '9') {
+		value = value * 10u + static_cast<uint64>(*p - '0');
+		++p;
+	}
+	*out = value;
+	return true;
+}
+
+void
+SkipSpace(const char*& p, const char* end)
+{
+	while (p < end && (*p == ' ' || *p == '\t'))
+		++p;
+}
+
+// user+nice+system+irq+softirq+steal. Idle and iowait are not busy time.
+// Guest is already counted inside user.
+void
+ParseCpuTicks(const std::string& text, uint32 firstCPU, uint32 cpuCount,
+	std::vector<uint64>* ticks, std::vector<char>* seen)
+{
+	size_t pos = 0;
+	while (pos < text.size()) {
+		size_t end = text.find('\n', pos);
+		if (end == std::string::npos)
+			end = text.size();
+		const char* line = text.data() + pos;
+		const char* lineEnd = text.data() + end;
+		pos = end < text.size() ? end + 1 : end;
+
+		if (static_cast<size_t>(lineEnd - line) < 4
+			|| std::strncmp(line, "cpu", 3) != 0)
+			continue;
+		const char* p = line + 3;
+		// The aggregate line is "cpu ", not "cpuN".
+		if (p >= lineEnd || *p < '0' || *p > '9')
+			continue;
+		uint64 cpu = 0;
+		if (!ParseU64(p, lineEnd, &cpu) || cpu < firstCPU)
+			continue;
+		const uint64 index = cpu - firstCPU;
+		if (index >= cpuCount)
+			continue;
+
+		uint64 fields[8] = {};
+		int nfields = 0;
+		while (nfields < 8 && p < lineEnd) {
+			SkipSpace(p, lineEnd);
+			if (!ParseU64(p, lineEnd, &fields[nfields]))
+				break;
+			++nfields;
+		}
+		uint64 sum = fields[0] + fields[1] + fields[2];
+		if (nfields > 5)
+			sum += fields[5];
+		if (nfields > 6)
+			sum += fields[6];
+		if (nfields > 7)
+			sum += fields[7];
+		(*ticks)[static_cast<size_t>(index)] = sum;
+		(*seen)[static_cast<size_t>(index)] = 1;
+	}
+}
+
+bigtime_t
+TicksToMicros(uint64 ticks, long hz)
+{
+	const uint64 step = static_cast<uint64>(hz);
+	const uint64 micros = (ticks / step) * 1000000ull
+		+ (ticks % step) * 1000000ull / step;
+	if (micros > static_cast<uint64>(INT64_MAX))
+		return INT64_MAX;
+	return static_cast<bigtime_t>(micros);
+}
+
+// scaling_cur_freq is kHz. A missing file is 0 Hz: do not invent a clock.
+status_t
+ReadCurrentFrequencyHz(uint32 cpu, uint64* hz)
+{
+	char path[96];
+	std::snprintf(path, sizeof(path),
+		"/sys/devices/system/cpu/cpu%u/cpufreq/scaling_cur_freq", cpu);
+	const int fd = ::open(path, O_RDONLY | O_CLOEXEC);
+	if (fd < 0) {
+		if (errno == ENOENT) {
+			*hz = 0;
+			return B_OK;
+		}
+		return B_FROM_POSIX_ERROR(errno);
+	}
+	char buf[64];
+	const ssize_t n = ::pread(fd, buf, sizeof(buf) - 1, 0);
+	const int err = errno;
+	::close(fd);
+	if (n < 0)
+		return B_FROM_POSIX_ERROR(err);
+	if (n == 0) {
+		*hz = 0;
+		return B_OK;
+	}
+	buf[n] = '\0';
+	const char* p = buf;
+	const char* end = buf + n;
+	SkipSpace(p, end);
+	uint64 khz = 0;
+	if (!ParseU64(p, end, &khz)) {
+		*hz = 0;
+		return B_OK;
+	}
+	*hz = khz * 1000ull;
+	return B_OK;
+}
+
+// cpu0 has no "online" file. Any CPU without one is online.
+status_t
+ReadCpuEnabled(uint32 cpu, bool* enabled)
+{
+	char path[96];
+	std::snprintf(path, sizeof(path),
+		"/sys/devices/system/cpu/cpu%u/online", cpu);
+	const int fd = ::open(path, O_RDONLY | O_CLOEXEC);
+	if (fd < 0) {
+		if (errno == ENOENT) {
+			*enabled = true;
+			return B_OK;
+		}
+		return B_FROM_POSIX_ERROR(errno);
+	}
+	char buf[16];
+	const ssize_t n = ::pread(fd, buf, sizeof(buf) - 1, 0);
+	const int err = errno;
+	::close(fd);
+	if (n < 0)
+		return B_FROM_POSIX_ERROR(err);
+	buf[n > 0 ? n : 0] = '\0';
+	const char* p = buf;
+	const char* end = buf + (n > 0 ? n : 0);
+	SkipSpace(p, end);
+	*enabled = (p >= end) || (*p != '0');
+	return B_OK;
+}
+
 }  // namespace
 
 extern "C" status_t
@@ -160,5 +348,58 @@ get_system_info(system_info* info)
 	// Left at 0: no Haiku block cache, no ignored-page map, no kernel
 	// "needed memory", no sem/port/thread/team caps, no kernel build
 	// date/time, no kernel_version. cpu_info is not filled here.
+	return B_OK;
+}
+
+extern "C" status_t
+get_cpu_info(uint32 firstCPU, uint32 cpuCount, cpu_info* info)
+{
+	if (info == nullptr)
+		return B_BAD_VALUE;
+
+	// Same count get_system_info publishes: online logical CPUs.
+	errno = 0;
+	const long ncpu = ::sysconf(_SC_NPROCESSORS_ONLN);
+	if (ncpu < 0)
+		return B_FROM_POSIX_ERROR(errno != 0 ? errno : EINVAL);
+	const uint64 cpuTotal = ncpu > 0 ? static_cast<uint64>(ncpu) : 0;
+	if (static_cast<uint64>(firstCPU) + cpuCount > cpuTotal)
+		return B_BAD_VALUE;
+	if (cpuCount == 0)
+		return B_OK;
+
+	errno = 0;
+	const long hz = ::sysconf(_SC_CLK_TCK);
+	if (hz <= 0)
+		return B_FROM_POSIX_ERROR(errno != 0 ? errno : EINVAL);
+
+	std::string stat;
+	const status_t readStatus = ReadProcStat(&stat);
+	if (readStatus != B_OK)
+		return readStatus;
+
+	std::vector<uint64> ticks(cpuCount, 0);
+	std::vector<char> seen(cpuCount, 0);
+	ParseCpuTicks(stat, firstCPU, cpuCount, &ticks, &seen);
+
+	std::vector<cpu_info> local(cpuCount);
+	for (uint32 i = 0; i < cpuCount; ++i) {
+		std::memset(&local[i], 0, sizeof(cpu_info));
+		const uint32 cpu = static_cast<uint32>(
+			static_cast<uint64>(firstCPU) + i);
+		if (seen[i])
+			local[i].active_time = TicksToMicros(ticks[i], hz);
+		bool enabled = false;
+		const status_t enabledStatus = ReadCpuEnabled(cpu, &enabled);
+		if (enabledStatus != B_OK)
+			return enabledStatus;
+		local[i].enabled = enabled;
+		uint64 frequency = 0;
+		const status_t freqStatus = ReadCurrentFrequencyHz(cpu, &frequency);
+		if (freqStatus != B_OK)
+			return freqStatus;
+		local[i].current_frequency = frequency;
+	}
+	std::memcpy(info, local.data(), sizeof(cpu_info) * cpuCount);
 	return B_OK;
 }

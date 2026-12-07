@@ -135,3 +135,23 @@ table seeds `net_server` at `/usr/bin/net_server` with
 `RENKU_NET_SERVER_CONFIGURE=1`. `kMsgIsServiceRunning` replies `B_NOT_SUPPORTED`
 without a `running` field. The PPP server and the built-in telnet/ftp
 service are deleted.
+
+## CPU info (`get_cpu_info`)
+
+`active_time` is microseconds of non-idle time. One `pread` pass over
+`/proc/stat` supplies every `cpuN` line: user + nice + system + irq +
+softirq + steal. Idle and iowait are not added. Guest time is already
+inside user, so it is not added again. Ticks convert with
+`sysconf(_SC_CLK_TCK)`.
+
+`current_frequency` is hertz. `/sys/devices/system/cpu/cpuN/cpufreq/scaling_cur_freq`
+is kilohertz and is multiplied by 1000. If that file is absent (common
+on QEMU with no cpufreq driver), the frequency is 0. Renku does not
+invent a clock.
+
+`enabled` is `cpuN/online`. A missing `online` file means the CPU is
+online; `cpu0` has no such file. An offline CPU still occupies its slot.
+
+`firstCPU + cpuCount` above `get_system_info`'s `cpu_count`
+(`sysconf(_SC_NPROCESSORS_ONLN)`) is `B_BAD_VALUE`. A null `info`
+pointer is `B_BAD_VALUE`. `cpuCount == 0` is `B_OK` and writes nothing.
