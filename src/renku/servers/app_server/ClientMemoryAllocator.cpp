@@ -7,9 +7,11 @@
  */
 
 
-/*!	This class manages a pool of areas for one client. The client is supposed
-	to clone these areas into its own address space to access the data.
-	This mechanism is only used for bitmaps for far.
+/*!	This class manages a pool of memfd-backed areas for one client. Each chunk
+	has a server-chosen id. The client maps that memfd (MAP_SHARED) instead of
+	cloning the area. Chunks are not resized across processes: a grow uses
+	resize_area here, and the client grows its own mapping when the next
+	bitmap reports a larger size for the same id.
 */
 
 
@@ -25,8 +27,9 @@
 
 #include <Autolock.h>
 
+#include "../../libs/librenku/area/renku_area.h"
+
 #include "ServerApp.h"
-#include "ServerMemoryAllocator.h"
 
 
 typedef block_list::Iterator block_iterator;
@@ -36,7 +39,8 @@ typedef chunk_list::Iterator chunk_iterator;
 ClientMemoryAllocator::ClientMemoryAllocator(ServerApp* application)
 	:
 	fApplication(application),
-	fLock("client memory lock")
+	fLock("client memory lock"),
+	fNextChunkId(1)
 {
 }
 
@@ -208,8 +212,9 @@ ClientMemoryAllocator::Dump()
 	chunk_list::Iterator iterator = fChunks.GetIterator();
 	int32 i = 0;
 	while (struct chunk* chunk = iterator.Next()) {
-		debug_printf("  [%4" B_PRId32 "] %p, area %" B_PRId32 ", base %p, "
-			"size %lu\n", i++, chunk, chunk->area, chunk->base, chunk->size);
+		debug_printf("  [%4" B_PRId32 "] %p, area %" B_PRId32 ", id %" B_PRIu32
+			", base %p, size %lu\n", i++, chunk, chunk->area, chunk->id,
+			chunk->base, chunk->size);
 	}
 
 	debug_printf("free blocks:\n");
@@ -281,6 +286,9 @@ ClientMemoryAllocator::_AllocateChunk(size_t size)
 		chunk->area = area;
 		chunk->base = address;
 		chunk->size = size;
+		chunk->id = fNextChunkId++;
+		if (fNextChunkId == 0)
+			fNextChunkId = 1;
 
 		fChunks.Add(chunk);
 	} else {
@@ -362,16 +370,29 @@ ClientMemory::AreaOffset()
 }
 
 
+uint32
+ClientMemory::ChunkId() const
+{
+	if (fBlock != NULL)
+		return fBlock->chunk->id;
+	return 0;
+}
+
+
+size_t
+ClientMemory::ChunkSize() const
+{
+	if (fBlock != NULL)
+		return fBlock->chunk->size;
+	return 0;
+}
+
+
 // #pragma mark -
-
-
-static BLocker sLocker("ClonedAreaMemory allocator");
-static BPrivate::ServerMemoryAllocator sClonedAreaMemoryAllocator;
 
 
 ClonedAreaMemory::ClonedAreaMemory()
 	:
-	fArea(-1),
 	fClonedArea(-1),
 	fOffset(0),
 	fBase(NULL)
@@ -381,27 +402,31 @@ ClonedAreaMemory::ClonedAreaMemory()
 
 ClonedAreaMemory::~ClonedAreaMemory()
 {
-	BAutolock locker(sLocker);
-	sClonedAreaMemoryAllocator.RemoveArea(fArea);
+	if (fClonedArea >= B_OK)
+		delete_area(fClonedArea);
 }
 
 
 void*
-ClonedAreaMemory::Clone(area_id area, size_t offset, size_t size)
+ClonedAreaMemory::Clone(int fd, size_t offset, size_t size)
 {
-	BAutolock locker(sLocker);
-	if (sClonedAreaMemoryAllocator.AddArea(area, fClonedArea, fBase, 0, false) != B_OK)
+	if (fd < 0)
+		return NULL;
+
+	void* address = NULL;
+	area_id local = renku_area_import(fd, "client bitmap", &address,
+		B_ANY_ADDRESS, B_READ_AREA | B_WRITE_AREA);
+	if (local < B_OK)
 		return NULL;
 
 	area_info info;
-	if (get_area_info(fClonedArea, &info) != B_OK || info.size < (offset + size)) {
-		sClonedAreaMemoryAllocator.RemoveArea(area);
-		fBase = NULL;
-		fClonedArea = -1;
+	if (get_area_info(local, &info) != B_OK || info.size < (offset + size)) {
+		delete_area(local);
 		return NULL;
 	}
 
-	fArea = area;
+	fClonedArea = local;
+	fBase = static_cast<uint8*>(address);
 	fOffset = offset;
 	return Address();
 }

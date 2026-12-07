@@ -140,7 +140,7 @@ BitmapManager::CreateBitmap(ClientMemoryAllocator* allocator,
 
 
 ServerBitmap*
-BitmapManager::CloneFromClient(area_id clientArea, size_t areaOffset,
+BitmapManager::CloneFromClient(int clientFd, size_t areaOffset,
 	BRect bounds, color_space space, uint32 flags, int32 bytesPerRow)
 {
 	BAutolock locker(fLock);
@@ -155,7 +155,7 @@ BitmapManager::CloneFromClient(area_id clientArea, size_t areaOffset,
 	if (memory == NULL)
 		return NULL;
 
-	int8* buffer = (int8*)memory->Clone(clientArea, areaOffset, bitmap->BitsLength());
+	int8* buffer = (int8*)memory->Clone(clientFd, areaOffset, bitmap->BitsLength());
 	if (buffer == NULL) {
 		delete memory;
 		return NULL;

@@ -19,6 +19,13 @@
 #include <string.h>
 #include <new>
 
+#include <errno.h>
+#include <sys/mman.h>
+#include <sys/stat.h>
+#include <unistd.h>
+
+#include "port/Port.h"
+
 #include <AppMisc.h>
 #include <ServerProtocol.h>
 #include <String.h>
@@ -59,14 +66,31 @@ LinkReceiver::LinkReceiver(port_id port)
 	:
 	fReceivePort(port), fRecvBuffer(NULL), fRecvPosition(0), fRecvStart(0),
 	fRecvBufferSize(0), fDataSize(0),
-	fReplySize(0), fReadError(B_OK)
+	fReplySize(0), fReadError(B_OK),
+	fFdCount(0), fFdNext(0)
 {
+	for (size_t i = 0; i < kMaxReceivedFds; i++)
+		fFds[i] = -1;
 }
 
 
 LinkReceiver::~LinkReceiver()
 {
+	ClosePendingFds();
 	free(fRecvBuffer);
+}
+
+
+void
+LinkReceiver::ClosePendingFds()
+{
+	for (size_t i = fFdNext; i < fFdCount; i++) {
+		if (fFds[i] >= 0)
+			::close(fFds[i]);
+		fFds[i] = -1;
+	}
+	fFdCount = 0;
+	fFdNext = 0;
 }
 
 
@@ -224,6 +248,8 @@ LinkReceiver::ReadFromPort(bigtime_t timeout)
 {
 	// we are here so it means we finished reading the buffer contents
 	ResetBuffer();
+	// Fds belong to the packet. A reader that never took them must not leak.
+	ClosePendingFds();
 
 	status_t err = AdjustReplyBuffer(timeout);
 	if (err < B_OK)
@@ -234,15 +260,22 @@ LinkReceiver::ReadFromPort(bigtime_t timeout)
 
 	STRACE(("info: LinkReceiver reading port %ld.\n", fReceivePort));
 	while (true) {
+		int gotFds[kMaxReceivedFds];
+		size_t gotCount = 0;
+		for (size_t i = 0; i < kMaxReceivedFds; i++)
+			gotFds[i] = -1;
+
 		if (timeout != B_INFINITE_TIMEOUT) {
 			do {
-				bytesRead = read_port_etc(fReceivePort, &code, fRecvBuffer,
-					fRecvBufferSize, B_TIMEOUT, timeout);
+				bytesRead = renku::ipc::ReadPortWithFds(fReceivePort, &code,
+					fRecvBuffer, fRecvBufferSize, B_TIMEOUT, timeout,
+					gotFds, kMaxReceivedFds, &gotCount);
 			} while (bytesRead == B_INTERRUPTED);
 		} else {
 			do {
-				bytesRead = read_port(fReceivePort, &code, fRecvBuffer,
-					fRecvBufferSize);
+				bytesRead = renku::ipc::ReadPortWithFds(fReceivePort, &code,
+					fRecvBuffer, fRecvBufferSize, 0, 0,
+					gotFds, kMaxReceivedFds, &gotCount);
 			} while (bytesRead == B_INTERRUPTED);
 		}
 
@@ -254,8 +287,17 @@ LinkReceiver::ReadFromPort(bigtime_t timeout)
 
 		if (code != kLinkCode) {
 			STRACE(("wrong port message %lx received.\n", code));
+			for (size_t i = 0; i < gotCount; i++) {
+				if (gotFds[i] >= 0)
+					::close(gotFds[i]);
+			}
 			continue;
 		}
+
+		fFdCount = gotCount;
+		fFdNext = 0;
+		for (size_t i = 0; i < gotCount; i++)
+			fFds[i] = gotFds[i];
 
 		// port read seems to be valid
 		break;
@@ -283,10 +325,31 @@ LinkReceiver::Read(void *data, ssize_t passedSize)
 	if (fDataSize == 0 || fReplySize == 0)
 		return B_NO_INIT;	// need to call GetNextReply() first
 
-	bool useArea = false;
 	if ((size_t)size >= kMaxBufferSize) {
-		useArea = true;
-		size = sizeof(area_id);
+		// The sender queued a sealed memfd and wrote no buffer bytes.
+		int fd = -1;
+		status_t status = ReadFile(&fd);
+		if (status != B_OK)
+			return status;
+
+		struct stat st;
+		if (::fstat(fd, &st) != 0 || st.st_size < passedSize) {
+			::close(fd);
+			fReadError = B_BAD_VALUE;
+			return B_BAD_VALUE;
+		}
+		void* mapped = ::mmap(NULL, static_cast<size_t>(st.st_size), PROT_READ,
+			MAP_PRIVATE, fd, 0);
+		if (mapped == MAP_FAILED) {
+			status_t mapError = B_FROM_POSIX_ERROR(errno);
+			::close(fd);
+			fReadError = mapError;
+			return mapError;
+		}
+		memcpy(data, mapped, static_cast<size_t>(passedSize));
+		::munmap(mapped, static_cast<size_t>(st.st_size));
+		::close(fd);
+		return B_OK;
 	}
 
 	if (fRecvPosition + size > fRecvStart + fReplySize) {
@@ -295,32 +358,31 @@ LinkReceiver::Read(void *data, ssize_t passedSize)
 		return B_BAD_VALUE;
 	}
 
-	if (useArea) {
-		area_id sourceArea;
-		memcpy((void*)&sourceArea, fRecvBuffer + fRecvPosition, size);
-
-		area_info areaInfo;
-		if (get_area_info(sourceArea, &areaInfo) < B_OK)
-			fReadError = B_BAD_VALUE;
-
-		if (areaInfo.team != BPrivate::current_team()
-				|| areaInfo.size < (size_t)passedSize
-				|| strcmp(areaInfo.name, kLinkSenderAreaName) != 0)
-			fReadError = B_BAD_VALUE;
-
-		if (fReadError >= B_OK) {
-			void* areaAddress = areaInfo.address;
-
-			if (areaAddress && sourceArea >= B_OK) {
-				memcpy(data, areaAddress, passedSize);
-				delete_area(sourceArea);
-			}
-		}
-	} else {
-		memcpy(data, fRecvBuffer + fRecvPosition, size);
-	}
+	memcpy(data, fRecvBuffer + fRecvPosition, size);
 	fRecvPosition += size;
 	return fReadError;
+}
+
+
+status_t
+LinkReceiver::ReadFile(int* fd)
+{
+	if (fReadError < B_OK)
+		return fReadError;
+	if (fd == NULL) {
+		fReadError = B_BAD_VALUE;
+		return B_BAD_VALUE;
+	}
+	if (fDataSize == 0 || fReplySize == 0)
+		return B_NO_INIT;
+	if (fFdNext >= fFdCount) {
+		fReadError = B_BAD_VALUE;
+		return B_BAD_VALUE;
+	}
+	*fd = fFds[fFdNext];
+	fFds[fFdNext] = -1;
+	fFdNext++;
+	return B_OK;
 }
 
 

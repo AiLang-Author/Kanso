@@ -55,6 +55,7 @@ public:
 			status_t			Flush(bigtime_t timeout = B_INFINITE_TIMEOUT,
 									bool needsReply = false);
 			status_t			Attach(const void* data, ssize_t size);
+			status_t			AttachFile(int fd);
 			status_t			AttachString(const char* string,
 									int32 length = -1);
 			status_t			AttachRegion(const BRegion& region);
@@ -74,6 +75,7 @@ public:
 									bigtime_t timeout = B_INFINITE_TIMEOUT);
 			bool				NeedsReply() const;
 			status_t			Read(void* data, ssize_t size);
+			status_t			ReadFile(int* fd);
 			status_t			ReadString(char* buffer, size_t bufferSize);
 			status_t			ReadString(BString& string,
 									size_t* _length = NULL);
@@ -166,6 +168,13 @@ ServerLink::Attach(const void* data, ssize_t size)
 
 
 inline status_t
+ServerLink::AttachFile(int fd)
+{
+	return fSender->AttachFile(fd);
+}
+
+
+inline status_t
 ServerLink::AttachString(const char* string, int32 length)
 {
 	return fSender->AttachString(string, length);
@@ -242,6 +251,13 @@ inline status_t
 ServerLink::Read(void* data, ssize_t size)
 {
 	return fReceiver->Read(data, size);
+}
+
+
+inline status_t
+ServerLink::ReadFile(int* fd)
+{
+	return fReceiver->ReadFile(fd);
 }
 
 

@@ -145,8 +145,8 @@ by a POSIX call at the call site, or wrapped into a shim that does the
 POSIX equivalent.
 
 ### Area syscalls (7) → same `memfd_create`+`mmap` layer as OS.h area stubs
-- [ ] `_kern_reserve_address_range` → `mmap(MAP_ANONYMOUS|MAP_NORESERVE)` to reserve VA range
-- [ ] `_kern_transfer_area` → `SCM_RIGHTS` fd pass + `mmap` in target
+- [x] `_kern_reserve_address_range` → `mmap(MAP_ANONYMOUS|MAP_NORESERVE)` to reserve VA range
+- [x] `_kern_transfer_area` → `SCM_RIGHTS` fd pass + `mmap` in target
 - [ ] `_kern_set_area_protection` → `mprotect`
 - [ ] `_kern_create_area` → `memfd_create` + `ftruncate` + `mmap`
 - [ ] `_kern_delete_area` → `munmap` + `close(fd)`

@@ -77,6 +77,8 @@ public:
 	virtual port_id				MessagePort() const { return fMessagePort; }
 			area_id				SharedReadOnlyArea() const
 									{ return fSharedReadOnlyArea; }
+			size_t				SharedReadOnlySize() const
+									{ return fSharedSize; }
 
 			::EventDispatcher&	EventDispatcher() { return fEventDispatcher; }
 
@@ -340,6 +342,7 @@ private:
 			port_id				fMessagePort;
 			::EventDispatcher	fEventDispatcher;
 			area_id				fSharedReadOnlyArea;
+			size_t				fSharedSize;
 			server_read_only_memory* fServerReadOnlyMemory;
 
 			BLocker				fApplicationsLock;

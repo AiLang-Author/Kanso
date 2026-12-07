@@ -23,6 +23,7 @@ struct chunk : DoublyLinkedListLinkImpl<struct chunk> {
 	area_id	area;
 	uint8*	base;
 	size_t	size;
+	uint32	id;
 };
 
 struct block : DoublyLinkedListLinkImpl<struct block> {
@@ -55,6 +56,7 @@ private:
 			BLocker				fLock;
 			chunk_list			fChunks;
 			block_list			fFreeBlocks;
+			uint32				fNextChunkId;
 };
 
 
@@ -80,6 +82,8 @@ public:
 	virtual area_id				Area();
 	virtual uint8*				Address();
 	virtual size_t				AreaOffset();
+			uint32				ChunkId() const;
+			size_t				ChunkSize() const;
 
 private:
 			BReference<ClientMemoryAllocator>
@@ -94,14 +98,13 @@ public:
 								ClonedAreaMemory();
 	virtual						~ClonedAreaMemory();
 
-			void*				Clone(area_id area, size_t offset, size_t size);
+			void*				Clone(int fd, size_t offset, size_t size);
 
 	virtual area_id				Area();
 	virtual uint8*				Address();
 	virtual size_t				AreaOffset();
 
 private:
-			area_id		fArea;
 			area_id		fClonedArea;
 			size_t		fOffset;
 			uint8*		fBase;

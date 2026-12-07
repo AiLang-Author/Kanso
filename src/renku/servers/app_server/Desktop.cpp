@@ -419,6 +419,7 @@ Desktop::Desktop(uid_t userID, const char* targetScreen)
 	fTargetScreen(strdup(targetScreen)),
 	fSettings(NULL),
 	fSharedReadOnlyArea(-1),
+	fSharedSize(0),
 	fApplicationsLock("application list"),
 	fShutdownSemaphore(-1),
 	fShutdownCount(0),
@@ -495,13 +496,17 @@ Desktop::Init()
 	// desktop settings, since it is used there already
 	InitializeColorMap();
 
-	const size_t areaSize = sizeof(server_read_only_memory);
+	// Page-round so the client can renku_area_import the memfd. The struct
+	// lives at the start; the tail is unused.
+	const size_t areaSize = (sizeof(server_read_only_memory) + B_PAGE_SIZE - 1)
+		& ~(B_PAGE_SIZE - 1);
 	char name[B_OS_NAME_LENGTH];
 	snprintf(name, sizeof(name), "d:%d:shared read only", fUserID);
 	fSharedReadOnlyArea = create_area(name, (void **)&fServerReadOnlyMemory,
-		B_ANY_ADDRESS, areaSize, B_NO_LOCK, B_READ_AREA | B_WRITE_AREA | B_CLONEABLE_AREA);
+		B_ANY_ADDRESS, areaSize, B_NO_LOCK, B_READ_AREA | B_WRITE_AREA);
 	if (fSharedReadOnlyArea < B_OK)
 		return fSharedReadOnlyArea;
+	fSharedSize = areaSize;
 
 	fSettings.SetTo(new DesktopSettingsPrivate(fServerReadOnlyMemory));
 

@@ -175,6 +175,24 @@ ServerBitmap::AreaOffset() const
 }
 
 
+uint32
+ServerBitmap::ChunkId() const
+{
+	if (fMemory == &fClientMemory)
+		return fClientMemory.ChunkId();
+	return 0;
+}
+
+
+size_t
+ServerBitmap::ChunkSize() const
+{
+	if (fMemory == &fClientMemory)
+		return fClientMemory.ChunkSize();
+	return 0;
+}
+
+
 void
 ServerBitmap::SetOwner(ServerApp* owner)
 {

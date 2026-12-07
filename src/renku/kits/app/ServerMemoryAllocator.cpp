@@ -18,14 +18,9 @@
 #include "ServerMemoryAllocator.h"
 
 #include <new>
+#include <unistd.h>
 
-#ifndef HAIKU_TARGET_PLATFORM_LIBBE_TEST
-#	include <syscalls.h>
-#endif
-
-
-static const size_t kReservedSize = 128 * 1024 * 1024;
-static const size_t kReserveMaxSize = 32 * 1024 * 1024;
+#include "../../libs/librenku/area/renku_area.h"
 
 
 namespace BPrivate {
@@ -38,11 +33,11 @@ ServerMemoryAllocator::ServerMemoryAllocator()
 
 ServerMemoryAllocator::~ServerMemoryAllocator()
 {
-	while (!fAreas.empty()) {
-		std::map<area_id, area_mapping>::iterator it = fAreas.begin();
-		area_mapping& mapping = it->second;
+	while (!fChunks.empty()) {
+		std::map<uint32, chunk_mapping>::iterator it = fChunks.begin();
+		chunk_mapping& mapping = it->second;
 		delete_area(mapping.local_area);
-		fAreas.erase(it);
+		fChunks.erase(it);
 	}
 }
 
@@ -55,74 +50,66 @@ ServerMemoryAllocator::InitCheck()
 
 
 status_t
-ServerMemoryAllocator::AddArea(area_id serverArea, area_id& _area,
-	uint8*& _base, size_t size, bool readOnly)
+ServerMemoryAllocator::AddChunk(uint32 chunkId, int fd, size_t size,
+	bool readOnly, area_id& _area, uint8*& _base)
 {
-	std::map<area_id, area_mapping>::iterator it = fAreas.find(serverArea);
-	if (it != fAreas.end()) {
-		area_mapping& mapping = it->second;
-		mapping.reference_count++;
+	if (fd < 0 || chunkId == 0 || size == 0)
+		return B_BAD_VALUE;
 
+	std::map<uint32, chunk_mapping>::iterator it = fChunks.find(chunkId);
+	if (it != fChunks.end()) {
+		chunk_mapping& mapping = it->second;
+		if (size > mapping.size) {
+			status_t status = resize_area(mapping.local_area, size);
+			if (status != B_OK) {
+				::close(fd);
+				return status;
+			}
+			mapping.size = size;
+		}
+		mapping.reference_count++;
+		::close(fd);
 		_area = mapping.local_area;
 		_base = mapping.local_base;
-
 		return B_OK;
 	}
 
-	area_mapping* mapping;
+	void* base = NULL;
+	uint32 protection = B_READ_AREA | (readOnly ? 0 : B_WRITE_AREA);
+	area_id local = renku_area_import(fd, readOnly
+			? "server read-only memory" : "server_memory", &base,
+		B_ANY_ADDRESS, protection);
+	status_t status = local >= B_OK ? B_OK : static_cast<status_t>(local);
+	::close(fd);
+	if (status != B_OK)
+		return status;
+
 	try {
-		mapping = &fAreas[serverArea];
+		chunk_mapping& mapping = fChunks[chunkId];
+		mapping.reference_count = 1;
+		mapping.local_area = local;
+		mapping.local_base = static_cast<uint8*>(base);
+		mapping.size = size;
+		_area = mapping.local_area;
+		_base = mapping.local_base;
 	} catch (const std::bad_alloc&) {
+		delete_area(local);
 		return B_NO_MEMORY;
 	}
-	mapping->reference_count = 1;
-
-	status_t status = B_ERROR;
-	uint32 addressSpec = B_ANY_ADDRESS;
-	void* base;
-#ifndef HAIKU_TARGET_PLATFORM_LIBBE_TEST
-	if (!readOnly && size < kReserveMaxSize) {
-		// Reserve 128 MB of space for the area, but only if the area
-		// is smaller than 32 MB (else the address space waste would
-		// likely to be too large)
-		base = (void*)0x60000000;
-		status = _kern_reserve_address_range((addr_t*)&base, B_BASE_ADDRESS,
-			kReservedSize);
-		addressSpec = status == B_OK ? B_EXACT_ADDRESS : B_BASE_ADDRESS;
-	}
-#endif
-
-	mapping->local_area = clone_area(readOnly
-			? "server read-only memory" : "server_memory", &base, addressSpec,
-		B_CLONEABLE_AREA | B_READ_AREA | (readOnly ? 0 : B_WRITE_AREA),
-		serverArea);
-	if (mapping->local_area < B_OK) {
-		status = mapping->local_area;
-
-		fAreas.erase(serverArea);
-
-		return status;
-	}
-
-	mapping->server_area = serverArea;
-	mapping->local_base = (uint8*)base;
-
-	_area = mapping->local_area;
-	_base = mapping->local_base;
 
 	return B_OK;
 }
 
 
 void
-ServerMemoryAllocator::RemoveArea(area_id serverArea)
+ServerMemoryAllocator::RemoveChunk(uint32 chunkId)
 {
-	std::map<area_id, area_mapping>::iterator it = fAreas.find(serverArea);
-	if (it != fAreas.end()) {
-		area_mapping& mapping = it->second;
+	std::map<uint32, chunk_mapping>::iterator it = fChunks.find(chunkId);
+	if (it != fChunks.end()) {
+		chunk_mapping& mapping = it->second;
 		if (mapping.reference_count-- == 1) {
 			delete_area(mapping.local_area);
-			fAreas.erase(serverArea);
+			fChunks.erase(chunkId);
 		}
 	}
 }

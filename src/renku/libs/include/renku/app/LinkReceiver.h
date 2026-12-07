@@ -37,6 +37,10 @@ class LinkReceiver {
 		int32 Code() const;
 
 		virtual status_t Read(void* data, ssize_t size);
+		// Takes the next fd that arrived with this port packet. The caller
+		// closes it. Fds not taken are closed on the next port read and in
+		// the destructor.
+		status_t ReadFile(int* fd);
 		status_t ReadString(char** _string, size_t* _length = NULL);
 		status_t ReadString(BString& string, size_t* _length = NULL);
 		status_t ReadString(char* buffer, size_t bufferSize);
@@ -65,6 +69,13 @@ class LinkReceiver {
 		int32	fReplySize;	//size of current reply message
 
 		status_t fReadError;	//Read failed for current message
+
+		static const size_t kMaxReceivedFds = 8;
+		int		fFds[kMaxReceivedFds];
+		size_t	fFdCount;
+		size_t	fFdNext;
+
+		void ClosePendingFds();
 };
 
 }	// namespace BPrivate

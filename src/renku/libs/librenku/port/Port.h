@@ -25,9 +25,19 @@ constexpr uint32 kSendMemfdPayload = 0x40000000u;
 // SEQPACKET to \0renku/<owner-uid>/<team>/<port>, cached LRU 64.
 // ECONNREFUSED / ENOENT / a dead team → B_BAD_PORT_ID.
 // fds may be null when fdCount is 0. The caller keeps ownership of fds.
+// A local send (same team) dups fds onto the queued message. More than 8
+// fds is B_BAD_VALUE. kSendMemfdPayload still replaces the body and does
+// not queue fds.
 status_t SendToPort(team_id team, port_id port, int32 code, const void* data,
 	size_t size, uint32 flags, bigtime_t timeout, const int* fds,
 	size_t fdCount);
+
+// On success, moves the message's fds into fdOut[0..*fdCount). The caller
+// closes them. A null fdOut, or a zero capacity, closes every fd (same as
+// read_port). Fds past fdCapacity are closed. Peek does not take fds.
+ssize_t ReadPortWithFds(port_id id, int32* code, void* buffer, size_t bufferSize,
+	uint32 flags, bigtime_t timeout, int* fdOut, size_t fdCapacity,
+	size_t* fdCount);
 
 // Cached connect probe for BMessenger::IsValid on a remote (team, port).
 bool ProbePort(team_id team, port_id port);

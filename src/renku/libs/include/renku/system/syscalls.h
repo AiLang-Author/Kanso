@@ -18,10 +18,6 @@ struct fs_info;
 extern "C" {
 #endif
 
-extern status_t _kern_reserve_address_range(addr_t* address, uint32 addressSpec,
-                    size_t size);
-extern area_id  _kern_transfer_area(area_id area, void** _address,
-                    uint32 addressSpec, team_id target);
 extern status_t _kern_set_area_protection(area_id area, uint32 newProtection);
 extern area_id  _kern_create_area(const char* name, void** address,
                     uint32 addressSpec, size_t size, uint32 lock,

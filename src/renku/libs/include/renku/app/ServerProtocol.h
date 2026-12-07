@@ -378,4 +378,12 @@ enum {
 	kHeap				= 0x4,
 };
 
+// Replaces an area_id on the link. The memfd travels as the next SCM_RIGHTS
+// fd on the same flush (AttachFile / ReadFile), not as a buffer field.
+// id 0 means there is no fd. size is the mapping length in bytes.
+struct server_shared_chunk {
+	uint32	id;
+	uint32	size;
+};
+
 #endif	// APP_SERVER_PROTOCOL_H

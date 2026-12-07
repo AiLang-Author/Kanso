@@ -23,6 +23,9 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <unistd.h>
+
+#include "../../libs/librenku/area/renku_area.h"
 
 #include <Application.h>
 #include <GraphicsDefs.h>
@@ -1109,20 +1112,28 @@ BBitmap::_InitObject(BRect bounds, color_space colorSpace, uint32 flags,
 				if (info.team != getpid())
 					error = B_BAD_VALUE;
 				else {
+					int fd = renku_area_fd(area);
+					if (fd < 0)
+						error = fd;
+					else {
 					link.StartMessage(AS_RECONNECT_BITMAP);
 					link.Attach<BRect>(bounds);
 					link.Attach<color_space>(colorSpace);
 					link.Attach<uint32>(flags);
 					link.Attach<int32>(bytesPerRow);
 					link.Attach<int32>(0);
-					link.Attach<int32>(area);
+					link.AttachFile(fd);
 					link.Attach<size_t>(areaOffset);
 
 					if (link.FlushWithReply(error) == B_OK && error == B_OK) {
 						link.Read<int32>(&fServerToken);
-						link.Read<area_id>(&fServerArea);
+						server_shared_chunk chunk;
+						link.Read<server_shared_chunk>(&chunk);
 
-						if (fServerArea >= B_OK) {
+						// This bitmap keeps the caller's mapping. chunk.id
+						// is only a success flag; it is not an allocator key.
+						if (chunk.id != 0) {
+							fServerArea = -1;
 							fSize = size;
 							fColorSpace = colorSpace;
 							fBounds = bounds;
@@ -1133,7 +1144,8 @@ BBitmap::_InitObject(BRect bounds, color_space colorSpace, uint32 flags,
 
 							fBasePointer = (uint8*)info.address + areaOffset;
 						} else
-							error = fServerArea;
+							error = B_ERROR;
+					}
 					}
 				}
 			} else {
@@ -1159,16 +1171,27 @@ BBitmap::_InitObject(BRect bounds, color_space colorSpace, uint32 flags,
 
 					uint8 allocationFlags;
 					link.Read<uint8>(&allocationFlags);
-					link.Read<area_id>(&fServerArea);
+					server_shared_chunk chunk;
+					link.Read<server_shared_chunk>(&chunk);
 					link.Read<ssize_t>(&fAreaOffset);
 
 					BPrivate::ServerMemoryAllocator* allocator
 						= BApplication::Private::ServerAllocator();
 
-					error = allocator->AddArea(fServerArea, fArea,
-						fBasePointer, size);
-					if (error == B_OK)
-						fBasePointer += fAreaOffset;
+					if (chunk.id != 0) {
+						int fd = -1;
+						error = link.ReadFile(&fd);
+						if (error == B_OK) {
+							error = allocator->AddChunk(chunk.id, fd, chunk.size,
+								false, fArea, fBasePointer);
+							if (error == B_OK)
+								fBasePointer += fAreaOffset;
+						}
+						fServerArea = static_cast<area_id>(chunk.id);
+					} else {
+						fServerArea = -1;
+						error = B_ERROR;
+					}
 
 					if ((allocationFlags & kFramebuffer) != 0) {
 						// The base pointer will now point to an overlay_client_data
@@ -1270,7 +1293,7 @@ BBitmap::_CleanUp()
 			BPrivate::ServerMemoryAllocator* allocator
 				= BApplication::Private::ServerAllocator();
 
-			allocator->RemoveArea(fServerArea);
+			allocator->RemoveChunk(static_cast<uint32>(fServerArea));
 		}
 
 		fArea = -1;
@@ -1287,13 +1310,8 @@ BBitmap::_CleanUp()
 void
 BBitmap::_AssertPointer()
 {
-	if (fBasePointer == NULL && fServerArea >= B_OK && fAreaOffset == -1) {
-		// We lazily clone our own areas - if the bitmap is part of the usual
-		// server memory area, or is a B_BITMAP_NO_SERVER_LINK bitmap, it
-		// already has its data.
-		fArea = clone_area("shared bitmap area", (void**)&fBasePointer,
-			B_ANY_ADDRESS, B_READ_AREA | B_WRITE_AREA, fServerArea);
-	}
+	// The base pointer is set when the chunk memfd is imported. A foreign
+	// area id cannot be cloned, so there is nothing to do lazily.
 }
 
 
@@ -1302,13 +1320,17 @@ BBitmap::_ReconnectToAppServer()
 {
 	BPrivate::AppServerLink link;
 
+	int fd = renku_area_fd(fArea);
+	if (fd < 0)
+		return;
+
 	link.StartMessage(AS_RECONNECT_BITMAP);
 	link.Attach<BRect>(fBounds);
 	link.Attach<color_space>(fColorSpace);
 	link.Attach<uint32>(fFlags);
 	link.Attach<int32>(fBytesPerRow);
 	link.Attach<int32>(0);
-	link.Attach<int32>(fArea);
+	link.AttachFile(fd);
 	link.Attach<ssize_t>(fAreaOffset);
 
 	status_t error;
@@ -1317,6 +1339,9 @@ BBitmap::_ReconnectToAppServer()
 		// Get token
 		link.Read<int32>(&fServerToken);
 
-		link.Read<area_id>(&fServerArea);
+		server_shared_chunk chunk;
+		link.Read<server_shared_chunk>(&chunk);
+		if (chunk.id == 0)
+			fServerToken = -1;
 	}
 }

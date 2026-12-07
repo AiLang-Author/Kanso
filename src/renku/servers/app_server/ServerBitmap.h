@@ -60,6 +60,8 @@ public:
 
 			area_id			Area() const;
 			size_t			AreaOffset() const;
+			uint32			ChunkId() const;
+			size_t			ChunkSize() const;
 
 			void			SetOwner(ServerApp* owner);
 			ServerApp*		Owner() const;

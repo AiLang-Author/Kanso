@@ -17,11 +17,11 @@
 namespace BPrivate {
 
 
-struct area_mapping {
+struct chunk_mapping {
 	int32	reference_count;
-	area_id	server_area;
-	area_id local_area;
+	area_id	local_area;
 	uint8*	local_base;
+	size_t	size;
 };
 
 
@@ -32,14 +32,18 @@ public:
 
 			status_t			InitCheck();
 
-			status_t			AddArea(area_id serverArea, area_id& _localArea,
-									uint8*& _base, size_t size,
-									bool readOnly = false);
-			void				RemoveArea(area_id serverArea);
+			// Takes ownership of fd. Imports it as a local area (so
+			// BBitmap::Area() stays an area_id) keyed by the server's chunk
+			// id. readOnly maps PROT_READ. A later call with the same id and
+			// a larger size grows the local mapping.
+			status_t			AddChunk(uint32 chunkId, int fd, size_t size,
+									bool readOnly, area_id& _localArea,
+									uint8*& _base);
+			void				RemoveChunk(uint32 chunkId);
 
 private:
-			std::map<area_id, area_mapping>
-								fAreas;
+			std::map<uint32, chunk_mapping>
+								fChunks;
 };
 
 

@@ -1524,9 +1524,91 @@ SendToPort(team_id team, port_id port, int32 code, const void* data, size_t size
 			return ::write_port_etc(port, code, body, bytes.size(), waitFlags,
 				timeout);
 		}
-		return ::write_port_etc(port, code, data, size, waitFlags, timeout);
+		if (fdCount == 0)
+			return ::write_port_etc(port, code, data, size, waitFlags, timeout);
+		if (fds == nullptr || fdCount > 8)
+			return B_BAD_VALUE;
+
+		std::shared_ptr<Port> localPort = Lookup(port);
+		if (localPort == nullptr || localPort->proxy)
+			return B_BAD_PORT_ID;
+
+		Message message;
+		message.code = code;
+		message.sender = ::geteuid();
+		message.senderGroup = ::getegid();
+		message.senderTeam = ::getpid();
+		try {
+			if (size > 0) {
+				message.bytes.resize(size);
+				std::memcpy(message.bytes.data(), data, size);
+			}
+			message.fds.reserve(fdCount);
+			for (size_t i = 0; i < fdCount; ++i) {
+				int duped = ::fcntl(fds[i], F_DUPFD_CLOEXEC, 0);
+				if (duped < 0)
+					return B_FROM_POSIX_ERROR(errno);
+				message.fds.push_back(duped);
+			}
+		} catch (const std::bad_alloc&) {
+			return B_NO_MEMORY;
+		}
+		return Enqueue(*localPort, std::move(message), waitFlags, timeout);
 	}
 	return RemoteSend(team, port, code, data, size, flags, timeout, fds, fdCount);
+}
+
+ssize_t
+ReadPortWithFds(port_id id, int32* code, void* buffer, size_t bufferSize,
+	uint32 flags, bigtime_t timeout, int* fdOut, size_t fdCapacity,
+	size_t* fdCount)
+{
+	if (fdCount != nullptr)
+		*fdCount = 0;
+	if (id < 0)
+		return B_BAD_PORT_ID;
+	if ((buffer == nullptr && bufferSize > 0) || timeout < 0)
+		return B_BAD_VALUE;
+
+	bool peek = (flags & kPeekPortMessage) != 0;
+	std::shared_ptr<Port> port = Lookup(id);
+	if (port == nullptr || port->proxy)
+		return B_BAD_PORT_ID;
+
+	renku::Deadline deadline = renku::MakeDeadline(flags, timeout);
+	std::unique_lock<std::mutex> lock(port->mu);
+
+	status_t status = WaitForMessage(*port, lock, deadline, flags);
+	if (status != B_OK)
+		return status;
+
+	if (peek) {
+		ssize_t copied = CopyOut(port->messages.front(), code, buffer, bufferSize);
+		WakeOne(port->readers);
+		return copied;
+	}
+
+	Message message = std::move(port->messages.front());
+	port->messages.pop_front();
+	port->totalCount++;
+	port->writeCount++;
+	if (port->messages.empty())
+		SetUnreadable(*port);
+	WakeOne(port->writers);
+	lock.unlock();
+
+	size_t have = message.fds.size();
+	size_t keep = 0;
+	if (fdOut != nullptr && fdCapacity > 0) {
+		keep = have < fdCapacity ? have : fdCapacity;
+		for (size_t i = 0; i < keep; ++i) {
+			fdOut[i] = message.fds[i];
+			message.fds[i] = -1;
+		}
+	}
+	if (fdCount != nullptr)
+		*fdCount = keep;
+	return CopyOut(message, code, buffer, bufferSize);
 }
 
 bool

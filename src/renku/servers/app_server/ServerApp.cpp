@@ -24,9 +24,16 @@
 #include "ServerApp.h"
 
 #include <new>
+#include <stdint.h>
 #include <stdio.h>
 #include <string.h>
 #include <syslog.h>
+
+#include <sys/mman.h>
+#include <sys/stat.h>
+#include <unistd.h>
+
+#include "../../libs/librenku/area/renku_area.h"
 
 #include <AppDefs.h>
 #include <Autolock.h>
@@ -723,8 +730,10 @@ ServerApp::_DispatchMessage(int32 code, BPrivate::LinkReceiver& link)
 
 			// Reply Data:
 			//	1) int32 server token
-			//	2) area_id id of the area in which the bitmap data resides
-			//	3) int32 area pointer offset used to calculate fBasePtr
+			//	2) uint8 allocation flags
+			//	3) server_shared_chunk (id + size). id 0 means no memfd.
+			//	4) the chunk memfd, when id != 0 (AttachFile)
+			//	5) ssize_t area pointer offset used to calculate fBasePtr
 
 			// First, let's attempt to allocate the bitmap
 			BReference<ServerBitmap> bitmap;
@@ -762,8 +771,21 @@ ServerApp::_DispatchMessage(int32 code, BPrivate::LinkReceiver& link)
 				fLink.Attach<int32>(bitmap->Token());
 				fLink.Attach<uint8>(allocationFlags);
 
-				fLink.Attach<area_id>(bitmap->Area());
+				server_shared_chunk chunk;
+				chunk.id = 0;
+				chunk.size = 0;
+				int fd = -1;
+				if (bitmap->ChunkId() != 0 && bitmap->ChunkSize() <= UINT32_MAX) {
+					chunk.id = bitmap->ChunkId();
+					chunk.size = static_cast<uint32>(bitmap->ChunkSize());
+					fd = renku_area_fd(bitmap->Area());
+					if (fd < 0)
+						chunk.id = 0;
+				}
+				fLink.Attach<server_shared_chunk>(chunk);
 				fLink.Attach<ssize_t>(bitmap->AreaOffset());
+				if (chunk.id != 0)
+					fLink.AttachFile(fd);
 
 				if ((allocationFlags & kFramebuffer) != 0)
 					fLink.Attach<int32>(bitmap->BytesPerRow());
@@ -839,27 +861,33 @@ ServerApp::_DispatchMessage(int32 code, BPrivate::LinkReceiver& link)
 			uint32 flags;
 			int32 bytesPerRow;
 			int32 screenID;
-			area_id clientArea;
 			size_t areaOffset;
+			int clientFd = -1;
 
 			link.Read<BRect>(&frame);
 			link.Read<color_space>(&colorSpace);
 			link.Read<uint32>(&flags);
 			link.Read<int32>(&bytesPerRow);
 			link.Read<int32>(&screenID);
-			link.Read<int32>(&clientArea);
-			if (link.Read<size_t>(&areaOffset) == B_OK) {
+			link.Read<size_t>(&areaOffset);
+			if (link.ReadFile(&clientFd) == B_OK) {
 				// TODO: choose the right HWInterface with regards to the
 				// screenID
-				bitmap.SetTo(gBitmapManager->CloneFromClient(clientArea, areaOffset,
+				bitmap.SetTo(gBitmapManager->CloneFromClient(clientFd, areaOffset,
 					frame, colorSpace, flags, bytesPerRow), true);
+				::close(clientFd);
 			}
 
 			if (bitmap != NULL && _AddBitmap(bitmap)) {
 				fLink.StartMessage(B_OK);
 				fLink.Attach<int32>(bitmap->Token());
 
-				fLink.Attach<area_id>(bitmap->Area());
+				// The client already maps this memory. id != 0 is success
+				// and there is no second fd on the reply.
+				server_shared_chunk chunk;
+				chunk.id = 1;
+				chunk.size = 0;
+				fLink.Attach<server_shared_chunk>(chunk);
 
 			} else {
 				fLink.StartMessage(B_NO_MEMORY);
@@ -1632,8 +1660,8 @@ ServerApp::_DispatchMessage(int32 code, BPrivate::LinkReceiver& link)
 			// Add a font for an application from a memory area
 
 			// Attached Data:
-			// 1) area_id - id of memory area where font resides
-			// 2) size_t - size of memory area for font
+			// 1) memfd - font bytes (ReadFile)
+			// 2) size_t - size of font to copy
 			// 3) size_t - offset to start of font memory
 			// 4) uint16 - index in font buffer
 			// 5) uint16 - instance
@@ -1651,40 +1679,35 @@ ServerApp::_DispatchMessage(int32 code, BPrivate::LinkReceiver& link)
 				break;
 			}
 
-			area_id fontAreaID, fontAreaCloneID;
-			area_info fontAreaInfo;
-			char* area_addr;
+			int fontFd = -1;
 			size_t size, offset;
 			uint16 index, instance;
 
-			link.Read<int32>(&fontAreaID);
+			if (link.ReadFile(&fontFd) != B_OK) {
+				fLink.StartMessage(B_BAD_VALUE);
+				fLink.Flush();
+				break;
+			}
 			link.Read<size_t>(&size);
 			link.Read<size_t>(&offset);
 			link.Read<uint16>(&index);
 			link.Read<uint16>(&instance);
-			fontAreaCloneID = clone_area("user font",
-				(void **)&area_addr,
-				B_ANY_ADDRESS,
-				B_READ_AREA,
-				fontAreaID);
 
-			if (fontAreaCloneID < B_OK) {
-				fLink.StartMessage(fontAreaCloneID);
-				fLink.Flush();
-				break;
-			}
-
-			status_t status = get_area_info(fontAreaCloneID, &fontAreaInfo);
-			if (status == B_OK && offset >= fontAreaInfo.size)
+			struct stat fontStat;
+			status_t status = B_OK;
+			if (::fstat(fontFd, &fontStat) != 0)
+				status = B_FROM_POSIX_ERROR(errno);
+			else if (fontStat.st_size < 0
+				|| offset >= static_cast<size_t>(fontStat.st_size))
 				status = B_BAD_VALUE;
 			if (status != B_OK) {
+				::close(fontFd);
 				fLink.StartMessage(status);
 				fLink.Flush();
-				delete_area(fontAreaCloneID);
 				break;
 			}
 
-			size_t fontMemorySize = fontAreaInfo.size - offset;
+			size_t fontMemorySize = static_cast<size_t>(fontStat.st_size) - offset;
 
 			if (size == 0)
 				size = fontMemorySize;
@@ -1692,23 +1715,35 @@ ServerApp::_DispatchMessage(int32 code, BPrivate::LinkReceiver& link)
 			// Check size of font area and reject if it's too large
 			if (size > MAX_FONT_DATA_SIZE_BYTES
 				|| size > fontMemorySize) {
+				::close(fontFd);
 				fLink.StartMessage(B_BAD_DATA);
 				fLink.Flush();
-				delete_area(fontAreaCloneID);
+				break;
+			}
+
+			void* mapped = ::mmap(NULL, static_cast<size_t>(fontStat.st_size),
+				PROT_READ, MAP_PRIVATE, fontFd, 0);
+			if (mapped == MAP_FAILED) {
+				status = B_FROM_POSIX_ERROR(errno);
+				::close(fontFd);
+				fLink.StartMessage(status);
+				fLink.Flush();
 				break;
 			}
 
 			FT_Byte* fontData = (FT_Byte*)(malloc (sizeof(FT_Byte) * size));
 			if (fontData == NULL) {
-				delete_area(fontAreaCloneID);
+				::munmap(mapped, static_cast<size_t>(fontStat.st_size));
+				::close(fontFd);
 				fLink.StartMessage(B_BAD_DATA);
 				fLink.Flush();
 				break;
 			}
 
-			memcpy(fontData, (FT_Byte*)fontAreaInfo.address + offset, size);
+			memcpy(fontData, static_cast<FT_Byte*>(mapped) + offset, size);
 
-			delete_area(fontAreaCloneID);
+			::munmap(mapped, static_cast<size_t>(fontStat.st_size));
+			::close(fontFd);
 
 			uint16 familyID, styleID;
 
@@ -3589,7 +3624,13 @@ ServerApp::_MessageLooper()
 	// First let's tell the client how to talk with us.
 	fLink.StartMessage(B_OK);
 	fLink.Attach<port_id>(fMessagePort);
-	fLink.Attach<area_id>(fDesktop->SharedReadOnlyArea());
+	server_shared_chunk shared;
+	shared.id = 1;
+	shared.size = static_cast<uint32>(fDesktop->SharedReadOnlySize());
+	fLink.Attach<server_shared_chunk>(shared);
+	int sharedFd = renku_area_fd(fDesktop->SharedReadOnlyArea());
+	if (sharedFd >= 0)
+		fLink.AttachFile(sharedFd);
 	fLink.Attach<team_id>(threadInfo.team);
 	fLink.Flush();
 

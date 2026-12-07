@@ -40,6 +40,9 @@ class LinkSender {
 		status_t Flush(bigtime_t timeout = B_INFINITE_TIMEOUT, bool needsReply = false);
 
 		status_t Attach(const void *data, size_t size);
+		// Dup fd and queue it on the next Flush. The caller keeps fd.
+		// More than 8 fds in one flush returns B_BAD_VALUE.
+		status_t AttachFile(int fd);
 		status_t AttachString(const char *string, int32 maxLength = -1);
 		status_t AttachRegion(const BRegion& region);
 		status_t AttachShape(BShape& shape);
@@ -60,6 +63,8 @@ class LinkSender {
 
 		status_t AdjustBuffer(size_t newBufferSize, char **_oldBuffer = NULL);
 		status_t FlushCompleted(size_t newBufferSize);
+		status_t QueueFd(int fd);
+		void CloseQueuedFds();
 
 		port_id	fPort;
 		team_id fTargetTeam;
@@ -71,6 +76,14 @@ class LinkSender {
 		uint32	fCurrentStart;		// start of current message
 
 		status_t fCurrentStatus;
+
+		// Fds queued for the next Flush, in attach order. One packet carries
+		// every completed message's fds. fFdMark is the count at the start of
+		// the message still being built, so CancelMessage can drop only those.
+		static const size_t kMaxQueuedFds = 8;
+		int		fFds[kMaxQueuedFds];
+		size_t	fFdCount;
+		size_t	fFdMark;
 };
 
 

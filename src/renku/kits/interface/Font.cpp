@@ -32,6 +32,8 @@
 #include <stdlib.h>
 #include <pthread.h>
 
+#include "../../libs/librenku/area/renku_area.h"
+
 
 using namespace std;
 
@@ -1509,9 +1511,13 @@ BFont::LoadFont(const area_id fontAreaID, size_t size, size_t offset, uint16 ind
 {
 	BPrivate::AppServerLink link;
 
+	int fd = renku_area_fd(fontAreaID);
+	if (fd < 0)
+		return fd;
+
 	link.StartMessage(AS_ADD_FONT_MEMORY);
 
-	link.Attach<int32>(fontAreaID);
+	link.AttachFile(fd);
 	link.Attach<size_t>(size);
 	link.Attach<size_t>(offset);
 	link.Attach<uint16>(index);

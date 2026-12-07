@@ -14,6 +14,13 @@
 #include <string.h>
 #include <new>
 
+#include <errno.h>
+#include <fcntl.h>
+#include <sys/syscall.h>
+#include <unistd.h>
+
+#include "port/Port.h"
+
 #include <Gradient.h>
 #include <GradientLinear.h>
 #include <GradientRadial.h>
@@ -28,7 +35,25 @@
 #include <LinkSender.h>
 
 #include "link_message.h"
-#include "syscalls.h"
+
+#ifndef MFD_CLOEXEC
+#define MFD_CLOEXEC 0x0001U
+#endif
+#ifndef MFD_ALLOW_SEALING
+#define MFD_ALLOW_SEALING 0x0002U
+#endif
+#ifndef F_ADD_SEALS
+#define F_ADD_SEALS 1033
+#endif
+#ifndef F_SEAL_SHRINK
+#define F_SEAL_SHRINK 0x0002
+#endif
+#ifndef F_SEAL_GROW
+#define F_SEAL_GROW 0x0004
+#endif
+#ifndef F_SEAL_WRITE
+#define F_SEAL_WRITE 0x0008
+#endif
 
 //#define DEBUG_BPORTLINK
 #ifdef DEBUG_BPORTLINK
@@ -50,6 +75,48 @@ static const size_t kMaxStringSize = 4096;
 static const size_t kWatermark = kInitialBufferSize - 24;
 	// if a message is started after this mark, the buffer is flushed automatically
 
+
+static status_t
+MakeSealedMemfd(const void* data, size_t size, int* out)
+{
+	int fd = static_cast<int>(::syscall(SYS_memfd_create, "LinkSenderArea",
+		MFD_CLOEXEC | MFD_ALLOW_SEALING));
+	if (fd < 0)
+		return B_FROM_POSIX_ERROR(errno);
+	if (::ftruncate(fd, static_cast<off_t>(size)) != 0) {
+		status_t status = B_FROM_POSIX_ERROR(errno);
+		::close(fd);
+		return status;
+	}
+	const uint8* bytes = static_cast<const uint8*>(data);
+	size_t wrote = 0;
+	while (wrote < size) {
+		ssize_t n = ::pwrite(fd, bytes + wrote, size - wrote,
+			static_cast<off_t>(wrote));
+		if (n < 0) {
+			if (errno == EINTR)
+				continue;
+			status_t status = B_FROM_POSIX_ERROR(errno);
+			::close(fd);
+			return status;
+		}
+		if (n == 0) {
+			::close(fd);
+			return B_ERROR;
+		}
+		wrote += static_cast<size_t>(n);
+	}
+	if (::fcntl(fd, F_ADD_SEALS,
+			F_SEAL_SHRINK | F_SEAL_GROW | F_SEAL_WRITE) != 0) {
+		status_t status = B_FROM_POSIX_ERROR(errno);
+		::close(fd);
+		return status;
+	}
+	*out = fd;
+	return B_OK;
+}
+
+
 namespace BPrivate {
 
 LinkSender::LinkSender(port_id port)
@@ -61,13 +128,21 @@ LinkSender::LinkSender(port_id port)
 
 	fCurrentEnd(0),
 	fCurrentStart(0),
-	fCurrentStatus(B_OK)
+	fCurrentStatus(B_OK),
+	fFdCount(0),
+	fFdMark(0)
 {
+	for (size_t i = 0; i < kMaxQueuedFds; i++)
+		fFds[i] = -1;
 }
 
 
 LinkSender::~LinkSender()
 {
+	for (size_t i = 0; i < fFdCount; i++) {
+		if (fFds[i] >= 0)
+			::close(fFds[i]);
+	}
 	free(fBuffer);
 }
 
@@ -87,9 +162,11 @@ LinkSender::StartMessage(int32 code, size_t minSize)
 		CancelMessage();
 
 	if (minSize > kMaxBufferSize - sizeof(message_header)) {
-		// we will handle this case in Attach, using an area
-		minSize = sizeof(area_id);
+		// The payload travels as a sealed memfd and occupies no buffer bytes.
+		minSize = 0;
 	}
+
+	fFdMark = fFdCount;
 
 	minSize += sizeof(message_header);
 
@@ -146,6 +223,12 @@ LinkSender::CancelMessage()
 {
 	fCurrentEnd = fCurrentStart;
 	fCurrentStatus = B_OK;
+	while (fFdCount > fFdMark) {
+		fFdCount--;
+		if (fFds[fFdCount] >= 0)
+			::close(fFds[fFdCount]);
+		fFds[fFdCount] = -1;
+	}
 }
 
 
@@ -164,10 +247,14 @@ LinkSender::Attach(const void *passedData, size_t passedSize)
 	if (fCurrentEnd == fCurrentStart)
 		return B_NO_INIT;	// need to call StartMessage() first
 
-	bool useArea = false;
 	if (size >= kMaxBufferSize) {
-		useArea = true;
-		size = sizeof(area_id);
+		// Zero buffer bytes. The receiver takes the next fd and does not
+		// advance its read position, so both sides stay aligned.
+		int fd = -1;
+		status_t status = MakeSealedMemfd(passedData, passedSize, &fd);
+		if (status != B_OK)
+			return fCurrentStatus = status;
+		return QueueFd(fd);
 	}
 
 	if (SpaceLeft() < size) {
@@ -178,40 +265,54 @@ LinkSender::Attach(const void *passedData, size_t passedSize)
 			return fCurrentStatus = status;
 	}
 
-	area_id senderArea = -1;
-	if (useArea) {
-		if (fTargetTeam < 0) {
-			port_info info;
-			status_t result = get_port_info(fPort, &info);
-			if (result != B_OK)
-				return result;
-			fTargetTeam = info.team;
-		}
-		void* address = NULL;
-		off_t alignedSize = (passedSize + B_PAGE_SIZE) & ~(B_PAGE_SIZE - 1);
-		senderArea = create_area(kLinkSenderAreaName, &address, B_ANY_ADDRESS,
-			alignedSize, B_NO_LOCK, B_READ_AREA | B_WRITE_AREA);
-
-		if (senderArea < B_OK)
-			return senderArea;
-
-		data = &senderArea;
-		memcpy(address, passedData, passedSize);
-
-		area_id areaID = senderArea;
-		senderArea = _kern_transfer_area(senderArea, &address,
-			B_ANY_ADDRESS, fTargetTeam);
-
-		if (senderArea < B_OK) {
-			delete_area(areaID);
-			return senderArea;
-		}
-	}
-
 	memcpy(fBuffer + fCurrentEnd, data, size);
 	fCurrentEnd += size;
 
 	return B_OK;
+}
+
+
+status_t
+LinkSender::AttachFile(int fd)
+{
+	if (fCurrentStatus < B_OK)
+		return fCurrentStatus;
+	if (fCurrentEnd == fCurrentStart)
+		return B_NO_INIT;
+	if (fd < 0)
+		return fCurrentStatus = B_BAD_VALUE;
+
+	int duped = ::fcntl(fd, F_DUPFD_CLOEXEC, 0);
+	if (duped < 0)
+		return fCurrentStatus = B_FROM_POSIX_ERROR(errno);
+	return QueueFd(duped);
+}
+
+
+status_t
+LinkSender::QueueFd(int fd)
+{
+	if (fd < 0)
+		return fCurrentStatus = B_BAD_VALUE;
+	if (fFdCount >= kMaxQueuedFds) {
+		::close(fd);
+		return fCurrentStatus = B_BAD_VALUE;
+	}
+	fFds[fFdCount++] = fd;
+	return B_OK;
+}
+
+
+void
+LinkSender::CloseQueuedFds()
+{
+	for (size_t i = 0; i < fFdCount; i++) {
+		if (fFds[i] >= 0)
+			::close(fFds[i]);
+		fFds[i] = -1;
+	}
+	fFdCount = 0;
+	fFdMark = 0;
 }
 
 
@@ -397,11 +498,26 @@ LinkSender::FlushCompleted(size_t newBufferSize)
 	int32 start = fCurrentStart;
 	fCurrentEnd = fCurrentStart;
 
+	// Fds queued for the incomplete message stay here. Flush sends only the
+	// completed messages' fds.
+	size_t pending = fFdCount;
+	size_t mark = fFdMark;
+	fFdCount = mark;
+
 	status_t status = Flush();
 	if (status < B_OK) {
 		fCurrentEnd = end;
+		fFdCount = pending;
 		return status;
 	}
+
+	size_t keep = pending - mark;
+	for (size_t i = 0; i < keep; i++)
+		fFds[i] = fFds[mark + i];
+	for (size_t i = keep; i < kMaxQueuedFds; i++)
+		fFds[i] = -1;
+	fFdCount = keep;
+	fFdMark = 0;
 
 	char *oldBuffer = NULL;
 	status = AdjustBuffer(newBufferSize, &oldBuffer);
@@ -433,17 +549,19 @@ LinkSender::Flush(bigtime_t timeout, bool needsReply)
 	STRACE(("info: LinkSender Flush() waiting to send messages of %ld bytes on port %ld.\n",
 		fCurrentEnd, fPort));
 
-	status_t err;
+	uint32 flags = 0;
+	bigtime_t wait = 0;
 	if (timeout != B_INFINITE_TIMEOUT) {
-		do {
-			err = write_port_etc(fPort, kLinkCode, fBuffer,
-				fCurrentEnd, B_RELATIVE_TIMEOUT, timeout);
-		} while (err == B_INTERRUPTED);
-	} else {
-		do {
-			err = write_port(fPort, kLinkCode, fBuffer, fCurrentEnd);
-		} while (err == B_INTERRUPTED);
+		flags = B_RELATIVE_TIMEOUT;
+		wait = timeout;
 	}
+
+	const void* data = fCurrentEnd > 0 ? fBuffer : NULL;
+	status_t err;
+	do {
+		err = renku::ipc::SendToPort(fTargetTeam, fPort, kLinkCode, data,
+			fCurrentEnd, flags, wait, fFdCount > 0 ? fFds : NULL, fFdCount);
+	} while (err == B_INTERRUPTED);
 
 	if (err < B_OK) {
 		STRACE(("error info: LinkSender Flush() failed for %ld bytes (%s) on port %ld.\n",
@@ -454,6 +572,7 @@ LinkSender::Flush(bigtime_t timeout, bool needsReply)
 	STRACE(("info: LinkSender Flush() messages total of %ld bytes on port %ld.\n",
 		fCurrentEnd, fPort));
 
+	CloseQueuedFds();
 	fCurrentEnd = 0;
 	fCurrentStart = 0;
 

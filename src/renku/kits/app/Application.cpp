@@ -37,6 +37,7 @@
 
 #include <AppMisc.h>
 #include <AppServerLink.h>
+#include <ServerProtocol.h>
 #include <AutoLocker.h>
 #include <BitmapPrivate.h>
 #include <DraggerPrivate.h>
@@ -1410,9 +1411,10 @@ BApplication::_ConnectToServer()
 	fServerLink->Attach<int32>(_get_object_token_(this));
 	fServerLink->AttachString(fAppName);
 
-	area_id sharedReadOnlyArea;
+	server_shared_chunk shared;
 	team_id serverTeam;
 	port_id serverPort;
+	int sharedFd = -1;
 
 	int32 code;
 	if (fServerLink->FlushWithReply(code) == B_OK
@@ -1420,7 +1422,9 @@ BApplication::_ConnectToServer()
 		// We don't need to contact the main app_server anymore
 		// directly; we now talk to our server alter ego only.
 		fServerLink->Read<port_id>(&serverPort);
-		fServerLink->Read<area_id>(&sharedReadOnlyArea);
+		fServerLink->Read<server_shared_chunk>(&shared);
+		if (fServerLink->ReadFile(&sharedFd) != B_OK)
+			sharedFd = -1;
 		fServerLink->Read<team_id>(&serverTeam);
 	} else {
 		fServerLink->SetSenderPort(-1);
@@ -1431,12 +1435,16 @@ BApplication::_ConnectToServer()
 	fServerLink->SetSenderPort(serverPort);
 
 	status = _SetupServerAllocator();
-	if (status != B_OK)
+	if (status != B_OK) {
+		if (sharedFd >= 0)
+			::close(sharedFd);
 		return status;
+	}
 
 	area_id area;
 	uint8* base;
-	status = fServerAllocator->AddArea(sharedReadOnlyArea, area, base, true);
+	status = fServerAllocator->AddChunk(shared.id, sharedFd, shared.size, true,
+		area, base);
 	if (status < B_OK)
 		return status;
 

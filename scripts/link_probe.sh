@@ -71,9 +71,10 @@ g++ -shared -o "$OUT/probe.so" \
 	"$LIBRENKU" $EXTRA_LIBS >"$OUT/link.log" 2>&1
 set -e
 
+# grep exits 1 when the link is clean. That is the zero-symbol case.
 grep -o "undefined reference to \`[^']*'" "$OUT/link.log" \
 	| sed -e "s/undefined reference to \`//" -e "s/'\$//" -e 's/(.*//' \
-	| sort | uniq -c | awk '{print $2 "\t" $1}' | sort >"$OUT/undefined.txt"
+	| sort | uniq -c | awk '{print $2 "\t" $1}' | sort >"$OUT/undefined.txt" || true
 
 other_errors=$(grep -v -E "undefined reference|in function|more undefined references|collect2|ld returned" "$OUT/link.log" | grep -c -E 'error|ld:' || true)
 
