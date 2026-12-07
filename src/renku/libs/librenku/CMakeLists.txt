@@ -42,7 +42,7 @@ if(RENKU_BUILD_TESTS AND TARGET GTest::gtest_main)
 	# stays out until that link succeeds (see image/tests/libbe/).
 	list(FILTER LIBRENKU_TESTS EXCLUDE REGEX "/tests/(libbe|addon)/")
 	# These link renku_app (or have their own main). They are not librenku sources.
-	list(FILTER LIBRENKU_TESTS EXCLUDE REGEX "/port/tests/(IpcKitTest|ipc_helper|LooperTest)\\.cpp$")
+	list(FILTER LIBRENKU_TESTS EXCLUDE REGEX "/port/tests/(IpcKitTest|ipc_helper|LooperTest|ipc_transport_helper)\\.cpp$")
 	add_executable(librenku_tests ${LIBRENKU_TESTS})
 	target_include_directories(librenku_tests PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
 	target_link_libraries(librenku_tests PRIVATE renku GTest::gtest_main)
@@ -64,28 +64,55 @@ if(RENKU_BUILD_TESTS AND TARGET GTest::gtest_main)
 		CONTENT "#define L4_TEST_ADDON \"$<TARGET_FILE:l4_test_addon>\"\n")
 	target_include_directories(librenku_tests PRIVATE ${CMAKE_CURRENT_BINARY_DIR})
 
-	if(TARGET renku_app)
+	# Fork/exec peer for SendToPort, sealed memfd, find_port, and uid rejection.
+	# Links librenku only. The BMessage tests below cannot.
+	add_executable(l6_transport_helper port/tests/ipc_transport_helper.cpp)
+	target_include_directories(l6_transport_helper PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
+	target_link_libraries(l6_transport_helper PRIVATE renku)
+	target_compile_features(l6_transport_helper PRIVATE cxx_std_17)
+	target_compile_options(l6_transport_helper PRIVATE -Wall -Wextra -Wno-multichar)
+	add_dependencies(librenku_tests l6_transport_helper)
+	target_compile_definitions(librenku_tests PRIVATE
+		"L6_TRANSPORT_HELPER=\"$<TARGET_FILE:l6_transport_helper>\"")
+
+	# l6_ipc_helper, l6_ipc_tests, and l6_looper_tests stay out of the default
+	# build. Linking renku_app pulls ServerLink. After also linking
+	# renku_interface, renku_locale, renku_shared, renku_icon, renku_agg, and
+	# ICU, the only undefined symbols are phase C:
+	#   _kern_reserve_address_range   ServerMemoryAllocator.cpp
+	#   _kern_transfer_area            LinkSender.cpp
+	# No product stubs. -DL6_LINK_APP_KIT=ON retries that link.
+	option(L6_LINK_APP_KIT "Link L6 BMessage and BLooper tests" OFF)
+	if(L6_LINK_APP_KIT AND TARGET renku_app AND TARGET renku_interface
+		AND TARGET renku_locale AND TARGET renku_shared AND TARGET renku_icon
+		AND TARGET renku_agg)
 		set(L6_KIT_INCLUDES
 			${CMAKE_CURRENT_SOURCE_DIR}
 			${RENKU_SOURCE_DIR}/libs/include/flat
 			${RENKU_SOURCE_DIR}/kits/app
 			${RENKU_SOURCE_DIR}/kits/support)
+		set(L6_KIT_LIBS
+			-Wl,--start-group
+			renku_interface renku_app renku_storage renku_support
+			renku_locale renku_shared renku_icon renku_agg
+			-Wl,--end-group
+			renku icui18n icuuc icudata)
 		add_executable(l6_ipc_helper port/tests/ipc_helper.cpp)
 		target_include_directories(l6_ipc_helper PRIVATE ${L6_KIT_INCLUDES})
-		target_link_libraries(l6_ipc_helper PRIVATE renku_app renku)
+		target_link_libraries(l6_ipc_helper PRIVATE ${L6_KIT_LIBS})
 		target_compile_options(l6_ipc_helper PRIVATE -Wall -Wextra -Wno-multichar)
 
 		add_executable(l6_ipc_tests port/tests/IpcKitTest.cpp)
 		target_include_directories(l6_ipc_tests PRIVATE ${L6_KIT_INCLUDES})
 		target_compile_definitions(l6_ipc_tests PRIVATE
 			"L6_IPC_HELPER=\"$<TARGET_FILE:l6_ipc_helper>\"")
-		target_link_libraries(l6_ipc_tests PRIVATE renku_app renku GTest::gtest_main)
+		target_link_libraries(l6_ipc_tests PRIVATE ${L6_KIT_LIBS} GTest::gtest_main)
 		target_compile_options(l6_ipc_tests PRIVATE -Wall -Wextra -Wno-multichar)
 		gtest_discover_tests(l6_ipc_tests)
 
 		add_executable(l6_looper_tests port/tests/LooperTest.cpp)
 		target_include_directories(l6_looper_tests PRIVATE ${L6_KIT_INCLUDES})
-		target_link_libraries(l6_looper_tests PRIVATE renku_app renku GTest::gtest_main)
+		target_link_libraries(l6_looper_tests PRIVATE ${L6_KIT_LIBS} GTest::gtest_main)
 		target_compile_options(l6_looper_tests PRIVATE -Wall -Wextra -Wno-multichar)
 		gtest_discover_tests(l6_looper_tests)
 	endif()
