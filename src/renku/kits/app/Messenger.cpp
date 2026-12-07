@@ -12,6 +12,9 @@
 #include <new>
 #include <stdio.h>
 #include <strings.h>
+#include <unistd.h>
+
+#include "../../libs/librenku/port/Port.h"
 
 #include <Application.h>
 #include <AutoLocker.h>
@@ -254,16 +257,30 @@ BMessenger::operator=(const BMessenger& other)
 bool
 BMessenger::operator==(const BMessenger& other) const
 {
-	// Note: The fTeam fields are not compared.
-	return fPort == other.fPort && fHandlerToken == other.fHandlerToken;
+	// port_id is only unique inside one team.
+	return fTeam == other.fTeam && fPort == other.fPort
+		&& fHandlerToken == other.fHandlerToken;
 }
 
 
 bool
 BMessenger::IsValid() const
 {
+	if (fPort < 0)
+		return false;
+
+	const team_id self = ::getpid();
 	port_info info;
-	return fPort >= 0 && get_port_info(fPort, &info) == B_OK;
+	if (get_port_info(fPort, &info) == B_OK && info.team == self
+		&& (fTeam < 0 || fTeam == self || fTeam == B_CURRENT_TEAM
+			|| fTeam == info.team)) {
+		return true;
+	}
+	// Remote targets, including a find_port proxy whose info.team is the
+	// server pid: a cached connect, not get_port_info.
+	if (fTeam > 0 && fTeam != self)
+		return renku::ipc::ProbePort(fTeam, fPort);
+	return false;
 }
 
 
@@ -431,10 +448,12 @@ operator<(const BMessenger& _a, const BMessenger& _b)
 	BMessenger::Private b(const_cast<BMessenger&>(_b));
 
 	// significance:
-	// 1. fPort
-	// 2. fHandlerToken
-	// 3. fPreferredTarget
-	// fTeam is insignificant
+	// 1. fTeam (port ids collide across processes)
+	// 2. fPort
+	// 3. fHandlerToken
+	// 4. fPreferredTarget
+	if (a.Team() != b.Team())
+		return a.Team() < b.Team();
 	return (a.Port() < b.Port()
 			|| (a.Port() == b.Port()
 				&& (a.Token() < b.Token()

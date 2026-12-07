@@ -163,12 +163,14 @@ public:
 									port_id replyPort = -1,
 									int32 replyToken = -1,
 									bigtime_t timeout = -1,
-									team_id senderTeam = -1);
+									team_id senderTeam = -1,
+									team_id targetTeam = -1);
 			status_t			SendTo(port_id targetPort, int32 targetToken,
 									KMessage* reply,
 									bigtime_t deliveryTimeout = -1,
 									bigtime_t replyTimeout = -1,
-									team_id senderTeam = -1);
+									team_id senderTeam = -1,
+									team_id targetTeam = -1);
 			status_t			SendReply(KMessage* message,
 									port_id replyPort = -1,
 									int32 replyToken = -1,

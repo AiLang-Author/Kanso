@@ -17,12 +17,9 @@
 namespace BPrivate {
 
 
-// names
-#ifdef HAIKU_TARGET_PLATFORM_HAIKU
+// The real registrar port name. The libbe-test prefix was the non-Haiku
+// branch; Renku is the OS, not that test harness.
 const char* kRAppLooperPortName = "rAppLooperPort";
-#else
-const char* kRAppLooperPortName = "haiku-test:rAppLooperPort";
-#endif
 
 
 }	// namespace BPrivate

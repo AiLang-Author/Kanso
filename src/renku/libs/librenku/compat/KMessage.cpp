@@ -9,6 +9,9 @@
 #include <new>
 #include <stdlib.h>
 #include <string.h>
+#include <unistd.h>
+
+#include "port/Port.h"
 
 #include <ByteOrder.h>
 #include <OS.h>
@@ -477,35 +480,72 @@ KMessage::SetDeliveryInfo(int32 targetToken, port_id replyPort,
 
 #ifndef KMESSAGE_CONTAINER_ONLY
 
-// Port delivery is the upstream body (write_port / read_port_etc / create_port).
-// Those symbols belong to L6 and are not in this .so yet; -z defs forbids a
-// reference to them. Until that lane lands, delivery fails honestly.
+// Delivery uses renku::ipc::SendToPort. targetTeam < 0 means "this process"
+// when the port is local; a remote port needs the team (port ids are not
+// global). set_port_owner(other team) stays B_NOT_SUPPORTED and is ignored:
+// the reply port remains ours and the peer sends back with our team.
 
 status_t
 KMessage::SendTo(port_id targetPort, int32 targetToken, port_id replyPort,
-	int32 replyToken, bigtime_t timeout, team_id senderTeam)
+	int32 replyToken, bigtime_t timeout, team_id senderTeam, team_id targetTeam)
 {
-	(void)targetPort;
-	(void)targetToken;
-	(void)replyPort;
-	(void)replyToken;
-	(void)timeout;
-	(void)senderTeam;
-	return B_NOT_SUPPORTED;
+	if (senderTeam < 0)
+		senderTeam = ::getpid();
+
+	SetDeliveryInfo(targetToken, replyPort, replyToken, senderTeam);
+
+	uint32 flags = 0;
+	bigtime_t sendTimeout = 0;
+	if (timeout >= 0) {
+		flags = B_RELATIVE_TIMEOUT;
+		sendTimeout = timeout;
+	}
+	return renku::ipc::SendToPort(targetTeam, targetPort, 'KMSG', fBuffer,
+		static_cast<size_t>(ContentSize()), flags, sendTimeout, nullptr, 0);
 }
 
 
 status_t
 KMessage::SendTo(port_id targetPort, int32 targetToken, KMessage* reply,
-	bigtime_t deliveryTimeout, bigtime_t replyTimeout, team_id senderTeam)
+	bigtime_t deliveryTimeout, bigtime_t replyTimeout, team_id senderTeam,
+	team_id targetTeam)
 {
-	(void)targetPort;
-	(void)targetToken;
-	(void)reply;
-	(void)deliveryTimeout;
-	(void)replyTimeout;
-	(void)senderTeam;
-	return B_NOT_SUPPORTED;
+	if (targetTeam < 0) {
+		port_info portInfo;
+		status_t error = get_port_info(targetPort, &portInfo);
+		if (error != B_OK)
+			return error;
+		targetTeam = portInfo.team;
+	}
+
+	port_id replyPort = -1;
+	if (reply != nullptr) {
+		replyPort = create_port(1, "KMessage reply port");
+		if (replyPort < 0)
+			return replyPort;
+		// Other-team ownership is not supported. The peer replies via
+		// SendToPort(sender team, reply port).
+		if (targetTeam == ::getpid() || targetTeam == B_CURRENT_TEAM)
+			set_port_owner(replyPort, targetTeam);
+	}
+	struct PortDeleter {
+		PortDeleter(port_id port) : port(port) {}
+		~PortDeleter()
+		{
+			if (port >= 0)
+				delete_port(port);
+		}
+
+		port_id	port;
+	} replyPortDeleter(replyPort);
+
+	status_t error = SendTo(targetPort, targetToken, replyPort, 0,
+		deliveryTimeout, senderTeam, targetTeam);
+	if (error != B_OK)
+		return error;
+	if (reply != nullptr)
+		return reply->ReceiveFrom(replyPort, replyTimeout);
+	return B_OK;
 }
 
 
@@ -513,12 +553,10 @@ status_t
 KMessage::SendReply(KMessage* message, port_id replyPort, int32 replyToken,
 	bigtime_t timeout, team_id senderTeam)
 {
-	(void)message;
-	(void)replyPort;
-	(void)replyToken;
-	(void)timeout;
-	(void)senderTeam;
-	return B_NOT_SUPPORTED;
+	if (message == nullptr)
+		return B_BAD_VALUE;
+	return message->SendTo(ReplyPort(), ReplyToken(), replyPort, replyToken,
+		timeout, senderTeam, Sender());
 }
 
 
@@ -526,12 +564,10 @@ status_t
 KMessage::SendReply(KMessage* message, KMessage* reply,
 	bigtime_t deliveryTimeout, bigtime_t replyTimeout, team_id senderTeam)
 {
-	(void)message;
-	(void)reply;
-	(void)deliveryTimeout;
-	(void)replyTimeout;
-	(void)senderTeam;
-	return B_NOT_SUPPORTED;
+	if (message == nullptr)
+		return B_BAD_VALUE;
+	return message->SendTo(ReplyPort(), ReplyToken(), reply, deliveryTimeout,
+		replyTimeout, senderTeam, Sender());
 }
 
 
@@ -539,10 +575,40 @@ status_t
 KMessage::ReceiveFrom(port_id fromPort, bigtime_t timeout,
 	port_message_info* messageInfo)
 {
-	(void)fromPort;
-	(void)timeout;
-	(void)messageInfo;
-	return B_NOT_SUPPORTED;
+	port_message_info _messageInfo;
+	if (messageInfo == nullptr)
+		messageInfo = &_messageInfo;
+
+	uint32 flags = 0;
+	bigtime_t wait = 0;
+	if (timeout >= 0) {
+		flags = B_RELATIVE_TIMEOUT;
+		wait = timeout;
+	}
+	status_t error = _get_port_message_info_etc(fromPort, messageInfo,
+		sizeof(*messageInfo), flags, wait);
+	if (error != B_OK)
+		return error;
+
+	uint8* buffer = static_cast<uint8*>(MEMALIGN(kMessageBufferAlignment,
+		messageInfo->size > 0 ? messageInfo->size : 1));
+	if (buffer == nullptr)
+		return B_NO_MEMORY;
+
+	int32 what;
+	ssize_t realSize = read_port_etc(fromPort, &what, buffer, messageInfo->size,
+		B_RELATIVE_TIMEOUT, 0);
+	if (realSize < 0) {
+		free(buffer);
+		return realSize;
+	}
+	if (messageInfo->size != static_cast<size_t>(realSize)) {
+		free(buffer);
+		return B_ERROR;
+	}
+
+	return SetTo(buffer, messageInfo->size, 0,
+		KMESSAGE_OWNS_BUFFER | KMESSAGE_INIT_FROM_BUFFER);
 }
 
 

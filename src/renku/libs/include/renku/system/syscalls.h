@@ -30,19 +30,9 @@ extern status_t _kern_delete_area(area_id area);
 extern area_id  _kern_area_for(void* address);
 extern status_t _kern_get_area_info(area_id id, area_info* info);
 
-extern port_id  _kern_create_port(int32 capacity, const char* name);
-extern status_t _kern_close_port(port_id port);
-extern status_t _kern_delete_port(port_id port);
-extern ssize_t  _kern_writev_port_etc(port_id port, int32 code,
-                    const void* buffer, size_t bufferSize,
-                    uint32 flags, bigtime_t timeout);
-extern ssize_t  _kern_read_port_etc(port_id port, int32* code,
-                    void* buffer, size_t bufferSize,
-                    uint32 flags, bigtime_t timeout);
-extern ssize_t  _kern_port_buffer_size_etc(port_id port, uint32 flags,
-                    bigtime_t timeout);
-extern int32    _kern_port_count(port_id port);
-
+// No callers. Haiku's messaging service is replaced by renku_publish_port /
+// find_port (IPC_TRANSPORT.md section 4). Left declared until a caller shows
+// up to delete with them; nothing links these symbols.
 extern status_t _kern_register_messaging_service(sem_id lockSem,
                     sem_id counterSem);
 extern status_t _kern_unregister_messaging_service();

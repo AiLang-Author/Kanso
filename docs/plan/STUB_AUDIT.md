@@ -80,7 +80,7 @@ This is IPC-001, the critical path. Message bytes use an eventfd + epoll + a
 shared ring first, and io_uring later. A Unix socket is only for connection
 setup, discovery, and passing the ring's memfd (SCM_RIGHTS).
 - [x] `create_port` → `IdTable<Port>` + `eventfd` doorbell + epoll fd (`librenku/port/port.cpp`)
-- [ ] `find_port` → name lookup in the discovery registry (Unix socket namespace, not the data path)
+- [x] `find_port` → `\0renku/<uid>/service/<name>` (`renku_publish_port`). Returns the server's port id; another team installs a local proxy whose `get_port_info.team` is the peer pid (`librenku/port/port.cpp`). Unpublished names are `B_NAME_NOT_FOUND`.
 - [x] `read_port` → dequeue from the process-local queue
 - [x] `write_port` → enqueue + `eventfd` doorbell
 - [x] `close_port` → mark closed, wake waiters; readers drain, writers fail
@@ -153,13 +153,14 @@ POSIX equivalent.
 - [ ] `_kern_get_area_info` → read from area registry
 
 ### Port syscalls (8) → same `eventfd`+`epoll` layer as OS.h port stubs
-- [ ] `_kern_create_port` → delegates to port layer
-- [ ] `_kern_close_port` → delegates to port layer
-- [ ] `_kern_delete_port` → delegates to port layer
-- [ ] `_kern_writev_port_etc` → `writev` semantics into port ring buffer
-- [ ] `_kern_read_port_etc` → dequeue from port ring buffer
-- [ ] `_kern_port_buffer_size_etc` → peek with timeout
-- [ ] `_kern_port_count` → atomic read
+Declarations removed from `syscalls.h`. No remaining callers. The public port API in `librenku/port/port.cpp` is the implementation.
+- [x] `_kern_create_port` → declaration removed; `create_port`
+- [x] `_kern_close_port` → declaration removed; `close_port`
+- [x] `_kern_delete_port` → declaration removed; `delete_port`
+- [x] `_kern_writev_port_etc` → declaration removed; no callers (`write_port_etc` is the single-buffer path)
+- [x] `_kern_read_port_etc` → declaration removed; `read_port_etc`
+- [x] `_kern_port_buffer_size_etc` → declaration removed; `port_buffer_size_etc`
+- [x] `_kern_port_count` → declaration removed; `port_count`
 
 ### Messaging service (2) → Unix socket listener
 - [ ] `_kern_register_messaging_service` → bind a well-known Unix socket + register with daemon

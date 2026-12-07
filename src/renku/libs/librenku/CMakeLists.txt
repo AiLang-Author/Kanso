@@ -41,6 +41,8 @@ if(RENKU_BUILD_TESTS AND TARGET GTest::gtest_main)
 	# The add-on is its own MODULE. The libbe hook test needs renku_app and
 	# stays out until that link succeeds (see image/tests/libbe/).
 	list(FILTER LIBRENKU_TESTS EXCLUDE REGEX "/tests/(libbe|addon)/")
+	# These link renku_app (or have their own main). They are not librenku sources.
+	list(FILTER LIBRENKU_TESTS EXCLUDE REGEX "/port/tests/(IpcKitTest|ipc_helper|LooperTest)\\.cpp$")
 	add_executable(librenku_tests ${LIBRENKU_TESTS})
 	target_include_directories(librenku_tests PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
 	target_link_libraries(librenku_tests PRIVATE renku GTest::gtest_main)
@@ -61,4 +63,30 @@ if(RENKU_BUILD_TESTS AND TARGET GTest::gtest_main)
 	file(GENERATE OUTPUT ${CMAKE_CURRENT_BINARY_DIR}/l4_test_addon_path.h
 		CONTENT "#define L4_TEST_ADDON \"$<TARGET_FILE:l4_test_addon>\"\n")
 	target_include_directories(librenku_tests PRIVATE ${CMAKE_CURRENT_BINARY_DIR})
+
+	if(TARGET renku_app)
+		set(L6_KIT_INCLUDES
+			${CMAKE_CURRENT_SOURCE_DIR}
+			${RENKU_SOURCE_DIR}/libs/include/flat
+			${RENKU_SOURCE_DIR}/kits/app
+			${RENKU_SOURCE_DIR}/kits/support)
+		add_executable(l6_ipc_helper port/tests/ipc_helper.cpp)
+		target_include_directories(l6_ipc_helper PRIVATE ${L6_KIT_INCLUDES})
+		target_link_libraries(l6_ipc_helper PRIVATE renku_app renku)
+		target_compile_options(l6_ipc_helper PRIVATE -Wall -Wextra -Wno-multichar)
+
+		add_executable(l6_ipc_tests port/tests/IpcKitTest.cpp)
+		target_include_directories(l6_ipc_tests PRIVATE ${L6_KIT_INCLUDES})
+		target_compile_definitions(l6_ipc_tests PRIVATE
+			"L6_IPC_HELPER=\"$<TARGET_FILE:l6_ipc_helper>\"")
+		target_link_libraries(l6_ipc_tests PRIVATE renku_app renku GTest::gtest_main)
+		target_compile_options(l6_ipc_tests PRIVATE -Wall -Wextra -Wno-multichar)
+		gtest_discover_tests(l6_ipc_tests)
+
+		add_executable(l6_looper_tests port/tests/LooperTest.cpp)
+		target_include_directories(l6_looper_tests PRIVATE ${L6_KIT_INCLUDES})
+		target_link_libraries(l6_looper_tests PRIVATE renku_app renku GTest::gtest_main)
+		target_compile_options(l6_looper_tests PRIVATE -Wall -Wextra -Wno-multichar)
+		gtest_discover_tests(l6_looper_tests)
+	endif()
 endif()

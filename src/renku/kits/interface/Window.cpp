@@ -16,6 +16,7 @@
 #include <math.h>
 #include <stdio.h>
 #include <stdlib.h>
+#include <string.h>
 
 #include <Application.h>
 #include <AppMisc.h>
@@ -2965,14 +2966,7 @@ BWindow::_SetName(const char* title)
 
 	char threadName[B_OS_NAME_LENGTH];
 	strcpy(threadName, "w>");
-#ifdef __HAIKU__
 	strlcat(threadName, title, B_OS_NAME_LENGTH);
-#else
-	int32 length = strlen(title);
-	length = min_c(length, B_OS_NAME_LENGTH - 3);
-	memcpy(threadName + 2, title, length);
-	threadName[length + 2] = '\0';
-#endif
 
 	// change the handler's name
 	SetName(threadName);

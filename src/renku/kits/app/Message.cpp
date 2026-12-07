@@ -32,9 +32,31 @@
 
 #include <assert.h>
 #include <ctype.h>
+#include <fcntl.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <unistd.h>
+
+#include <sys/mman.h>
+#include <sys/syscall.h>
+
+// linux/fcntl.h redefines flock against glibc's fcntl.h. The seal
+// commands are the stable uapi numbers.
+#ifndef F_ADD_SEALS
+#define F_ADD_SEALS 1033
+#endif
+#ifndef F_SEAL_SHRINK
+#define F_SEAL_SHRINK 0x0002
+#endif
+#ifndef F_SEAL_GROW
+#define F_SEAL_GROW 0x0004
+#endif
+#ifndef F_SEAL_WRITE
+#define F_SEAL_WRITE 0x0008
+#endif
+
+#include "../../libs/librenku/port/Port.h"
 
 #include "tracing_config.h"
 	// kernel tracing configuration
@@ -68,15 +90,60 @@ const char* B_PROPERTY_NAME_ENTRY = "name";
 
 static const char* kMessageDataAreaName = "BMessage data";
 
+#ifndef MFD_CLOEXEC
+#define MFD_CLOEXEC 0x0001U
+#endif
+#ifndef MFD_ALLOW_SEALING
+#define MFD_ALLOW_SEALING 0x0002U
+#endif
+
 
 static status_t handle_reply(port_id replyPort, int32* pCode,
 	bigtime_t timeout, BMessage* reply);
 
 
-extern "C" {
-	// private os function to set the owning team of an area
-	status_t _kern_transfer_area(area_id area, void** _address,
-		uint32 addressSpec, team_id target);
+// Large messages travel as a sealed memfd (IPC_TRANSPORT.md section 3).
+// The bytes are the flattened message, header already patched.
+static status_t
+SendFlattened(team_id portOwner, port_id port, const void* buffer, size_t size,
+	bool memfdPayload, bigtime_t timeout)
+{
+	if (!memfdPayload) {
+		return renku::ipc::SendToPort(portOwner, port, kPortMessageCode,
+			buffer, size, B_RELATIVE_TIMEOUT, timeout, NULL, 0);
+	}
+
+	int fd = static_cast<int>(syscall(SYS_memfd_create, "BMessage",
+		MFD_CLOEXEC | MFD_ALLOW_SEALING));
+	if (fd < 0)
+		return B_FROM_POSIX_ERROR(errno);
+
+	if (ftruncate(fd, static_cast<off_t>(size)) != 0) {
+		status_t status = B_FROM_POSIX_ERROR(errno);
+		close(fd);
+		return status;
+	}
+	if (size > 0) {
+		void* mapped = mmap(NULL, size, PROT_READ | PROT_WRITE, MAP_SHARED, fd, 0);
+		if (mapped == MAP_FAILED) {
+			status_t status = B_FROM_POSIX_ERROR(errno);
+			close(fd);
+			return status;
+		}
+		memcpy(mapped, buffer, size);
+		munmap(mapped, size);
+	}
+	if (fcntl(fd, F_ADD_SEALS,
+			F_SEAL_SHRINK | F_SEAL_GROW | F_SEAL_WRITE) != 0) {
+		status_t status = B_FROM_POSIX_ERROR(errno);
+		close(fd);
+		return status;
+	}
+	status_t status = renku::ipc::SendToPort(portOwner, port, kPortMessageCode,
+		NULL, 0, B_RELATIVE_TIMEOUT | renku::ipc::kSendMemfdPayload, timeout,
+		&fd, 1);
+	close(fd);
+	return status;
 }
 
 
@@ -2198,40 +2265,7 @@ BMessage::_SendMessage(port_id port, team_id portOwner, int32 token,
 		if (result != B_OK)
 			return result;
 
-		return toMessage.SendTo(port, token);
-	} else if (fHeader->data_size > B_PAGE_SIZE * 10) {
-		// ToDo: bind the above size to the max port message size
-		// use message passing by area for such a large message
-		result = _FlattenToArea(&header);
-		if (result != B_OK)
-			return result;
-
-		buffer = (char*)header;
-		size = sizeof(message_header);
-
-		if (header->message_area >= 0) {
-			team_id target = portOwner;
-			if (target < 0) {
-				port_info info;
-				result = get_port_info(port, &info);
-				if (result != B_OK) {
-					free(header);
-					return result;
-				}
-				target = info.team;
-			}
-
-			void* address = NULL;
-			area_id transfered = _kern_transfer_area(header->message_area,
-				&address, B_ANY_ADDRESS, target);
-			if (transfered < 0) {
-				delete_area(header->message_area);
-				free(header);
-				return transfered;
-			}
-
-			header->message_area = transfered;
-		}
+		return toMessage.SendTo(port, token, -1, -1, timeout, -1, portOwner);
 #endif
 	} else {
 		size = FlattenedSize();
@@ -2278,9 +2312,10 @@ BMessage::_SendMessage(port_id port, team_id portOwner, int32 token,
 			"message: '%c%c%c%c'", portOwner, port, token,
 			char(what >> 24), char(what >> 16), char(what >> 8), (char)what);
 
+		bool large = fHeader->data_size > B_PAGE_SIZE * 10;
 		do {
-			result = write_port_etc(port, kPortMessageCode, (void*)buffer,
-				size, B_RELATIVE_TIMEOUT, timeout);
+			result = SendFlattened(portOwner, port, buffer,
+				static_cast<size_t>(size), large, timeout);
 		} while (result == B_INTERRUPTED);
 	}
 
@@ -2355,7 +2390,11 @@ BMessage::_SendMessage(port_id port, team_id portOwner, int32 token,
 		team = portInfo.team;
 	}
 
-	result = set_port_owner(replyPort, portOwner);
+	// Ownership stays with this team. A remote target replies through
+	// SendToPort(reply_team, reply_port); set_port_owner(other team) is
+	// B_NOT_SUPPORTED.
+	if (portOwner < 0 || portOwner == team)
+		result = set_port_owner(replyPort, portOwner < 0 ? team : portOwner);
 	if (result != B_OK)
 		goto error;
 
@@ -2401,7 +2440,7 @@ BMessage::_SendMessage(port_id port, team_id portOwner, int32 token,
 			B_PREFERRED_TOKEN);
 		// TODO: replying could also use a BDirectMessageTarget like mechanism
 		// for local targets
-		result = _SendMessage(port, -1, token, sendTimeout, true,
+		result = _SendMessage(port, portOwner, token, sendTimeout, true,
 			replyTarget);
 	}
 

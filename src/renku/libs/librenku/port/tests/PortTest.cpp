@@ -4,15 +4,22 @@
 #include <OS.h>
 
 #include <sys/epoll.h>
+#include <sys/wait.h>
+#include <unistd.h>
 
 #include <atomic>
 #include <chrono>
 #include <cstdint>
+#include <cstdio>
 #include <cstring>
 #include <pthread.h>
 #include <signal.h>
 #include <thread>
 #include <vector>
+
+namespace BPrivate {
+port_id get_launch_daemon_port();
+}
 
 #include <gtest/gtest.h>
 
@@ -459,4 +466,83 @@ TEST(L6_Port, EightWritersOneReader)
 		EXPECT_EQ(got[writer], kEach);
 	EXPECT_EQ(port_count(port), 0);
 	ASSERT_EQ(delete_port(port), B_OK);
+}
+
+TEST(L6_Port, SendToPortLocal)
+{
+	port_id port = create_port(4, "local-send");
+	ASSERT_GT(port, 0);
+	const char payload[] = "hi";
+	ASSERT_EQ(renku::ipc::SendToPort(::getpid(), port, 9, payload, 2, 0, 0,
+		nullptr, 0), B_OK);
+	ASSERT_EQ(renku::ipc::SendToPort(B_CURRENT_TEAM, port, 10, payload, 2, 0, 0,
+		nullptr, 0), B_OK);
+	ASSERT_EQ(renku::ipc::SendToPort(-1, port, 11, payload, 2, 0, 0,
+		nullptr, 0), B_OK);
+
+	for (int32 codeWant = 9; codeWant <= 11; codeWant++) {
+		int32 code = -1;
+		char buf[2] = {};
+		ASSERT_EQ(read_port(port, &code, buf, sizeof(buf)), 2);
+		EXPECT_EQ(code, codeWant);
+		EXPECT_EQ(buf[0], 'h');
+	}
+
+	for (int n = 0; n < 4; n++) {
+		ASSERT_EQ(renku::ipc::SendToPort(::getpid(), port, 1, payload, 2, 0, 0,
+			nullptr, 0), B_OK);
+	}
+	EXPECT_EQ(renku::ipc::SendToPort(::getpid(), port, 2, payload, 2,
+		B_RELATIVE_TIMEOUT, 0, nullptr, 0), B_WOULD_BLOCK);
+	ASSERT_EQ(delete_port(port), B_OK);
+	EXPECT_EQ(renku::ipc::SendToPort(::getpid(), port, 1, nullptr, 0, 0, 0,
+		nullptr, 0), B_BAD_PORT_ID);
+}
+
+TEST(L6_Port, PublishAndFindLocal)
+{
+	port_id port = create_port(1, "pub");
+	ASSERT_GT(port, 0);
+	char name[64];
+	std::snprintf(name, sizeof(name), "l6-local-%d", static_cast<int>(::getpid()));
+
+	EXPECT_EQ(find_port("no-such-renku-service"), B_NAME_NOT_FOUND);
+	EXPECT_EQ(renku_publish_port(port, nullptr), B_BAD_VALUE);
+	EXPECT_EQ(renku_publish_port(port, "a/b"), B_BAD_VALUE);
+	ASSERT_EQ(renku_publish_port(port, name), B_OK);
+	EXPECT_EQ(renku_publish_port(port, name), B_NAME_IN_USE);
+	EXPECT_EQ(renku_publish_port(port, "l6-other-name"), B_BUSY);
+
+	EXPECT_EQ(find_port(name), port);
+	port_info info;
+	ASSERT_EQ(_get_port_info(port, &info, sizeof(info)), B_OK);
+	EXPECT_EQ(info.team, ::getpid());
+	ASSERT_EQ(delete_port(port), B_OK);
+	EXPECT_EQ(find_port(name), B_NAME_NOT_FOUND);
+
+	port = create_port(1, "launch");
+	ASSERT_GT(port, 0);
+	ASSERT_EQ(renku_publish_port(port, "system:launch_daemon"), B_OK);
+	// Owning the name: same rule as libroot launch.cpp, return -1 and do
+	// not cache it. A later miss stays B_NAME_NOT_FOUND.
+	EXPECT_EQ(BPrivate::get_launch_daemon_port(), -1);
+	EXPECT_EQ(find_port("system:launch_daemon"), port);
+	ASSERT_EQ(delete_port(port), B_OK);
+	EXPECT_EQ(find_port("system:launch_daemon"), B_NAME_NOT_FOUND);
+	EXPECT_EQ(BPrivate::get_launch_daemon_port(), B_NAME_NOT_FOUND);
+}
+
+TEST(L6_Port, DeadTeamIsBadPort)
+{
+	pid_t pid = ::fork();
+	ASSERT_GE(pid, 0);
+	if (pid == 0) {
+		::execl("/bin/true", "true", nullptr);
+		_exit(127);
+	}
+	int status = 0;
+	ASSERT_EQ(::waitpid(pid, &status, 0), pid);
+	ASSERT_TRUE(WIFEXITED(status));
+	EXPECT_EQ(renku::ipc::SendToPort(pid, 1, 1, nullptr, 0, 0, 0, nullptr, 0),
+		B_BAD_PORT_ID);
 }
