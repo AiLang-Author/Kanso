@@ -65,6 +65,9 @@ if(RENKU_BUILD_KITS)
     add_subdirectory(src/renku/servers/registrar)
     add_subdirectory(src/renku/servers/input_server)
 
+    # Tracker kit before the Tracker and Deskbar archives that link it.
+    add_subdirectory(src/renku/kits/tracker)
+
     # --- Apps ---
     add_subdirectory(src/renku/apps/Tracker)
     add_subdirectory(src/renku/apps/Deskbar)
@@ -95,5 +98,8 @@ if(RENKU_BUILD_TESTS)
     add_subdirectory(src/renku/libs/tests)
     if(TARGET renku_terminal)
         add_subdirectory(src/renku/apps/Terminal/tests)
+    endif()
+    if(TARGET renku_tracker)
+        add_subdirectory(src/renku/kits/tracker/tests)
     endif()
 endif()

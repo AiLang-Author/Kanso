@@ -30,7 +30,7 @@ registry with the pthread_t, gate and exit status.
 - [x] `spawn_thread` → `pthread_create` with a trampoline that blocks on the futex gate
 - [x] `kill_thread` → `tgkill(getpid(), tid, SIGKILL)` kills the whole process on Linux; use a cancel request plus `pthread_cancel` instead, and document the difference
 - [x] `resume_thread` → futex wake on the gate (first resume); later resumes wake a suspend
-- [x] `suspend_thread` → cooperative futex wait at safe points. There is no safe per-thread SIGSTOP; audit callers (TX-008)
+- [x] `suspend_thread` → cooperative futex wait at safe points. There is no safe per-thread SIGSTOP; audit callers (TX-008). Tracker `TaskLoop` and `StatusWindow` no longer call it: those two sites wait on a cooperative pause (`RenkuInterruptableSleep` / `RenkuCooperativePause`). The symbol stays L2's.
 - [x] `rename_thread` → `pthread_setname_np` (15-char limit)
 - [x] `set_thread_priority` → `setpriority(PRIO_PROCESS, tid, nice)` from a Haiku priority → nice table; `SCHED_FIFO` only for real-time priorities
 - [x] `exit_thread` → `pthread_exit` (stores status in the registry)
@@ -378,7 +378,7 @@ not this file, is the authoritative work list for link-time stubs.
 
 ## libshared
 
-45 of 48 `.cpp` files compile into `renku_shared`. No new stub bodies.
+46 of 48 `.cpp` files compile into `renku_shared`. No new stub bodies.
 
 - [ ] `_get_key_map` (`input_globals.h`) → Keymap.cpp. Declared only. No body.
 
@@ -386,7 +386,6 @@ not this file, is the authoritative work list for link-time stubs.
 
 Not compiled. Each one needs a subsystem that is not ported. The subsystem was not stubbed.
 
-- `kits/shared/_deferred/QueryFile.cpp` — includes `tracker/MimeTypes.h` and `tracker/Utilities.h`. The tracker kit is not on main.
 - `kits/shared/_deferred/ExpressionParser.cpp` — calls the MAPM library (`src/libs/mapm`, dozens of C files). MAPM is not ported.
 - `kits/shared/_deferred/RWLockManager.cpp` — writes `get_user_thread()->wait_status`. That is Haiku's libroot thread-block path (`private/libroot/user_thread.h`), not a one-line shim.
 

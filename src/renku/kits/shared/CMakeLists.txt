@@ -6,6 +6,7 @@ target_include_directories(renku_shared PRIVATE
 	${CMAKE_CURRENT_SOURCE_DIR}
 	${RENKU_SOURCE_DIR}/kits/support
 	${RENKU_SOURCE_DIR}/kits/app
+	${RENKU_SOURCE_DIR}/kits
 )
 renku_configure_kit(renku_shared)
 # Link the kits whose headers this code uses, once those targets exist.

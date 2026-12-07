@@ -289,6 +289,8 @@ typedef struct {
 } system_info;
 
 extern status_t		get_system_info(system_info* info);
+extern status_t		get_cpu_info(uint32 firstCPU, uint32 cpuCount,
+						cpu_info* info);
 
 /* Semaphore flags (needed by code that references them) */
 enum {

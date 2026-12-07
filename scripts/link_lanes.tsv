@@ -6,7 +6,7 @@ B0	^(BPrivate::KMessage|BPrivate::KMessageField|BIconUtils::|BPrivate::Storage::
 B0	^hsl_color::
 B0	^RWLocker::
 L1	^(system_time|system_time_nsecs|real_time_clock|real_time_clock_usecs|set_real_time_clock|snooze|snooze_etc|snooze_until|set_alarm|get_system_info|get_cpu_info|get_cpuid|debugger|disable_debugger|debug_printf|__init_once|__libc_argc|__libc_argv|__gUmask|__get_safemode_boolean|estimate_max_scheduling_latency|suggest_thread_priority|__swap_float|__swap_double|get_stack_frame)$
-L2	^(spawn_thread|resume_thread|suspend_thread|wait_for_thread|exit_thread|kill_thread|rename_thread|set_thread_priority|find_thread|_get_thread_info|_get_next_thread_info|send_data|receive_data|has_data|kill_team|_get_team_info|_get_next_team_info|load_image|wait_for_team|send_signal)$
+L2	^(spawn_thread|resume_thread|suspend_thread|wait_for_thread|exit_thread|kill_thread|rename_thread|set_thread_priority|find_thread|_get_thread_info|_get_next_thread_info|send_data|receive_data|has_data|kill_team|_get_team_info|_get_next_team_info|load_image|_kern_load_image|__flatten_process_args|wait_for_team|send_signal)$
 L3	^(create_sem|delete_sem|acquire_sem|acquire_sem_etc|release_sem|release_sem_etc|get_sem_count|_get_sem_info|_get_next_sem_info)$
 L3	^(__mutex_|__recursive_lock_|__rw_lock_)
 L4	^(load_add_on|unload_add_on|get_image_symbol|get_nth_image_symbol|_get_image_info|_get_next_image_info|find_directory|find_path|find_path_etc|find_path_for_path|find_path_for_path_etc|find_paths|find_paths_etc)$
