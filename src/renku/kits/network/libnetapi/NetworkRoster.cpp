@@ -14,6 +14,7 @@
 
 #include <NetServer.h>
 
+#include "linux/NetServerClient.h"
 #include "linux/Netlink.h"
 
 #include <vector>
@@ -100,10 +101,9 @@ BNetworkRoster::RemoveInterface(const BNetworkInterface& interface)
 int32
 BNetworkRoster::CountPersistentNetworks() const
 {
-	BMessenger networkServer(kNetServerSignature);
 	BMessage message(kMsgCountPersistentNetworks);
 	BMessage reply;
-	if (networkServer.SendMessage(&message, &reply) != B_OK)
+	if (renku::SendToNetServer(message, &reply) != B_OK)
 		return 0;
 
 	int32 count = 0;
@@ -118,12 +118,11 @@ status_t
 BNetworkRoster::GetNextPersistentNetwork(uint32* cookie,
 	wireless_network& network) const
 {
-	BMessenger networkServer(kNetServerSignature);
 	BMessage message(kMsgGetPersistentNetwork);
 	message.AddInt32("index", (int32)*cookie);
 
 	BMessage reply;
-	status_t result = networkServer.SendMessage(&message, &reply);
+	status_t result = renku::SendToNetServer(message, &reply);
 	if (result != B_OK)
 		return result;
 
@@ -199,9 +198,8 @@ BNetworkRoster::AddPersistentNetwork(const wireless_network& network)
 	if (status != B_OK)
 		return status;
 
-	BMessenger networkServer(kNetServerSignature);
 	BMessage reply;
-	status = networkServer.SendMessage(&message, &reply);
+	status = renku::SendToNetServer(message, &reply);
 	if (status == B_OK)
 		reply.FindInt32("status", &status);
 
@@ -217,9 +215,8 @@ BNetworkRoster::RemovePersistentNetwork(const char* name)
 	if (status != B_OK)
 		return status;
 
-	BMessenger networkServer(kNetServerSignature);
 	BMessage reply;
-	status = networkServer.SendMessage(&message, &reply);
+	status = renku::SendToNetServer(message, &reply);
 	if (status == B_OK)
 		reply.FindInt32("status", &status);
 

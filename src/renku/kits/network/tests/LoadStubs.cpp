@@ -3,8 +3,11 @@
    library does not link. Nothing here implements those kits. */
 
 #include <errno.h>
+#include <fcntl.h>
 #include <pthread.h>
 #include <time.h>
+#include <unistd.h>
+#include <sys/stat.h>
 #include <sys/types.h>
 
 #include <OS.h>
@@ -491,3 +494,66 @@ asm(
 	"_ZTIN8BPrivate11BMenuWindowE:\n"
 	".zero 16\n"
 );
+
+/* BFile talks to the storage kit's _kern_* file calls. librenku owns the
+   real table. These tests only read and write a settings file, so the
+   descriptors are plain POSIX fds. */
+extern "C" int
+_kern_open(int fd, const char* path, int openMode, int perms)
+{
+	int result = (fd == AT_FDCWD || path == NULL || path[0] == '/')
+		? open(path, openMode, perms)
+		: openat(fd, path, openMode, perms);
+	if (result < 0)
+		return -errno;
+	return result;
+}
+
+extern "C" status_t
+_kern_close(int fd)
+{
+	if (close(fd) != 0)
+		return -errno;
+	return B_OK;
+}
+
+extern "C" ssize_t
+_kern_read(int fd, off_t pos, void* buffer, size_t bufferSize)
+{
+	ssize_t result = pos < 0
+		? read(fd, buffer, bufferSize)
+		: pread(fd, buffer, bufferSize, pos);
+	if (result < 0)
+		return -errno;
+	return result;
+}
+
+extern "C" ssize_t
+_kern_write(int fd, off_t pos, const void* buffer, size_t bufferSize)
+{
+	ssize_t result = pos < 0
+		? write(fd, buffer, bufferSize)
+		: pwrite(fd, buffer, bufferSize, pos);
+	if (result < 0)
+		return -errno;
+	return result;
+}
+
+extern "C" status_t
+_kern_read_stat(int fd, const char* path, bool traverseLink, struct stat* st,
+	size_t statSize)
+{
+	if (st == NULL || statSize < sizeof(struct stat))
+		return B_BAD_VALUE;
+	int flags = traverseLink ? 0 : AT_SYMLINK_NOFOLLOW;
+	int result;
+	if (path == NULL || path[0] == '\0')
+		result = fstat(fd, st);
+	else if (fd == AT_FDCWD || path[0] == '/')
+		result = fstatat(AT_FDCWD, path, st, flags);
+	else
+		result = fstatat(fd, path, st, flags);
+	if (result != 0)
+		return -errno;
+	return B_OK;
+}

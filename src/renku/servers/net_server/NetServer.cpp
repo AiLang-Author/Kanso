@@ -1,0 +1,775 @@
+#include "RenkuNetServer.h"
+
+#include <errno.h>
+#include <stdio.h>
+#include <string.h>
+#include <unistd.h>
+
+#include <vector>
+
+#include <arpa/inet.h>
+#include <net/if.h>
+#include <netinet/in.h>
+#include <sys/socket.h>
+#include <sys/stat.h>
+#include <sys/un.h>
+
+#include <NetServer.h>
+#include <NetworkDevice.h>
+#include <NetworkInterface.h>
+#include <NetworkNotifications.h>
+#include <NetworkRoster.h>
+
+#include "AutoconfigLooper.h"
+#include "linux/Netlink.h"
+#include "linux/ServiceAddress.h"
+
+
+using namespace BNetworkKit;
+
+
+static const char*
+Leaf(const char* name, char* buffer, size_t length)
+{
+	if (name == NULL || name[0] == '\0' || buffer == NULL || length == 0)
+		return NULL;
+	const char* slash = strrchr(name, '/');
+	const char* leaf = (slash != NULL) ? slash + 1 : name;
+	if (leaf[0] == '\0')
+		return NULL;
+	snprintf(buffer, length, "%s", leaf);
+	return buffer;
+}
+
+
+static status_t
+ResolvPath(std::string& path)
+{
+	const char* root = getenv("RENKU_SETTINGS_DIRECTORY");
+	if (root == NULL || root[0] == '\0')
+		root = "/etc/renku";
+	path.assign(root);
+	if (path.empty() || path[path.size() - 1] != '/')
+		path += '/';
+	path += "network/resolv.conf";
+	return B_OK;
+}
+
+
+static status_t
+AddOneAddress(BNetworkInterface& interface,
+	const BNetworkInterfaceAddressSettings& settings)
+{
+	if (settings.Address().IsEmpty())
+		return B_OK;
+	if (interface.FindAddress(settings.Address()) >= 0)
+		return B_OK;
+
+	BNetworkInterfaceAddress address;
+	address.SetAddress(settings.Address());
+	if (!settings.Mask().IsEmpty())
+		address.SetMask(settings.Mask());
+	if (!settings.Broadcast().IsEmpty())
+		address.SetBroadcast(settings.Broadcast());
+	else if (!settings.Peer().IsEmpty())
+		address.SetDestination(settings.Peer());
+
+	status_t status = interface.AddAddress(address);
+	if (status == B_FILE_EXISTS)
+		return B_OK;
+	return status;
+}
+
+
+NetServer::NetServer()
+	:
+	fListen(-1),
+	fStopAccept(false),
+	fMonitoring(false)
+{
+}
+
+
+NetServer::~NetServer()
+{
+	StopService();
+	if (fMonitoring) {
+		renku::SetNetworkEventSink(NULL);
+		fMonitoring = false;
+	}
+	StopAllDhcp();
+}
+
+
+bool
+NetServer::ConfigureAllowed() const
+{
+	const char* allow = getenv("RENKU_NET_SERVER_CONFIGURE");
+	if (allow != NULL && allow[0] == '1' && allow[1] == '\0')
+		return true;
+
+	struct stat selfNs;
+	struct stat initNs;
+	if (stat("/proc/self/ns/net", &selfNs) != 0
+		|| stat("/proc/1/ns/net", &initNs) != 0) {
+		return false;
+	}
+	return selfNs.st_ino != initNs.st_ino;
+}
+
+
+status_t
+NetServer::StartService()
+{
+	if (fAcceptThread.joinable())
+		return B_OK;
+
+	int fd = ::socket(AF_UNIX, SOCK_SEQPACKET | SOCK_CLOEXEC, 0);
+	if (fd < 0)
+		return B_FROM_POSIX_ERROR(errno);
+
+	struct sockaddr_un address;
+	socklen_t length = renku_net_server_address(&address, getuid());
+	if (length == 0) {
+		close(fd);
+		return B_NAME_TOO_LONG;
+	}
+	if (bind(fd, (struct sockaddr*)&address, length) != 0) {
+		int error = errno;
+		close(fd);
+		return B_FROM_POSIX_ERROR(error);
+	}
+	if (listen(fd, 4) != 0) {
+		int error = errno;
+		close(fd);
+		return B_FROM_POSIX_ERROR(error);
+	}
+
+	fStopAccept = false;
+	fListen = fd;
+	fAcceptThread = std::thread(&NetServer::AcceptLoop, this);
+	return B_OK;
+}
+
+
+void
+NetServer::StopService()
+{
+	fStopAccept = true;
+	if (fListen >= 0) {
+		shutdown(fListen, SHUT_RDWR);
+		close(fListen);
+		fListen = -1;
+	}
+	if (fAcceptThread.joinable())
+		fAcceptThread.join();
+}
+
+
+void
+NetServer::AcceptLoop()
+{
+	while (!fStopAccept) {
+		int client = accept4(fListen, NULL, NULL, SOCK_CLOEXEC);
+		if (client < 0) {
+			if (errno == EINTR)
+				continue;
+			break;
+		}
+
+		std::vector<char> incoming(256 * 1024);
+		ssize_t got = recv(client, &incoming[0], incoming.size(), 0);
+		if (got > 0) {
+			BMessage message;
+			if (message.Unflatten(&incoming[0], (size_t)got) == B_OK) {
+				BMessage reply(B_REPLY);
+				Handle(message, &reply);
+				ssize_t flatSize = reply.FlattenedSize();
+				if (flatSize > 0) {
+					std::vector<char> outgoing((size_t)flatSize);
+					if (reply.Flatten(&outgoing[0], flatSize) == B_OK) {
+						send(client, &outgoing[0], outgoing.size(),
+							MSG_NOSIGNAL);
+					}
+				}
+			}
+		}
+		close(client);
+	}
+}
+
+
+status_t
+NetServer::Run()
+{
+	if (!ConfigureAllowed())
+		return B_NOT_ALLOWED;
+
+	status_t status = StartService();
+	if (status != B_OK)
+		return status;
+
+	renku::SetNetworkEventSink(this);
+	fMonitoring = true;
+
+	EnsureLoopback();
+
+	std::vector<renku::LinkSnapshot> links;
+	if (renku::ListLinks(links) == B_OK) {
+		for (size_t i = 0; i < links.size(); i++)
+			Consider(links[i].name);
+	}
+	return B_OK;
+}
+
+
+void
+NetServer::Deliver(const BMessage& event)
+{
+	int32 opcode = 0;
+	if (event.FindInt32("opcode", &opcode) != B_OK)
+		return;
+
+	const char* name = NULL;
+	if (event.FindString("device", &name) != B_OK)
+		event.FindString("interface", &name);
+	if (name == NULL || name[0] == '\0')
+		return;
+
+	char leaf[IF_NAMESIZE];
+	if (Leaf(name, leaf, sizeof(leaf)) == NULL)
+		return;
+
+	if (opcode == B_NETWORK_INTERFACE_REMOVED) {
+		StopDhcp(leaf);
+		return;
+	}
+	if (opcode == B_NETWORK_INTERFACE_ADDED
+		|| opcode == B_NETWORK_INTERFACE_CHANGED
+		|| opcode == B_NETWORK_DEVICE_LINK_CHANGED) {
+		Consider(leaf);
+	}
+}
+
+
+void
+NetServer::EnsureLoopback()
+{
+	BNetworkRoster::Default().AddInterface("lo");
+	BNetworkInterface loopback("lo");
+	if (!loopback.Exists())
+		return;
+
+	BNetworkAddress v4;
+	/* The string resolver uses AI_ADDRCONFIG and fails while nothing
+	   in the namespace has an IPv4 address yet. */
+	v4.SetTo(inet_addr("127.0.0.1"));
+	BNetworkAddress mask4;
+	mask4.SetToMask(AF_INET, 8);
+	BNetworkInterfaceAddressSettings ipv4;
+	ipv4.SetFamily(AF_INET);
+	ipv4.SetAutoConfigure(false);
+	ipv4.Address() = v4;
+	ipv4.Mask() = mask4;
+	AddOneAddress(loopback, ipv4);
+
+	BNetworkAddress v6;
+	v6.SetTo(in6addr_loopback);
+	BNetworkAddress mask6;
+	mask6.SetToMask(AF_INET6, 128);
+	BNetworkInterfaceAddressSettings ipv6;
+	ipv6.SetFamily(AF_INET6);
+	ipv6.SetAutoConfigure(false);
+	ipv6.Address() = v6;
+	ipv6.Mask() = mask6;
+	AddOneAddress(loopback, ipv6);
+}
+
+
+void
+NetServer::StartDhcp(const char* device)
+{
+	if (device == NULL || device[0] == '\0')
+		return;
+	AutoconfigLooper* looper = NULL;
+	{
+		std::lock_guard<std::recursive_mutex> guard(fLock);
+		if (fLoopers.find(device) != fLoopers.end())
+			return;
+		looper = new AutoconfigLooper(this, device);
+		fLoopers[device] = looper;
+	}
+	looper->LinkUp();
+}
+
+
+void
+NetServer::StopDhcp(const char* device)
+{
+	AutoconfigLooper* looper = NULL;
+	{
+		std::lock_guard<std::recursive_mutex> guard(fLock);
+		std::map<std::string, AutoconfigLooper*>::iterator it
+			= fLoopers.find(device);
+		if (it == fLoopers.end())
+			return;
+		looper = it->second;
+		fLoopers.erase(it);
+	}
+	delete looper;
+}
+
+
+void
+NetServer::StopAllDhcp()
+{
+	std::map<std::string, AutoconfigLooper*> loopers;
+	{
+		std::lock_guard<std::recursive_mutex> guard(fLock);
+		loopers.swap(fLoopers);
+	}
+	for (std::map<std::string, AutoconfigLooper*>::iterator it = loopers.begin();
+			it != loopers.end(); ++it) {
+		delete it->second;
+	}
+}
+
+
+status_t
+NetServer::EnableAcceptRa(const char* device)
+{
+	if (device == NULL || strchr(device, '/') != NULL)
+		return B_BAD_VALUE;
+	char path[160];
+	snprintf(path, sizeof(path), "/proc/sys/net/ipv6/conf/%s/accept_ra",
+		device);
+	FILE* file = fopen(path, "w");
+	if (file == NULL)
+		return B_OK;
+	fputs("1\n", file);
+	fclose(file);
+	return B_OK;
+}
+
+
+status_t
+NetServer::AddLinkLocal(const char* device)
+{
+	BNetworkInterface interface(device);
+	if (!interface.Exists())
+		return B_NAME_NOT_FOUND;
+	if (interface.FindFirstAddress(AF_INET) >= 0)
+		return B_OK;
+
+	BNetworkAddress link;
+	uint8 last = 56;
+	if (interface.GetHardwareAddress(link) == B_OK
+		&& link.LinkLevelAddressLength() >= 6) {
+		const uint8* mac = link.LinkLevelAddress();
+		last = (uint8)(mac[0] ^ mac[1] ^ mac[2] ^ mac[3] ^ mac[4] ^ mac[5]);
+		if (last > 253)
+			last = 253;
+		else if (last == 0)
+			last = 1;
+	}
+
+	char text[64];
+	snprintf(text, sizeof(text), "169.254.0.%u", last);
+	BNetworkAddress address;
+	status_t status = address.SetTo(AF_INET, text);
+	if (status != B_OK)
+		return status;
+	BNetworkAddress mask;
+	status = mask.SetToMask(AF_INET, 16);
+	if (status != B_OK)
+		return status;
+
+	BNetworkInterfaceAddressSettings settings;
+	settings.SetFamily(AF_INET);
+	settings.SetAutoConfigure(false);
+	settings.Address() = address;
+	settings.Mask() = mask;
+	BNetworkRoster::Default().AddInterface(device);
+	return AddOneAddress(interface, settings);
+}
+
+
+status_t
+NetServer::ConfigureInterface(BMessage& message, bool& startDhcp,
+	std::string& stopDevice)
+{
+	startDhcp = false;
+	const char* raw = NULL;
+	if (message.FindString("device", &raw) != B_OK)
+		return B_BAD_VALUE;
+
+	char name[IF_NAMESIZE];
+	if (Leaf(raw, name, sizeof(name)) == NULL)
+		return B_BAD_VALUE;
+
+	bool disabled = false;
+	if (message.FindBool("disabled", &disabled) == B_OK && disabled) {
+		stopDevice = name;
+		return BNetworkRoster::Default().RemoveInterface(name);
+	}
+
+	bool autoConfigured = false;
+	message.FindBool("auto_configured", &autoConfigured);
+
+	BNetworkInterface interface(name);
+	if (!interface.Exists())
+		return B_NAME_NOT_FOUND;
+	status_t status = BNetworkRoster::Default().AddInterface(name);
+	if (status != B_OK)
+		return status;
+
+	int32 mtu = 0;
+	bool haveMtu = message.FindInt32("mtu", &mtu) == B_OK && mtu > 0;
+
+	BMessage addressMessage;
+	bool wantDhcp = false;
+	for (int32 index = 0; message.FindMessage("address", index,
+			&addressMessage) == B_OK; index++) {
+		BNetworkInterfaceAddressSettings address(addressMessage);
+		if (address.IsAutoConfigure()) {
+			if (address.Family() == AF_INET)
+				wantDhcp = true;
+			else if (address.Family() == AF_INET6)
+				EnableAcceptRa(name);
+			continue;
+		}
+
+		status = AddOneAddress(interface, address);
+		if (status != B_OK)
+			return status;
+
+		if (!address.Gateway().IsEmpty()) {
+			interface.RemoveDefaultRoute(address.Family());
+			interface.AddDefaultRoute(address.Gateway());
+		}
+	}
+
+	if (haveMtu)
+		interface.SetMTU((uint32)mtu);
+
+	/* SetMetric stays B_NOT_SUPPORTED. A stored metric is not applied. */
+	int32 metric = 0;
+	if (message.FindInt32("metric", &metric) == B_OK && metric >= 0)
+		interface.SetMetric((uint32)metric);
+
+	if (autoConfigured) {
+		/* The DHCP client just handed us the address it was given.
+		   Do not start another client, and do not stop this one. */
+		return B_OK;
+	}
+
+	if (wantDhcp && interface.HasLink())
+		startDhcp = true;
+	else
+		stopDevice = name;
+	return B_OK;
+}
+
+
+status_t
+NetServer::ConfigureResolver(BMessage& message)
+{
+	std::string path;
+	ResolvPath(path);
+
+	const char* staticOnly = "# Static DNS Only";
+	const char* dynamicMark = "# Dynamic DNS entries";
+	std::string kept;
+	FILE* existing = fopen(path.c_str(), "r");
+	if (existing != NULL) {
+		char line[256];
+		while (fgets(line, sizeof(line), existing) != NULL) {
+			if (strncmp(line, staticOnly, strlen(staticOnly)) == 0) {
+				fclose(existing);
+				return B_OK;
+			}
+			if (strncmp(line, dynamicMark, strlen(dynamicMark)) == 0)
+				break;
+			kept += line;
+		}
+		fclose(existing);
+	}
+
+	FILE* file = fopen(path.c_str(), "w");
+	if (file == NULL)
+		return B_FROM_POSIX_ERROR(errno);
+	fputs(kept.c_str(), file);
+	fputs("# Dynamic DNS entries\n", file);
+	const char* nameserver = NULL;
+	for (int32 i = 0; message.FindString("nameserver", i, &nameserver) == B_OK;
+			i++) {
+		fprintf(file, "nameserver %s\n", nameserver);
+	}
+	const char* domain = NULL;
+	if (message.FindString("domain", &domain) == B_OK)
+		fprintf(file, "domain %s\n", domain);
+	fclose(file);
+	return B_OK;
+}
+
+
+status_t
+NetServer::JoinNetwork(BMessage& message)
+{
+	const char* device = NULL;
+	if (message.FindString("device", &device) != B_OK)
+		return B_BAD_VALUE;
+	const char* name = NULL;
+	if (message.FindString("name", &name) != B_OK)
+		return B_BAD_VALUE;
+
+	const char* password = NULL;
+	if (message.FindString("password", &password) != B_OK) {
+		BMessage saved;
+		if (fSettings.GetNetwork(name, saved) == B_OK)
+			saved.FindString("password", &password);
+	}
+
+	BNetworkDevice wireless(device);
+	return wireless.JoinNetwork(name, password);
+}
+
+
+status_t
+NetServer::LeaveNetwork(BMessage& message)
+{
+	const char* device = NULL;
+	if (message.FindString("device", &device) != B_OK)
+		return B_BAD_VALUE;
+	const char* name = NULL;
+	message.FindString("name", &name);
+	BNetworkDevice wireless(device);
+	if (name != NULL)
+		return wireless.LeaveNetwork(name);
+
+	uint32 cookie = 0;
+	wireless_network network;
+	status_t status = wireless.GetNextAssociatedNetwork(cookie, network);
+	if (status != B_OK)
+		return status;
+	return wireless.LeaveNetwork(network.name);
+}
+
+
+status_t
+NetServer::AutoJoin(BMessage& message)
+{
+	const char* device = NULL;
+	if (message.FindString("device", &device) != B_OK)
+		return B_BAD_VALUE;
+
+	uint32 cookie = 0;
+	BMessage network;
+	while (fSettings.GetNextNetwork(cookie, network) == B_OK) {
+		const char* name = NULL;
+		if (network.FindString("name", &name) != B_OK || name[0] == '\0')
+			continue;
+		BMessage join(kMsgJoinNetwork);
+		join.AddString("device", device);
+		join.AddString("name", name);
+		const char* password = NULL;
+		if (network.FindString("password", &password) == B_OK)
+			join.AddString("password", password);
+		return JoinNetwork(join);
+	}
+	return B_ENTRY_NOT_FOUND;
+}
+
+
+void
+NetServer::Consider(const char* name)
+{
+	if (name == NULL || name[0] == '\0')
+		return;
+	if (strcmp(name, "lo") == 0) {
+		std::lock_guard<std::recursive_mutex> guard(fLock);
+		EnsureLoopback();
+		return;
+	}
+
+	bool start = false;
+	std::string stop;
+	{
+		std::lock_guard<std::recursive_mutex> guard(fLock);
+		BMessage settings;
+		status_t found = fSettings.GetInterface(name, settings);
+		if (found != B_OK) {
+			/* A Haiku path "/dev/net/<leaf>" is stored under that
+			   string. The link name is the leaf. */
+			uint32 cookie = 0;
+			BMessage candidate;
+			while (fSettings.GetNextInterface(cookie, candidate) == B_OK) {
+				const char* device = NULL;
+				if (candidate.FindString("device", &device) != B_OK)
+					continue;
+				char leaf[IF_NAMESIZE];
+				if (Leaf(device, leaf, sizeof(leaf)) != NULL
+					&& strcmp(leaf, name) == 0) {
+					settings = candidate;
+					found = B_OK;
+					break;
+				}
+			}
+		}
+
+		BNetworkInterface interface(name);
+		if (!interface.Exists())
+			return;
+
+		if (found == B_OK) {
+			bool ignoredStart = false;
+			ConfigureInterface(settings, ignoredStart, stop);
+			bool wantDhcp = false;
+			BMessage addressMessage;
+			for (int32 index = 0; settings.FindMessage("address", index,
+					&addressMessage) == B_OK; index++) {
+				BNetworkInterfaceAddressSettings address(addressMessage);
+				if (address.IsAutoConfigure() && address.Family() == AF_INET)
+					wantDhcp = true;
+			}
+			bool disabled = false;
+			settings.FindBool("disabled", &disabled);
+			if (!disabled && wantDhcp && interface.HasLink())
+				start = true;
+			else
+				stop = name;
+			if (start)
+				stop.clear();
+		} else if (interface.FindFirstAddress(AF_INET) < 0
+			&& interface.HasLink()) {
+			start = true;
+		}
+	}
+
+	if (!stop.empty())
+		StopDhcp(stop.c_str());
+	if (start)
+		StartDhcp(name);
+}
+
+
+status_t
+NetServer::Handle(BMessage& message, BMessage* reply)
+{
+	BMessage localReply(B_REPLY);
+	if (reply == NULL)
+		reply = &localReply;
+	if (reply->what == 0)
+		reply->what = B_REPLY;
+
+	status_t status = B_OK;
+	bool start = false;
+	std::string stop;
+
+	switch (message.what) {
+		case kMsgConfigureInterface:
+		{
+			std::lock_guard<std::recursive_mutex> guard(fLock);
+			status = ConfigureInterface(message, start, stop);
+			break;
+		}
+
+		case kMsgAutoConfigureFailed:
+		{
+			const char* device = NULL;
+			if (message.FindString("device", &device) != B_OK)
+				status = B_BAD_VALUE;
+			else {
+				std::lock_guard<std::recursive_mutex> guard(fLock);
+				status = AddLinkLocal(device);
+			}
+			break;
+		}
+
+		case kMsgConfigureResolver:
+		{
+			std::lock_guard<std::recursive_mutex> guard(fLock);
+			status = ConfigureResolver(message);
+			break;
+		}
+
+		case kMsgJoinNetwork:
+		{
+			std::lock_guard<std::recursive_mutex> guard(fLock);
+			status = JoinNetwork(message);
+			break;
+		}
+
+		case kMsgLeaveNetwork:
+		{
+			std::lock_guard<std::recursive_mutex> guard(fLock);
+			status = LeaveNetwork(message);
+			break;
+		}
+
+		case kMsgAutoJoinNetwork:
+		{
+			std::lock_guard<std::recursive_mutex> guard(fLock);
+			status = AutoJoin(message);
+			break;
+		}
+
+		case kMsgCountPersistentNetworks:
+			reply->AddInt32("count", fSettings.CountNetworks());
+			return B_OK;
+
+		case kMsgGetPersistentNetwork:
+		{
+			uint32 index = 0;
+			status = message.FindInt32("index", (int32*)&index);
+			BMessage network;
+			if (status == B_OK) {
+				std::lock_guard<std::recursive_mutex> guard(fLock);
+				status = fSettings.GetNextNetwork(index, network);
+			}
+			if (status == B_OK)
+				reply->AddMessage("network", &network);
+			break;
+		}
+
+		case kMsgAddPersistentNetwork:
+		{
+			std::lock_guard<std::recursive_mutex> guard(fLock);
+			status = fSettings.AddNetwork(message);
+			break;
+		}
+
+		case kMsgRemovePersistentNetwork:
+		{
+			const char* name = NULL;
+			status = message.FindString("name", &name);
+			if (status == B_OK) {
+				std::lock_guard<std::recursive_mutex> guard(fLock);
+				status = fSettings.RemoveNetwork(name);
+			}
+			break;
+		}
+
+		case kMsgIsServiceRunning:
+			/* PPP and the inetd services are deleted, not stubbed. */
+			status = B_NOT_SUPPORTED;
+			break;
+
+		default:
+			status = B_BAD_VALUE;
+			break;
+	}
+
+	reply->AddInt32("status", status);
+	if (!stop.empty())
+		StopDhcp(stop.c_str());
+	if (start) {
+		const char* device = NULL;
+		if (message.FindString("device", &device) == B_OK) {
+			char leaf[IF_NAMESIZE];
+			if (Leaf(device, leaf, sizeof(leaf)) != NULL)
+				StartDhcp(leaf);
+		}
+	}
+	return status;
+}

@@ -9,10 +9,15 @@
 
 #include <NetworkSettings.h>
 
+#include <errno.h>
 #include <netdb.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+
+#include <string>
+
+#include <sys/stat.h>
 
 #include <Directory.h>
 #include <File.h>
@@ -26,6 +31,8 @@
 
 #include <DriverSettingsMessageAdapter.h>
 #include <NetServer.h>
+
+#include "linux/NetServerClient.h"
 
 
 using namespace BNetworkKit;
@@ -664,14 +671,48 @@ BNetworkSettings::_Path(BPath& parent, const char* leaf)
 }
 
 
+/* create_directory() calls _kern_create_dir, which is not implemented.
+   mkdir() creates each component. RENKU_SETTINGS_DIRECTORY overrides
+   find_directory so tests never write /etc/renku. */
+static status_t
+MakeSettingsDirectory(const char* path)
+{
+	if (path == NULL || path[0] == '\0')
+		return B_BAD_VALUE;
+
+	std::string current;
+	for (const char* cursor = path; ; cursor++) {
+		if (*cursor != '/' && *cursor != '\0')
+			continue;
+		if (cursor == path)
+			continue;
+		current.assign(path, (size_t)(cursor - path));
+		if (current.empty())
+			continue;
+		if (mkdir(current.c_str(), 0755) != 0 && errno != EEXIST)
+			return B_FROM_POSIX_ERROR(errno);
+		if (*cursor == '\0')
+			break;
+	}
+	return B_OK;
+}
+
+
 status_t
 BNetworkSettings::_GetPath(const char* name, BPath& path)
 {
-	if (find_directory(B_SYSTEM_SETTINGS_DIRECTORY, &path, true) != B_OK)
+	const char* settingsRoot = getenv("RENKU_SETTINGS_DIRECTORY");
+	if (settingsRoot != NULL && settingsRoot[0] != '\0') {
+		if (path.SetTo(settingsRoot) != B_OK)
+			return B_BAD_VALUE;
+	} else if (find_directory(B_SYSTEM_SETTINGS_DIRECTORY, &path, true) != B_OK) {
 		return B_ERROR;
+	}
 
 	path.Append("network");
-	create_directory(path.Path(), 0755);
+	status_t made = MakeSettingsDirectory(path.Path());
+	if (made != B_OK)
+		return made;
 
 	if (name != NULL)
 		path.Append(name);
@@ -1692,9 +1733,8 @@ BNetworkServiceSettings::IsRunning() const
 	BMessage request(kMsgIsServiceRunning);
 	request.AddString("name", fName);
 
-	BMessenger networkServer(kNetServerSignature);
 	BMessage reply;
-	status_t status = networkServer.SendMessage(&request, &reply);
+	status_t status = renku::SendToNetServer(request, &reply);
 	if (status == B_OK)
 		return reply.GetBool("running");
 

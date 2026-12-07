@@ -7,19 +7,28 @@ if(TARGET gtest)
 	set_target_properties(gtest PROPERTIES POSITION_INDEPENDENT_CODE ON)
 endif()
 
+# driver_settings.cpp is the librenku parser BNetworkSettings already calls.
+# The test libraries do not link librenku, so this one file is compiled in.
+set(_renku_driver_settings
+	${RENKU_SOURCE_DIR}/libs/librenku/compat/driver_settings.cpp)
+
 add_library(renku_network_tests SHARED
 	HostTest.cpp
 	AddressTest.cpp
 	WpaTest.cpp
 	TlsTest.cpp
 	StatsTest.cpp
+	WirelessServerTest.cpp
 	RunTests.cpp
 	LoadStubs.cpp
+	${_renku_driver_settings}
 )
 add_library(renku_network_netns_tests SHARED
 	NetnsTest.cpp
+	ServerTest.cpp
 	RunTests.cpp
 	LoadStubs.cpp
+	${_renku_driver_settings}
 )
 
 set(_renku_network_test_includes
@@ -30,7 +39,7 @@ set(_renku_network_test_includes
 )
 
 foreach(_target renku_network_tests renku_network_netns_tests)
-	target_link_libraries(${_target} PRIVATE renku_network GTest::gtest)
+	target_link_libraries(${_target} PRIVATE renku_network renku_net_server GTest::gtest)
 	target_include_directories(${_target} PRIVATE ${_renku_network_test_includes})
 	target_compile_features(${_target} PRIVATE cxx_std_17)
 	target_compile_options(${_target} PRIVATE -Wno-multichar)

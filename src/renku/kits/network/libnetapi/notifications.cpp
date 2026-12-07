@@ -47,14 +47,34 @@ static bool gFailed = false;
 static status_t gStatus = B_OK;
 static renku::NetworkEventSink* gSink = NULL;
 
+static void WatchLoop();
+static void StopThread();
+
 
 namespace renku {
 
 void
 SetNetworkEventSink(NetworkEventSink* sink)
 {
-	std::lock_guard<std::mutex> guard(gLock);
-	gSink = sink;
+	bool stop = false;
+	{
+		std::unique_lock<std::mutex> guard(gLock);
+		gSink = sink;
+		if (sink != NULL && !gThread.joinable()) {
+			gStop.store(false);
+			gReady = false;
+			gFailed = false;
+			gStatus = B_OK;
+			gThread = std::thread(WatchLoop);
+			gReadyCv.wait_for(guard, std::chrono::seconds(2), []() {
+				return gReady || gFailed;
+			});
+		}
+		if (sink == NULL && gWatchers.empty())
+			stop = true;
+	}
+	if (stop)
+		StopThread();
 }
 
 } // namespace renku
@@ -78,6 +98,10 @@ static bool
 AnyoneWants(uint32 mask)
 {
 	std::lock_guard<std::mutex> guard(gLock);
+	/* A sink is the delivery path until BMessenger works. It wants
+	   every event the monitor can produce. */
+	if (gSink != NULL)
+		return true;
 	for (size_t i = 0; i < gWatchers.size(); i++) {
 		if ((gWatchers[i].second & mask) != 0)
 			return true;
@@ -330,7 +354,7 @@ start_watching_network(uint32 flags, const BMessenger& target)
 					break;
 				}
 			}
-			last = gWatchers.empty();
+			last = gWatchers.empty() && gSink == NULL;
 		}
 		if (last)
 			StopThread();

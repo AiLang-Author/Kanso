@@ -64,6 +64,7 @@ if(RENKU_BUILD_KITS)
     add_subdirectory(src/renku/servers/app_server)
     add_subdirectory(src/renku/servers/registrar)
     add_subdirectory(src/renku/servers/input_server)
+    add_subdirectory(src/renku/servers/net_server)
 
     # Tracker kit before the Tracker and Deskbar archives that link it.
     add_subdirectory(src/renku/kits/tracker)

@@ -58,8 +58,12 @@ netdevice. A name the kernel does not have is `B_NAME_NOT_FOUND`.
 
 `BNetworkInterface::SetMetric` returns `B_NOT_SUPPORTED`. `Metric()`
 returns 0. Address flags copied from the kernel are Linux `IFA_F_*`.
-`GetStats` fills `ifreq_stats` from `IFLA_STATS64`. Packet counters
-saturate to `uint32`. `send.multicast_packets` stays 0.
+`GetStats` prefers `IFLA_STATS64` and otherwise widens `IFLA_STATS`
+field by field. A reply that has neither attribute returns
+`B_NOT_SUPPORTED`. Packet counters saturate to `uint32`. Linux does
+not count transmitted multicast, so `send.multicast_packets` is
+`kIfreqStatsUnavailable` (`0xffffffff`). That constant overlaps a
+saturated counter. It is the documented unavailable value.
 `Type()` is `ifi_type` (`ARPHRD_*`).
 
 `IsAutoConfigure` does not test interface flags. Linux has no
@@ -96,7 +100,37 @@ on `BMessenger` (`TODO(L6-phase-A)` in `linux/NetworkSink.h`).
 ### TLS
 
 `BSecureSocket` and `BCertificate` use the OpenSSL 3 API
-(`OPENSSL_API_COMPAT=30000`): `TLS_method`,
+(`OPENSSL_API_COMPAT=30000`, `OPENSSL_NO_DEPRECATED`): `TLS_method`,
 `SSL_CTX_set_default_verify_paths`, `ASN1_TIME_to_tm`,
-`X509_get0_notBefore` / `X509_get0_notAfter`. The build without
-OpenSSL keeps the previous `B_UNSUPPORTED` bodies.
+`X509_get0_notBefore` / `X509_get0_notAfter`. CMake
+`find_package(OpenSSL 3 REQUIRED)` builds these sources. The OpenSSL
+bodies are unconditional.
+
+### net_server
+
+`net_server` is a native service on libnetapi, with its own socket
+thread. Kit calls try `BMessenger(kNetServerSignature)` when
+`be_roster` is set, and otherwise a `SOCK_SEQPACKET` abstract socket
+`\0renku/<uid>/service/net_server`. Message what-codes and fields are
+the public `NetServer.h` set.
+
+Settings live under `RENKU_SETTINGS_DIRECTORY` when that variable is
+set, otherwise `find_directory(B_SYSTEM_SETTINGS_DIRECTORY)` plus
+`network/`. Resolver output is that directory's `resolv.conf`.
+
+An interface with no settings and no IPv4 starts the Haiku DHCP
+client. The client configures the address through `BNetworkInterface`.
+Discover and request are sent as IP source `0.0.0.0` on an
+`AF_PACKET` socket. A UDP `sendmsg` from an address-less interface is
+rewritten with some other local address, and servers ignore it. The
+UDP socket still uses `SO_REUSEADDR`, `SO_BROADCAST`,
+`SO_BINDTODEVICE` (the interface name), and `IP_PKTINFO`, and the
+DHCP broadcast flag is set. IPv6 autoconfiguration is the kernel's
+`accept_ra`. Static IPv6 is `AddAddress`.
+
+`Run()` configures interfaces when `RENKU_NET_SERVER_CONFIGURE=1`,
+or when this process's network namespace differs from pid 1.
+`StartService()` only publishes the socket. The AOS Init service row
+belongs to G11. `kMsgIsServiceRunning` replies `B_NOT_SUPPORTED`
+without a `running` field. The PPP server and the built-in telnet/ftp
+service are deleted.

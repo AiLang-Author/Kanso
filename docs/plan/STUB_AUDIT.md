@@ -399,9 +399,10 @@ gone, including their flat links. No `__HAIKU__` guard, `RENKU-TODO(NET)`,
 
 `renku_network` talks to the kernel with rtnetlink (`NETLINK_ROUTE`),
 `sockaddr_ll`, `SIOCETHTOOL`, and the wpa_supplicant control socket.
-OpenSSL 3 (`OPENSSL_API_COMPAT=30000`) implements `BCertificate` and
-`BSecureSocket`. The build without OpenSSL still has the old
-`B_UNSUPPORTED` bodies. TCP, UDP, and `getaddrinfo` use glibc.
+OpenSSL 3 is required (`find_package(OpenSSL 3 REQUIRED)`,
+`OPENSSL_API_COMPAT=30000`, `OPENSSL_NO_DEPRECATED`). The certificate
+and secure-socket sources are the OpenSSL bodies. TCP, UDP, and
+`getaddrinfo` use glibc.
 `libnetservices` and `libnetservices2` are not in this target.
 
 No Haiku `struct ifreq` or `sockaddr_dl` is defined. `ifreq_stats` and
@@ -416,10 +417,12 @@ Operations that stay unsupported, on purpose:
 - No wpa_supplicant socket for that interface returns `B_ENTRY_NOT_FOUND`.
 - An unknown sockaddr family returns `B_UNSUPPORTED`.
 - `AddInterface` / `RemoveInterface` on a missing name return `B_NAME_NOT_FOUND`. They bring an existing link up or down. They do not create or delete a device.
-- `GetStats` with no `IFLA_STATS64` returns `B_OK` and a zeroed snapshot. `send.multicast_packets` stays 0 because that counter is not in `IFLA_STATS64`.
+- `GetStats` with neither `IFLA_STATS64` nor `IFLA_STATS` returns `B_NOT_SUPPORTED`. `send.multicast_packets` is `kIfreqStatsUnavailable` (`0xffffffff`), because Linux does not count transmitted multicast.
 - Network-monitor delivery is `renku::NetworkEventSink`. `BMessenger::SendMessage` waits on L6 phase A (`TODO(L6-phase-A)`).
+- `kMsgIsServiceRunning` returns `B_NOT_SUPPORTED` and does not report a service table. PPP and the built-in telnet/ftp service are not ported.
+- `BMessenger` lookup of `net_server` still needs the registrar. Until `be_roster` is set, the kit uses the abstract `SOCK_SEQPACKET` socket.
 
-`AutoConfigure` and the persistent-network methods still send to `net_server`. That is the previous behavior.
+`AutoConfigure`, persistent networks, and join/leave are handled by `src/renku/servers/net_server`. It is started as an AOS Init service once G11 lands. `RENKU_NET_SERVER_CONFIGURE=1` is required when the service shares pid 1's network namespace.
 
 ## Audit schedule
 

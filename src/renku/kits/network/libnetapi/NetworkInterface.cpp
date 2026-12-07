@@ -15,6 +15,7 @@
 #include <NetworkRoute.h>
 
 #include "linux/Ethtool.h"
+#include "linux/NetServerClient.h"
 #include "linux/Netlink.h"
 
 #include <vector>
@@ -718,9 +719,8 @@ BNetworkInterface::AutoConfigure(int family)
 	address.AddBool("auto_config", true);
 	message.AddMessage("address", &address);
 
-	BMessenger networkServer(kNetServerSignature);
 	BMessage reply;
-	status_t status = networkServer.SendMessage(&message, &reply);
+	status_t status = renku::SendToNetServer(message, &reply);
 	if (status == B_OK)
 		reply.FindInt32("status", &status);
 
