@@ -250,6 +250,29 @@ Function.Init_Bringup {
     }
 }
 
+// The MIME database is xattrs, which the image build can't carry, so it is
+// built here from the compiled type definitions before any Haiku program
+// runs. The script returns at once when nothing changed.
+Function.Init_MimeDB {
+    Body: {
+        path = "/usr/lib/renku/renku-mimedb"
+        ok = Rk_Access(path)
+        IfCondition EqualTo(ok, 1) ThenBlock: {
+            argv = Allocate(16)
+            MemorySet(argv, 0, 16)
+            WRMEM_64(argv, 0, path)
+            envp = Allocate(24)
+            MemorySet(envp, 0, 24)
+            WRMEM_64(envp, 0, "PATH=/usr/sbin:/usr/bin:/sbin:/bin")
+            WRMEM_64(envp, 8, "HOME=/root")
+            code = Init_Exec(path, argv, envp, -1, 0, 600)
+            IfCondition NotEqual(code, 0) ThenBlock: {
+                PrintMessage("[INIT] renku-mimedb failed\n")
+            }
+        }
+    }
+}
+
 Function.Init_ResolveRegistrar {
     Body: {
         reg = Rk_EnvInt("RENKU_REGISTRAR_UID", -1)
@@ -714,6 +737,7 @@ Function.Init_Boot {
             Init_MountAll()
             Init_Hostname()
             Init_Bringup()
+            Init_MimeDB()
         }
         Init_ResolveRegistrar()
         IfCondition EqualTo(InitRun.external, 0) ThenBlock: {

@@ -33,6 +33,14 @@ for t in renku-fbtest renku-evtest renku-hwdemo; do
 	put "$BUILD/src/renku/tools/$t" "/usr/bin/$t"
 done
 
+# The system MIME types, compiled; Init builds the database from them at boot.
+if [ -d "$BUILD/mime_db-rsrc" ]; then
+	mkdir -p "$DEST/usr/share/renku"
+	rm -rf "$DEST/usr/share/renku/mime_db-src"
+	cp -r "$BUILD/mime_db-rsrc" "$DEST/usr/share/renku/mime_db-src"
+	put "$(dirname "$0")/renku-mimedb.sh" /usr/lib/renku/renku-mimedb
+fi
+
 put "$BUILD/renku-init" /sbin/init
 put "$BUILD/renku-svc" /usr/sbin/renku-svc
 

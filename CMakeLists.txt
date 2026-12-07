@@ -153,4 +153,12 @@ if(RENKU_BUILD_TESTS AND RENKU_BUILD_KITS AND NOT CMAKE_CROSSCOMPILING
     add_subdirectory(src/renku/kits/storage/tests)
 endif()
 
+# Haiku command-line tools, and the system MIME types they install at boot.
+if(RENKU_BUILD_KITS AND TARGET renku_be)
+    add_subdirectory(src/renku/bin)
+    if(RENKU_RC)
+        add_subdirectory(src/renku/data/mime_db)
+    endif()
+endif()
+
 renku_attach_recorded_resources()

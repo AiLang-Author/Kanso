@@ -12,6 +12,8 @@
 
 #include "AppServer.h"
 
+#include <stdio.h>
+#include <stdlib.h>
 #include <syslog.h>
 
 #include <AutoDeleter.h>
@@ -61,8 +63,14 @@ AppServer::AppServer(status_t* status)
 	gAppServerPort = _get_looper_port_(this);
 	if (status != NULL)
 		*status = gAppServerPort >= 0 ? B_OK : gAppServerPort;
-	if (gAppServerPort >= 0)
-		renku_publish_port(gAppServerPort, "app_server");
+	if (gAppServerPort >= 0
+		&& renku_publish_port(gAppServerPort, "app_server") == B_NAME_IN_USE) {
+		// Another app_server owns the display. Two would fight over
+		// /dev/fb0 and the input devices.
+		syslog(LOG_ERR, "app_server: already running, exiting");
+		fprintf(stderr, "app_server: already running, exiting\n");
+		exit(1);
+	}
 
 	gInputManager = new InputManager();
 

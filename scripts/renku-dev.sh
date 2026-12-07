@@ -126,10 +126,17 @@ do_push() {
 		find . -type f | while read -r f; do
 			t=${f#.}; mkdir -p "${t%/*}"; mv -f "$f" "$t"
 		done
-		cd /; rm -rf $d'
+		cd /; rm -rf $d
+		sync'  # a guest killed right after a push otherwise keeps empty files
 	rsync -a "$STAGE/" "$PUSHED/"
 	echo "push: $n file(s)"
 	sed 's/^/  \//' "$CHANGED"
+	# New apps or MIME types: rebuild the MIME database (Init does it at boot).
+	# The running registrar caches types; restarting the desktop picks them up.
+	if grep -q '^usr/bin/\|^usr/share/renku/mime_db-src/' "$CHANGED"; then
+		$SSH '[ -x /usr/lib/renku/renku-mimedb ] && /usr/lib/renku/renku-mimedb' ||
+			echo "push: renku-mimedb failed" >&2
+	fi
 }
 
 do_restart() {

@@ -38,6 +38,8 @@ FixedPool.RkSys {
     "SYS_CHMOD":       Initialize=90
     "SYS_CHOWN":       Initialize=92
     "SYS_GETUID":      Initialize=102
+    "SYS_GETPPID":     Initialize=110
+    "SYS_PRCTL":       Initialize=157
     "SYS_GETGID":      Initialize=104
     "SYS_SETUID":      Initialize=105
     "SYS_SETGID":      Initialize=106
@@ -109,6 +111,7 @@ FixedPool.RkConst {
     "F_SETFL":       Initialize=4
     "SIGTERM":       Initialize=15
     "SIGKILL":       Initialize=9
+    "PR_SET_PDEATHSIG": Initialize=1
     "MODE_DIR":      Initialize=493
     "MODE_FILE":     Initialize=420
     "MODE_PRIV":     Initialize=448

@@ -67,4 +67,6 @@ BR2_PACKAGE_E2FSPROGS=y
 BR2_TARGET_ROOTFS_EXT2=y
 BR2_TARGET_ROOTFS_EXT2_4=y
 BR2_TARGET_ROOTFS_EXT2_SIZE="2G"
+# ea_inode: Haiku attributes (MIME types, app icons) can exceed one 4K block.
+BR2_TARGET_ROOTFS_EXT2_MKFS_OPTIONS="-O ^64bit,ea_inode"
 # BR2_TARGET_ROOTFS_TAR is not set

@@ -10,9 +10,7 @@
 
 #include <mime/database_support.h>
 
-#if defined(__HAIKU__) && !defined(HAIKU_HOST_PLATFORM_HAIKU)
-#	include <pthread.h>
-#endif
+#include <pthread.h>
 
 #include <new>
 
@@ -84,9 +82,6 @@ const char *kMetaMimeType		= "application/x-vnd.Be-meta-mime";
 const status_t kMimeGuessFailureError	= B_ERRORS_END+1;
 
 
-#if defined(__HAIKU__) && !defined(HAIKU_HOST_PLATFORM_HAIKU)
-
-
 static const directory_which kBaseDirectoryConstants[] = {
 	B_USER_SETTINGS_DIRECTORY,
 	B_USER_NONPACKAGED_DATA_DIRECTORY,
@@ -110,12 +105,11 @@ init_default_database_location()
 			/ sizeof(kBaseDirectoryConstants[0]); i++) {
 		BString directoryPath;
 		BPath path;
-		if (find_directory(kBaseDirectoryConstants[i], &path) == B_OK)
-			directoryPath = path.Path();
-		else if (i == 0)
-			directoryPath = "/boot/home/config/settings";
-		else
+		// The first directory is the writable one (the user's settings).
+		// A user without a home just gets the system layers.
+		if (find_directory(kBaseDirectoryConstants[i], &path) != B_OK)
 			continue;
+		directoryPath = path.Path();
 
 		directoryPath += "/mime_db";
 		databaseLocation.AddDirectory(directoryPath);
@@ -132,21 +126,6 @@ default_database_location()
 }
 
 
-#else	// building for the host platform
-
-
-DatabaseLocation*
-default_database_location()
-{
-	// Should never actually be used, but make it valid, anyway.
-	static DatabaseLocation location;
-	if (location.Directories().IsEmpty())
-		location.AddDirectory("/tmp");
-	return &location;
-}
-
-
-#endif
 
 
 /*! \brief Returns properly formatted raw bitmap data, ready to be shipped off

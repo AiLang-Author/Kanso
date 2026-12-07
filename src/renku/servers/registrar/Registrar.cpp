@@ -9,6 +9,7 @@
 #include "Registrar.h"
 
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 
 #include <exception>
@@ -200,6 +201,11 @@ Registrar::_PublishPort()
 {
 	port_id port = BMessenger::Private(be_app_messenger).Port();
 	status_t published = renku_publish_port(port, "registrar");
+	if (published == B_NAME_IN_USE) {
+		// Another registrar owns the roster; a second one would split it.
+		fprintf(stderr, "registrar: already running, exiting\n");
+		exit(1);
+	}
 	if (published != B_OK) {
 		ERROR("Registrar: renku_publish_port(registrar) failed: %s\n",
 			strerror(published));

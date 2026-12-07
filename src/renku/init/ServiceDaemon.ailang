@@ -404,9 +404,18 @@ Function.Svc_Launch {
         argv = Allocate(16)
         MemorySet(argv, 0, 16)
         WRMEM_64(argv, 0, path)
+        parent = SystemCall(RkSys.SYS_GETPID, 0, 0, 0)
         pid = SystemCall(RkSys.SYS_FORK, 0, 0, 0)
         IfCondition EqualTo(pid, 0) ThenBlock: {
             Rk_ApplyCreds(uid, gid)
+            // A service dies with renku-svc. Otherwise a restarted renku-svc
+            // starts a second copy beside the orphan. Set after the creds
+            // change, which clears it; exit if renku-svc already died.
+            SystemCall(RkSys.SYS_PRCTL, RkConst.PR_SET_PDEATHSIG, RkConst.SIGTERM, 0)
+            ppid = SystemCall(RkSys.SYS_GETPPID, 0, 0, 0)
+            IfCondition NotEqual(ppid, parent) ThenBlock: {
+                SystemCall(RkSys.SYS_EXIT, RkConst.EXIT_EXEC, 0, 0)
+            }
             Svc_CloseExtra()
             SystemCall(RkSys.SYS_EXECVE, path, argv, envp)
             SystemCall(RkSys.SYS_EXIT, RkConst.EXIT_EXEC, 0, 0)
