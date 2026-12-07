@@ -5,6 +5,7 @@ target_include_directories(renku_storage PRIVATE
 	${CMAKE_CURRENT_SOURCE_DIR}
 	${RENKU_SOURCE_DIR}/kits/support
 	${RENKU_SOURCE_DIR}/kits/app
+	${RENKU_SOURCE_DIR}/libs/librenku
 )
 renku_configure_kit(renku_storage)
 target_link_libraries(renku_storage PUBLIC renku_support)

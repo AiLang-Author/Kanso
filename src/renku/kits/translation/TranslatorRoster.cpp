@@ -37,6 +37,30 @@
 #include "FuncTranslator.h"
 #include "TranslatorRosterPrivate.h"
 
+#include "fs/compat_types.h"
+
+
+static status_t
+find_dev(const BMessage* message, const char* name, dev_t* device)
+{
+	int32 wire = 0;
+	status_t status = message->FindInt32(name, &wire);
+	if (status == B_OK)
+		*device = renku::fs::dev_from_wire(wire);
+	return status;
+}
+
+
+static status_t
+find_ino(const BMessage* message, const char* name, ino_t* node)
+{
+	int64 wire = 0;
+	status_t status = message->FindInt64(name, &wire);
+	if (status == B_OK)
+		*node = renku::fs::ino_from_wire(wire);
+	return status;
+}
+
 
 namespace BPrivate {
 
@@ -217,8 +241,8 @@ BTranslatorRoster::Private::MessageReceived(BMessage* message)
 				{
 					const char* name;
 					node_ref nodeRef;
-					if (message->FindInt32("device", &nodeRef.device) != B_OK
-						|| message->FindInt64("directory", &nodeRef.node)
+					if (find_dev(message, "device", &nodeRef.device) != B_OK
+						|| find_ino(message, "directory", &nodeRef.node)
 							!= B_OK
 						|| message->FindString("name", &name) != B_OK)
 						break;
@@ -241,13 +265,12 @@ BTranslatorRoster::Private::MessageReceived(BMessage* message)
 					node_ref fromNodeRef;
 					node_ref nodeRef;
 
-					if (message->FindInt32("device", &nodeRef.device) != B_OK
-						|| message->FindInt64("to directory", &toNodeRef.node)
+					if (find_dev(message, "device", &nodeRef.device) != B_OK
+						|| find_ino(message, "to directory", &toNodeRef.node)
 							!= B_OK
-						|| message->FindInt64("from directory",
-							(int64*)&fromNodeRef.node) != B_OK
-						|| message->FindInt64("node", (int64*)&nodeRef.node)
-							!= B_OK
+						|| find_ino(message, "from directory",
+							&fromNodeRef.node) != B_OK
+						|| find_ino(message, "node", &nodeRef.node) != B_OK
 						|| message->FindString("name", &name) != B_OK)
 						break;
 
@@ -286,11 +309,10 @@ BTranslatorRoster::Private::MessageReceived(BMessage* message)
 				case B_ENTRY_REMOVED:
 				{
 					node_ref nodeRef;
-					uint64 directoryNode;
-					if (message->FindInt32("device", &nodeRef.device) != B_OK
-						|| message->FindInt64("directory",
-							(int64*)&directoryNode) != B_OK
-						|| message->FindInt64("node", &nodeRef.node) != B_OK)
+					ino_t directoryNode = 0;
+					if (find_dev(message, "device", &nodeRef.device) != B_OK
+						|| find_ino(message, "directory", &directoryNode) != B_OK
+						|| find_ino(message, "node", &nodeRef.node) != B_OK)
 						break;
 
 					translator_item* item = _FindTranslator(nodeRef);
@@ -996,7 +1018,7 @@ BTranslatorRoster::Private::_FindTranslator(entry_ref& ref) const
 translator_item*
 BTranslatorRoster::Private::_FindTranslator(node_ref& nodeRef)
 {
-	if (nodeRef.device < 0)
+	if (nodeRef.device == (dev_t)-1)
 		return NULL;
 
 	TranslatorMap::iterator iterator = fTranslators.begin();

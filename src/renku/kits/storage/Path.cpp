@@ -12,6 +12,7 @@
 #include <Path.h>
 
 #include <new>
+#include <string.h>
 
 #include <Directory.h>
 #include <Entry.h>
@@ -20,6 +21,7 @@
 
 #include <syscalls.h>
 
+#include "fs/compat_types.h"
 #include "storage_support.h"
 
 
@@ -373,16 +375,10 @@ BPath::operator=(const char* path)
 //	#pragma mark - BFlattenable functionality
 
 
-// that's the layout of a flattened entry_ref
-struct flattened_entry_ref {
-	dev_t device;
-	ino_t directory;
-	char name[1];
-};
-
-// base size of a flattened entry ref
-static const size_t flattened_entry_ref_size
-	= sizeof(dev_t) + sizeof(ino_t);
+// Flattened entry_ref: int32 device, int64 directory, then the name.
+// Same 12-byte header BMessage uses (fs/compat_types.h). Native dev_t is
+// 64-bit and must not be stored here.
+static const size_t flattened_entry_ref_size = renku::fs::kWireRefSize;
 
 
 // Overrides BFlattenable::IsFixedSize()
@@ -445,11 +441,16 @@ BPath::Flatten(void* buffer, ssize_t size) const
 	}
 
 	// store the entry_ref in the buffer
-	flattened_entry_ref& fref = *(flattened_entry_ref*)buffer;
-	fref.device = ref.device;
-	fref.directory = ref.directory;
+	int32 devWire = 0;
+	if (!renku::fs::dev_to_wire(ref.device, &devWire))
+		return B_BAD_VALUE;
+	int64 dirWire = 0;
+	renku::fs::ino_to_wire(ref.directory, &dirWire);
+	char* raw = static_cast<char*>(buffer);
+	memcpy(raw, &devWire, renku::fs::kWireDevSize);
+	memcpy(raw + renku::fs::kWireDevSize, &dirWire, renku::fs::kWireInoSize);
 	if (ref.name)
-		strcpy(fref.name, ref.name);
+		strcpy(raw + flattened_entry_ref_size, ref.name);
 
 	return B_OK;
 }
@@ -480,10 +481,15 @@ BPath::Unflatten(type_code code, const void* buffer, ssize_t size)
 			// already Unset();
 		} else {
 			// reconstruct the entry_ref from the buffer
-			const flattened_entry_ref& fref
-				= *(const flattened_entry_ref*)buffer;
-			BString name(fref.name, size - flattened_entry_ref_size);
-			entry_ref ref(fref.device, fref.directory, name.String());
+			const char* raw = static_cast<const char*>(buffer);
+			int32 devWire = 0;
+			int64 dirWire = 0;
+			memcpy(&devWire, raw, renku::fs::kWireDevSize);
+			memcpy(&dirWire, raw + renku::fs::kWireDevSize, renku::fs::kWireInoSize);
+			BString name(raw + flattened_entry_ref_size,
+				size - flattened_entry_ref_size);
+			entry_ref ref(renku::fs::dev_from_wire(devWire),
+				renku::fs::ino_from_wire(dirWire), name.String());
 			error = SetTo(&ref);
 		}
 	}

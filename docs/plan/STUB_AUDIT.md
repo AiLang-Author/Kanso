@@ -169,38 +169,38 @@ POSIX equivalent.
 Haiku's _kern_* VFS calls are thin wrappers around its kernel's VFS.
 On Linux, glibc's `openat`, `readlinkat`, `mkdirat`, etc. are the direct
 equivalent — `*at` variants for safety with fd-relative paths.
-- [ ] `_kern_open` → `openat`
-- [ ] `_kern_open_entry_ref` → resolve dev+ino to path via `/proc/self/fd/` or `name_to_handle_at`, then `openat`
-- [ ] `_kern_open_dir` → `openat(O_DIRECTORY)`
-- [ ] `_kern_open_dir_entry_ref` → same resolution + `openat(O_DIRECTORY)`
-- [ ] `_kern_open_parent_dir` → `openat(dirfd, "..", O_DIRECTORY)`
-- [ ] `_kern_open_attr_dir` → list xattrs via `flistxattr`
-- [ ] `_kern_open_query` → inotify + walk, or userspace index (Haiku queries have no Linux equivalent; approximate with `find`-style logic or a SQLite index)
-- [ ] `_kern_close` → `close`
-- [ ] `_kern_dup` → `dup`
-- [ ] `_kern_fsync` → `fsync`
-- [ ] `_kern_seek` → `lseek`
-- [ ] `_kern_read` → `pread`
-- [ ] `_kern_write` → `pwrite`
-- [ ] `_kern_read_dir` → `getdents64`
-- [ ] `_kern_rewind_dir` → `lseek(dirfd, 0, SEEK_SET)`
-- [ ] `_kern_read_stat` → `fstatat`
-- [ ] `_kern_write_stat` → `fchmodat` / `utimensat` / `fchownat` depending on fields
-- [ ] `_kern_read_link` → `readlinkat`
-- [ ] `_kern_create_symlink` → `symlinkat`
-- [ ] `_kern_create_dir` → `mkdirat`
-- [ ] `_kern_remove_dir` → `unlinkat(AT_REMOVEDIR)`
-- [ ] `_kern_unlink` → `unlinkat`
-- [ ] `_kern_rename` → `renameat2`
-- [ ] `_kern_remove_attr` → `fremovexattr`
-- [ ] `_kern_rename_attr` → `fgetxattr` + `fsetxattr` + `fremovexattr` (no atomic rename for xattrs)
-- [ ] `_kern_lock_node` → `flock(LOCK_EX)`
-- [ ] `_kern_unlock_node` → `flock(LOCK_UN)`
-- [ ] `_kern_entry_ref_to_path` → `readlink(/proc/self/fd/<fd>)` or `name_to_handle_at` reverse
-- [ ] `_kern_write_fs_info` → no direct equivalent; most fields read-only on Linux. Stub or drop.
-- [ ] `_kern_start_watching` → `inotify_add_watch`
-- [ ] `_kern_stop_watching` → `inotify_rm_watch`
-- [ ] `_kern_stop_notifying` → `inotify_rm_watch` (reverse direction)
+- [x] `_kern_open` → `openat`
+- [x] `_kern_open_entry_ref` → bounded `(dev, inode)` path cache (stat-validated, parent rescan), then `openat`
+- [x] `_kern_open_dir` → `openat(O_DIRECTORY)`
+- [x] `_kern_open_dir_entry_ref` → same resolution + `openat(O_DIRECTORY)`
+- [x] `_kern_open_parent_dir` → `openat(dirfd, "..", O_DIRECTORY)`
+- [x] `_kern_open_attr_dir` → list xattrs via `flistxattr`
+- [x] `_kern_open_query` → `B_UNSUPPORTED` behind `IndexQueryBackend` until FS-007 (not `B_OK`, not a fake fd)
+- [x] `_kern_close` → `close`
+- [x] `_kern_dup` → `dup` (directories: new `openat` of `"."`)
+- [x] `_kern_fsync` → `fsync`
+- [x] `_kern_seek` → per-descriptor position (`lseek` for directories)
+- [x] `_kern_read` → `pread` (`pos == -1` uses the descriptor cursor)
+- [x] `_kern_write` → `pwrite` (`pos == -1` uses the descriptor cursor)
+- [x] `_kern_read_dir` → `getdents64` translated into a Haiku `dirent`
+- [x] `_kern_rewind_dir` → `lseek(dirfd, 0, SEEK_SET)`
+- [x] `_kern_read_stat` → `fstatat` / `statx(STATX_BTIME)`
+- [x] `_kern_write_stat` → `fchmodat` / `utimensat` / `fchownat` depending on fields. Creation time and ctime return `B_NOT_SUPPORTED` after the other fields are applied.
+- [x] `_kern_read_link` → `readlinkat`
+- [x] `_kern_create_symlink` → `symlinkat` (mode ignored)
+- [x] `_kern_create_dir` → `mkdirat`
+- [x] `_kern_remove_dir` → `unlinkat(AT_REMOVEDIR)`
+- [x] `_kern_unlink` → `unlinkat`
+- [x] `_kern_rename` → `renameat2`
+- [x] `_kern_remove_attr` → `fremovexattr`
+- [x] `_kern_rename_attr` → `fgetxattr` + `fsetxattr` + `fremovexattr` (no atomic rename for xattrs)
+- [x] `_kern_lock_node` → `flock(LOCK_EX)`
+- [x] `_kern_unlock_node` → `flock(LOCK_UN)`
+- [x] `_kern_entry_ref_to_path` → path cache, not `name_to_handle_at`. `B_ENTRY_NOT_FOUND` when the parent cannot be scanned.
+- [x] `_kern_write_fs_info` → `B_NOT_SUPPORTED` (Linux has no generic volume rename)
+- [x] `_kern_start_watching` → `inotify_add_watch`. Events go to an internal sink. `TODO(L6-node-monitor-sink)` for `BMessenger`.
+- [x] `_kern_stop_watching` → `inotify_rm_watch`
+- [x] `_kern_stop_notifying` → drop listeners for that port/token, then `inotify_rm_watch` when the mask is empty
 
 ---
 
@@ -216,9 +216,9 @@ These have bodies but are wrong/incomplete for production.
 | `debug_printf` macro | OS.h:202 | fprintf to stderr | Keep as-is or replace with syslog |
 | `atfork` static func | InitTerminateLibBe.cpp:35 | pthread_atfork wrapper | Acceptable — verify child-side semantics |
 | `port_message_info` struct | OS.h | Empty-ish struct def | Fill when ports are implemented |
-| `dev_t` / `ino_t` overlay | posix/sys/types.h | int32 / int64 over glibc widths | Keep until node_ref matches Linux dev_t |
-| `st_crtime` macro | Statable.h | maps to `st_ctim.tv_sec` | Real creation time, or drop the field |
-| `O_NOTRAVERSE` | StorageDefs.h, Statable.h | constant 0x2000 | Map to `O_NOFOLLOW` at the open call |
+| `dev_t` / `ino_t` overlay | posix/sys/types.h | removed; native 8-byte Linux types | Wire format stays int32 device + int64 inode in `fs/compat_types.h` |
+| `st_crtime` macro | Statable.h | `statx(STATX_BTIME)` stored in `__glibc_reserved[0]` | mtime if the filesystem has no birth time |
+| `O_NOTRAVERSE` | StorageDefs.h, Statable.h | constant 0x2000 (Linux `O_ASYNC`) | Stripped at open and mapped to `O_NOFOLLOW` |
 | `O_RWMASK` | StorageDefs.h | `O_ACCMODE` | Keep |
 | `S_IUMSK` | StorageDefs.h, Statable.h | 07777 | Keep |
 | `SYMLOOP_MAX` | StorageDefs.h | 16 | Keep |
@@ -231,16 +231,16 @@ These have bodies but are wrong/incomplete for production.
 Declared by copied Haiku headers. The storage kit calls them. No `.cpp` body yet.
 
 ### Attributes and volumes → `xattr` + `statvfs`
-- [ ] `fs_read_attr` → `fgetxattr` (xattr values are the attribute data)
-- [ ] `fs_write_attr` → `fsetxattr`
-- [ ] `fs_stat_attr` → `fgetxattr` to get size + store type in xattr naming convention
-- [ ] `fs_stat_dev` → `fstatvfs`
-- [ ] `next_dev` → iterate `/proc/mounts` or `/etc/mtab`
-- [ ] `dev_for_path` → `stat(path)` → `st_dev`
+- [x] `fs_read_attr` → `fgetxattr` (payload after a native-endian `uint32` type header; `user.haiku.*`)
+- [x] `fs_write_attr` → `fsetxattr` (offset 0 replaces; `pos > 0` read-modifies-writes)
+- [x] `fs_stat_attr` → `fgetxattr` size and the stored type
+- [x] `fs_stat_dev` → `statvfs` + `/proc/self/mountinfo`
+- [x] `next_dev` → unique devices from `/proc/self/mountinfo`
+- [x] `dev_for_path` → `stat(path)` → `st_dev`
 
 ### stat conversion — delete or trivialize
-- [ ] `convert_to_stat_beos` → identity or field-width narrowing (BeOS stat was 32-bit)
-- [ ] `convert_from_stat_beos` → identity or field-width widening
+- [x] `convert_to_stat_beos` → field copy; birth time is `st_crtim`, not the `st_crtime` macro
+- [x] `convert_from_stat_beos` → field copy back into glibc `struct stat`
 
 ### Driver settings, umask, safemode
 - [x] `load_driver_settings` → parse a config file from `/etc/renku/` or XDG config (`librenku/compat/driver_settings.cpp`; `$XDG_CONFIG_HOME/renku` or `~/.config/renku`, else `/etc/renku`, plus `kernel/drivers/<name>`)
@@ -322,8 +322,8 @@ under the media kit; `LocaleRosterData.cpp` calls them too.
 ICU symbols resolve to libicu 74.2.
 
 ### Attribute indexes
-- [ ] `fs_stat_index` → no live attribute index on Linux; return not-found until a catalog index exists. InitLocaleKit.cpp. Roster.cpp calls it too
-- [ ] `fs_create_index` → no-op success, or record the index name. InitLocaleKit.cpp
+- [x] `fs_stat_index` → `B_UNSUPPORTED` via `IndexQueryBackend` until FS-007 (not `B_OK`). InitLocaleKit.cpp. Roster.cpp calls it too
+- [x] `fs_create_index` → `B_UNSUPPORTED` via `IndexQueryBackend` until FS-007 (not a no-op success). InitLocaleKit.cpp
 
 ### Images and one-time init
 - [ ] `_get_next_image_info` → `dl_iterate_phdr` or walk `/proc/self/maps`. LocaleRoster.cpp, MutableLocaleRoster.cpp
@@ -362,9 +362,9 @@ Note: `B_NOT_ALLOWED == B_ERROR == -EPERM`.
   undefined behavior in C++. x86 tolerates the unaligned load, but the compiler
   may assume alignment (vectorization, folding). Fix with `memcpy` into a local
   or accessors that read unaligned. Not a blocker; fix before optimized builds ship.
-- [ ] `-Wformat` at `kits/storage/Entry.cpp:764`: `%d` printed with a glibc
-  `__dev_t` (64-bit). Part of the L5 `dev_t` decision: native Linux types,
-  converted at explicit compatibility boundaries.
+- [x] `-Wformat` at `kits/storage/Entry.cpp:764`: `%d` printed with a glibc
+  `__dev_t` (64-bit). Fixed by `B_PRIdDEV` / `B_PRIu64` once `dev_t` is the
+  native 64-bit type. Wire conversion stays in `fs/compat_types.h`.
 
 ## Progress measure
 

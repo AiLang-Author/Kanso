@@ -29,6 +29,30 @@
 #include <util/OpenHashTable.h>
 #include <util/SinglyLinkedList.h>
 
+#include "fs/compat_types.h"
+
+
+static status_t
+find_dev(const BMessage* message, const char* name, dev_t* device)
+{
+	int32 wire = 0;
+	status_t status = message->FindInt32(name, &wire);
+	if (status == B_OK)
+		*device = renku::fs::dev_from_wire(wire);
+	return status;
+}
+
+
+static status_t
+find_ino(const BMessage* message, const char* name, ino_t* node)
+{
+	int64 wire = 0;
+	status_t status = message->FindInt64(name, &wire);
+	if (status == B_OK)
+		*node = renku::fs::ino_from_wire(wire);
+	return status;
+}
+
 
 #undef TRACE
 //#define TRACE_PATH_MONITOR
@@ -136,7 +160,7 @@ public:
 
 	bool Exists() const
 	{
-		return fNodeRef.device >= 0;
+		return fNodeRef.device != (dev_t)-1;
 	}
 
 	const NotOwningEntryRef& EntryRef() const
@@ -1060,9 +1084,9 @@ PathHandler::_EntryCreated(BMessage* message)
 	NotOwningEntryRef entryRef;
 	node_ref nodeRef;
 
-	if (message->FindInt32("device", &nodeRef.device) != B_OK
-		|| message->FindInt64("node", &nodeRef.node) != B_OK
-		|| message->FindInt64("directory", &entryRef.directory) != B_OK
+	if (find_dev(message, "device", &nodeRef.device) != B_OK
+		|| find_ino(message, "node", &nodeRef.node) != B_OK
+		|| find_ino(message, "directory", &entryRef.directory) != B_OK
 		|| message->FindString("name", (const char**)&entryRef.name) != B_OK) {
 		return;
 	}
@@ -1092,9 +1116,9 @@ PathHandler::_EntryRemoved(BMessage* message)
 	NotOwningEntryRef entryRef;
 	node_ref nodeRef;
 
-	if (message->FindInt32("device", &nodeRef.device) != B_OK
-		|| message->FindInt64("node", &nodeRef.node) != B_OK
-		|| message->FindInt64("directory", &entryRef.directory) != B_OK
+	if (find_dev(message, "device", &nodeRef.device) != B_OK
+		|| find_ino(message, "node", &nodeRef.node) != B_OK
+		|| find_ino(message, "directory", &entryRef.directory) != B_OK
 		|| message->FindString("name", (const char**)&entryRef.name) != B_OK) {
 		return;
 	}
@@ -1118,11 +1142,11 @@ PathHandler::_EntryMoved(BMessage* message)
 	NotOwningEntryRef toEntryRef;
 	node_ref nodeRef;
 
-	if (message->FindInt32("node device", &nodeRef.device) != B_OK
-		|| message->FindInt64("node", &nodeRef.node) != B_OK
-		|| message->FindInt32("device", &fromEntryRef.device) != B_OK
-		|| message->FindInt64("from directory", &fromEntryRef.directory) != B_OK
-		|| message->FindInt64("to directory", &toEntryRef.directory) != B_OK
+	if (find_dev(message, "node device", &nodeRef.device) != B_OK
+		|| find_ino(message, "node", &nodeRef.node) != B_OK
+		|| find_dev(message, "device", &fromEntryRef.device) != B_OK
+		|| find_ino(message, "from directory", &fromEntryRef.directory) != B_OK
+		|| find_ino(message, "to directory", &toEntryRef.directory) != B_OK
 		|| message->FindString("from name", (const char**)&fromEntryRef.name)
 			!= B_OK
 		|| message->FindString("name", (const char**)&toEntryRef.name)
@@ -1339,8 +1363,8 @@ PathHandler::_NodeChanged(BMessage* message)
 {
 	node_ref nodeRef;
 
-	if (message->FindInt32("device", &nodeRef.device) != B_OK
-		|| message->FindInt64("node", &nodeRef.node) != B_OK) {
+	if (find_dev(message, "device", &nodeRef.device) != B_OK
+		|| find_ino(message, "node", &nodeRef.node) != B_OK) {
 		return;
 	}
 

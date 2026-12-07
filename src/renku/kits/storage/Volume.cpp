@@ -72,7 +72,8 @@ BVolume::SetTo(dev_t device)
 	// uninitialize
 	Unset();
 	// check the parameter
-	status_t error = (device >= 0 ? B_OK : B_BAD_VALUE);
+	// (dev_t)-1 is unset. dev_t is unsigned, so a < 0 test is never true.
+	status_t error = (device != (dev_t)-1 ? B_OK : B_BAD_VALUE);
 	if (error == B_OK) {
 		fs_info info;
 		if (fs_stat_dev(device, &info) != 0)

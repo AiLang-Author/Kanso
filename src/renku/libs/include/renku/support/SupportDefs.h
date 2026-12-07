@@ -168,13 +168,13 @@ typedef	generic_addr_t			generic_size_t;
 #define B_SCNiOFF		B_SCNi64
 #define B_SCNxOFF		B_SCNx64
 
-/* dev_t */
-#define B_PRIdDEV		B_PRId32
-#define B_PRIiDEV		B_PRIi32
+/* dev_t / ino_t: glibc unsigned long (64-bit) on x86-64. */
+#define B_PRIdDEV		B_PRIu64
+#define B_PRIiDEV		B_PRIu64
 
 /* ino_t */
-#define B_PRIdINO		B_PRId64
-#define B_PRIiINO		B_PRIi64
+#define B_PRIdINO		B_PRIu64
+#define B_PRIiINO		B_PRIu64
 
 /* time_t */
 #if defined(__i386__) && !defined(__x86_64__)

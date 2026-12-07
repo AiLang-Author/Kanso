@@ -13,6 +13,8 @@
 
 #include <MessageUtils.h>
 
+#include "fs/compat_types.h"
+
 namespace BPrivate {
 
 uint32
@@ -40,14 +42,20 @@ CalculateChecksum(const uint8 *buffer, int32 size)
 status_t
 entry_ref_flatten(char *buffer, size_t *size, const entry_ref *ref)
 {
-	if (*size < sizeof(ref->device) + sizeof(ref->directory))
+	// Wire layout is int32 device + int64 directory + name. In memory those
+	// fields are native dev_t/ino_t (64-bit). A device id that does not fit
+	// in 32 bits cannot round-trip.
+	if (*size < renku::fs::kWireRefSize)
 		return B_BUFFER_OVERFLOW;
 
-	memcpy((void *)buffer, (const void *)&ref->device, sizeof(ref->device));
-	buffer += sizeof(ref->device);
-	memcpy((void *)buffer, (const void *)&ref->directory, sizeof(ref->directory));
-	buffer += sizeof(ref->directory);
-	*size -= sizeof(ref->device) + sizeof(ref->directory);
+	int32 devWire = 0;
+	if (!renku::fs::dev_to_wire(ref->device, &devWire))
+		return B_BAD_VALUE;
+	int64 dirWire = 0;
+	renku::fs::ino_to_wire(ref->directory, &dirWire);
+	memcpy(buffer, &devWire, renku::fs::kWireDevSize);
+	memcpy(buffer + renku::fs::kWireDevSize, &dirWire, renku::fs::kWireInoSize);
+	*size -= renku::fs::kWireRefSize;
 
 	size_t nameLength = 0;
 	if (ref->name) {
@@ -55,10 +63,10 @@ entry_ref_flatten(char *buffer, size_t *size, const entry_ref *ref)
 		if (*size < nameLength)
 			return B_BUFFER_OVERFLOW;
 
-		memcpy((void *)buffer, (const void *)ref->name, nameLength);
+		memcpy(buffer + renku::fs::kWireRefSize, ref->name, nameLength);
 	}
 
-	*size = sizeof(ref->device) + sizeof(ref->directory) + nameLength;
+	*size = renku::fs::kWireRefSize + nameLength;
 
 	return B_OK;
 }
@@ -67,20 +75,20 @@ entry_ref_flatten(char *buffer, size_t *size, const entry_ref *ref)
 status_t
 entry_ref_unflatten(entry_ref *ref, const char *buffer, size_t size)
 {
-	if (size < sizeof(ref->device) + sizeof(ref->directory)) {
+	if (size < renku::fs::kWireRefSize) {
 		*ref = entry_ref();
 		return B_BAD_VALUE;
 	}
 
-	memcpy((void *)&ref->device, (const void *)buffer, sizeof(ref->device));
-	buffer += sizeof(ref->device);
-	memcpy((void *)&ref->directory, (const void *)buffer,
-		sizeof(ref->directory));
-	buffer += sizeof(ref->directory);
+	int32 devWire = 0;
+	int64 dirWire = 0;
+	memcpy(&devWire, buffer, renku::fs::kWireDevSize);
+	memcpy(&dirWire, buffer + renku::fs::kWireDevSize, renku::fs::kWireInoSize);
+	ref->device = renku::fs::dev_from_wire(devWire);
+	ref->directory = renku::fs::ino_from_wire(dirWire);
 
-	if (ref->device != ~(dev_t)0 && size > sizeof(ref->device)
-			+ sizeof(ref->directory)) {
-		ref->set_name(buffer);
+	if (ref->device != (dev_t)-1 && size > renku::fs::kWireRefSize) {
+		ref->set_name(buffer + renku::fs::kWireRefSize);
 		if (ref->name == NULL) {
 			*ref = entry_ref();
 			return B_NO_MEMORY;
@@ -95,15 +103,18 @@ entry_ref_unflatten(entry_ref *ref, const char *buffer, size_t size)
 status_t
 entry_ref_swap(char *buffer, size_t size)
 {
-	if (size < sizeof(dev_t) + sizeof(ino_t))
+	if (size < renku::fs::kWireRefSize)
 		return B_BAD_VALUE;
 
-	dev_t *dev = (dev_t *)buffer;
-	*dev = B_SWAP_INT32(*dev);
-	buffer += sizeof(dev_t);
+	int32 dev = 0;
+	memcpy(&dev, buffer, renku::fs::kWireDevSize);
+	dev = B_SWAP_INT32(dev);
+	memcpy(buffer, &dev, renku::fs::kWireDevSize);
 
-	ino_t *ino = (ino_t *)buffer;
-	*ino = B_SWAP_INT64(*ino);
+	int64 ino = 0;
+	memcpy(&ino, buffer + renku::fs::kWireDevSize, renku::fs::kWireInoSize);
+	ino = B_SWAP_INT64(ino);
+	memcpy(buffer + renku::fs::kWireDevSize, &ino, renku::fs::kWireInoSize);
 
 	return B_OK;
 }
@@ -113,13 +124,19 @@ entry_ref_swap(char *buffer, size_t size)
 status_t
 node_ref_flatten(char *buffer, size_t *size, const node_ref *ref)
 {
-	if (*size < sizeof(dev_t) + sizeof(ino_t))
+	if (*size < renku::fs::kWireRefSize)
 		return B_BUFFER_OVERFLOW;
 
-	memcpy((void *)buffer, (const void *)&ref->device, sizeof(ref->device));
-	buffer += sizeof(ref->device);
-	memcpy((void *)buffer, (const void *)&ref->node, sizeof(ref->node));
-	buffer += sizeof(ref->node);
+	int32 devWire = 0;
+	if (!renku::fs::dev_to_wire(ref->device, &devWire))
+		return B_BAD_VALUE;
+	int64 nodeWire = 0;
+	renku::fs::ino_to_wire(ref->node, &nodeWire);
+	memcpy(buffer, &devWire, renku::fs::kWireDevSize);
+	memcpy(buffer + renku::fs::kWireDevSize, &nodeWire, renku::fs::kWireInoSize);
+	// AddNodeRef sizes the buffer as sizeof(node_ref), which is wider than
+	// the 12-byte wire form. Callers store *size.
+	*size = renku::fs::kWireRefSize;
 
 	return B_OK;
 }
@@ -128,15 +145,17 @@ node_ref_flatten(char *buffer, size_t *size, const node_ref *ref)
 status_t
 node_ref_unflatten(node_ref *ref, const char *buffer, size_t size)
 {
-	if (size < sizeof(dev_t) + sizeof(ino_t)) {
+	if (size < renku::fs::kWireRefSize) {
 		*ref = node_ref();
 		return B_BAD_VALUE;
 	}
 
-	memcpy((void *)&ref->device, (const void *)buffer, sizeof(dev_t));
-	buffer += sizeof(dev_t);
-	memcpy((void *)&ref->node, (const void *)buffer, sizeof(ino_t));
-	buffer += sizeof(ino_t);
+	int32 devWire = 0;
+	int64 nodeWire = 0;
+	memcpy(&devWire, buffer, renku::fs::kWireDevSize);
+	memcpy(&nodeWire, buffer + renku::fs::kWireDevSize, renku::fs::kWireInoSize);
+	ref->device = renku::fs::dev_from_wire(devWire);
+	ref->node = renku::fs::ino_from_wire(nodeWire);
 
 	return B_OK;
 }
@@ -145,15 +164,18 @@ node_ref_unflatten(node_ref *ref, const char *buffer, size_t size)
 status_t
 node_ref_swap(char *buffer, size_t size)
 {
-	if (size < sizeof(dev_t) + sizeof(ino_t))
+	if (size < renku::fs::kWireRefSize)
 		return B_BAD_VALUE;
 
-	dev_t *dev = (dev_t *)buffer;
-	*dev = B_SWAP_INT32(*dev);
-	buffer += sizeof(dev_t);
+	int32 dev = 0;
+	memcpy(&dev, buffer, renku::fs::kWireDevSize);
+	dev = B_SWAP_INT32(dev);
+	memcpy(buffer, &dev, renku::fs::kWireDevSize);
 
-	ino_t *ino = (ino_t *)buffer;
-	*ino = B_SWAP_INT64(*ino);
+	int64 ino = 0;
+	memcpy(&ino, buffer + renku::fs::kWireDevSize, renku::fs::kWireInoSize);
+	ino = B_SWAP_INT64(ino);
+	memcpy(buffer + renku::fs::kWireDevSize, &ino, renku::fs::kWireInoSize);
 
 	return B_OK;
 }

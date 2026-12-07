@@ -32,10 +32,9 @@ static_assert(sizeof(sem_id) == sizeof(thread_id), "id types");
 static_assert(sizeof(thread_id) == sizeof(team_id), "id types");
 
 static_assert(sizeof(off_t) == 8, "off_t");
-// posix/sys/types.h overlay: dev_t is __haiku_int32, ino_t is __haiku_int64.
-static_assert(sizeof(dev_t) == sizeof(__haiku_int32), "dev_t");
-static_assert(sizeof(ino_t) == sizeof(__haiku_int64), "ino_t");
-static_assert(sizeof(dev_t) == 4, "dev_t width");
+// dev_t and ino_t are glibc's native types. The B_REF_TYPE wire form is
+// int32 + int64 (fs/compat_types.h), not these widths.
+static_assert(sizeof(dev_t) == 8, "dev_t width");
 static_assert(sizeof(ino_t) == 8, "ino_t width");
 
 #ifndef B_HAIKU_64_BIT

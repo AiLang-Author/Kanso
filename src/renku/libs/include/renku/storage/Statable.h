@@ -11,9 +11,11 @@
 #include <sys/types.h>
 #include <sys/stat.h>
 
-/* glibc stat has no creation time. Map the Haiku field onto ctime. */
+/* Birth time in seconds. glibc struct stat has no st_birthtim.
+ * _kern_read_stat stores statx(STATX_BTIME) here (mtime if the filesystem
+ * has no btime). x86-64 glibc keeps three spare longs at the end of stat. */
 #ifndef st_crtime
-#define st_crtime st_ctim.tv_sec
+#define st_crtime __glibc_reserved[0]
 #endif
 #ifndef S_IUMSK
 #define S_IUMSK 07777

@@ -1,5 +1,29 @@
 #include "NodeMonitorHandler.h"
 
+#include "fs/compat_types.h"
+
+
+static status_t
+find_dev(BMessage* message, const char* name, dev_t* device)
+{
+	int32 wire = 0;
+	status_t status = message->FindInt32(name, &wire);
+	if (status == B_OK)
+		*device = renku::fs::dev_from_wire(wire);
+	return status;
+}
+
+
+static status_t
+find_ino(BMessage* message, const char* name, ino_t* node)
+{
+	int64 wire = 0;
+	status_t status = message->FindInt64(name, &wire);
+	if (status == B_OK)
+		*node = renku::fs::ino_from_wire(wire);
+	return status;
+}
+
 /*
  * static util functions for the super lazy
  */
@@ -150,9 +174,9 @@ NodeMonitorHandler::HandleEntryCreated(BMessage * msg)
 	dev_t device;
 	ino_t node;
 	if ((msg->FindString("name", &name) != B_OK) ||
-        (msg->FindInt64("directory", &directory) != B_OK) ||
-		(msg->FindInt32("device", &device) != B_OK) ||
-		(msg->FindInt64("node", &node) != B_OK)) {
+		(find_ino(msg, "directory", &directory) != B_OK) ||
+		(find_dev(msg, "device", &device) != B_OK) ||
+		(find_ino(msg, "node", &node) != B_OK)) {
 		return B_MESSAGE_NOT_UNDERSTOOD;
 	}
 	EntryCreated(name, directory, device, node);
@@ -168,9 +192,9 @@ NodeMonitorHandler::HandleEntryRemoved(BMessage * msg)
 	dev_t device;
 	ino_t node;
 	if ((msg->FindString("name", &name) != B_OK) ||
-		(msg->FindInt64("directory", &directory) != B_OK) ||
-		(msg->FindInt32("device", &device) != B_OK) ||
-		(msg->FindInt64("node", &node) != B_OK)) {
+		(find_ino(msg, "directory", &directory) != B_OK) ||
+		(find_dev(msg, "device", &device) != B_OK) ||
+		(find_ino(msg, "node", &node) != B_OK)) {
 		return B_MESSAGE_NOT_UNDERSTOOD;
 	}
 	EntryRemoved(name, directory, device, node);
@@ -190,11 +214,11 @@ NodeMonitorHandler::HandleEntryMoved(BMessage * msg)
 	dev_t deviceNode;
 	if ((msg->FindString("name", &name) != B_OK) ||
 		(msg->FindString("from name", &fromName) != B_OK) ||
-		(msg->FindInt64("from directory", &fromDirectory) != B_OK) ||
-		(msg->FindInt64("to directory", &toDirectory) != B_OK) ||
-		(msg->FindInt32("device", &device) != B_OK) ||
-		(msg->FindInt32("node device", &deviceNode) != B_OK) ||
-		(msg->FindInt64("node", &node) != B_OK)) {
+		(find_ino(msg, "from directory", &fromDirectory) != B_OK) ||
+		(find_ino(msg, "to directory", &toDirectory) != B_OK) ||
+		(find_dev(msg, "device", &device) != B_OK) ||
+		(find_dev(msg, "node device", &deviceNode) != B_OK) ||
+		(find_ino(msg, "node", &node) != B_OK)) {
 		return B_MESSAGE_NOT_UNDERSTOOD;
 	}
 	EntryMoved(name, fromName, fromDirectory, toDirectory, device, node,
@@ -209,8 +233,8 @@ NodeMonitorHandler::HandleStatChanged(BMessage * msg)
 	ino_t node;
 	dev_t device;
 	int32 statFields;
-	if ((msg->FindInt64("node", &node) != B_OK) ||
-		(msg->FindInt32("device", &device) != B_OK) ||
+	if ((find_ino(msg, "node", &node) != B_OK) ||
+		(find_dev(msg, "device", &device) != B_OK) ||
 		(msg->FindInt32("fields", &statFields) != B_OK)) {
 		return B_MESSAGE_NOT_UNDERSTOOD;
 	}
@@ -224,8 +248,8 @@ NodeMonitorHandler::HandleAttrChanged(BMessage * msg)
 {
 	ino_t node;
 	dev_t device;
-	if ((msg->FindInt64("node", &node) != B_OK) ||
-		(msg->FindInt32("device", &device) != B_OK)) {
+	if ((find_ino(msg, "node", &node) != B_OK) ||
+		(find_dev(msg, "device", &device) != B_OK)) {
 		return B_MESSAGE_NOT_UNDERSTOOD;
 	}
 	AttrChanged(node, device);
@@ -239,9 +263,9 @@ NodeMonitorHandler::HandleDeviceMounted(BMessage * msg)
 	dev_t new_device;
 	dev_t device;
 	ino_t directory;
-	if ((msg->FindInt32("new device", &new_device) != B_OK) ||
-		(msg->FindInt32("device", &device) != B_OK) ||
-		(msg->FindInt64("directory", &directory) != B_OK)) {
+	if ((find_dev(msg, "new device", &new_device) != B_OK) ||
+		(find_dev(msg, "device", &device) != B_OK) ||
+		(find_ino(msg, "directory", &directory) != B_OK)) {
 		return B_MESSAGE_NOT_UNDERSTOOD;
 	}
 	DeviceMounted(new_device, device, directory);
@@ -253,7 +277,7 @@ status_t
 NodeMonitorHandler::HandleDeviceUnmounted(BMessage * msg)
 {
 	dev_t new_device;
-	if (msg->FindInt32("new device", &new_device) != B_OK) {
+	if (find_dev(msg, "new device", &new_device) != B_OK) {
 		return B_MESSAGE_NOT_UNDERSTOOD;
 	}
 	DeviceUnmounted(new_device);
