@@ -1041,7 +1041,10 @@ BSlider::UpdateTextChanged()
 	const char* oldUpdateText = fUpdateText;
 	free(fUpdateText);
 
-	fUpdateText = strdup(UpdateText());
+	// UpdateText() returns NULL when the slider has no value label.
+	// glibc strdup(NULL) crashes; treat that as no label.
+	const char* text = UpdateText();
+	fUpdateText = text == NULL ? NULL : strdup(text);
 	bool updateTextOnOff = (fUpdateText == NULL && oldUpdateText != NULL)
 		|| (fUpdateText != NULL && oldUpdateText == NULL);
 
@@ -1505,7 +1508,8 @@ BSlider::MaxUpdateTextWidth()
 	// at the maximum value
 	int32 value = Value();
 	SetValueNoUpdate(fMaxValue);
-	float width = StringWidth(UpdateText());
+	const char* text = UpdateText();
+	float width = text == NULL ? 0.0f : StringWidth(text);
 	SetValueNoUpdate(value);
 	// in case the derived class uses a fixed buffer, the contents
 	// should be reset for the old value

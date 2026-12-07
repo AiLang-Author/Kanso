@@ -15,6 +15,7 @@
 #include <Input.h>
 #include <List.h>
 #include <Message.h>
+#include <Point.h>
 
 #include <input_globals.h>
 #include <InputServerTypes.h>
@@ -274,4 +275,14 @@ _control_input_server_(BMessage *command, BMessage *reply)
 		return B_ERROR;
 
 	return err;
+}
+
+
+void
+set_mouse_position(int32 x, int32 y)
+{
+	BMessage command(IS_SET_MOUSE_POSITION);
+	BMessage reply;
+	command.AddPoint("where", BPoint(x, y));
+	_control_input_server_(&command, &reply);
 }

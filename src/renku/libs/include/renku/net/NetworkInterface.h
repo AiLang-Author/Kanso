@@ -8,6 +8,18 @@
 
 #include <net/if.h>
 
+/* Flags() is Linux ifi_flags. Haiku's IFF_LINK is 0x1000, which is Linux
+   IFF_MULTICAST, so that constant would claim carrier on a multicast
+   interface with no link. Bit 16 is IFF_LOWER_UP, the bit HasLink() reads.
+   Linux does not report "configuring". Bit 31 is not an ifi_flags bit, so
+   the configuring check stays false. */
+#ifndef IFF_LINK
+#define IFF_LINK (1u << 16)
+#endif
+#ifndef IFF_CONFIGURING
+#define IFF_CONFIGURING (1u << 31)
+#endif
+
 #include <ObjectList.h>
 #include <NetworkAddress.h>
 
