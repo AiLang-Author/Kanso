@@ -77,6 +77,7 @@ TEST(NET_Host, LoopbackAndRoutesAreReadable)
 
 	ifreq_stats stats;
 	EXPECT_EQ(loopback.GetStats(stats), B_OK);
+	EXPECT_EQ(stats.send.multicast_packets, kIfreqStatsUnavailable);
 
 	BNetworkAddress hardware;
 	EXPECT_EQ(loopback.GetHardwareAddress(hardware), B_OK);

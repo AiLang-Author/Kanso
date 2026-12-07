@@ -12,6 +12,7 @@ add_library(renku_network_tests SHARED
 	AddressTest.cpp
 	WpaTest.cpp
 	TlsTest.cpp
+	StatsTest.cpp
 	RunTests.cpp
 	LoadStubs.cpp
 )

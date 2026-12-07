@@ -258,6 +258,8 @@ FindAttribute(const nlmsghdr* header, int headerLength, unsigned type)
 }
 
 
+status_t ReadLinkCounters(const nlmsghdr* header, rtnl_link_stats64& stats);
+
 static LinkSnapshot
 ParseLink(const nlmsghdr* header)
 {
@@ -287,12 +289,61 @@ ParseLink(const nlmsghdr* header)
 		}
 	}
 
-	const rtattr* stats = FindAttribute(header, sizeof(ifinfomsg), IFLA_STATS64);
-	if (stats != NULL && RTA_PAYLOAD(stats) >= (int)sizeof(rtnl_link_stats64)) {
-		memcpy(&link.stats, RTA_DATA(stats), sizeof(rtnl_link_stats64));
+	if (ReadLinkCounters(header, link.stats) == B_OK)
 		link.hasStats = true;
-	}
 	return link;
+}
+
+
+static void
+WidenStats(const rtnl_link_stats& source, rtnl_link_stats64& target)
+{
+	memset(&target, 0, sizeof(target));
+	target.rx_packets = source.rx_packets;
+	target.tx_packets = source.tx_packets;
+	target.rx_bytes = source.rx_bytes;
+	target.tx_bytes = source.tx_bytes;
+	target.rx_errors = source.rx_errors;
+	target.tx_errors = source.tx_errors;
+	target.rx_dropped = source.rx_dropped;
+	target.tx_dropped = source.tx_dropped;
+	target.multicast = source.multicast;
+	target.collisions = source.collisions;
+	target.rx_length_errors = source.rx_length_errors;
+	target.rx_over_errors = source.rx_over_errors;
+	target.rx_crc_errors = source.rx_crc_errors;
+	target.rx_frame_errors = source.rx_frame_errors;
+	target.rx_fifo_errors = source.rx_fifo_errors;
+	target.rx_missed_errors = source.rx_missed_errors;
+	target.tx_aborted_errors = source.tx_aborted_errors;
+	target.tx_carrier_errors = source.tx_carrier_errors;
+	target.tx_fifo_errors = source.tx_fifo_errors;
+	target.tx_heartbeat_errors = source.tx_heartbeat_errors;
+	target.tx_window_errors = source.tx_window_errors;
+}
+
+
+status_t
+ReadLinkCounters(const nlmsghdr* header, rtnl_link_stats64& stats)
+{
+	memset(&stats, 0, sizeof(stats));
+	if (header == NULL || header->nlmsg_len < NLMSG_LENGTH(sizeof(ifinfomsg)))
+		return B_BAD_VALUE;
+
+	const rtattr* wide = FindAttribute(header, sizeof(ifinfomsg), IFLA_STATS64);
+	if (wide != NULL && RTA_PAYLOAD(wide) >= (int)sizeof(rtnl_link_stats64)) {
+		memcpy(&stats, RTA_DATA(wide), sizeof(rtnl_link_stats64));
+		return B_OK;
+	}
+
+	const rtattr* narrow = FindAttribute(header, sizeof(ifinfomsg), IFLA_STATS);
+	if (narrow != NULL && RTA_PAYLOAD(narrow) >= (int)sizeof(rtnl_link_stats)) {
+		rtnl_link_stats source;
+		memcpy(&source, RTA_DATA(narrow), sizeof(source));
+		WidenStats(source, stats);
+		return B_OK;
+	}
+	return B_NOT_SUPPORTED;
 }
 
 

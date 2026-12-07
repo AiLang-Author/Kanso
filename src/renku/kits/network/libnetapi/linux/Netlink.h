@@ -100,6 +100,10 @@ private:
 const rtattr*	FindAttribute(const nlmsghdr* header, int headerLength,
 			unsigned type);
 
+/* IFLA_STATS64, or IFLA_STATS widened to 64-bit. Neither attribute
+   is B_NOT_SUPPORTED. A short message is B_BAD_VALUE. */
+status_t	ReadLinkCounters(const nlmsghdr* header, rtnl_link_stats64& stats);
+
 status_t	ListLinks(std::vector<LinkSnapshot>& links);
 status_t	FindLink(const char* name, LinkSnapshot& link);
 status_t	FindLinkByIndex(unsigned index, LinkSnapshot& link);

@@ -11,10 +11,12 @@
 #include <ObjectList.h>
 #include <NetworkAddress.h>
 
-/* Userspace counters for GetStats(). Filled from IFLA_STATS64.
-   Not an ifreq and not passed to ioctl. Packet counters are uint32;
-   a larger kernel counter saturates at 0xffffffff. send.multicast_packets
-   stays 0: the kernel has one multicast counter, copied to receive. */
+/* Userspace counters for GetStats(). Not an ifreq and not passed to
+   ioctl. Packet counters are uint32; a larger kernel counter saturates
+   at 0xffffffff. Linux has no transmitted-multicast counter:
+   send.multicast_packets is kIfreqStatsUnavailable, which is not a count. */
+const uint32 kIfreqStatsUnavailable = 0xffffffffu;
+
 struct ifreq_stats {
 	struct {
 		uint32		packets;
