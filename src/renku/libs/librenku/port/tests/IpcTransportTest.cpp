@@ -1,4 +1,5 @@
 #include "port/Port.h"
+#include "core/tests/TestPaths.h"
 
 #include <OS.h>
 
@@ -97,6 +98,8 @@ struct Child {
 bool
 Spawn(const char* mode, const char* arg2, const char* arg3, Child* child)
 {
+	// Built before fork(): the child must not allocate before execl.
+	static const std::string helper = TestPath(L6_TRANSPORT_HELPER);
 	int pipes[2];
 	if (::pipe(pipes) != 0)
 		return false;
@@ -111,10 +114,9 @@ Spawn(const char* mode, const char* arg2, const char* arg3, Child* child)
 		::close(pipes[0]);
 		::close(pipes[1]);
 		if (arg3 != nullptr)
-			::execl(L6_TRANSPORT_HELPER, L6_TRANSPORT_HELPER, mode, arg2, arg3,
-				nullptr);
+			::execl(helper.c_str(), helper.c_str(), mode, arg2, arg3, nullptr);
 		else
-			::execl(L6_TRANSPORT_HELPER, L6_TRANSPORT_HELPER, mode, arg2, nullptr);
+			::execl(helper.c_str(), helper.c_str(), mode, arg2, nullptr);
 		_exit(127);
 	}
 	::close(pipes[1]);

@@ -69,6 +69,12 @@ Function.Schema_Bootstrap {
         Schema_Exec(conn, "INSERT INTO services (name, display_name, binary_path, autostart, restart_policy, depends_on, run_as, priority, enabled, env_vars) VALUES ('app_server', 'App server', '/usr/bin/app_server', true, 'always', '', 'root', 30, true, '') ON CONFLICT (name) DO NOTHING")
         Schema_Exec(conn, "INSERT INTO services (name, display_name, binary_path, autostart, restart_policy, depends_on, run_as, priority, enabled, env_vars) VALUES ('input_server', 'Input server', '/usr/bin/input_server', true, 'always', 'app_server', 'root', 40, true, '') ON CONFLICT (name) DO NOTHING")
 
+        // Dev image access: dropbear (key-only SSH) and a serial getty. The
+        // services table has no argument column, so each runs a wrapper
+        // script from the rootfs overlay (/usr/libexec/renku/).
+        Schema_Exec(conn, "INSERT INTO services (name, display_name, binary_path, autostart, restart_policy, depends_on, run_as, priority, enabled, env_vars) VALUES ('dropbear', 'SSH server (dev)', '/usr/libexec/renku/dropbear-service', true, 'always', '', 'root', 5, true, '') ON CONFLICT (name) DO NOTHING")
+        Schema_Exec(conn, "INSERT INTO services (name, display_name, binary_path, autostart, restart_policy, depends_on, run_as, priority, enabled, env_vars) VALUES ('getty-ttyS0', 'Serial console login', '/usr/libexec/renku/getty-ttyS0', true, 'always', '', 'root', 5, true, '') ON CONFLICT (name) DO NOTHING")
+
         PrintMessage("[SCHEMA] services seeded\n")
         ReturnValue(1)
     }

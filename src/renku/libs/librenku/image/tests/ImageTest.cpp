@@ -1,4 +1,5 @@
 #include "l4_test_addon_path.h"
+#include "core/tests/TestPaths.h"
 #include "image/renku_static_addon.h"
 
 #include <image.h>
@@ -47,8 +48,8 @@ TEST(L4Image, AddOnHooksAndSymbolTypes)
 	std::string log = make_log();
 	setenv("L4_ADDON_LOG", log.c_str(), 1);
 
-	image_id id = load_add_on(L4_TEST_ADDON);
-	ASSERT_GT(id, 0) << "load " << L4_TEST_ADDON;
+	image_id id = load_add_on(TestPath(L4_TEST_ADDON).c_str());
+	ASSERT_GT(id, 0) << "load " << TestPath(L4_TEST_ADDON);
 	EXPECT_EQ(read_file(log), "CBA");
 
 	image_info info;
@@ -102,7 +103,7 @@ TEST(L4Image, AddOnHooksAndSymbolTypes)
 	void* any = nullptr;
 	EXPECT_EQ(get_nth_image_symbol(id, 0, nullptr, nullptr, &ignored, &any), B_OK);
 
-	image_id again = load_add_on(L4_TEST_ADDON);
+	image_id again = load_add_on(TestPath(L4_TEST_ADDON).c_str());
 	EXPECT_EQ(again, id);
 	EXPECT_EQ(unload_add_on(id), B_OK);
 	EXPECT_EQ(get_image_symbol(id, "l4_text_symbol", B_SYMBOL_TYPE_TEXT, &text),

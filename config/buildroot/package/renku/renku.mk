@@ -59,7 +59,9 @@ RENKU_TEST_BINARIES = \
 	src/renku/libs/librenku/librenku_tests \
 	src/renku/libs/hw/renku_hw_tests \
 	src/renku/libs/tests/errors_test \
-	src/renku/libs/tests/types_test
+	src/renku/libs/tests/types_test \
+	src/renku/libs/librenku/l6_transport_helper \
+	src/renku/libs/librenku/l4_test_addon.so
 
 define RENKU_INSTALL_TARGET_CMDS
 	$(INSTALL) -D -m 0755 $(@D)/src/renku/libs/librenku/librenku.so \

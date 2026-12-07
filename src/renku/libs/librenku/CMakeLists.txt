@@ -50,6 +50,9 @@ if(RENKU_BUILD_TESTS AND TARGET GTest::gtest_main)
 	include(GoogleTest)
 	gtest_discover_tests(librenku_tests)
 
+	# Test helpers are named by file only and found next to the test binary
+	# (core/tests/TestPaths.h), so the tests also run installed in the guest.
+
 	# One test add-on. Not part of the library glob (nested past tests/).
 	add_library(l4_test_addon MODULE
 		${CMAKE_CURRENT_SOURCE_DIR}/image/tests/addon/TestAddOn.cpp)
@@ -61,7 +64,7 @@ if(RENKU_BUILD_TESTS AND TARGET GTest::gtest_main)
 	target_compile_features(l4_test_addon PRIVATE cxx_std_17)
 	add_dependencies(librenku_tests l4_test_addon)
 	file(GENERATE OUTPUT ${CMAKE_CURRENT_BINARY_DIR}/l4_test_addon_path.h
-		CONTENT "#define L4_TEST_ADDON \"$<TARGET_FILE:l4_test_addon>\"\n")
+		CONTENT "#define L4_TEST_ADDON \"$<TARGET_FILE_NAME:l4_test_addon>\"\n")
 	target_include_directories(librenku_tests PRIVATE ${CMAKE_CURRENT_BINARY_DIR})
 
 	# Fork/exec peer for SendToPort, sealed memfd, find_port, and uid rejection.
@@ -73,7 +76,7 @@ if(RENKU_BUILD_TESTS AND TARGET GTest::gtest_main)
 	target_compile_options(l6_transport_helper PRIVATE -Wall -Wextra -Wno-multichar)
 	add_dependencies(librenku_tests l6_transport_helper)
 	target_compile_definitions(librenku_tests PRIVATE
-		"L6_TRANSPORT_HELPER=\"$<TARGET_FILE:l6_transport_helper>\"")
+		"L6_TRANSPORT_HELPER=\"$<TARGET_FILE_NAME:l6_transport_helper>\"")
 
 	# l6_ipc_helper, l6_ipc_tests, and l6_looper_tests stay out of the default
 	# build. Linking renku_app pulls ServerLink. After also linking
@@ -105,7 +108,7 @@ if(RENKU_BUILD_TESTS AND TARGET GTest::gtest_main)
 		add_executable(l6_ipc_tests port/tests/IpcKitTest.cpp)
 		target_include_directories(l6_ipc_tests PRIVATE ${L6_KIT_INCLUDES})
 		target_compile_definitions(l6_ipc_tests PRIVATE
-			"L6_IPC_HELPER=\"$<TARGET_FILE:l6_ipc_helper>\"")
+			"L6_IPC_HELPER=\"$<TARGET_FILE_NAME:l6_ipc_helper>\"")
 		target_link_libraries(l6_ipc_tests PRIVATE ${L6_KIT_LIBS} GTest::gtest_main)
 		target_compile_options(l6_ipc_tests PRIVATE -Wall -Wextra -Wno-multichar)
 		gtest_discover_tests(l6_ipc_tests)
