@@ -1,5 +1,6 @@
 #include "port/Port.h"
 #include "core/tests/TestPaths.h"
+#include "core/tests/TestTime.h"
 
 #include <OS.h>
 
@@ -187,7 +188,7 @@ TEST(L6_IpcTransport, RoundTripAndMemfd)
 	LineReader lines(child.stdoutFd);
 
 	std::string ready;
-	ASSERT_TRUE(lines.Next(&ready, 5000)) << ready;
+	ASSERT_TRUE(lines.Next(&ready, ScaledMillis(5000))) << ready;
 	int childPid = 0;
 	int childPort = 0;
 	ASSERT_EQ(std::sscanf(ready.c_str(), "ready %d %d", &childPid, &childPort), 2);
@@ -254,7 +255,7 @@ TEST(L6_IpcTransport, FindPortPublishedName)
 	ASSERT_TRUE(Spawn("find", name.c_str(), nullptr, &child));
 	LineReader lines(child.stdoutFd);
 	std::string found;
-	ASSERT_TRUE(lines.Next(&found, 5000)) << found;
+	ASSERT_TRUE(lines.Next(&found, ScaledMillis(5000))) << found;
 	int id = 0;
 	int status = 0;
 	int team = 0;
@@ -281,7 +282,7 @@ TEST(L6_IpcTransport, OtherUidRejected)
 	ASSERT_TRUE(Spawn("uid", team.c_str(), id.c_str(), &child));
 	LineReader lines(child.stdoutFd);
 	std::string line;
-	ASSERT_TRUE(lines.Next(&line, 5000)) << line;
+	ASSERT_TRUE(lines.Next(&line, ScaledMillis(5000))) << line;
 
 	int waitStatus = 0;
 	ASSERT_EQ(::waitpid(child.pid, &waitStatus, 0), child.pid);

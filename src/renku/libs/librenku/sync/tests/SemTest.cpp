@@ -1,3 +1,4 @@
+#include "core/tests/TestTime.h"
 #include <OS.h>
 
 #include <pthread.h>
@@ -16,7 +17,7 @@
 namespace {
 
 struct Alarm {
-	explicit Alarm(unsigned seconds) { alarm(seconds); }
+	explicit Alarm(unsigned seconds) { alarm(ScaledSeconds(seconds)); }
 	~Alarm() { alarm(0); }
 };
 

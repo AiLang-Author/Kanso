@@ -1,3 +1,4 @@
+#include "core/tests/TestTime.h"
 #include <OS.h>
 #include <image.h>
 
@@ -22,7 +23,7 @@ extern char** environ;
 namespace {
 
 struct Alarm {
-	explicit Alarm(unsigned seconds) { alarm(seconds); }
+	explicit Alarm(unsigned seconds) { alarm(ScaledSeconds(seconds)); }
 	~Alarm() { alarm(0); }
 };
 

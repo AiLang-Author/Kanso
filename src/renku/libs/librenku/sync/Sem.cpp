@@ -5,6 +5,7 @@
 #define _GNU_SOURCE
 #endif
 
+#include "core/CurrentTid.h"
 #include "core/IdTable.h"
 #include "thread/Futex.h"
 
@@ -29,9 +30,34 @@ bool ThreadKillRequested();
 
 namespace sem_detail {
 
+// Waiter::word: kWaiting until handed off or failed, kWoken once it may run,
+// kSleeping while blocked in the kernel. Only a sleeping waiter needs a
+// futex wake, so a handoff to a spinning waiter costs no syscall. The kill
+// path (ArmThreadBlock) stores kWoken and wakes, which this protocol accepts.
+constexpr int32_t kWaiting = 0;
+constexpr int32_t kWoken = 1;
+constexpr int32_t kSleeping = 2;
+
+// The head waiter spins before it sleeps: under light contention the
+// releaser hands the units over within a few microseconds, while sleeping and
+// waking costs two context switches. The budget adapts per semaphore (like
+// glibc's adaptive mutex): it grows when spins catch the handoff and shrinks
+// when they don't, so oversubscribed contention doesn't burn the releaser's CPU.
+constexpr int32_t kSpinMin = 50;
+constexpr int32_t kSpinMax = 4000;
+constexpr int32_t kSpinStart = 2000;
+
+inline void
+CpuRelax()
+{
+#if defined(__x86_64__)
+	__builtin_ia32_pause();
+#endif
+}
+
 struct Waiter {
 	int32 count = 0;
-	std::atomic<int32_t> word{0};
+	std::atomic<int32_t> word{kWaiting};
 	status_t status = B_OK;
 	bool queued = false;
 	Waiter* next = nullptr;
@@ -49,6 +75,7 @@ struct Semaphore {
 	bool deleted = false;
 	Waiter* head = nullptr;
 	Waiter* tail = nullptr;
+	std::atomic<int32_t> spinBudget{kSpinStart};
 };
 
 renku::IdTable<Semaphore>&
@@ -78,8 +105,10 @@ void
 Wake(Waiter* waiter, status_t status)
 {
 	waiter->status = status;
-	waiter->word.store(1, std::memory_order_release);
-	renku::FutexWake(&waiter->word, 1);
+	// Called with sem->mu held; the waiter re-locks it before returning, so
+	// its stack frame is still alive here.
+	if (waiter->word.exchange(kWoken, std::memory_order_acq_rel) == kSleeping)
+		renku::FutexWake(&waiter->word, 1);
 }
 
 // Failed waiter left the queue. Refund its request and wake the new head
@@ -94,7 +123,7 @@ RemoveFailedWaiter(Semaphore* sem, Waiter* waiter)
 
 	while (sem->head != nullptr) {
 		Waiter* next = sem->head;
-		if (next->word.load(std::memory_order_acquire) != 0 && !next->queued)
+		if (next->word.load(std::memory_order_acquire) == kWoken && !next->queued)
 			break;
 		if (next->count > sem->netCount)
 			break;
@@ -152,7 +181,7 @@ AcquireEtc(sem_id id, int32 count, uint32 flags, bigtime_t timeout)
 	sem->count -= count;
 	if (sem->count >= 0) {
 		sem->netCount -= count;
-		sem->latestHolder = gettid();
+		sem->latestHolder = renku::CurrentTid();
 		return B_OK;
 	}
 
@@ -166,6 +195,7 @@ AcquireEtc(sem_id id, int32 count, uint32 flags, bigtime_t timeout)
 		sem->head = &waiter;
 	sem->tail = &waiter;
 	waiter.queued = true;
+	bool isHead = sem->head == &waiter;
 
 	CancelCtx ctx{sem.get(), &waiter};
 	lock.unlock();
@@ -174,9 +204,31 @@ AcquireEtc(sem_id id, int32 count, uint32 flags, bigtime_t timeout)
 	status_t waitStatus = B_OK;
 	int oldCancel = PTHREAD_CANCEL_ENABLE;
 	pthread_cleanup_push(CancelWaiter, &ctx);
-	while (waiter.word.load(std::memory_order_acquire) == 0) {
-		waitStatus = renku::FutexWaitDeadline(&waiter.word, 0, deadline, flags);
-		if (waiter.word.load(std::memory_order_acquire) != 0)
+	if (isHead) {
+		int32_t budget = sem->spinBudget.load(std::memory_order_relaxed);
+		int32_t i = 0;
+		while (i < budget
+			&& waiter.word.load(std::memory_order_acquire) == kWaiting) {
+			CpuRelax();
+			i++;
+		}
+		int32_t next = i < budget ? std::min(kSpinMax, budget + budget / 4 + 16)
+			: std::max(kSpinMin, budget / 2);
+		sem->spinBudget.store(next, std::memory_order_relaxed);
+	}
+	for (;;) {
+		int32_t word = waiter.word.load(std::memory_order_acquire);
+		if (word == kWoken)
+			break;
+		if (word == kWaiting
+			&& !waiter.word.compare_exchange_strong(word, kSleeping,
+				std::memory_order_acq_rel)) {
+			if (word == kWoken)
+				break;
+		}
+		waitStatus = renku::FutexWaitDeadline(&waiter.word, kSleeping, deadline,
+			flags);
+		if (waiter.word.load(std::memory_order_acquire) == kWoken)
 			break;
 		if (waitStatus == B_TIMED_OUT || waitStatus == B_WOULD_BLOCK
 			|| waitStatus == B_INTERRUPTED) {
@@ -192,7 +244,7 @@ AcquireEtc(sem_id id, int32 count, uint32 flags, bigtime_t timeout)
 	if (!waiter.queued) {
 		result = waiter.status;
 		if (result == B_OK)
-			sem->latestHolder = gettid();
+			sem->latestHolder = renku::CurrentTid();
 	} else {
 		RemoveFailedWaiter(sem.get(), &waiter);
 		if (sem->deleted)
