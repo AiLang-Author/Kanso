@@ -1,3 +1,0 @@
-#!/bin/sh
-# Run by AOS Init (services row "getty-ttyS0"): login prompt on the serial console.
-exec /sbin/getty -L 115200 ttyS0 vt100

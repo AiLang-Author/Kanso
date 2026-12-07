@@ -1,5 +1,0 @@
-#!/bin/sh
-# Run by AOS Init (services row "dropbear"). Foreground, logs to stderr,
-# host keys generated on first connection. Key-only: root has no password.
-mkdir -p /etc/dropbear 2>/dev/null || mkdir -p "$(readlink -f /etc/dropbear)"
-exec /usr/sbin/dropbear -F -E -R -p 22
