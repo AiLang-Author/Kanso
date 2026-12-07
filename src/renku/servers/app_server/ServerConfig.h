@@ -29,24 +29,23 @@
 // system fonts.
 #define DEFAULT_FONT_SIZE 12.0f
 
-// DejaVu on the host and in the image (BR2_PACKAGE_DEJAVU). The Sans face
-// style is "Book", not "Regular". Noto remains the fallback name.
-#define DEFAULT_PLAIN_FONT_FAMILY "DejaVu Sans"
-#define DEFAULT_PLAIN_FONT_STYLE "Book"
+// Haiku's defaults. FontFamily treats Book and Regular as the same face.
+#define DEFAULT_PLAIN_FONT_FAMILY "Noto Sans"
+#define DEFAULT_PLAIN_FONT_STYLE "Regular"
 
-#define FALLBACK_PLAIN_FONT_FAMILY "Noto Sans"
+#define FALLBACK_PLAIN_FONT_FAMILY "Noto Sans Thai"
 #define FALLBACK_PLAIN_FONT_STYLE "Regular"
 
-#define DEFAULT_BOLD_FONT_FAMILY "DejaVu Sans"
+#define DEFAULT_BOLD_FONT_FAMILY "Noto Sans"
 #define DEFAULT_BOLD_FONT_STYLE "Bold"
 
-#define FALLBACK_BOLD_FONT_FAMILY "Noto Sans"
+#define FALLBACK_BOLD_FONT_FAMILY "Noto Sans Thai"
 #define FALLBACK_BOLD_FONT_STYLE "Bold"
 
-#define DEFAULT_FIXED_FONT_FAMILY "DejaVu Sans Mono"
-#define DEFAULT_FIXED_FONT_STYLE "Book"
+#define DEFAULT_FIXED_FONT_FAMILY "Noto Sans Mono"
+#define DEFAULT_FIXED_FONT_STYLE "Regular"
 
-#define FALLBACK_FIXED_FONT_FAMILY "Noto Sans Mono"
+#define FALLBACK_FIXED_FONT_FAMILY "Noto Sans Thai"
 #define FALLBACK_FIXED_FONT_STYLE "Regular"
 
 // This is the port capacity for all monitoring objects - ServerApps

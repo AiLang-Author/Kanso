@@ -48,6 +48,7 @@ static_assert(B_BEOS_DIRECTORY == B_SYSTEM_DIRECTORY, "beos alias");
 static_assert(B_BEOS_SYSTEM_DIRECTORY == 1001, "beos system");
 static_assert(B_SYSTEM_ADDONS_DIRECTORY == 1002, "addons");
 static_assert(B_BEOS_ADDONS_DIRECTORY == B_SYSTEM_ADDONS_DIRECTORY, "beos addons");
+static_assert(B_BEOS_FONTS_DIRECTORY == B_SYSTEM_FONTS_DIRECTORY, "beos fonts");
 static_assert(B_BEOS_ETC_DIRECTORY == 1009, "beos etc");
 static_assert(B_SYSTEM_DOCUMENTATION_DIRECTORY == 1010, "docs");
 static_assert(B_SYSTEM_DESKBAR_DIRECTORY == 1019, "deskbar");
@@ -308,6 +309,8 @@ resolve_which(directory_which which, std::string& out)
 			out = std::string(kSysLib) + "/package-links";
 			return B_OK;
 
+		// B_BEOS_FONTS_DIRECTORY is the same value, so this is the BeOS
+		// fonts directory too. Haiku stores both at system/data/fonts.
 		case B_SYSTEM_FONTS_DIRECTORY:
 			out = std::string(kSysShare) + "/fonts";
 			return B_OK;

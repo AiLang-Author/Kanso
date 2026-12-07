@@ -105,6 +105,18 @@ TEST(L4Paths, XdgAndSystemDirectories)
 	EXPECT_TRUE(S_ISDIR(st.st_mode));
 }
 
+TEST(L4Paths, FontDirectories)
+{
+	TempTree tree;
+	EXPECT_EQ(lookup(B_SYSTEM_FONTS_DIRECTORY), "/usr/share/renku/fonts");
+	EXPECT_EQ(lookup(B_BEOS_FONTS_DIRECTORY), "/usr/share/renku/fonts");
+	EXPECT_EQ(lookup(B_SYSTEM_NONPACKAGED_FONTS_DIRECTORY),
+		"/usr/share/renku/non-packaged/fonts");
+	EXPECT_EQ(lookup(B_USER_FONTS_DIRECTORY), tree.root + "/data/renku/fonts");
+	EXPECT_EQ(lookup(B_USER_NONPACKAGED_FONTS_DIRECTORY),
+		tree.root + "/data/renku/non-packaged/fonts");
+}
+
 TEST(L4Paths, FindPathsAndFindPathForPath)
 {
 	TempTree tree;

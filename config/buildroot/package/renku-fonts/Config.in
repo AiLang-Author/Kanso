@@ -1,0 +1,5 @@
+config BR2_PACKAGE_RENKU_FONTS
+	bool "Haiku Noto fonts"
+	help
+	  The Noto files Haiku ships (HaikuPorts noto and
+	  noto_sans_cjk_jp), installed under /usr/share/renku/fonts.

@@ -5,6 +5,7 @@ config BR2_PACKAGE_RENKU
 	depends on BR2_TOOLCHAIN_HAS_THREADS
 	select BR2_PACKAGE_FREETYPE
 	select BR2_PACKAGE_DEJAVU
+	select BR2_PACKAGE_RENKU_FONTS
 	help
 	  Renku OS userland built from the RenkuLin checkout: librenku
 	  (libroot replacement), the renku_hw display/input layer and its

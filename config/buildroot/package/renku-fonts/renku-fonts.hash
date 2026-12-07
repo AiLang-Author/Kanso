@@ -1,0 +1,9 @@
+# HaikuPorts media-fonts/noto/noto-20260201.recipe revision 1
+sha256  d531eacd8ffc4c842474220b025ef7953c4bae329ecc8792a697d55a9f6a5204  noto-monthly-release-2026.02.01.tar.gz
+# Same recipe, SOURCE_URI_2 (NotoSansDisplay main; unchanged since 2021-02-28)
+sha256  9b306273e585b3854db8f182760a9a6e4cb5af97e17d0430fe44963a15cb5700  main.tar.gz
+# HaikuPorts media-fonts/noto_sans_cjk/noto_sans_cjk-2.004.recipe revision 2
+# Subpackage noto_sans_cjk_jp. Archive is the whole Sans 2.004 variable set.
+sha256  d5e33aebad9f8a0c0896a4a29199ef85ca966134db164426c74e83e6f13c43cd  01_NotoSansCJK-OTF-VF.zip
+# SIL OFL 1.1, fonts/LICENSE in the noto monthly tag
+sha256  f2095b08bed08b23a6fe26112fcd679a2bee3f002eef077eb05d215ed1051bd8  fonts/LICENSE

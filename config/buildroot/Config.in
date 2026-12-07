@@ -1,1 +1,2 @@
 source "$BR2_EXTERNAL_RENKU_PATH/package/renku/Config.in"
+source "$BR2_EXTERNAL_RENKU_PATH/package/renku-fonts/Config.in"
