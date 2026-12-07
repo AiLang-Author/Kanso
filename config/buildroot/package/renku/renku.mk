@@ -40,6 +40,18 @@ else
 RENKU_CONF_OPTS += -DRENKU_BUILD_TESTS=OFF
 endif
 
+# PID 1 and the service daemon are AILang. Import.* is cwd-relative, so the
+# compiler has to run inside src/renku/init. Installed as /sbin/init; the
+# kernel command line init=/bin/sh is the escape hatch (see run-qemu.sh).
+RENKU_AILANG ?= /home/bob/Ailang-Self-Hosting-/ailang.x
+
+define RENKU_BUILD_INIT
+	test -x $(RENKU_AILANG)
+	cd $(@D)/src/renku/init && $(RENKU_AILANG) Init.ailang -o $(@D)/renku-init
+	cd $(@D)/src/renku/init && $(RENKU_AILANG) ServiceDaemonMain.ailang -o $(@D)/renku-svc
+endef
+RENKU_POST_BUILD_HOOKS += RENKU_BUILD_INIT
+
 # The CMake tree has no install() rules yet; install what the guest needs.
 RENKU_TEST_BINARIES = \
 	src/renku/libs/librenku/librenku_tests \
@@ -54,6 +66,8 @@ define RENKU_INSTALL_TARGET_CMDS
 		$(INSTALL) -D -m 0755 $(@D)/buildroot-build/src/renku/tools/$$t \
 			$(TARGET_DIR)/usr/bin/$$t || exit 1; \
 	done
+	$(INSTALL) -D -m 0755 $(@D)/renku-init $(TARGET_DIR)/sbin/init
+	$(INSTALL) -D -m 0755 $(@D)/renku-svc $(TARGET_DIR)/usr/sbin/renku-svc
 	$(if $(BR2_PACKAGE_RENKU_TESTS), \
 		for t in $(RENKU_TEST_BINARIES); do \
 			if [ -f $(@D)/buildroot-build/$$t ]; then \

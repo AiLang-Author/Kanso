@@ -9,6 +9,11 @@
 # Serial console: this terminal (Ctrl-A X quits QEMU).
 # Graphics: the QEMU window shows tty1, where renku-fbtest/renku-hwdemo run.
 # SSH: ssh -p 2223 root@127.0.0.1   (2222 belonged to the old Haiku guest)
+#
+# PID 1 is /sbin/init (the AOS Init fork). There is no init= on the append
+# line below, so the kernel uses that default. To skip it and get a shell
+# instead, add init=/bin/sh to -append. /bin/sh is BusyBox. Do not set
+# CONFIG_CMDLINE_OVERRIDE; that would make the escape hatch impossible.
 set -e
 
 HEADLESS=0

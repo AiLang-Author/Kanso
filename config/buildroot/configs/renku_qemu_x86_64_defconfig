@@ -19,9 +19,13 @@ BR2_CCACHE=y
 # System
 BR2_TARGET_GENERIC_HOSTNAME="renku"
 BR2_TARGET_GENERIC_ISSUE="Renku OS (dev)"
-# Bring-up only: BusyBox init until AOS Init lands (INIT-001). Registered in
-# docs/plan/SHIM_REGISTER.md.
-BR2_INIT_BUSYBOX=y
+# AOS Init is /sbin/init (BUILD-005). BusyBox stays so /bin/sh and the
+# ip/udhcpc/getty applets exist; it is not PID 1. init=/bin/sh on the
+# kernel command line still drops to a shell (see run-qemu.sh). Do not
+# set CONFIG_CMDLINE_OVERRIDE.
+BR2_INIT_NONE=y
+BR2_PACKAGE_BUSYBOX=y
+BR2_SYSTEM_BIN_SH_BUSYBOX=y
 # devtmpfs only: no udev, no mdev (Renku watches /dev/input with inotify).
 BR2_ROOTFS_DEVICE_CREATION_DYNAMIC_DEVTMPFS=y
 BR2_SYSTEM_DHCP="eth0"
@@ -44,6 +48,10 @@ BR2_LINUX_KERNEL_NEEDS_HOST_LIBELF=y
 BR2_PACKAGE_RENKU=y
 BR2_PACKAGE_RENKU_TESTS=y
 # BR2_PACKAGE_RENKU_KITS is not set
+
+# PostgreSQL is started by /sbin/init, not by an initscript (BR2_INIT_NONE
+# does not install S50postgresql).
+BR2_PACKAGE_POSTGRESQL=y
 
 # Dev access and debugging
 BR2_PACKAGE_DROPBEAR=y

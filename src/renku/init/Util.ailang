@@ -1,0 +1,497 @@
+// Util.ailang
+// Small helpers shared by Init and the service daemon.
+// Forked with AOS Init; not an AOS file.
+
+LibraryImport.Arena
+LibraryImport.Env
+
+Import.Syscalls
+
+// A client that closes before the reply must not kill PID 1 with SIGPIPE.
+Function.Rk_IgnorePipe {
+    Body: {
+        buf = Allocate(32)
+        MemorySet(buf, 0, 32)
+        WRMEM_64(buf, 0, 1)
+        SystemCall(RkSys.SYS_RT_SIGACTION, 13, buf, 0, 8)
+        Deallocate(buf, 32)
+    }
+}
+
+Function.Rk_SleepMs {
+    Input: ms: Integer
+    Body: {
+        ts = Allocate(16)
+        sec = Divide(ms, 1000)
+        msec = Modulo(ms, 1000)
+        nsec = Multiply(msec, 1000000)
+        WRMEM_64(ts, 0, sec)
+        WRMEM_64(ts, 8, nsec)
+        SystemCall(RkSys.SYS_NANOSLEEP, ts, 0, 0)
+        Deallocate(ts, 16)
+    }
+}
+
+Function.Rk_EnvSet {
+    Input: name: Address
+    Output: Integer
+    Body: {
+        v = Env.Get(name)
+        IfCondition EqualTo(v, 0) ThenBlock: {
+            ReturnValue(0)
+        }
+        c = RDMEM_8(v, 0)
+        IfCondition EqualTo(c, 0) ThenBlock: {
+            ReturnValue(0)
+        }
+        ReturnValue(1)
+    }
+}
+
+Function.Rk_EnvOr {
+    Input: name: Address
+    Input: fallback: Address
+    Output: Address
+    Body: {
+        v = Env.Get(name)
+        IfCondition EqualTo(v, 0) ThenBlock: {
+            ReturnValue(fallback)
+        }
+        c = RDMEM_8(v, 0)
+        IfCondition EqualTo(c, 0) ThenBlock: {
+            ReturnValue(fallback)
+        }
+        ReturnValue(v)
+    }
+}
+
+Function.Rk_EnvInt {
+    Input: name: Address
+    Input: fallback: Integer
+    Output: Integer
+    Body: {
+        v = Env.Get(name)
+        IfCondition EqualTo(v, 0) ThenBlock: {
+            ReturnValue(fallback)
+        }
+        c0 = RDMEM_8(v, 0)
+        IfCondition EqualTo(c0, 0) ThenBlock: {
+            ReturnValue(fallback)
+        }
+        n = 0
+        i = 0
+        WhileLoop 1 {
+            ch = RDMEM_8(v, i)
+            lo = LessThan(ch, 48)
+            hi = GreaterThan(ch, 57)
+            stop = Or(lo, hi)
+            IfCondition EqualTo(stop, 1) ThenBlock: {
+                ReturnValue(n)
+            }
+            dig = Subtract(ch, 48)
+            n = Multiply(n, 10)
+            n = Add(n, dig)
+            i = Add(i, 1)
+        }
+        ReturnValue(fallback)
+    }
+}
+
+Function.Rk_Log {
+    Input: path: Address
+    Input: line: Address
+    Output: Integer
+    Body: {
+        IfCondition EqualTo(path, 0) ThenBlock: {
+            ReturnValue(0)
+        }
+        c = RDMEM_8(path, 0)
+        IfCondition EqualTo(c, 0) ThenBlock: {
+            ReturnValue(0)
+        }
+        flags = Add(RkConst.O_WRONLY, RkConst.O_CREAT)
+        flags = Add(flags, RkConst.O_APPEND)
+        fd = SystemCall(RkSys.SYS_OPEN, path, flags, RkConst.MODE_FILE)
+        IfCondition LessThan(fd, 0) ThenBlock: {
+            ReturnValue(0)
+        }
+        n = StringLength(line)
+        SystemCall(RkSys.SYS_WRITE, fd, line, n)
+        nl = Allocate(1)
+        WRMEM_8(nl, 0, 10)
+        SystemCall(RkSys.SYS_WRITE, fd, nl, 1)
+        Deallocate(nl, 1)
+        SystemCall(RkSys.SYS_CLOSE, fd, 0, 0)
+        ReturnValue(1)
+    }
+}
+
+Function.Rk_StrEq {
+    Input: a: Address
+    Input: b: Address
+    Output: Integer
+    Body: {
+        IfCondition EqualTo(a, 0) ThenBlock: {
+            ReturnValue(0)
+        }
+        IfCondition EqualTo(b, 0) ThenBlock: {
+            ReturnValue(0)
+        }
+        cmp = StringCompare(a, b)
+        IfCondition EqualTo(cmp, 0) ThenBlock: {
+            ReturnValue(1)
+        }
+        ReturnValue(0)
+    }
+}
+
+// uid/gid survive calls that clobber locals. found==1 is a real row;
+// uid 0 is root, not "missing".
+FixedPool.RkPw {
+    "uid":   Initialize=0, CanChange=True
+    "gid":   Initialize=0, CanChange=True
+    "found": Initialize=0, CanChange=True
+}
+
+// Returns a 16-byte record {uid, gid} or 0 if name is not in /etc/passwd.
+Function.Rk_Passwd {
+    Input: name: Address
+    Output: Address
+    Body: {
+        RkPw.found = 0
+        IfCondition EqualTo(name, 0) ThenBlock: {
+            ReturnValue(0)
+        }
+        nlen = StringLength(name)
+        IfCondition EqualTo(nlen, 0) ThenBlock: {
+            ReturnValue(0)
+        }
+        fd = SystemCall(RkSys.SYS_OPEN, "/etc/passwd", RkConst.O_RDONLY, 0)
+        IfCondition LessThan(fd, 0) ThenBlock: {
+            ReturnValue(0)
+        }
+        buf = Allocate(65536)
+        nread = SystemCall(RkSys.SYS_READ, fd, buf, 65535)
+        SystemCall(RkSys.SYS_CLOSE, fd, 0, 0)
+        IfCondition LessEqual(nread, 0) ThenBlock: {
+            Deallocate(buf, 65536)
+            ReturnValue(0)
+        }
+        WRMEM_8(buf, nread, 0)
+        pos = 0
+        WhileLoop LessThan(pos, nread) {
+            IfCondition EqualTo(RkPw.found, 1) ThenBlock: {
+                pos = nread
+            }
+            IfCondition EqualTo(RkPw.found, 0) ThenBlock: {
+                match = 1
+                endn = Add(pos, nlen)
+                ge = GreaterEqual(endn, nread)
+                IfCondition EqualTo(ge, 1) ThenBlock: {
+                    match = 0
+                }
+                k = 0
+                WhileLoop LessThan(k, nlen) {
+                    IfCondition EqualTo(match, 1) ThenBlock: {
+                        at = Add(pos, k)
+                        b = RDMEM_8(buf, at)
+                        c = RDMEM_8(name, k)
+                        IfCondition NotEqual(b, c) ThenBlock: {
+                            match = 0
+                        }
+                    }
+                    k = Add(k, 1)
+                }
+                IfCondition EqualTo(match, 1) ThenBlock: {
+                    colon = RDMEM_8(buf, endn)
+                    IfCondition NotEqual(colon, 58) ThenBlock: {
+                        match = 0
+                    }
+                }
+                IfCondition EqualTo(match, 1) ThenBlock: {
+                    p = Add(endn, 1)
+                    scan = 1
+                    WhileLoop EqualTo(scan, 1) {
+                        past = GreaterEqual(p, nread)
+                        IfCondition EqualTo(past, 1) ThenBlock: {
+                            scan = 0
+                        }
+                        IfCondition EqualTo(scan, 1) ThenBlock: {
+                            ch = RDMEM_8(buf, p)
+                            IfCondition EqualTo(ch, 58) ThenBlock: {
+                                scan = 0
+                            }
+                            IfCondition NotEqual(ch, 58) ThenBlock: {
+                                p = Add(p, 1)
+                            }
+                        }
+                    }
+                    p = Add(p, 1)
+                    uid = 0
+                    scan = 1
+                    WhileLoop EqualTo(scan, 1) {
+                        past = GreaterEqual(p, nread)
+                        IfCondition EqualTo(past, 1) ThenBlock: {
+                            scan = 0
+                        }
+                        IfCondition EqualTo(scan, 1) ThenBlock: {
+                            ch = RDMEM_8(buf, p)
+                            lo = LessThan(ch, 48)
+                            hi = GreaterThan(ch, 57)
+                            stop = Or(lo, hi)
+                            IfCondition EqualTo(stop, 1) ThenBlock: {
+                                scan = 0
+                            }
+                            IfCondition EqualTo(stop, 0) ThenBlock: {
+                                dig = Subtract(ch, 48)
+                                uid = Multiply(uid, 10)
+                                uid = Add(uid, dig)
+                                p = Add(p, 1)
+                            }
+                        }
+                    }
+                    ch2 = 0
+                    IfCondition LessThan(p, nread) ThenBlock: {
+                        ch2 = RDMEM_8(buf, p)
+                    }
+                    IfCondition EqualTo(ch2, 58) ThenBlock: {
+                        p = Add(p, 1)
+                    }
+                    gid = 0
+                    scan = 1
+                    WhileLoop EqualTo(scan, 1) {
+                        past = GreaterEqual(p, nread)
+                        IfCondition EqualTo(past, 1) ThenBlock: {
+                            scan = 0
+                        }
+                        IfCondition EqualTo(scan, 1) ThenBlock: {
+                            ch = RDMEM_8(buf, p)
+                            lo = LessThan(ch, 48)
+                            hi = GreaterThan(ch, 57)
+                            stop = Or(lo, hi)
+                            IfCondition EqualTo(stop, 1) ThenBlock: {
+                                scan = 0
+                            }
+                            IfCondition EqualTo(stop, 0) ThenBlock: {
+                                dig = Subtract(ch, 48)
+                                gid = Multiply(gid, 10)
+                                gid = Add(gid, dig)
+                                p = Add(p, 1)
+                            }
+                        }
+                    }
+                    RkPw.uid = uid
+                    RkPw.gid = gid
+                    RkPw.found = 1
+                }
+                IfCondition EqualTo(match, 0) ThenBlock: {
+                    scan = 1
+                    WhileLoop EqualTo(scan, 1) {
+                        past = GreaterEqual(pos, nread)
+                        IfCondition EqualTo(past, 1) ThenBlock: {
+                            scan = 0
+                        }
+                        IfCondition EqualTo(scan, 1) ThenBlock: {
+                            ch = RDMEM_8(buf, pos)
+                            IfCondition EqualTo(ch, 10) ThenBlock: {
+                                scan = 0
+                            }
+                            IfCondition NotEqual(ch, 10) ThenBlock: {
+                                pos = Add(pos, 1)
+                            }
+                        }
+                    }
+                    pos = Add(pos, 1)
+                }
+                IfCondition EqualTo(match, 1) ThenBlock: {
+                    pos = nread
+                }
+            }
+        }
+        Deallocate(buf, 65536)
+        IfCondition EqualTo(RkPw.found, 0) ThenBlock: {
+            ReturnValue(0)
+        }
+        rec = Allocate(16)
+        WRMEM_64(rec, 0, RkPw.uid)
+        WRMEM_64(rec, 8, RkPw.gid)
+        ReturnValue(rec)
+    }
+}
+
+// Pack a.b.c.d into one integer, or -1. "localhost" is 127.0.0.1.
+Function.Rk_IPv4 {
+    Input: s: Address
+    Output: Integer
+    Body: {
+        IfCondition EqualTo(s, 0) ThenBlock: {
+            ReturnValue(-1)
+        }
+        is_local = Rk_StrEq(s, "localhost")
+        IfCondition EqualTo(is_local, 1) ThenBlock: {
+            ReturnValue(2130706433)
+        }
+        n = StringLength(s)
+        part = 0
+        acc = 0
+        val = 0
+        saw = 0
+        i = 0
+        limit = Add(n, 1)
+        WhileLoop LessEqual(i, n) {
+            ch = 0
+            IfCondition LessThan(i, n) ThenBlock: {
+                ch = RDMEM_8(s, i)
+            }
+            lo = GreaterEqual(ch, 48)
+            hi = LessEqual(ch, 57)
+            is_digit = And(lo, hi)
+            IfCondition EqualTo(is_digit, 1) ThenBlock: {
+                val = Multiply(val, 10)
+                dig = Subtract(ch, 48)
+                val = Add(val, dig)
+                saw = 1
+                IfCondition GreaterThan(val, 255) ThenBlock: {
+                    ReturnValue(-1)
+                }
+            } ElseBlock: {
+                IfCondition EqualTo(saw, 0) ThenBlock: {
+                    ReturnValue(-1)
+                }
+                IfCondition GreaterThan(part, 3) ThenBlock: {
+                    ReturnValue(-1)
+                }
+                acc = Multiply(acc, 256)
+                acc = Add(acc, val)
+                part = Add(part, 1)
+                val = 0
+                saw = 0
+                IfCondition NotEqual(ch, 46) ThenBlock: {
+                    IfCondition NotEqual(ch, 0) ThenBlock: {
+                        ReturnValue(-1)
+                    }
+                }
+            }
+            i = Add(i, 1)
+        }
+        IfCondition NotEqual(part, 4) ThenBlock: {
+            ReturnValue(-1)
+        }
+        ReturnValue(acc)
+    }
+}
+
+Function.Rk_Access {
+    Input: path: Address
+    Output: Integer
+    Body: {
+        rc = SystemCall(RkSys.SYS_ACCESS, path, RkConst.X_OK, 0)
+        IfCondition LessThan(rc, 0) ThenBlock: {
+            ReturnValue(0)
+        }
+        ReturnValue(1)
+    }
+}
+
+// Low 7 bits clear means the process exited. Return the exit code, or -1
+// if it died on a signal.
+Function.Rk_ExitCode {
+    Input: status: Integer
+    Output: Integer
+    Body: {
+        low = BitwiseAnd(status, 127)
+        IfCondition NotEqual(low, 0) ThenBlock: {
+            ReturnValue(-1)
+        }
+        code = RightShift(status, 8)
+        code = BitwiseAnd(code, 255)
+        ReturnValue(code)
+    }
+}
+
+// Fail closed when the target identity is not the current one.
+// setgroups fails with EPERM for a non-root caller and inside a user
+// namespace, so the same-uid path skips it. A failed change exits 126
+// and does not return to execve.
+Function.Rk_ApplyCreds {
+    Input: uid: Integer
+    Input: gid: Integer
+    Body: {
+        curu = SystemCall(RkSys.SYS_GETUID, 0, 0, 0)
+        curg = SystemCall(RkSys.SYS_GETGID, 0, 0, 0)
+        same_u = EqualTo(curu, uid)
+        same_g = EqualTo(curg, gid)
+        same = And(same_u, same_g)
+        IfCondition EqualTo(same, 0) ThenBlock: {
+            rc = SystemCall(RkSys.SYS_SETGID, gid, 0, 0)
+            IfCondition LessThan(rc, 0) ThenBlock: {
+                SystemCall(RkSys.SYS_EXIT, RkConst.EXIT_RUNAS, 0, 0)
+            }
+            rc = SystemCall(RkSys.SYS_SETGROUPS, 0, 0, 0)
+            IfCondition LessThan(rc, 0) ThenBlock: {
+                SystemCall(RkSys.SYS_EXIT, RkConst.EXIT_RUNAS, 0, 0)
+            }
+            rc = SystemCall(RkSys.SYS_SETUID, uid, 0, 0)
+            IfCondition LessThan(rc, 0) ThenBlock: {
+                SystemCall(RkSys.SYS_EXIT, RkConst.EXIT_RUNAS, 0, 0)
+            }
+        }
+    }
+}
+
+Function.Rk_WriteFile {
+    Input: path: Address
+    Input: text: Address
+    Output: Integer
+    Body: {
+        flags = Add(RkConst.O_WRONLY, RkConst.O_CREAT)
+        flags = Add(flags, RkConst.O_TRUNC)
+        fd = SystemCall(RkSys.SYS_OPEN, path, flags, RkConst.MODE_FILE)
+        IfCondition LessThan(fd, 0) ThenBlock: {
+            ReturnValue(0)
+        }
+        n = StringLength(text)
+        SystemCall(RkSys.SYS_WRITE, fd, text, n)
+        SystemCall(RkSys.SYS_CLOSE, fd, 0, 0)
+        ReturnValue(1)
+    }
+}
+
+Function.Rk_Mkdir {
+    Input: path: Address
+    Body: {
+        SystemCall(RkSys.SYS_MKDIR, path, RkConst.MODE_DIR, 0)
+    }
+}
+
+// uname.machine must be x86_64. ARM64 numbers are a different table (INIT-011).
+Function.Rk_IsX86_64 {
+    Output: Integer
+    Body: {
+        buf = Allocate(390)
+        MemorySet(buf, 0, 390)
+        rc = SystemCall(RkSys.SYS_UNAME, buf, 0, 0)
+        IfCondition LessThan(rc, 0) ThenBlock: {
+            Deallocate(buf, 390)
+            ReturnValue(0)
+        }
+        expect = "x86_64"
+        i = 0
+        ok = 1
+        WhileLoop LessThan(i, 6) {
+            at = Add(260, i)
+            a = RDMEM_8(buf, at)
+            b = RDMEM_8(expect, i)
+            IfCondition NotEqual(a, b) ThenBlock: {
+                ok = 0
+            }
+            i = Add(i, 1)
+        }
+        z = RDMEM_8(buf, 266)
+        IfCondition NotEqual(z, 0) ThenBlock: {
+            ok = 0
+        }
+        Deallocate(buf, 390)
+        ReturnValue(ok)
+    }
+}

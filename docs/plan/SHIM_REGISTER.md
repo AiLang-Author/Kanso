@@ -32,7 +32,6 @@ Haiku kernel. Each such guard is resolved by keeping exactly one path.
 | S-05 | `src/renku/libs/include/renku/storage/StorageDefs.h` | `O_NOTRAVERSE` 0x2000 (a number the kernel interprets as something else), `O_RWMASK`, `S_IUMSK`, `SYMLOOP_MAX` | Haiku open flags | Call sites use `O_NOFOLLOW`; delete `O_NOTRAVERSE`. The others: use glibc's names where they exist, otherwise keep one Haiku API constant that doesn't collide | L5 (G4) |
 | S-06 | `src/renku/libs/include/renku/drivers/fs_interface.h` | Flags-only stub of the Haiku kernel FS-module API | Kits include it for a few constants | Move the needed constants to their user, delete the header | L5 (G4) |
 | S-11 | `src/renku/libs/include/renku/system/syscalls.h` | 48 Haiku `_kern_*` syscall declarations, implemented in librenku | The kits call Haiku's syscall layer | Transitional boundary. TX-017 replaces each `_kern_*` call in the kits with the direct Linux call; delete declarations as their callers go; delete the header | L5, L6, then TX-017 |
-| S-13 | `config/buildroot/configs/renku_qemu_x86_64_defconfig` | BusyBox init as PID 1 | Bring-up before AOS Init | INIT-001 (AOS Init) | init |
 | S-14 | `src/renku/libs/libroot/stack_protector.cpp` | Defines `__stack_chk_fail`, `__stack_chk_fail_local`, `__stack_chk_guard` | Haiku's libroot provides stack protection itself | **Delete** (don't move it into librenku): glibc provides these, and an override would replace glibc's stack-smashing protection | G1 (B0) |
 
 ## Upstream platform guards to resolve (one path each)

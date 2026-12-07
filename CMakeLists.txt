@@ -94,6 +94,9 @@ add_subdirectory(src/renku/libs/librenku)
 add_subdirectory(src/renku/libs/hw)
 add_subdirectory(src/renku/tools)
 
+# AOS Init fork. AILang sources, not part of librenku.
+add_subdirectory(src/renku/init)
+
 if(RENKU_BUILD_TESTS)
     add_subdirectory(src/renku/libs/tests)
     if(TARGET renku_terminal)

@@ -1,0 +1,59 @@
+// stub_service.ailang
+// Stand-in for a Renku service. Logs the uid and RENKU_MARKER, then binds
+// \0renku/<uid>/service/<name> and accepts connections. No PostgreSQL.
+
+LibraryImport.Arena
+LibraryImport.Env
+
+Import.Syscalls
+Import.Util
+Import.Control
+
+Function.Stub_Run {
+    Body: {
+        Rk_IgnorePipe()
+        name = Env.Get("RENKU_SERVICE_NAME")
+        IfCondition EqualTo(name, 0) ThenBlock: {
+            name = "unnamed"
+        }
+        marker = Env.Get("RENKU_MARKER")
+        IfCondition EqualTo(marker, 0) ThenBlock: {
+            marker = ""
+        }
+        logp = Env.Get("RENKU_STUB_LOG")
+        uid = SystemCall(RkSys.SYS_GETUID, 0, 0, 0)
+        ustr = NumberToString(uid)
+        a = StringConcat("start ", name)
+        b = StringConcat(a, " uid=")
+        c = StringConcat(b, ustr)
+        d = StringConcat(c, " marker=")
+        line = StringConcat(d, marker)
+        Rk_Log(logp, line)
+        PrintString(line)
+        PrintMessage("\n")
+
+        p1 = StringConcat("@renku/", ustr)
+        p2 = StringConcat(p1, "/service/")
+        path = StringConcat(p2, name)
+        fd = Ctrl_Listen(path)
+        IfCondition LessThan(fd, 0) ThenBlock: {
+            PrintMessage("[STUB] listen failed\n")
+        }
+        WhileLoop EqualTo(1, 1) {
+            IfCondition GreaterEqual(fd, 0) ThenBlock: {
+                client = SystemCall(RkSys.SYS_ACCEPT, fd, 0, 0)
+                IfCondition GreaterEqual(client, 0) ThenBlock: {
+                    SystemCall(RkSys.SYS_CLOSE, client, 0, 0)
+                }
+            }
+            Rk_SleepMs(50)
+        }
+    }
+}
+
+SubRoutine.Main {
+    Arena_Init()
+    Stub_Run()
+}
+
+RunTask(Main)

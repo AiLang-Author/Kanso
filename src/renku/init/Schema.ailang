@@ -1,0 +1,71 @@
+// Schema.ailang
+// Forked from AILang OS Schema.ailang.
+// Renku keeps the service table only. AOS tables for the virtual file
+// store, login users, sessions, packages, sandboxes, and display settings
+// are not created: Renku users are glibc/NSS and files are the Linux
+// filesystem. Display is app_server, not the AOS framebuffer server.
+// Copyright © 2025 Sean Collins, 2 Paws Machine and Engineering. All rights reserved. SCSL.
+
+LibraryImport.PostgreSQL_Complete
+LibraryImport.Arrays
+
+Function.Schema_Exec {
+    Input: conn: Integer
+    Input: sql: Address
+    Output: Integer
+    Body: {
+        r = PG_Query(conn, sql)
+        IfCondition EqualTo(r, 0) ThenBlock: {
+            PrintMessage("[SCHEMA] query failed: ")
+            PrintString(sql)
+            PrintMessage("\n")
+            ReturnValue(0)
+        }
+        PG_DestroyResult(r)
+        ReturnValue(1)
+    }
+}
+
+// Idempotent. Seed rows use ON CONFLICT DO NOTHING so a test can replace
+// the table after one bootstrap and a later daemon start will not put the
+// image rows back. Only Init calls this; the daemon does not.
+Function.Schema_Bootstrap {
+    Input: conn: Integer
+    Output: Integer
+    Body: {
+        PrintMessage("[SCHEMA] Bootstrapping Renku service table\n")
+
+        Schema_Exec(conn, "CREATE TABLE IF NOT EXISTS services (id SERIAL PRIMARY KEY, name TEXT NOT NULL UNIQUE)")
+        Schema_Exec(conn, "ALTER TABLE services ADD COLUMN IF NOT EXISTS display_name TEXT")
+        Schema_Exec(conn, "ALTER TABLE services ADD COLUMN IF NOT EXISTS binary_path TEXT")
+        Schema_Exec(conn, "ALTER TABLE services ADD COLUMN IF NOT EXISTS args TEXT DEFAULT ''")
+        Schema_Exec(conn, "ALTER TABLE services ADD COLUMN IF NOT EXISTS autostart BOOLEAN DEFAULT false")
+        Schema_Exec(conn, "ALTER TABLE services ADD COLUMN IF NOT EXISTS restart_policy TEXT DEFAULT 'never'")
+        Schema_Exec(conn, "ALTER TABLE services ADD COLUMN IF NOT EXISTS depends_on TEXT DEFAULT ''")
+        Schema_Exec(conn, "ALTER TABLE services ADD COLUMN IF NOT EXISTS run_as TEXT DEFAULT 'root'")
+        Schema_Exec(conn, "ALTER TABLE services ADD COLUMN IF NOT EXISTS priority INTEGER DEFAULT 50")
+        Schema_Exec(conn, "ALTER TABLE services ADD COLUMN IF NOT EXISTS enabled BOOLEAN DEFAULT true")
+        Schema_Exec(conn, "ALTER TABLE services ADD COLUMN IF NOT EXISTS service_type TEXT DEFAULT 'daemon'")
+        Schema_Exec(conn, "ALTER TABLE services ADD COLUMN IF NOT EXISTS env_vars TEXT DEFAULT ''")
+
+        Schema_Exec(conn, "CREATE TABLE IF NOT EXISTS service_status (service_name TEXT PRIMARY KEY)")
+        Schema_Exec(conn, "ALTER TABLE service_status ADD COLUMN IF NOT EXISTS pid INTEGER DEFAULT 0")
+        Schema_Exec(conn, "ALTER TABLE service_status ADD COLUMN IF NOT EXISTS state TEXT DEFAULT 'stopped'")
+        Schema_Exec(conn, "ALTER TABLE service_status ADD COLUMN IF NOT EXISTS started_at BIGINT DEFAULT 0")
+        Schema_Exec(conn, "ALTER TABLE service_status ADD COLUMN IF NOT EXISTS exit_code INTEGER DEFAULT 0")
+        Schema_Exec(conn, "ALTER TABLE service_status ADD COLUMN IF NOT EXISTS restart_count INTEGER DEFAULT 0")
+
+        // postgresql is started by Init before this table can be read.
+        // autostart stays false so the daemon does not start a second one.
+        // registrar does not depend on postgresql: it uses the Linux user
+        // database through glibc/NSS. app_server has no database dependency.
+        // input_server waits until app_server's abstract socket accepts.
+        Schema_Exec(conn, "INSERT INTO services (name, display_name, binary_path, autostart, restart_policy, depends_on, run_as, priority, enabled, env_vars) VALUES ('postgresql', 'PostgreSQL', '/usr/bin/postgres', false, 'always', '', 'postgres', 10, true, '') ON CONFLICT (name) DO NOTHING")
+        Schema_Exec(conn, "INSERT INTO services (name, display_name, binary_path, autostart, restart_policy, depends_on, run_as, priority, enabled, env_vars) VALUES ('registrar', 'Registrar', '/usr/bin/registrar', true, 'always', '', 'root', 20, true, '') ON CONFLICT (name) DO NOTHING")
+        Schema_Exec(conn, "INSERT INTO services (name, display_name, binary_path, autostart, restart_policy, depends_on, run_as, priority, enabled, env_vars) VALUES ('app_server', 'App server', '/usr/bin/app_server', true, 'always', '', 'root', 30, true, '') ON CONFLICT (name) DO NOTHING")
+        Schema_Exec(conn, "INSERT INTO services (name, display_name, binary_path, autostart, restart_policy, depends_on, run_as, priority, enabled, env_vars) VALUES ('input_server', 'Input server', '/usr/bin/input_server', true, 'always', 'app_server', 'root', 40, true, '') ON CONFLICT (name) DO NOTHING")
+
+        PrintMessage("[SCHEMA] services seeded\n")
+        ReturnValue(1)
+    }
+}
