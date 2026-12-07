@@ -11,12 +11,7 @@
 
 #include <new>
 
-#if defined(__BEOS__) && !defined(__HAIKU__)
-	// BeOS doesn't have <fnmatch.h>, but libroot.so features fnmatch() anyway
-	extern "C" int fnmatch(const char *pattern, const char *string, int flags);
-#else
-#	include <fnmatch.h>
-#endif
+#include <fnmatch.h>
 
 namespace BPrivate {
 

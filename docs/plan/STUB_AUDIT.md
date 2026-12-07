@@ -357,12 +357,11 @@ Note: `B_NOT_ALLOWED == B_ERROR == -EPERM`.
 
 ## Known warnings that are real bugs (don't dismiss)
 
-- [ ] `-Waddress-of-packed-member` in `kits/app/Message.cpp` (788, 801, 803, 817)
-  and `MessageAdapter.cpp` (577, 581, 582). Taking the address of a packed
-  `message_header`/`field_header` member and using it as an aligned `T*` is
-  undefined behavior in C++. x86 tolerates the unaligned load, but the compiler
-  may assume alignment (vectorization, folding). Fix with `memcpy` into a local
-  or accessors that read unaligned. Not a blocker; fix before optimized builds ship.
+- [x] `-Waddress-of-packed-member` in `kits/app/Message.cpp` (hash walks in
+  `Rename`, `_AddField`, `_RemoveField`, and the hash-table `memset`) and
+  `MessageAdapter.cpp` (R5 unflatten of `target` / reply fields). Packed
+  members are read and written with `memcpy` through `offsetof`. `renku_app`
+  builds with `-Waddress-of-packed-member`.
 - [x] `-Wformat` at `kits/storage/Entry.cpp:764`: `%d` printed with a glibc
   `__dev_t` (64-bit). Fixed by `B_PRIdDEV` / `B_PRIu64` once `dev_t` is the
   native 64-bit type. Wire conversion stays in `fs/compat_types.h`.

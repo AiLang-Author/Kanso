@@ -12,11 +12,8 @@
 #include <pthread.h>
 
 
-#ifdef __HAIKU__
-extern "C" void heap_debug_get_allocation_info() __attribute__((weak));
-#else
+// Linux has no Haiku debug heap. Leave the hook null so the checks skip it.
 static const void* heap_debug_get_allocation_info = NULL;
-#endif
 
 
 #define MAGIC1		0x9183f4d9

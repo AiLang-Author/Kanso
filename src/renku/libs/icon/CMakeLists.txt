@@ -26,7 +26,7 @@ set(ICON_SOURCES
 	${ICON_SRC}/transformer/TransformerFactory.cpp
 	${ICON_SRC}/Icon.cpp
 	${ICON_SRC}/IconRenderer.cpp
-	${ICON_SRC}/IconUtils.cpp
+	${CMAKE_CURRENT_SOURCE_DIR}/IconUtils.cpp
 )
 
 add_library(renku_icon STATIC ${ICON_SOURCES})

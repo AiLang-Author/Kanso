@@ -33,6 +33,7 @@
 #include <assert.h>
 #include <ctype.h>
 #include <fcntl.h>
+#include <stddef.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -60,6 +61,52 @@
 
 #include "tracing_config.h"
 	// kernel tracing configuration
+
+
+namespace {
+
+int32
+ReadHashSlot(const BMessage::message_header* header, uint32 index)
+{
+	int32 value;
+	const char* slot = reinterpret_cast<const char*>(header)
+		+ offsetof(BMessage::message_header, hash_table)
+		+ static_cast<size_t>(index) * sizeof(int32);
+	memcpy(&value, slot, sizeof(value));
+	return value;
+}
+
+
+void
+WriteHashSlot(BMessage::message_header* header, uint32 index, int32 value)
+{
+	char* slot = reinterpret_cast<char*>(header)
+		+ offsetof(BMessage::message_header, hash_table)
+		+ static_cast<size_t>(index) * sizeof(int32);
+	memcpy(slot, &value, sizeof(value));
+}
+
+
+int32
+ReadFieldNext(const BMessage::field_header* field)
+{
+	int32 value;
+	const char* slot = reinterpret_cast<const char*>(field)
+		+ offsetof(BMessage::field_header, next_field);
+	memcpy(&value, slot, sizeof(value));
+	return value;
+}
+
+
+void
+WriteFieldNext(BMessage::field_header* field, int32 value)
+{
+	char* slot = reinterpret_cast<char*>(field)
+		+ offsetof(BMessage::field_header, next_field);
+	memcpy(slot, &value, sizeof(value));
+}
+
+}	// namespace
 
 //#define VERBOSE_DEBUG_OUTPUT
 #ifdef VERBOSE_DEBUG_OUTPUT
@@ -459,7 +506,9 @@ BMessage::_InitHeader()
 
 	// initializing the hash table to -1 because 0 is a valid index
 	fHeader->hash_table_size = MESSAGE_BODY_HASH_TABLE_SIZE;
-	memset(&fHeader->hash_table, 255, sizeof(fHeader->hash_table));
+	memset(reinterpret_cast<char*>(fHeader)
+			+ offsetof(message_header, hash_table),
+		255, sizeof(fHeader->hash_table));
 	return B_OK;
 }
 
@@ -852,23 +901,45 @@ BMessage::Rename(const char* oldEntry, const char* newEntry)
 	}
 
 	uint32 hash = _HashName(oldEntry) % fHeader->hash_table_size;
-	int32* nextField = &fHeader->hash_table[hash];
+	bool fromHash = true;
+	int32 fromField = -1;
 
-	while (*nextField >= 0) {
-		field_header* field = &fFields[*nextField];
+	for (;;) {
+		int32 nextIndex = fromHash
+			? ReadHashSlot(fHeader, hash)
+			: ReadFieldNext(&fFields[fromField]);
+		if (nextIndex < 0)
+			break;
+
+		field_header* field = &fFields[nextIndex];
 
 		if (strncmp((const char*)(fData + field->offset), oldEntry,
 			field->name_length) == 0) {
-			// nextField points to the field for oldEntry, save it and unlink
-			int32 index = *nextField;
-			*nextField = field->next_field;
-			field->next_field = -1;
+			// Unlink oldEntry, then append that field index under newEntry.
+			int32 index = nextIndex;
+			int32 skip = ReadFieldNext(field);
+			if (fromHash)
+				WriteHashSlot(fHeader, hash, skip);
+			else
+				WriteFieldNext(&fFields[fromField], skip);
+			WriteFieldNext(field, -1);
 
 			hash = _HashName(newEntry) % fHeader->hash_table_size;
-			nextField = &fHeader->hash_table[hash];
-			while (*nextField >= 0)
-				nextField = &fFields[*nextField].next_field;
-			*nextField = index;
+			fromHash = true;
+			fromField = -1;
+			for (;;) {
+				int32 link = fromHash
+					? ReadHashSlot(fHeader, hash)
+					: ReadFieldNext(&fFields[fromField]);
+				if (link < 0)
+					break;
+				fromHash = false;
+				fromField = link;
+			}
+			if (fromHash)
+				WriteHashSlot(fHeader, hash, index);
+			else
+				WriteFieldNext(&fFields[fromField], index);
 
 			int32 newLength = strlen(newEntry) + 1;
 			result = _ResizeData(field->offset + 1,
@@ -881,7 +952,8 @@ BMessage::Rename(const char* oldEntry, const char* newEntry)
 			return B_OK;
 		}
 
-		nextField = &field->next_field;
+		fromHash = false;
+		fromField = nextIndex;
 	}
 
 	return B_NAME_NOT_FOUND;
@@ -1810,10 +1882,16 @@ BMessage::_AddField(const char* name, type_code type, bool isFixedSize,
 	}
 
 	uint32 hash = _HashName(name) % fHeader->hash_table_size;
-	int32* nextField = &fHeader->hash_table[hash];
-	while (*nextField >= 0)
-		nextField = &fFields[*nextField].next_field;
-	*nextField = fHeader->field_count;
+	int32 link = ReadHashSlot(fHeader, hash);
+	int32 previous = -1;
+	while (link >= 0) {
+		previous = link;
+		link = ReadFieldNext(&fFields[link]);
+	}
+	if (previous < 0)
+		WriteHashSlot(fHeader, hash, fHeader->field_count);
+	else
+		WriteFieldNext(&fFields[previous], fHeader->field_count);
 
 	field_header* field = &fFields[fHeader->field_count];
 	field->type = type;
@@ -1851,12 +1929,12 @@ BMessage::_RemoveField(field_header* field)
 	if (nextField > index)
 		nextField--;
 
-	int32* value = fHeader->hash_table;
-	for (uint32 i = 0; i < fHeader->hash_table_size; i++, value++) {
-		if (*value > index)
-			*value -= 1;
-		else if (*value == index)
-			*value = nextField;
+	for (uint32 i = 0; i < fHeader->hash_table_size; i++) {
+		int32 value = ReadHashSlot(fHeader, i);
+		if (value > index)
+			WriteHashSlot(fHeader, i, value - 1);
+		else if (value == index)
+			WriteHashSlot(fHeader, i, nextField);
 	}
 
 	field_header* other = fFields;

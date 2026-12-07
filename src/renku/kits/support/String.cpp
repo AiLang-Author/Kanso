@@ -14,8 +14,8 @@
 
 /*! String class supporting common string operations. */
 
-#ifndef _DEFAULT_SOURCE
-#define _DEFAULT_SOURCE
+#ifndef _GNU_SOURCE
+#define _GNU_SOURCE
 #endif
 
 #include <String.h>
@@ -2529,7 +2529,7 @@ int32
 BString::_FindBefore(const char* string, int32 offset, int32 length) const
 {
 	if (fPrivateData != NULL) {
-#ifdef __HAIKU__
+		// glibc memrchr. _GNU_SOURCE is set at the top of this file.
 		const char* end = fPrivateData + offset - (length - 1);
 		while (end >= fPrivateData) {
 			const char* ptr = (const char*)memrchr(fPrivateData,
@@ -2542,14 +2542,6 @@ BString::_FindBefore(const char* string, int32 offset, int32 length) const
 
 			end = ptr;
 		}
-#else
-		const char* ptr = fPrivateData + offset - length;
-		while (ptr >= fPrivateData) {
-			if (!memcmp(ptr, string, length))
-				return ptr - fPrivateData;
-			ptr--;
-		}
-#endif
 	}
 	return B_ERROR;
 }

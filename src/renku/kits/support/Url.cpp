@@ -18,14 +18,9 @@
 #include <MimeType.h>
 #include <Roster.h>
 
-#if defined(HAIKU_TARGET_PLATFORM_HAIKU) || defined(HAIKU_TARGET_PLATFORM_LIBBE_TEST)
-	#include <ICUWrapper.h>
-#endif
-
-#if defined(HAIKU_TARGET_PLATFORM_HAIKU) || defined(HAIKU_TARGET_PLATFORM_LIBBE_TEST)
-	#include <unicode/idna.h>
-	#include <unicode/stringpiece.h>
-#endif
+#include <ICUWrapper.h>
+#include <unicode/idna.h>
+#include <unicode/stringpiece.h>
 
 
 static const char* kArchivedUrl = "be:url string";
@@ -556,7 +551,6 @@ BUrl::HasFragment() const
 }
 
 
-#if defined(HAIKU_TARGET_PLATFORM_HAIKU) || defined(HAIKU_TARGET_PLATFORM_LIBBE_TEST)
 status_t
 BUrl::IDNAToAscii()
 {
@@ -578,10 +572,8 @@ BUrl::IDNAToAscii()
 	_RegenerateCachedStrings();
 	return B_OK;
 }
-#endif
 
 
-#if defined(HAIKU_TARGET_PLATFORM_HAIKU) || defined(HAIKU_TARGET_PLATFORM_LIBBE_TEST)
 status_t
 BUrl::IDNAToUnicode()
 {
@@ -603,13 +595,11 @@ BUrl::IDNAToUnicode()
 	_RegenerateCachedStrings();
 	return B_OK;
 }
-#endif
 
 
 // #pragma mark - utility functionality
 
 
-#if defined(HAIKU_TARGET_PLATFORM_HAIKU) || defined(HAIKU_TARGET_PLATFORM_LIBBE_TEST)
 bool
 BUrl::HasPreferredApplication() const
 {
@@ -622,10 +612,8 @@ BUrl::HasPreferredApplication() const
 
 	return false;
 }
-#endif
 
 
-#if defined(HAIKU_TARGET_PLATFORM_HAIKU) || defined(HAIKU_TARGET_PLATFORM_LIBBE_TEST)
 BString
 BUrl::PreferredApplication() const
 {
@@ -636,10 +624,8 @@ BUrl::PreferredApplication() const
 
 	return BString(appSignature);
 }
-#endif
 
 
-#if defined(HAIKU_TARGET_PLATFORM_HAIKU) || defined(HAIKU_TARGET_PLATFORM_LIBBE_TEST)
 status_t
 BUrl::OpenWithPreferredApplication(bool onProblemAskUser) const
 {
@@ -679,7 +665,6 @@ BUrl::OpenWithPreferredApplication(bool onProblemAskUser) const
 
 	return status;
 }
-#endif
 
 
 // #pragma mark Url encoding/decoding of string

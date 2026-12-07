@@ -24,6 +24,7 @@ include_directories(${RENKU_SOURCE_DIR}/libs/include)
 # a static archive does not need stub symbols resolved.
 include(${CMAKE_SOURCE_DIR}/cmake/RenkuKit.cmake)
 option(RENKU_BUILD_KITS "Build Haiku kits, servers, and apps" ON)
+option(RENKU_LINK_PROGRAMS "Link app and server executables" OFF)
 if(RENKU_BUILD_KITS)
     # support, then storage, then app: app records a dependency on both.
     add_subdirectory(src/renku/kits/support)
@@ -92,4 +93,7 @@ add_subdirectory(src/renku/tools)
 
 if(RENKU_BUILD_TESTS)
     add_subdirectory(src/renku/libs/tests)
+    if(TARGET renku_terminal)
+        add_subdirectory(src/renku/apps/Terminal/tests)
+    endif()
 endif()
