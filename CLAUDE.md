@@ -198,7 +198,14 @@ it blocks 7 milestones. Prioritize it above all else.
 - `scripts/shim_audit.sh` + `docs/plan/SHIM_REGISTER.md` — every compatibility shim,
   why it exists and how it goes away; the audit fails on unregistered shims
 - `scripts/renku-buildroot.sh`, `config/buildroot/` — QEMU dev image (br2-external);
-  boot with `config/buildroot/board/renku/qemu-x86_64/run-qemu.sh`, SSH on port 2223
+  boot with `config/buildroot/board/renku/qemu-x86_64/run-qemu.sh`, SSH on port 2223.
+  Rebuild the image only when the base system changes (packages, kernel, defconfig,
+  overlay, fonts)
+- `scripts/renku-dev.sh` — the edit/run loop: cross-builds Renku with buildroot's
+  toolchain into `build-guest/`, pushes only changed files into the running guest
+  over SSH, restarts the changed programs. Seconds, no image rebuild.
+  `--src ~/renku-wt/<LANE>` for a lane worktree, `--port N` for another guest.
+  `scripts/renku-stage.sh` is the guest file layout, shared with `renku.mk`
 - `docs/plan/MASTER_PLAN.md` — full plan with all 84 tasks
 - `docs/plan/TASK_GRAPH.json` — machine-readable task graph
 - `docs/plan/DEPENDENCY_GRAPH.json` — dependency edges
