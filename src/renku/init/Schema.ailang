@@ -60,7 +60,11 @@ Function.Schema_Bootstrap {
         // registrar does not depend on postgresql: it uses the Linux user
         // database through glibc/NSS. app_server has no database dependency.
         // input_server waits until app_server's abstract socket accepts.
+        // net_server shares pid 1's network namespace, so the row sets
+        // RENKU_NET_SERVER_CONFIGURE=1. Its socket is
+        // \0renku/<uid>/service/net_server.
         Schema_Exec(conn, "INSERT INTO services (name, display_name, binary_path, autostart, restart_policy, depends_on, run_as, priority, enabled, env_vars) VALUES ('postgresql', 'PostgreSQL', '/usr/bin/postgres', false, 'always', '', 'postgres', 10, true, '') ON CONFLICT (name) DO NOTHING")
+        Schema_Exec(conn, "INSERT INTO services (name, display_name, binary_path, autostart, restart_policy, depends_on, run_as, priority, enabled, env_vars) VALUES ('net_server', 'Network server', '/usr/bin/net_server', true, 'always', '', 'root', 15, true, 'RENKU_NET_SERVER_CONFIGURE=1') ON CONFLICT (name) DO NOTHING")
         Schema_Exec(conn, "INSERT INTO services (name, display_name, binary_path, autostart, restart_policy, depends_on, run_as, priority, enabled, env_vars) VALUES ('registrar', 'Registrar', '/usr/bin/registrar', true, 'always', '', 'root', 20, true, '') ON CONFLICT (name) DO NOTHING")
         Schema_Exec(conn, "INSERT INTO services (name, display_name, binary_path, autostart, restart_policy, depends_on, run_as, priority, enabled, env_vars) VALUES ('app_server', 'App server', '/usr/bin/app_server', true, 'always', '', 'root', 30, true, '') ON CONFLICT (name) DO NOTHING")
         Schema_Exec(conn, "INSERT INTO services (name, display_name, binary_path, autostart, restart_policy, depends_on, run_as, priority, enabled, env_vars) VALUES ('input_server', 'Input server', '/usr/bin/input_server', true, 'always', 'app_server', 'root', 40, true, '') ON CONFLICT (name) DO NOTHING")

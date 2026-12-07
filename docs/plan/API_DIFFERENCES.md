@@ -130,7 +130,8 @@ DHCP broadcast flag is set. IPv6 autoconfiguration is the kernel's
 
 `Run()` configures interfaces when `RENKU_NET_SERVER_CONFIGURE=1`,
 or when this process's network namespace differs from pid 1.
-`StartService()` only publishes the socket. The AOS Init service row
-belongs to G11. `kMsgIsServiceRunning` replies `B_NOT_SUPPORTED`
+`StartService()` only publishes the socket. The AOS Init service
+table seeds `net_server` at `/usr/bin/net_server` with
+`RENKU_NET_SERVER_CONFIGURE=1`. `kMsgIsServiceRunning` replies `B_NOT_SUPPORTED`
 without a `running` field. The PPP server and the built-in telnet/ftp
 service are deleted.

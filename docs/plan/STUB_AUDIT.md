@@ -422,7 +422,7 @@ Operations that stay unsupported, on purpose:
 - `kMsgIsServiceRunning` returns `B_NOT_SUPPORTED` and does not report a service table. PPP and the built-in telnet/ftp service are not ported.
 - `BMessenger` lookup of `net_server` still needs the registrar. Until `be_roster` is set, the kit uses the abstract `SOCK_SEQPACKET` socket.
 
-`AutoConfigure`, persistent networks, and join/leave are handled by `src/renku/servers/net_server`. It is started as an AOS Init service once G11 lands. `RENKU_NET_SERVER_CONFIGURE=1` is required when the service shares pid 1's network namespace.
+`AutoConfigure`, persistent networks, and join/leave are handled by `src/renku/servers/net_server`. The AOS Init service table seeds it with `RENKU_NET_SERVER_CONFIGURE=1`, which is required when the service shares pid 1's network namespace.
 
 ## Audit schedule
 
