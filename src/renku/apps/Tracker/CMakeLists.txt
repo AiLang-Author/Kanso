@@ -16,4 +16,5 @@ if(RENKU_LINK_PROGRAMS)
 		${RENKU_SOURCE_DIR}/kits/tracker
 	)
 	renku_configure_kit(Tracker)
+	renku_add_resources(Tracker Tracker.rdef)
 endif()

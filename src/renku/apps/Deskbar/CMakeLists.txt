@@ -39,4 +39,5 @@ if(RENKU_LINK_PROGRAMS)
 		_SHOW_CALENDAR_MENU_WINDOW=1
 	)
 	renku_configure_kit(Deskbar)
+	renku_add_resources(Deskbar Deskbar.rdef icons.rdef)
 endif()

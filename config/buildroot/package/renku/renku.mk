@@ -22,9 +22,12 @@ RENKU_OVERRIDE_SRCDIR_RSYNC_EXCLUSIONS = \
 	--exclude=/build-* \
 	--exclude=/config/buildroot/output
 
+RENKU_DEPENDENCIES += host-renku-rc
+
 RENKU_CONF_OPTS = \
 	-DCMAKE_BUILD_TYPE=RelWithDebInfo \
-	-DFETCHCONTENT_FULLY_DISCONNECTED=ON
+	-DFETCHCONTENT_FULLY_DISCONNECTED=ON \
+	-DRENKU_RC=$(HOST_DIR)/bin/renku-rc
 
 ifeq ($(BR2_PACKAGE_RENKU_KITS),y)
 RENKU_DEPENDENCIES += icu zlib zstd openssl freetype

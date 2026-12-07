@@ -1,0 +1,26 @@
+#!/bin/bash
+# Preprocess concatenated .rdef files, then compile them with renku-rc.
+# Arguments: cc rc output -I... -- rdef...
+set -eu
+set -o pipefail
+cc=$1
+rc=$2
+out=$3
+shift 3
+includes=""
+while [ $# -gt 0 ] && [ "$1" != "--" ]; do
+	includes="$includes $1"
+	shift
+done
+if [ $# -eq 0 ] || [ "$1" != "--" ]; then
+	echo "renku-rc-compile: missing --" >&2
+	exit 2
+fi
+shift
+if [ $# -eq 0 ]; then
+	echo "renku-rc-compile: no rdef files" >&2
+	exit 2
+fi
+# shellcheck disable=SC2086
+cat "$@" | "$cc" -E -P -DHAIKU_TARGET_PLATFORM_HAIKU $includes - \
+	| grep -E -v '^#' | "$rc" --auto-names -o "$out" -

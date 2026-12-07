@@ -24,8 +24,29 @@ include_directories(${RENKU_SOURCE_DIR}/libs/include)
 # server/app programs are added in cmake/RenkuShared.cmake once librenku
 # and renku_hw exist. A static archive does not need stub symbols resolved.
 include(${CMAKE_SOURCE_DIR}/cmake/RenkuKit.cmake)
+include(${CMAKE_SOURCE_DIR}/cmake/RenkuResources.cmake)
 option(RENKU_BUILD_KITS "Build Haiku kits, servers, and apps" ON)
 option(RENKU_LINK_PROGRAMS "Link app and server executables" ON)
+option(RENKU_BUILD_RC_ONLY "Build only renku-rc and the kits it links" OFF)
+if(RENKU_BUILD_RC_ONLY)
+    # Host tool. The cross build consumes the installed binary via -DRENKU_RC
+    # and must not compile rc with the guest compiler.
+    # rc writes resources through BResources and BMessage. Those pull
+    # storage and app objects that reference the interface, icon, and
+    # locale kits, so this build includes that closure and nothing past it.
+    add_subdirectory(src/renku/kits/support)
+    add_subdirectory(src/renku/kits/storage)
+    add_subdirectory(src/renku/kits/app)
+    # Before interface, so renku_shared does not ask for renku_translation.
+    add_subdirectory(src/renku/kits/shared)
+    add_subdirectory(src/renku/kits/interface)
+    add_subdirectory(src/renku/kits/locale)
+    add_subdirectory(src/renku/libs/agg)
+    add_subdirectory(src/renku/libs/icon)
+    add_subdirectory(src/renku/libs/librenku)
+    add_subdirectory(src/renku/tools/rc)
+    return()
+endif()
 if(RENKU_BUILD_KITS)
     # support, then storage, then app: app records a dependency on both.
     add_subdirectory(src/renku/kits/support)
@@ -120,3 +141,16 @@ endif()
 if(RENKU_BUILD_KITS)
     include(${CMAKE_SOURCE_DIR}/cmake/RenkuShared.cmake)
 endif()
+
+# Native builds compile renku-rc. A cross build must be given -DRENKU_RC.
+if(NOT CMAKE_CROSSCOMPILING AND NOT RENKU_RC AND TARGET renku)
+    add_subdirectory(src/renku/tools/rc)
+    set(RENKU_RC "$<TARGET_FILE:renku-rc>")
+endif()
+
+if(RENKU_BUILD_TESTS AND RENKU_BUILD_KITS AND NOT CMAKE_CROSSCOMPILING
+        AND TARGET renku_storage AND TARGET renku-rc)
+    add_subdirectory(src/renku/kits/storage/tests)
+endif()
+
+renku_attach_recorded_resources()

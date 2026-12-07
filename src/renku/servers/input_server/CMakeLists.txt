@@ -23,4 +23,5 @@ target_link_libraries(renku_input_server PUBLIC
 if(RENKU_LINK_PROGRAMS)
 	add_executable(renku_input_server_bin main.cpp)
 	set_target_properties(renku_input_server_bin PROPERTIES OUTPUT_NAME input_server)
+	renku_add_resources(renku_input_server_bin input_server.rdef)
 endif()

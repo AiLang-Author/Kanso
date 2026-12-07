@@ -1,0 +1,2 @@
+resource(1, "alpha") "one";
+resource(2, "beta") "two";

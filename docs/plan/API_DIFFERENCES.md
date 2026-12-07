@@ -155,3 +155,40 @@ online; `cpu0` has no such file. An offline CPU still occupies its slot.
 `firstCPU + cpuCount` above `get_system_info`'s `cpu_count`
 (`sysconf(_SC_NPROCESSORS_ONLN)`) is `B_BAD_VALUE`. A null `info`
 pointer is `B_BAD_VALUE`. `cpuCount == 0` is `B_OK` and writes nothing.
+
+## Resources in ELF files
+
+Haiku appends a resource container after the last ELF segment. Renku
+does not. `strip` rewrites the file and drops those trailing bytes, and
+buildroot strips every target binary. Resources live in a non-allocated,
+read-only section named `.haiku.rsrc`, added after the link with
+`objcopy --add-section` with section flags `readonly,noload`.
+`strip --strip-unneeded` keeps that section. The section holds the x86 resource file
+`renku-rc` writes (`RS\0\0` plus the container). `ResourceFile` finds
+the section through the section headers and reads the container from
+that range. A leading `RS\0\0` is skipped. A section that does not start
+with that magic is the container itself. There is no appended-data path
+for ELF.
+
+An ELF with no `.haiku.rsrc` section, or a section of size 0, has no
+resources and returns `B_OK`. `SHN_XINDEX` is honored. An index that
+cannot be resolved is treated as no section.
+
+`WriteResources` on an ELF returns `B_NOT_SUPPORTED`. `SetTo` with
+`clobber` true on an ELF also returns `B_NOT_SUPPORTED`, because that
+path would otherwise ignore the write status. Plain resource files
+(`.rsrc`, and the attribute-only case) are unchanged.
+
+`BApplication::AppResources()`, `BResources` on an image file, and
+`BTranslationUtils` / `BIconUtils` use that reader as before.
+
+`renku-rc` defines `HAIKU_TARGET_PLATFORM_HAIKU`, so `registrar.rdef`
+keeps its vector icon. `HAIKU_OFFICIAL_RELEASE` is not defined, so
+`TrackerIcons.rdef` uses the development boot-volume icon. Both
+branches define `R_BootVolumeIcon`.
+
+These upstream resource files are not attached, because Renku does not
+build the library or application they belong to: `libmedia.rdef`,
+`libtextencoding.rdef` (text encoding is folded into `libtranslation`;
+that kit does not open its own resources), `libmail.rdef`, the package
+kit rdefs, preference rdefs, and `DeskbarViewIcons.rdef`.

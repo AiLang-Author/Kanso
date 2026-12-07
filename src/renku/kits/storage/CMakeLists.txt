@@ -1,4 +1,5 @@
 file(GLOB_RECURSE SOURCES CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/*.cpp")
+list(FILTER SOURCES EXCLUDE REGEX "/tests/")
 add_library(renku_storage STATIC ${SOURCES})
 target_include_directories(renku_storage PRIVATE
 	${RENKU_SOURCE_DIR}/libs/include/flat

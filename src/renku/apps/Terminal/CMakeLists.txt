@@ -33,4 +33,5 @@ target_link_libraries(renku_terminal PUBLIC
 
 if(RENKU_LINK_PROGRAMS)
 	add_executable(Terminal TermMain.cpp)
+	renku_add_resources(Terminal Terminal.rdef XColors.rdef)
 endif()

@@ -23,4 +23,5 @@ if(RENKU_LINK_PROGRAMS)
 		${RENKU_SOURCE_DIR}/libs/include/flat
 	)
 	target_compile_features(net_server PRIVATE cxx_std_17)
+	renku_add_resources(net_server net_server.rdef)
 endif()

@@ -22,4 +22,5 @@ target_link_libraries(renku_registrar PUBLIC
 if(RENKU_LINK_PROGRAMS)
 	add_executable(renku_registrar_bin main.cpp)
 	set_target_properties(renku_registrar_bin PROPERTIES OUTPUT_NAME registrar)
+	renku_add_resources(renku_registrar_bin registrar.rdef)
 endif()

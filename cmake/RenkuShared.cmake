@@ -96,6 +96,11 @@ set_property(TARGET renku_be APPEND PROPERTY LINK_DEPENDS "${_be_shared}")
 target_link_options(renku_be PRIVATE
 	"SHELL:-Wl,--whole-archive ${_be_shared} -Wl,--no-whole-archive")
 target_link_libraries(renku_be PRIVATE renku ${RENKU_ICU_LIBRARIES} z zstd m)
+renku_add_resources(renku_be
+	"${RENKU_SOURCE_DIR}/kits/libbe/libbe_version.rdef"
+	"${RENKU_SOURCE_DIR}/kits/libbe/CountryFlags.rdef"
+	"${RENKU_SOURCE_DIR}/kits/libbe/Icons.rdef"
+	"${RENKU_SOURCE_DIR}/kits/libbe/LanguageFlags.rdef")
 
 renku_shared_library(renku_translation_so translation)
 renku_whole_archive(renku_translation_so renku_translation renku_textencoding)
@@ -118,6 +123,9 @@ add_dependencies(renku_tracker_so renku_shared)
 target_link_libraries(renku_tracker_so PRIVATE
 	renku_be renku_translation_so renku m
 	"${_shared_obj_dir}/QueryFile.cpp.o")
+renku_add_resources(renku_tracker_so
+	"${RENKU_SOURCE_DIR}/kits/tracker/TrackerIcons.rdef"
+	"${RENKU_SOURCE_DIR}/kits/tracker/libtracker.rdef")
 
 if(NOT RENKU_LINK_PROGRAMS)
 	return()
@@ -140,6 +148,8 @@ renku_program(renku_app_server_bin)
 renku_whole_archive(renku_app_server_bin renku_app_server renku_hw)
 target_link_libraries(renku_app_server_bin PRIVATE
 	renku_be renku ${RENKU_FT_LIBRARIES})
+renku_add_resources(renku_app_server_bin
+	"${RENKU_SOURCE_DIR}/servers/app_server/app_server.rdef")
 
 add_executable(app_server_fbsmoke
 	"${RENKU_SOURCE_DIR}/servers/app_server/app_server_fbsmoke.cpp")

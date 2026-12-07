@@ -15,6 +15,7 @@
 #include <algorithm>
 #include <new>
 #include <stdio.h>
+#include <string.h>
 
 #include <AutoDeleter.h>
 #include <BufferIO.h>
@@ -38,7 +39,7 @@ static const char	kELFFileMagic[4]			= { 0x7f, 'E', 'L', 'F' };
 
 // sanity bounds
 static const uint32	kMaxResourceCount			= 10000;
-static const uint32	kELFMaxResourceAlignment	= 1024 * 1024 * 10;	// 10 MB
+static const char	kHaikuResourceSection[]		= ".haiku.rsrc";
 
 
 // recognized file types (indices into kFileTypeNames)
@@ -364,6 +365,10 @@ ResourceFile::WriteResources(ResourcesContainer& container)
 	status_t error = InitCheck();
 	if (error == B_OK && !fFile.File()->IsWritable())
 		error = B_NOT_ALLOWED;
+	// Resources in an ELF live in .haiku.rsrc, added after the link.
+	// ResourceFile does not rewrite that section.
+	if (error == B_OK && fFileType == FILE_TYPE_ELF)
+		error = B_NOT_SUPPORTED;
 	if (error == B_OK && fFileType == FILE_TYPE_EMPTY)
 		error = _MakeEmptyResourceFile();
 	if (error == B_OK)
@@ -419,7 +424,12 @@ ResourceFile::_InitFile(BFile& file, bool clobber)
 		} else
 			throw Exception(B_IO_ERROR, "File is not a resource file.");
 	} else if (!memcmp(magic, kELFFileMagic, 4)) {
-		// ELF file
+		// ELF file. Clobber would ignore WriteResources' status, so reject
+		// it before the file is initialized.
+		if (clobber) {
+			throw Exception(B_NOT_SUPPORTED,
+				"Writing resources into an ELF file is not supported.");
+		}
 		fFileType = FILE_TYPE_ELF;
 		_InitELFFile(file);
 	} else if (!memcmp(magic, kX86ResourceFileMagic, 2)) {
@@ -520,6 +530,9 @@ ResourceFile::_InitELFXFile(BFile& file, uint64 fileSize)
 	uint32 sectionHeaderCount		= _GetInt(fileHeader.e_shnum);
 	bool hasProgramHeaderTable = (programHeaderTableOffset != 0);
 	bool hasSectionHeaderTable = (sectionHeaderTableOffset != 0);
+	uint64 rsrcOffset = 0;
+	uint64 rsrcSize = 0;
+	bool foundResourceSection = false;
 
 	// check the sanity of the header values
 	// ELF header size
@@ -528,8 +541,6 @@ ResourceFile::_InitELFXFile(BFile& file, uint64 fileSize)
 			"Invalid ELF header: invalid ELF header size: %" B_PRIu32 ".",
 			headerSize);
 	}
-	uint64 resourceOffset = headerSize;
-	uint64 resourceAlignment = 0;
 
 	// program header table offset and entry count/size
 	uint64 programHeaderTableSize = 0;
@@ -546,8 +557,6 @@ ResourceFile::_InitELFXFile(BFile& file, uint64 fileSize)
 				"table exceeds file: %lu.",
 				programHeaderTableOffset + programHeaderTableSize);
 		}
-		resourceOffset = std::max(resourceOffset,
-			programHeaderTableOffset + programHeaderTableSize);
 
 		// load the program headers into memory
 		uint8* programHeaders = (uint8*)malloc(
@@ -569,7 +578,6 @@ ResourceFile::_InitELFXFile(BFile& file, uint64 fileSize)
 			uint32 type			= _GetInt(programHeader.p_type);
 			uint64 offset		= _GetInt(programHeader.p_offset);
 			uint64 size			= _GetInt(programHeader.p_filesz);
-			uint64 alignment	= _GetInt(programHeader.p_align);
 
 			// check the values
 			// PT_NULL marks the header unused,
@@ -583,8 +591,6 @@ ResourceFile::_InitELFXFile(BFile& file, uint64 fileSize)
 					throw Exception(B_IO_ERROR, "Invalid ELF section header: "
 						"segment exceeds file: %lu.", segmentEnd);
 				}
-				resourceOffset = std::max(resourceOffset, segmentEnd);
-				resourceAlignment = std::max(resourceAlignment, alignment);
 			}
 		}
 	}
@@ -604,8 +610,6 @@ ResourceFile::_InitELFXFile(BFile& file, uint64 fileSize)
 				"table exceeds file: %lu.",
 				sectionHeaderTableOffset + sectionHeaderTableSize);
 		}
-		resourceOffset = std::max(resourceOffset,
-			sectionHeaderTableOffset + sectionHeaderTableSize);
 
 		// load the section headers into memory
 		uint8* sectionHeaders = (uint8*)malloc(
@@ -641,39 +645,79 @@ ResourceFile::_InitELFXFile(BFile& file, uint64 fileSize)
 					throw Exception(B_IO_ERROR, "Invalid ELF section header: "
 						"section exceeds file: %lu.", sectionEnd);
 				}
-				resourceOffset = std::max(resourceOffset, sectionEnd);
+			}
+		}
+
+		// .haiku.rsrc holds the resource file. Look it up before the
+		// section-header memory is freed. SHN_XINDEX stores the real
+		// string-table index in section 0's sh_link; if that cannot be
+		// resolved, the file simply has no resources.
+		uint32 nameTableIndex = _GetInt(fileHeader.e_shstrndx);
+		if (nameTableIndex == SHN_XINDEX && sectionHeaderCount > 0) {
+			ElfSectionHeader& section0
+				= *(ElfSectionHeader*)sectionHeaders;
+			nameTableIndex = _GetInt(section0.sh_link);
+		}
+		if (nameTableIndex < sectionHeaderCount) {
+			ElfSectionHeader& nameTable
+				= *(ElfSectionHeader*)(sectionHeaders
+					+ nameTableIndex * sectionHeaderSize);
+			uint64 nameOffset = _GetInt(nameTable.sh_offset);
+			uint64 nameSize = _GetInt(nameTable.sh_size);
+			if (nameSize > 0 && nameSize <= (1024 * 1024)
+				&& nameOffset + nameSize <= fileSize) {
+				char* names = (char*)malloc(nameSize + 1);
+				if (names == NULL)
+					throw Exception(B_NO_MEMORY);
+				MemoryDeleter namesDeleter(names);
+				read_exactly(file, nameOffset, names, nameSize,
+					"Failed to read ELF section name table.");
+				names[nameSize] = '\0';
+
+				for (uint32 i = 0; i < sectionHeaderCount; i++) {
+					ElfSectionHeader& sectionHeader
+						= *(ElfSectionHeader*)(sectionHeaders
+							+ i * sectionHeaderSize);
+					uint32 nameIndex = _GetInt(sectionHeader.sh_name);
+					if (nameIndex >= nameSize)
+						continue;
+					if (strcmp(names + nameIndex, kHaikuResourceSection) != 0)
+						continue;
+					uint32 type = _GetInt(sectionHeader.sh_type);
+					uint64 offset = _GetInt(sectionHeader.sh_offset);
+					uint64 size = _GetInt(sectionHeader.sh_size);
+					if (type == SHT_NULL || type == SHT_NOBITS || size == 0)
+						break;
+					if (offset + size > fileSize)
+						break;
+					rsrcOffset = offset;
+					rsrcSize = size;
+					foundResourceSection = true;
+					break;
+				}
 			}
 		}
 	}
 
-	// align the offset
-	if (fileHeader.e_ident[EI_CLASS] == ELFCLASS64) {
-		// For ELF64 binaries we use a different alignment behaviour. It is
-		// not necessary to align the position of the resources in the file to
-		// the maximum value of p_align, and in fact on x86_64 this behaviour
-		// causes an undesirable effect: since the default segment alignment is
-		// 2MB, aligning to p_align causes all binaries to be at least 2MB when
-		// resources have been added. So, just align to an 8-byte boundary.
-		resourceAlignment = 8;
-	} else {
-		// Retain previous alignment behaviour for compatibility.
-		if (resourceAlignment < kELFMinResourceAlignment)
-			resourceAlignment = kELFMinResourceAlignment;
-		if (resourceAlignment > kELFMaxResourceAlignment) {
-			throw Exception(B_IO_ERROR, "The ELF object file requires an "
-				"invalid alignment: %lu.", resourceAlignment);
+	// renku-rc writes an x86 resource file ('RS\0\0' plus the container).
+	// The container itself starts at byte 4. A section that does not start
+	// with that magic is the container alone.
+	if (foundResourceSection && rsrcSize >= 4) {
+		char resourceMagic[4];
+		read_exactly(file, rsrcOffset, resourceMagic, 4,
+			"Failed to read resource section.");
+		if (!memcmp(resourceMagic, kX86ResourceFileMagic, 4)) {
+			rsrcOffset += 4;
+			rsrcSize -= 4;
 		}
 	}
-
-	resourceOffset = align_value(resourceOffset, resourceAlignment);
-	if (resourceOffset >= fileSize) {
-//		throw Exception("The ELF object file does not contain resources.");
+	if (!foundResourceSection || rsrcSize == 0) {
 		fEmptyResources = true;
-	} else
+		fFile.SetTo(&file, 0, 0);
+	} else {
 		fEmptyResources = false;
-
-	// fine, init the offset file
-	fFile.SetTo(&file, resourceOffset);
+		fFile.SetTo(&file, rsrcOffset, rsrcSize);
+	}
 }
 
 

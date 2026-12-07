@@ -61,6 +61,21 @@ do_build() {
 	export CMAKE_POLICY_VERSION_MINIMUM=3.5
 	tests=OFF
 	[ "$TESTS" -eq 1 ] && tests=ON
+	# renku-rc is a host tool. The guest compiler must not build it.
+	# host/bin is on PATH for flex and bison. Name the host compiler and
+	# the system pkg-config anyway: host/bin/pkg-config is the target
+	# sysroot wrapper, and a compiler picked off that PATH is the cross one.
+	host_tools=$SRC/build-host-tools
+	PATH="$BR_OUT/host/bin:$PATH" \
+	cmake -S "$SRC" -B "$host_tools" -G Ninja \
+		-DCMAKE_C_COMPILER=/usr/bin/gcc \
+		-DCMAKE_CXX_COMPILER=/usr/bin/g++ \
+		-DPKG_CONFIG_EXECUTABLE=/usr/bin/pkg-config \
+		-DRENKU_BUILD_RC_ONLY=ON \
+		-DRENKU_BUILD_TESTS=OFF \
+		-DFETCHCONTENT_FULLY_DISCONNECTED=ON \
+		-DCMAKE_BUILD_TYPE=Release >/dev/null
+	PATH="$BR_OUT/host/bin:$PATH" ninja -C "$host_tools" renku-rc
 	# Same options as config/buildroot/package/renku/renku.mk.
 	cmake -S "$SRC" -B "$BUILD" -G Ninja \
 		-DCMAKE_TOOLCHAIN_FILE="$TOOLCHAIN" \
@@ -69,7 +84,8 @@ do_build() {
 		-DFETCHCONTENT_FULLY_DISCONNECTED=ON \
 		-DRENKU_BUILD_KITS=ON \
 		-DRENKU_LINK_PROGRAMS=ON \
-		-DRENKU_BUILD_TESTS=$tests >/dev/null
+		-DRENKU_BUILD_TESTS=$tests \
+		-DRENKU_RC="$host_tools/renku-rc" >/dev/null
 	ninja -C "$BUILD"
 	if [ "$INIT" -eq 1 ]; then
 		# Import.* is cwd-relative: compile inside src/renku/init.

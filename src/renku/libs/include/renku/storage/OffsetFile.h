@@ -33,10 +33,12 @@ namespace Storage {
 class OffsetFile : public BPositionIO {
 public:
 	OffsetFile();
-	OffsetFile(BFile *file, off_t offset);
+	// size < 0 means the view runs from offset to the end of the file.
+	// size >= 0 limits the view to that many bytes (an ELF section).
+	OffsetFile(BFile *file, off_t offset, off_t size = -1);
 	virtual ~OffsetFile();
 
-	status_t SetTo(BFile *file, off_t offset);
+	status_t SetTo(BFile *file, off_t offset, off_t size = -1);
 	void Unset();
 	status_t InitCheck() const;
 
@@ -56,6 +58,7 @@ public:
 private:
 	BFile*				fFile;
 	off_t				fOffset;
+	off_t				fSize;
 	off_t				fCurrentPosition;
 };
 
