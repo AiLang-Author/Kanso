@@ -55,6 +55,7 @@
 #include "AppFontManager.h"
 #include "AppServer.h"
 #include "BitmapManager.h"
+#include "ClientTeamWatcher.h"
 #include "CursorManager.h"
 #include "CursorSet.h"
 #include "Desktop.h"
@@ -134,7 +135,9 @@ ServerApp::ServerApp(Desktop* desktop, port_id clientReplyPort,
 	fLink.SetTargetTeam(fClientTeam);
 
 	// we let the application own the port, so that we get aware when it's gone
-	if (set_port_owner(fMessagePort, fClientTeam) < B_OK) {
+	// Haiku hands the port to the client team so it dies with the client.
+	// Renku ports stay in app_server; a pidfd watcher deletes it instead.
+	if (ClientTeamWatcher::Watch(fClientTeam, fMessagePort) != B_OK) {
 		delete_port(fMessagePort);
 		fMessagePort = -1;
 		return;
@@ -217,6 +220,12 @@ ServerApp::~ServerApp()
 	fDesktop->GetCursorManager().DeleteCursors(fClientTeam);
 
 	delete fAppFontManager;
+
+	// On Haiku the client team owned this port. Here it is ours to delete.
+	if (fMessagePort >= 0) {
+		ClientTeamWatcher::Forget(fMessagePort);
+		delete_port(fMessagePort);
+	}
 
 	STRACE(("ServerApp %s::~ServerApp(): Exiting\n", Signature()));
 }
@@ -588,6 +597,7 @@ ServerApp::_DispatchMessage(int32 code, BPrivate::LinkReceiver& link)
 			if (status < B_OK) {
 				// window creation failed, we need to notify the client
 				BPrivate::LinkSender reply(clientReplyPort);
+				reply.SetTargetTeam(fClientTeam);
 				reply.StartMessage(status);
 				reply.Flush();
 			}
@@ -3625,7 +3635,7 @@ ServerApp::_MessageLooper()
 	fLink.StartMessage(B_OK);
 	fLink.Attach<port_id>(fMessagePort);
 	server_shared_chunk shared;
-	shared.id = 1;
+	shared.id = kServerReadOnlyChunkId;
 	shared.size = static_cast<uint32>(fDesktop->SharedReadOnlySize());
 	fLink.Attach<server_shared_chunk>(shared);
 	int sharedFd = renku_area_fd(fDesktop->SharedReadOnlyArea());

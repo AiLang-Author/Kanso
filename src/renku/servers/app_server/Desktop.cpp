@@ -2710,6 +2710,9 @@ Desktop::_DispatchMessage(int32 code, BPrivate::LinkReceiver& link)
 				// if everything went well, ServerApp::Run() will notify
 				// the client - but since it didn't, we do it here
 				BPrivate::LinkSender reply(clientReplyPort);
+				// The reply port is the client's; without its team the
+				// send goes to a local port id and the client waits forever.
+				reply.SetTargetTeam(clientTeamID);
 				reply.StartMessage(status);
 				reply.Flush();
 			}
@@ -2783,6 +2786,7 @@ Desktop::_DispatchMessage(int32 code, BPrivate::LinkReceiver& link)
 
 			// send the reply
 			BPrivate::PortLink replyLink(replyPort);
+			replyLink.SetTargetTeam(link.SenderTeam());
 			replyLink.StartMessage(status);
 			replyLink.Flush();
 			break;
@@ -2854,6 +2858,7 @@ Desktop::_DispatchMessage(int32 code, BPrivate::LinkReceiver& link)
 				break;
 
 			BPrivate::LinkSender reply(clientReplyPort);
+			reply.SetTargetTeam(link.SenderTeam());
 			AutoWriteLocker locker(fWindowLock);
 			if (MessageForListener(NULL, link, reply) != true) {
 				// unhandled message, at least send an error if needed

@@ -278,6 +278,8 @@ ServerWindow::Init(BRect frame, window_look look, window_feel feel,
 
 	fLink.SetSenderPort(fClientReplyPort);
 	fLink.SetReceiverPort(fMessagePort);
+	// The reply port is in the client process.
+	fLink.SetTargetTeam(fClientTeam);
 
 	// We cannot call MakeWindow in the constructor, since it
 	// is a virtual function!

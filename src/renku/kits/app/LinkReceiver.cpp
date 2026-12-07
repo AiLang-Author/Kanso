@@ -64,7 +64,7 @@ namespace BPrivate {
 
 LinkReceiver::LinkReceiver(port_id port)
 	:
-	fReceivePort(port), fRecvBuffer(NULL), fRecvPosition(0), fRecvStart(0),
+	fReceivePort(port), fSenderTeam(-1), fRecvBuffer(NULL), fRecvPosition(0), fRecvStart(0),
 	fRecvBufferSize(0), fDataSize(0),
 	fReplySize(0), fReadError(B_OK),
 	fFdCount(0), fFdNext(0)
@@ -206,12 +206,19 @@ LinkReceiver::AdjustReplyBuffer(bigtime_t timeout)
 	} else {
 		STRACE(("info: LinkReceiver getting port_buffer_size().\n"));
 
+		// One peek gives the size and the sending team (for replies).
 		ssize_t bufferSize;
+		port_message_info info;
 		do {
-			bufferSize = port_buffer_size_etc(fReceivePort,
+			bufferSize = _get_port_message_info_etc(fReceivePort, &info,
+				sizeof(info),
 				timeout == B_INFINITE_TIMEOUT ? 0 : B_RELATIVE_TIMEOUT,
 				timeout);
 		} while (bufferSize == B_INTERRUPTED);
+		if (bufferSize == B_OK) {
+			bufferSize = (ssize_t)info.size;
+			fSenderTeam = info.sender_team;
+		}
 
 		STRACE(("info: LinkReceiver got port_buffer_size() = %ld.\n", bufferSize));
 

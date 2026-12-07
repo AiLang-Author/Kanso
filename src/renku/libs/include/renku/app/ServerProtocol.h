@@ -386,4 +386,12 @@ struct server_shared_chunk {
 	uint32	size;
 };
 
+// Chunk ids share one namespace in the client's ServerMemoryAllocator.
+// Id 0 means "no chunk"; id 1 is the desktop's read-only memory sent with
+// AS_CREATE_APP. ClientMemoryAllocator numbers bitmap chunks from here on.
+enum {
+	kServerReadOnlyChunkId	= 1,
+	kFirstClientChunkId		= 2
+};
+
 #endif	// APP_SERVER_PROTOCOL_H

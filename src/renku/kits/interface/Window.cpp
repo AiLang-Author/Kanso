@@ -790,6 +790,9 @@ BWindow::MessageReceived(BMessage* message)
 		if (message->what == kMsgAppServerStarted) {
 			fLink->SetSenderPort(
 				BApplication::Private::ServerLink()->SenderPort());
+			// A restarted app_server is a new process: take its team too.
+			fLink->SetTargetTeam(
+				BApplication::Private::ServerLink()->TargetTeam());
 
 			BPrivate::AppServerLink lockLink;
 				// we're talking to the server application using our own
@@ -2899,6 +2902,9 @@ BWindow::_InitData(BRect frame, const char* title, window_look look,
 		// Zombie!
 		return;
 	}
+	// The sender port belongs to app_server; without its team the transport
+	// treats the id as one of our own ports and AS_CREATE_WINDOW goes nowhere.
+	fLink->SetTargetTeam(BApplication::Private::ServerLink()->TargetTeam());
 
 	{
 		BPrivate::AppServerLink lockLink;

@@ -30,6 +30,10 @@ class LinkReceiver {
 
 		void SetPort(port_id port);
 		port_id	Port(void) const { return fReceivePort; }
+		// Process that sent the packet being read (the transport's
+		// SO_PEERCRED pid). Replies to a port named in the message go to
+		// this team. -1 if unknown.
+		team_id	SenderTeam(void) const { return fSenderTeam; }
 
 		status_t GetNextMessage(int32& code, bigtime_t timeout = B_INFINITE_TIMEOUT);
 		bool HasMessages() const;
@@ -59,6 +63,7 @@ class LinkReceiver {
 		void ResetBuffer();
 
 		port_id fReceivePort;
+		team_id fSenderTeam;
 
 		char*	fRecvBuffer;
 		int32	fRecvPosition;	//current read position

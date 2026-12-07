@@ -26,6 +26,7 @@
 #include <stdlib.h>
 
 #include <Autolock.h>
+#include <ServerProtocol.h>
 
 #include "../../libs/librenku/area/renku_area.h"
 
@@ -40,7 +41,7 @@ ClientMemoryAllocator::ClientMemoryAllocator(ServerApp* application)
 	:
 	fApplication(application),
 	fLock("client memory lock"),
-	fNextChunkId(1)
+	fNextChunkId(kFirstClientChunkId)
 {
 }
 
@@ -287,8 +288,8 @@ ClientMemoryAllocator::_AllocateChunk(size_t size)
 		chunk->base = address;
 		chunk->size = size;
 		chunk->id = fNextChunkId++;
-		if (fNextChunkId == 0)
-			fNextChunkId = 1;
+		if (fNextChunkId < kFirstClientChunkId)
+			fNextChunkId = kFirstClientChunkId;
 
 		fChunks.Add(chunk);
 	} else {
