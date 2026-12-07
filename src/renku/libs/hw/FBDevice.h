@@ -47,11 +47,22 @@ public:
 	int Open(const char* path = "/dev/fb0");
 	void Close();
 
+	// Memory framebuffer for tests. Does not open a device and does not
+	// munmap front. Flush works with fd < 0. WaitVSync returns -ENODEV.
+	int AttachMemory(void* front, size_t frontLen, int width, int height,
+		const NativePixelFormat& format, int lineLength);
+
 	int Width() const { return width_; }
 	int Height() const { return height_; }
 	uint32_t* BackBuffer() { return back_; }
 	const uint32_t* BackBuffer() const { return back_; }
 	int BackBufferStride() const { return backStride_; }
+	void* Front() const { return map_; }
+	const NativePixelFormat& Format() const { return format_; }
+	int LineLength() const { return lineLength_; }
+	size_t MapLength() const { return mapLen_; }
+	int BytesPerPixel() const { return bytesPerPixel_; }
+	bool HasFrame() const { return back_ != nullptr && map_ != nullptr; }
 
 	// rects == null or count <= 0 flushes the whole screen.
 	int Flush(const Rect* rects, int count);
@@ -74,6 +85,7 @@ private:
 	int bytesPerPixel_;
 	NativePixelFormat format_;
 	bool modeChanged_;
+	bool ownMap_;
 	// Owns one fb_var_screeninfo, allocated in Open. Opaque here so the
 	// public header does not include linux/fb.h.
 	void* savedVar_;

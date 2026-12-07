@@ -88,6 +88,7 @@ FBDevice::FBDevice()
 	  bytesPerPixel_(0),
 	  format_(),
 	  modeChanged_(false),
+	  ownMap_(false),
 	  savedVar_(nullptr) {
 	memset(&format_, 0, sizeof(format_));
 }
@@ -97,11 +98,11 @@ FBDevice::~FBDevice() {
 }
 
 void FBDevice::Close() {
-	if (map_ != nullptr) {
+	if (map_ != nullptr && ownMap_)
 		munmap(map_, mapLen_);
-		map_ = nullptr;
-		mapLen_ = 0;
-	}
+	map_ = nullptr;
+	mapLen_ = 0;
+	ownMap_ = false;
 	free(back_);
 	back_ = nullptr;
 	if (fd_ >= 0 && modeChanged_ && savedVar_ != nullptr)
@@ -184,7 +185,7 @@ int FBDevice::Open(const char* path) {
 	lineLength_ = (int)fix.line_length;
 	xOffset_ = (int)var.xoffset;
 	yOffset_ = (int)var.yoffset;
-	bytesPerPixel_ = BytesPerPixel(format_);
+	bytesPerPixel_ = renku::BytesPerPixel(format_);
 
 	if (width_ <= 0 || height_ <= 0 || width_ > 16384 || height_ > 16384
 		|| lineLength_ <= 0 || fix.smem_len == 0) {
@@ -200,6 +201,7 @@ int FBDevice::Open(const char* path) {
 		Close();
 		return err;
 	}
+	ownMap_ = true;
 
 	backStride_ = width_ * 4;
 	back_ = static_cast<uint32_t*>(calloc(1, (size_t)width_ * (size_t)height_ * 4u));
@@ -210,8 +212,38 @@ int FBDevice::Open(const char* path) {
 	return 0;
 }
 
+int FBDevice::AttachMemory(void* front, size_t frontLen, int width, int height,
+	const NativePixelFormat& format, int lineLength) {
+	Close();
+	if (front == nullptr || width <= 0 || height <= 0)
+		return -EINVAL;
+	int bpp = renku::BytesPerPixel(format);
+	if (bpp == 0)
+		return -EOPNOTSUPP;
+	if (lineLength < width * bpp)
+		return -EINVAL;
+	if (frontLen < (size_t)lineLength * (size_t)height)
+		return -EINVAL;
+
+	format_ = format;
+	width_ = width;
+	height_ = height;
+	lineLength_ = lineLength;
+	bytesPerPixel_ = bpp;
+	map_ = front;
+	mapLen_ = frontLen;
+	ownMap_ = false;
+	backStride_ = width * 4;
+	back_ = static_cast<uint32_t*>(calloc(1, (size_t)width * (size_t)height * 4u));
+	if (back_ == nullptr) {
+		Close();
+		return -ENOMEM;
+	}
+	return 0;
+}
+
 int FBDevice::Flush(const Rect* rects, int count) {
-	if (fd_ < 0 || map_ == nullptr || back_ == nullptr)
+	if (map_ == nullptr || back_ == nullptr)
 		return -ENODEV;
 	if (bytesPerPixel_ == 0)
 		return -EOPNOTSUPP;

@@ -40,9 +40,9 @@ cmake --build "$BUILD" -j"$(nproc)" >"$OUT/build.log" 2>&1 || {
 }
 
 # Every static library the Haiku userland is built from (kits, libs/libroot,
-# agg, icon, servers ...). renku_hw is not whole-archived with the kits, but
-# input_server calls it, so it is linked afterwards and its definitions count.
-# Third-party test deps live under _deps/ and are not included.
+# agg, icon, servers, app_server). renku_hw is not whole-archived with them,
+# but input_server and app_server call it, so it is linked afterwards and
+# its definitions count. Third-party test deps live under _deps/.
 mapfile -t ARCHIVES < <(find "$BUILD/src/renku" -name '*.a' -not -path '*/libs/hw/*' | sort)
 HW_ARCHIVE=$(find "$BUILD/src/renku/libs/hw" -name 'librenku_hw.a' -print -quit)
 LIBRENKU="$BUILD/src/renku/libs/librenku/librenku.so"
@@ -58,8 +58,9 @@ grep -rhoE '"[A-Za-z_0-9]+@@?[A-Z_0-9]+"' "$ROOT/src/renku" \
 	| sed -E 's/.*@@?([A-Z_0-9]+)"/\1/' | sort -u \
 	| awk '{print $1 " { };"}' >"$VERSCRIPT"
 
-# Third-party libraries the kits link (not Renku work): ICU, zlib, zstd, OpenSSL.
-EXTRA_LIBS="$(pkg-config --libs icu-uc icu-i18n openssl 2>/dev/null || true) -lz -lzstd"
+# Third-party libraries the kits link (not Renku work): ICU, zlib, zstd,
+# OpenSSL, FreeType. app_server's font engine calls FT_*.
+EXTRA_LIBS="$(pkg-config --libs icu-uc icu-i18n openssl freetype2 2>/dev/null || true) -lz -lzstd"
 
 set +e
 # shellcheck disable=SC2086

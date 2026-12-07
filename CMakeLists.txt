@@ -109,3 +109,24 @@ if(RENKU_BUILD_TESTS)
         add_subdirectory(src/renku/servers/srv_tests)
     endif()
 endif()
+
+# app_server's directory is added with the kits, before GTest and librenku
+# exist. Tests and the optional programs link those, so they are added here.
+if(RENKU_BUILD_TESTS AND RENKU_BUILD_KITS AND TARGET renku_app_server)
+    add_subdirectory(src/renku/servers/app_server/tests)
+endif()
+if(RENKU_LINK_PROGRAMS AND TARGET renku_app_server)
+    add_executable(renku_app_server_bin src/renku/servers/app_server/main.cpp)
+    set_target_properties(renku_app_server_bin PROPERTIES OUTPUT_NAME app_server)
+    target_link_libraries(renku_app_server_bin PRIVATE renku_app_server renku)
+    target_link_options(renku_app_server_bin PRIVATE
+        -Wl,--unresolved-symbols=ignore-in-object-files)
+    renku_configure_kit(renku_app_server_bin)
+
+    add_executable(app_server_fbsmoke
+        src/renku/servers/app_server/app_server_fbsmoke.cpp)
+    target_link_libraries(app_server_fbsmoke PRIVATE renku_app_server renku)
+    target_link_options(app_server_fbsmoke PRIVATE
+        -Wl,--unresolved-symbols=ignore-in-object-files)
+    renku_configure_kit(app_server_fbsmoke)
+endif()
