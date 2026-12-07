@@ -7,7 +7,9 @@
 #   --tablet     absolute pointer (usb-tablet) instead of a relative virtio mouse
 #
 # Serial console: this terminal (Ctrl-A X quits QEMU).
-# Graphics: the QEMU window shows tty1, where renku-fbtest/renku-hwdemo run.
+# Graphics: the guest always has a bochs VGA, so /dev/fb0 exists.
+#   With a window, tty1 is that VGA. Headless keeps the device and a
+#   monitor socket at /tmp/renku-qemu-monitor.sock (screendump).
 # SSH: ssh -p 2223 root@127.0.0.1   (2222 belonged to the old Haiku guest)
 #
 # PID 1 is /sbin/init (the AOS Init fork). There is no init= on the append
@@ -38,7 +40,9 @@ ACCEL=""
 [ -w /dev/kvm ] && ACCEL="-enable-kvm -cpu host"
 
 if [ "$HEADLESS" -eq 1 ]; then
-	DISPLAY_OPTS="-display none -vga none"
+	# No host window. The VGA stays so app_server can take /dev/fb0,
+	# and the monitor socket is how a test takes a screendump.
+	DISPLAY_OPTS="-display none -device VGA,vgamem_mb=32 -monitor unix:/tmp/renku-qemu-monitor.sock,server,nowait"
 else
 	DISPLAY_OPTS="-device VGA,vgamem_mb=32 -display gtk"
 fi

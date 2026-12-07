@@ -19,8 +19,10 @@ config BR2_PACKAGE_RENKU_KITS
 	select BR2_PACKAGE_ZLIB
 	select BR2_PACKAGE_ZSTD
 	help
-	  Also build the Haiku kits (static libraries for now; nothing
-	  links them into binaries yet). Slow; off until the kits link.
+	  Also build the Haiku kits as shared libraries (libbe.so,
+	  libbnetapi.so, libtracker.so, libtranslation.so) and link
+	  app_server, registrar, input_server, net_server, Tracker,
+	  Deskbar, and Terminal. Slow.
 
 config BR2_PACKAGE_RENKU_TESTS
 	bool "install test binaries"

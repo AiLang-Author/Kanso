@@ -59,4 +59,4 @@ target_link_libraries(renku_app_server PUBLIC
 	${FREETYPE2_LIBRARIES}
 )
 
-option(RENKU_LINK_PROGRAMS "Link app_server and app_server_fbsmoke" OFF)
+

@@ -20,11 +20,12 @@ set(RENKU_SOURCE_DIR ${CMAKE_SOURCE_DIR}/src/renku)
 # Global include path for ported headers
 include_directories(${RENKU_SOURCE_DIR}/libs/include)
 
-# Kits are static libraries. Shared libraries and final linking come later;
-# a static archive does not need stub symbols resolved.
+# Kits are static libraries for the tests. Shared libraries and the
+# server/app programs are added in cmake/RenkuShared.cmake once librenku
+# and renku_hw exist. A static archive does not need stub symbols resolved.
 include(${CMAKE_SOURCE_DIR}/cmake/RenkuKit.cmake)
 option(RENKU_BUILD_KITS "Build Haiku kits, servers, and apps" ON)
-option(RENKU_LINK_PROGRAMS "Link app and server executables" OFF)
+option(RENKU_LINK_PROGRAMS "Link app and server executables" ON)
 if(RENKU_BUILD_KITS)
     # support, then storage, then app: app records a dependency on both.
     add_subdirectory(src/renku/kits/support)
@@ -116,18 +117,6 @@ endif()
 if(RENKU_BUILD_TESTS AND RENKU_BUILD_KITS AND TARGET renku_app_server)
     add_subdirectory(src/renku/servers/app_server/tests)
 endif()
-if(RENKU_LINK_PROGRAMS AND TARGET renku_app_server)
-    add_executable(renku_app_server_bin src/renku/servers/app_server/main.cpp)
-    set_target_properties(renku_app_server_bin PROPERTIES OUTPUT_NAME app_server)
-    target_link_libraries(renku_app_server_bin PRIVATE renku_app_server renku)
-    target_link_options(renku_app_server_bin PRIVATE
-        -Wl,--unresolved-symbols=ignore-in-object-files)
-    renku_configure_kit(renku_app_server_bin)
-
-    add_executable(app_server_fbsmoke
-        src/renku/servers/app_server/app_server_fbsmoke.cpp)
-    target_link_libraries(app_server_fbsmoke PRIVATE renku_app_server renku)
-    target_link_options(app_server_fbsmoke PRIVATE
-        -Wl,--unresolved-symbols=ignore-in-object-files)
-    renku_configure_kit(app_server_fbsmoke)
+if(RENKU_BUILD_KITS)
+    include(${CMAKE_SOURCE_DIR}/cmake/RenkuShared.cmake)
 endif()

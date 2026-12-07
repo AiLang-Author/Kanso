@@ -16,5 +16,4 @@ if(RENKU_LINK_PROGRAMS)
 		${RENKU_SOURCE_DIR}/kits/tracker
 	)
 	renku_configure_kit(Tracker)
-	target_link_libraries(Tracker PRIVATE renku_tracker)
 endif()

@@ -27,7 +27,7 @@ RENKU_CONF_OPTS = \
 	-DFETCHCONTENT_FULLY_DISCONNECTED=ON
 
 ifeq ($(BR2_PACKAGE_RENKU_KITS),y)
-RENKU_DEPENDENCIES += icu zlib zstd
+RENKU_DEPENDENCIES += icu zlib zstd openssl freetype
 RENKU_CONF_OPTS += -DRENKU_BUILD_KITS=ON
 else
 RENKU_CONF_OPTS += -DRENKU_BUILD_KITS=OFF
@@ -52,33 +52,9 @@ define RENKU_BUILD_INIT
 endef
 RENKU_POST_BUILD_HOOKS += RENKU_BUILD_INIT
 
-# The CMake tree has no install() rules yet; install what the guest needs.
-# Buildroot 2024.02 builds CMake packages in the source dir, so outputs are
-# under $(@D) directly.
-RENKU_TEST_BINARIES = \
-	src/renku/libs/librenku/librenku_tests \
-	src/renku/libs/hw/renku_hw_tests \
-	src/renku/libs/tests/errors_test \
-	src/renku/libs/tests/types_test \
-	src/renku/libs/librenku/l6_transport_helper \
-	src/renku/libs/librenku/l4_test_addon.so
-
+# Same guest layout as scripts/renku-dev.sh. Buildroot builds in $(@D).
 define RENKU_INSTALL_TARGET_CMDS
-	$(INSTALL) -D -m 0755 $(@D)/src/renku/libs/librenku/librenku.so \
-		$(TARGET_DIR)/usr/lib/librenku.so
-	for t in renku-fbtest renku-evtest renku-hwdemo; do \
-		$(INSTALL) -D -m 0755 $(@D)/src/renku/tools/$$t \
-			$(TARGET_DIR)/usr/bin/$$t || exit 1; \
-	done
-	$(INSTALL) -D -m 0755 $(@D)/renku-init $(TARGET_DIR)/sbin/init
-	$(INSTALL) -D -m 0755 $(@D)/renku-svc $(TARGET_DIR)/usr/sbin/renku-svc
-	$(if $(BR2_PACKAGE_RENKU_TESTS), \
-		for t in $(RENKU_TEST_BINARIES); do \
-			if [ -f $(@D)/$$t ]; then \
-				$(INSTALL) -D -m 0755 $(@D)/$$t \
-					$(TARGET_DIR)/usr/lib/renku/tests/$$(basename $$t) || exit 1; \
-			fi; \
-		done)
+	$(@D)/scripts/renku-stage.sh $(@D) $(TARGET_DIR)$(if $(BR2_PACKAGE_RENKU_TESTS), --tests)
 endef
 
 $(eval $(cmake-package))

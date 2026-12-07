@@ -1,0 +1,174 @@
+# Shared kits an application links, in the sonames Haiku uses.
+# Static archives stay for the tests. Grouping follows the upstream Jamfiles:
+#   libbe.so          app, interface, locale, storage, support, plus the
+#                     static libshared, libicon, and libagg that Haiku folds in
+#   libbnetapi.so     network kit (src/kits/network/libnetapi)
+#   libtracker.so     tracker kit
+#   libtranslation.so translation kit, with libtextencoding's objects inside
+#                     (upstream links that as its own shared library; nothing
+#                     here dlopens libtextencoding.so)
+# Programs link these with -z defs. A missing symbol is a real link failure.
+
+set(RENKU_SYMBOL_VERSIONS "${CMAKE_BINARY_DIR}/renku-symbol-versions.ver")
+execute_process(
+	COMMAND "${CMAKE_SOURCE_DIR}/scripts/symbol_versions.sh"
+		"${CMAKE_SOURCE_DIR}/src/renku"
+	OUTPUT_FILE "${RENKU_SYMBOL_VERSIONS}"
+	COMMAND_ERROR_IS_FATAL ANY)
+
+set(RENKU_LIB_DIR "${CMAKE_BINARY_DIR}/renku-lib")
+set(RENKU_BIN_DIR "${CMAKE_BINARY_DIR}/renku-bin")
+
+find_package(PkgConfig REQUIRED)
+pkg_check_modules(RENKU_ICU REQUIRED icu-uc icu-i18n)
+pkg_check_modules(RENKU_SSL REQUIRED openssl)
+pkg_check_modules(RENKU_FT REQUIRED freetype2)
+
+function(renku_shared_library target soname)
+	add_library(${target} SHARED "${CMAKE_SOURCE_DIR}/cmake/renku_shared_anchor.cpp")
+	set_target_properties(${target} PROPERTIES
+		OUTPUT_NAME "${soname}"
+		LIBRARY_OUTPUT_DIRECTORY "${RENKU_LIB_DIR}")
+	target_link_options(${target} PRIVATE
+		"-Wl,-z,defs"
+		"-Wl,--version-script=${RENKU_SYMBOL_VERSIONS}")
+endfunction()
+
+# Whole-archive via the archive path, not the target, so PUBLIC kit edges
+# are not linked a second time.
+function(renku_whole_archive target)
+	set(files "")
+	foreach(arc ${ARGN})
+		add_dependencies(${target} ${arc})
+		list(APPEND files "$<TARGET_FILE:${arc}>")
+	endforeach()
+	list(JOIN files " " joined)
+	target_link_options(${target} PRIVATE
+		"SHELL:-Wl,--whole-archive ${joined} -Wl,--no-whole-archive")
+endfunction()
+
+# GetCatalog() is a hidden per-image symbol (liblocalestub.a upstream).
+# libbe already has it via the locale kit. Every other shared library
+# whose objects call it needs its own copy.
+function(renku_catalog_stub target)
+	target_sources(${target} PRIVATE
+		"${RENKU_SOURCE_DIR}/kits/locale/CatalogStub.cpp")
+	renku_adopt_build(${target} renku_locale)
+endfunction()
+
+function(renku_adopt_build exe lib)
+	target_include_directories(${exe} PRIVATE
+		"$<TARGET_PROPERTY:${lib},INCLUDE_DIRECTORIES>")
+	target_compile_definitions(${exe} PRIVATE
+		"$<TARGET_PROPERTY:${lib},COMPILE_DEFINITIONS>")
+	target_compile_options(${exe} PRIVATE
+		"$<TARGET_PROPERTY:${lib},COMPILE_OPTIONS>")
+endfunction()
+
+renku_shared_library(renku_be be)
+# libshared.a is static upstream and is folded into the libraries that call
+# it. Three objects reach outside libbe: IconButton and BitmapButton call
+# BTranslationUtils::GetBitmap, and QueryFile calls MatchArchivedVolume.
+# Those go with translation and tracker. The rest only need libbe.
+renku_whole_archive(renku_be
+	renku_support renku_storage renku_app renku_interface
+	renku_locale renku_icon renku_agg)
+set(_shared_obj_dir
+	"${CMAKE_BINARY_DIR}/src/renku/kits/shared/CMakeFiles/renku_shared.dir")
+set(_be_shared "${RENKU_LIB_DIR}/librenku_shared_be.a")
+add_custom_command(
+	OUTPUT "${_be_shared}"
+	COMMAND ${CMAKE_COMMAND} -E make_directory "${RENKU_LIB_DIR}"
+	COMMAND ${CMAKE_COMMAND} -E copy
+		"${CMAKE_BINARY_DIR}/src/renku/kits/shared/librenku_shared.a"
+		"${_be_shared}"
+	COMMAND ${CMAKE_AR} d "${_be_shared}"
+		IconButton.cpp.o BitmapButton.cpp.o QueryFile.cpp.o
+	DEPENDS renku_shared
+	VERBATIM)
+add_custom_target(renku_shared_for_be DEPENDS "${_be_shared}")
+add_dependencies(renku_be renku_shared_for_be)
+target_link_options(renku_be PRIVATE
+	"SHELL:-Wl,--whole-archive ${_be_shared} -Wl,--no-whole-archive")
+target_link_libraries(renku_be PRIVATE renku ${RENKU_ICU_LIBRARIES} z zstd m)
+
+renku_shared_library(renku_translation_so translation)
+renku_whole_archive(renku_translation_so renku_translation renku_textencoding)
+renku_catalog_stub(renku_translation_so)
+add_dependencies(renku_translation_so renku_shared)
+target_link_libraries(renku_translation_so PRIVATE
+	renku_be renku ${RENKU_ICU_LIBRARIES}
+	"${_shared_obj_dir}/IconButton.cpp.o"
+	"${_shared_obj_dir}/BitmapButton.cpp.o")
+
+renku_shared_library(renku_bnetapi bnetapi)
+renku_whole_archive(renku_bnetapi renku_network)
+target_link_libraries(renku_bnetapi PRIVATE
+	renku_be renku ${RENKU_SSL_LIBRARIES} ${RENKU_ICU_LIBRARIES})
+
+renku_shared_library(renku_tracker_so tracker)
+renku_whole_archive(renku_tracker_so renku_tracker)
+renku_catalog_stub(renku_tracker_so)
+add_dependencies(renku_tracker_so renku_shared)
+target_link_libraries(renku_tracker_so PRIVATE
+	renku_be renku_translation_so renku m
+	"${_shared_obj_dir}/QueryFile.cpp.o")
+
+if(NOT RENKU_LINK_PROGRAMS)
+	return()
+endif()
+
+function(renku_program target)
+	set_target_properties(${target} PROPERTIES
+		RUNTIME_OUTPUT_DIRECTORY "${RENKU_BIN_DIR}")
+	target_link_options(${target} PRIVATE "-Wl,-z,defs")
+	renku_configure_kit(${target})
+	# B_TRANSLATE calls the hidden per-image GetCatalog().
+	renku_catalog_stub(${target})
+endfunction()
+
+add_executable(renku_app_server_bin
+	"${RENKU_SOURCE_DIR}/servers/app_server/main.cpp")
+set_target_properties(renku_app_server_bin PROPERTIES OUTPUT_NAME app_server)
+renku_adopt_build(renku_app_server_bin renku_app_server)
+renku_program(renku_app_server_bin)
+renku_whole_archive(renku_app_server_bin renku_app_server renku_hw)
+target_link_libraries(renku_app_server_bin PRIVATE
+	renku_be renku ${RENKU_FT_LIBRARIES})
+
+add_executable(app_server_fbsmoke
+	"${RENKU_SOURCE_DIR}/servers/app_server/app_server_fbsmoke.cpp")
+renku_adopt_build(app_server_fbsmoke renku_app_server)
+renku_program(app_server_fbsmoke)
+renku_whole_archive(app_server_fbsmoke renku_app_server renku_hw)
+target_link_libraries(app_server_fbsmoke PRIVATE
+	renku_be renku ${RENKU_FT_LIBRARIES})
+
+renku_program(renku_registrar_bin)
+renku_adopt_build(renku_registrar_bin renku_registrar)
+renku_whole_archive(renku_registrar_bin renku_registrar)
+target_link_libraries(renku_registrar_bin PRIVATE renku_be renku)
+
+renku_program(renku_input_server_bin)
+renku_adopt_build(renku_input_server_bin renku_input_server)
+renku_whole_archive(renku_input_server_bin renku_input_server renku_hw)
+target_link_libraries(renku_input_server_bin PRIVATE renku_be renku)
+
+renku_program(net_server)
+renku_adopt_build(net_server renku_net_server)
+renku_whole_archive(net_server renku_net_server)
+target_link_libraries(net_server PRIVATE renku_bnetapi renku_be renku)
+
+renku_program(Tracker)
+target_link_libraries(Tracker PRIVATE renku_tracker_so renku_be renku)
+
+renku_program(Deskbar)
+target_link_libraries(Deskbar PRIVATE
+	renku_tracker_so renku_be renku_translation_so renku)
+
+renku_program(Terminal)
+renku_adopt_build(Terminal renku_terminal)
+renku_whole_archive(Terminal renku_terminal)
+# BFilePanel lives in libtracker, same as upstream.
+target_link_libraries(Terminal PRIVATE
+	renku_be renku_translation_so renku_tracker_so renku)

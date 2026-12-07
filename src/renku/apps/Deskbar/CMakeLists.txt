@@ -39,5 +39,4 @@ if(RENKU_LINK_PROGRAMS)
 		_SHOW_CALENDAR_MENU_WINDOW=1
 	)
 	renku_configure_kit(Deskbar)
-	target_link_libraries(Deskbar PRIVATE renku_tracker renku_interface renku_shared)
 endif()

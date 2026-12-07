@@ -214,12 +214,20 @@ Function.Init_Bringup {
             Init_Spawn(ip, "link", "set", "lo", "up", 0)
             Init_Spawn(ip, "link", "set", "eth0", "up", 0)
         }
-        ud = Init_FirstBin("/sbin/udhcpc", "/bin/udhcpc", "/usr/sbin/udhcpc")
-        IfCondition EqualTo(ud, 0) ThenBlock: {
-            PrintMessage("[INIT] missing udhcpc\n")
+        // net_server runs its own DHCP client. A second udhcpc on eth0
+        // fights it, so skip udhcpc once that binary is installed.
+        ns = Rk_Access("/usr/bin/net_server")
+        IfCondition EqualTo(ns, 1) ThenBlock: {
+            PrintMessage("[INIT] net_server present; skipping udhcpc\n")
         }
-        IfCondition NotEqual(ud, 0) ThenBlock: {
-            Init_Spawn(ud, "-i", "eth0", "-b", 0, 0)
+        IfCondition NotEqual(ns, 1) ThenBlock: {
+            ud = Init_FirstBin("/sbin/udhcpc", "/bin/udhcpc", "/usr/sbin/udhcpc")
+            IfCondition EqualTo(ud, 0) ThenBlock: {
+                PrintMessage("[INIT] missing udhcpc\n")
+            }
+            IfCondition NotEqual(ud, 0) ThenBlock: {
+                Init_Spawn(ud, "-i", "eth0", "-b", 0, 0)
+            }
         }
         Rk_Mkdir("/etc/dropbear")
         Rk_Mkdir("/var/run")

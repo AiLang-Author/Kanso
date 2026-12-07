@@ -52,11 +52,9 @@ if [ ${#ARCHIVES[@]} -eq 0 ] || [ ! -f "$LIBRENKU" ]; then
 fi
 
 # Haiku pins some symbols to ABI version nodes (B_DEFINE_SYMBOL_VERSION);
-# the linker needs those nodes declared.
+# the linker needs those nodes declared. The shared kits use this same script.
 VERSCRIPT="$OUT/versions.ver"
-grep -rhoE '"[A-Za-z_0-9]+@@?[A-Z_0-9]+"' "$ROOT/src/renku" \
-	| sed -E 's/.*@@?([A-Z_0-9]+)"/\1/' | sort -u \
-	| awk '{print $1 " { };"}' >"$VERSCRIPT"
+bash "$ROOT/scripts/symbol_versions.sh" "$ROOT/src/renku" >"$VERSCRIPT"
 
 # Third-party libraries the kits link (not Renku work): ICU, zlib, zstd,
 # OpenSSL, FreeType. app_server's font engine calls FT_*.

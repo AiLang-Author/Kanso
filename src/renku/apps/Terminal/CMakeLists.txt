@@ -33,5 +33,4 @@ target_link_libraries(renku_terminal PUBLIC
 
 if(RENKU_LINK_PROGRAMS)
 	add_executable(Terminal TermMain.cpp)
-	target_link_libraries(Terminal PRIVATE renku_terminal renku)
 endif()

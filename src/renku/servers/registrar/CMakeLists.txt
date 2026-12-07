@@ -19,9 +19,7 @@ target_link_libraries(renku_registrar PUBLIC
 	renku_locale
 )
 
-option(RENKU_LINK_PROGRAMS "Link server executables" OFF)
 if(RENKU_LINK_PROGRAMS)
 	add_executable(renku_registrar_bin main.cpp)
-	target_link_libraries(renku_registrar_bin PRIVATE renku_registrar)
 	set_target_properties(renku_registrar_bin PROPERTIES OUTPUT_NAME registrar)
 endif()

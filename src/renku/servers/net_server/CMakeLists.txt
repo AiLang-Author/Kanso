@@ -23,5 +23,4 @@ if(RENKU_LINK_PROGRAMS)
 		${RENKU_SOURCE_DIR}/libs/include/flat
 	)
 	target_compile_features(net_server PRIVATE cxx_std_17)
-	target_link_libraries(net_server PRIVATE renku_net_server)
 endif()
