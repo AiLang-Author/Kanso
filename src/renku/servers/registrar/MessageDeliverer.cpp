@@ -77,10 +77,12 @@ DefaultMessagingTargetSet::HasNext() const
 
 
 bool
-DefaultMessagingTargetSet::Next(port_id &port, int32 &token)
+DefaultMessagingTargetSet::Next(team_id &team, port_id &port, int32 &token)
 {
 	if (fNextIndex >= fTargetCount)
 		return false;
+
+	team = -1;
 
 	port = fTargets[fNextIndex].port;
 	token = fTargets[fNextIndex].token;
@@ -105,6 +107,7 @@ SingleMessagingTargetSet::SingleMessagingTargetSet(BMessenger target)
 	  fAtBeginning(true)
 {
 	BMessenger::Private messengerPrivate(target);
+	fTeam = target.Team();
 	fPort = messengerPrivate.Port();
 	fToken = (messengerPrivate.IsPreferredTarget()
 		? B_PREFERRED_TOKEN : messengerPrivate.Token());
@@ -113,6 +116,7 @@ SingleMessagingTargetSet::SingleMessagingTargetSet(BMessenger target)
 
 SingleMessagingTargetSet::SingleMessagingTargetSet(port_id port, int32 token)
 	: MessagingTargetSet(),
+	  fTeam(-1),
 	  fPort(port),
 	  fToken(token),
 	  fAtBeginning(true)
@@ -133,10 +137,12 @@ SingleMessagingTargetSet::HasNext() const
 
 
 bool
-SingleMessagingTargetSet::Next(port_id &port, int32 &token)
+SingleMessagingTargetSet::Next(team_id &team, port_id &port, int32 &token)
 {
 	if (!fAtBeginning)
 		return false;
+
+	team = fTeam;
 
 	port = fPort;
 	token = fToken;
@@ -337,8 +343,9 @@ private:
 */
 class MessageDeliverer::TargetPort {
 public:
-	TargetPort(port_id portID)
-		: fPortID(portID),
+	TargetPort(team_id team, port_id portID)
+		: fTeam(team),
+		  fPortID(portID),
 		  fMessages(),
 		  fMessageCount(0),
 		  fMessageSize(0)
@@ -349,6 +356,11 @@ public:
 	{
 		while (!fMessages.IsEmpty())
 			PopMessage();
+	}
+
+	team_id Team() const
+	{
+		return fTeam;
 	}
 
 	port_id PortID() const
@@ -450,6 +462,7 @@ PRINT("MessageDeliverer::TargetPort::_EnforceLimits(): port: %" B_PRId32
 
 	typedef DoublyLinkedList<TargetMessage>	MessageList;
 
+	team_id						fTeam;
 	port_id						fPortID;
 	MessageList					fMessages;
 	int32						fMessageCount;
@@ -458,7 +471,9 @@ PRINT("MessageDeliverer::TargetPort::_EnforceLimits(): port: %" B_PRId32
 };
 
 
-struct MessageDeliverer::TargetPortMap : public map<port_id, TargetPort*> {
+// Keyed by (team, port): port ids are per process on Renku.
+struct MessageDeliverer::TargetPortMap
+	: public map<std::pair<team_id, port_id>, TargetPort*> {
 };
 
 
@@ -651,19 +666,20 @@ MessageDeliverer::DeliverMessage(const void *messageData, int32 messageSize,
 	// add the message to the respective target ports
 	BAutolock locker(fLock);
 	for (int32 targetIndex = 0; targets.HasNext(); targetIndex++) {
+		team_id team;
 		port_id portID;
 		int32 token;
-		targets.Next(portID, token);
+		targets.Next(team, portID, token);
 
 		// get the target port
-		TargetPort *port = _GetTargetPort(portID, true);
+		TargetPort *port = _GetTargetPort(team, portID, true);
 		if (!port)
 			return B_NO_MEMORY;
 
 		// try sending the message, if there are no queued messages yet
 		if (port->IsEmpty()) {
 			status_t error = BMessage::Private::SendFlattenedMessage((void*)messageData,
-				messageSize, portID, token, 0);
+				messageSize, team, portID, token, 0);
 			// if the message was delivered OK, we're done with the target
 			if (error == B_OK) {
 				_PutTargetPort(port);
@@ -707,10 +723,10 @@ MessageDeliverer::DeliverMessage(const void *messageData, int32 messageSize,
 
 
 MessageDeliverer::TargetPort *
-MessageDeliverer::_GetTargetPort(port_id portID, bool create)
+MessageDeliverer::_GetTargetPort(team_id team, port_id portID, bool create)
 {
 	// get the port from the map
-	TargetPortMap::iterator it = fTargetPorts->find(portID);
+	TargetPortMap::iterator it = fTargetPorts->find(std::make_pair(team, portID));
 	if (it != fTargetPorts->end())
 		return it->second;
 
@@ -718,10 +734,10 @@ MessageDeliverer::_GetTargetPort(port_id portID, bool create)
 		return NULL;
 
 	// create a port
-	TargetPort *port = new(nothrow) TargetPort(portID);
+	TargetPort *port = new(nothrow) TargetPort(team, portID);
 	if (!port)
 		return NULL;
-	(*fTargetPorts)[portID] = port;
+	(*fTargetPorts)[std::make_pair(team, portID)] = port;
 
 	return port;
 }
@@ -734,17 +750,18 @@ MessageDeliverer::_PutTargetPort(TargetPort *port)
 		return;
 
 	if (port->IsEmpty()) {
-		fTargetPorts->erase(port->PortID());
+		fTargetPorts->erase(std::make_pair(port->Team(), port->PortID()));
 		delete port;
 	}
 }
 
 
 status_t
-MessageDeliverer::_SendMessage(Message *message, port_id portID, int32 token)
+MessageDeliverer::_SendMessage(Message *message, team_id team, port_id portID,
+	int32 token)
 {
 	status_t error = BMessage::Private::SendFlattenedMessage(message->Data(),
-		message->DataSize(), portID, token, 0);
+		message->DataSize(), team, portID, token, 0);
 //PRINT("MessageDeliverer::_SendMessage(%p, port: %ld, token: %ld): %lx\n",
 //message, portID, token, error);
 	return error;
@@ -780,7 +797,7 @@ MessageDeliverer::_DelivererThread()
 			while (Message *message = port->PeekMessage(token)) {
 				status_t error = B_OK;
 //				if (message->TimeoutTime() > system_time()) {
-					error = _SendMessage(message, port->PortID(), token);
+					error = _SendMessage(message, port->Team(), port->PortID(), token);
 //				} else {
 //					// timeout, drop message
 //					PRINT("MessageDeliverer::_DelivererThread(): port %ld, "

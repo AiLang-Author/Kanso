@@ -21,7 +21,7 @@ public:
 	virtual ~AppInfoListMessagingTargetSet();
 
 	virtual bool HasNext() const;
-	virtual bool Next(port_id &port, int32 &token);
+	virtual bool Next(team_id &team, port_id &port, int32 &token);
 	virtual void Rewind();
 
 	virtual bool Filter(const RosterAppInfo *info);

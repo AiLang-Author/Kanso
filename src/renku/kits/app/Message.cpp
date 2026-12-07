@@ -2550,8 +2550,8 @@ error:
 
 
 status_t
-BMessage::_SendFlattenedMessage(void* data, int32 size, port_id port,
-	int32 token, bigtime_t timeout)
+BMessage::_SendFlattenedMessage(void* data, int32 size, team_id portOwner,
+	port_id port, int32 token, bigtime_t timeout)
 {
 	DEBUG_FUNCTION_ENTER2;
 	if (data == NULL)
@@ -2581,9 +2581,10 @@ BMessage::_SendFlattenedMessage(void* data, int32 size, port_id port,
 	// send the message
 	status_t result;
 
+	bool large = size > B_PAGE_SIZE * 10;
 	do {
-		result = write_port_etc(port, kPortMessageCode, data, size,
-			B_RELATIVE_TIMEOUT, timeout);
+		result = SendFlattened(portOwner, port, data,
+			static_cast<size_t>(size), large, timeout);
 	} while (result == B_INTERRUPTED);
 
 	return result;

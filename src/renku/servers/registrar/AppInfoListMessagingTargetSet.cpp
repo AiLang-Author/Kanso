@@ -33,11 +33,12 @@ AppInfoListMessagingTargetSet::HasNext() const
 
 // Next
 bool
-AppInfoListMessagingTargetSet::Next(port_id &port, int32 &token)
+AppInfoListMessagingTargetSet::Next(team_id &team, port_id &port, int32 &token)
 {
 	if (!fIterator.IsValid())
 		return false;
 
+	team = (*fIterator)->team;
 	port = (*fIterator)->port;
 	token = B_PREFERRED_TOKEN;
 

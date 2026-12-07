@@ -17,7 +17,7 @@ public:
 	virtual ~MessagingTargetSet();
 
 	virtual bool HasNext() const = 0;
-	virtual bool Next(port_id &port, int32 &token) = 0;
+	virtual bool Next(team_id &team, port_id &port, int32 &token) = 0;
 	virtual void Rewind() = 0;
 };
 
@@ -29,7 +29,7 @@ public:
 	virtual ~DefaultMessagingTargetSet();
 
 	virtual bool HasNext() const;
-	virtual bool Next(port_id &port, int32 &token);
+	virtual bool Next(team_id &team, port_id &port, int32 &token);
 	virtual void Rewind();
 
 private:
@@ -46,10 +46,11 @@ public:
 	virtual ~SingleMessagingTargetSet();
 
 	virtual bool HasNext() const;
-	virtual bool Next(port_id &port, int32 &token);
+	virtual bool Next(team_id &team, port_id &port, int32 &token);
 	virtual void Rewind();
 
 private:
+	team_id				fTeam;
 	port_id				fPort;
 	int32				fToken;
 	bool				fAtBeginning;
@@ -82,10 +83,12 @@ private:
 	class TargetPort;
 	struct TargetPortMap;
 
-	TargetPort *_GetTargetPort(port_id portID, bool create = false);
+	TargetPort *_GetTargetPort(team_id team, port_id portID,
+		bool create = false);
 	void _PutTargetPort(TargetPort *port);
 
-	status_t _SendMessage(Message *message, port_id portID, int32 token);
+	status_t _SendMessage(Message *message, team_id team, port_id portID,
+		int32 token);
 
 	static int32 _DelivererThreadEntry(void *data);
 	int32 _DelivererThread();

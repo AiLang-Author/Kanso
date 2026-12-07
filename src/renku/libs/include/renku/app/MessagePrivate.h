@@ -211,7 +211,17 @@ class BMessage::Private {
 		SendFlattenedMessage(void *data, int32 size, port_id port,
 			int32 token, bigtime_t timeout)
 		{
-			return BMessage::_SendFlattenedMessage(data, size,
+			return BMessage::_SendFlattenedMessage(data, size, -1,
+				port, token, timeout);
+		}
+
+		// Renku: port ids are per process, so a port in another process is
+		// addressed by (team, port). team < 0 means this process.
+		static status_t
+		SendFlattenedMessage(void *data, int32 size, team_id portOwner,
+			port_id port, int32 token, bigtime_t timeout)
+		{
+			return BMessage::_SendFlattenedMessage(data, size, portOwner,
 				port, token, timeout);
 		}
 

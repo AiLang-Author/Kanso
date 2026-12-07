@@ -574,8 +574,8 @@ private:
 									bigtime_t sendTimeout,
 									bigtime_t replyTimeout) const;
 	static	status_t			_SendFlattenedMessage(void* data, int32 size,
-									port_id port, int32 token,
-									bigtime_t timeout);
+									team_id portOwner, port_id port,
+									int32 token, bigtime_t timeout);
 
 	static	void				_StaticInit();
 	static	void				_StaticReInitForkedChild();
