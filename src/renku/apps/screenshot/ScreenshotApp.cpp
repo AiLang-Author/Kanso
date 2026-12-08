@@ -10,9 +10,11 @@
 #include "ScreenshotApp.h"
 
 #include <stdlib.h>
+#include <unistd.h>
 
 #include <Bitmap.h>
 #include <Catalog.h>
+#include <File.h>
 #include <Locale.h>
 #include <Roster.h>
 #include <Screen.h>
@@ -30,7 +32,8 @@ ScreenshotApp::ScreenshotApp()
 	fUtility(new Utility),
 	fSilent(false),
 	fClipboard(false),
-	fLaunchWithAreaSelect(false)
+	fLaunchWithAreaSelect(false),
+	fCaptureFailed(false)
 {
 }
 
@@ -47,50 +50,8 @@ ScreenshotApp::MessageReceived(BMessage* message)
 	status_t status = B_OK;
 	switch (message->what) {
 		case SS_UTILITY_DATA:
-		{
-			BMessage bitmap;
-			status = message->FindMessage("wholeScreen", &bitmap);
-			if (status != B_OK)
-				break;
-
-			fUtility->wholeScreen = new BBitmap(&bitmap);
-
-			status = message->FindMessage("cursorBitmap", &bitmap);
-			if (status != B_OK)
-				break;
-
-			fUtility->cursorBitmap = new BBitmap(&bitmap);
-
-			status = message->FindMessage("cursorAreaBitmap", &bitmap);
-			if (status != B_OK)
-				break;
-
-			fUtility->cursorAreaBitmap = new BBitmap(&bitmap);
-
-			status = message->FindPoint("cursorPosition",
-				&fUtility->cursorPosition);
-			if (status != B_OK)
-				break;
-
-			status = message->FindRect("activeWindowFrame",
-				&fUtility->activeWindowFrame);
-			if (status != B_OK)
-				break;
-
-			status = message->FindRect("tabFrame", &fUtility->tabFrame);
-			if (status != B_OK)
-				break;
-
-			status = message->FindFloat("borderSize", &fUtility->borderSize);
-			if (status != B_OK)
-				break;
-
-			status = message->FindBool("selectArea", &fLaunchWithAreaSelect);
-			if (status != B_OK)
-				break;
-
+			status = _ApplyUtilityData(message);
 			break;
-		}
 
 		case SS_SELECT_AREA_FRAME:
 		{
@@ -141,6 +102,10 @@ ScreenshotApp::ArgvReceived(int32 argc, char** argv)
 		else if (strcmp(argv[i], "-c") == 0
 			|| strcmp(argv[i], "--clipboard") == 0)
 			fClipboard = true;
+		else if (strcmp(argv[i], "--renku-capture") == 0 && i + 1 < argc) {
+			if (_LoadCapture(argv[++i]) != B_OK)
+				fCaptureFailed = true;
+		}
 	}
 }
 
@@ -148,10 +113,76 @@ ScreenshotApp::ArgvReceived(int32 argc, char** argv)
 void
 ScreenshotApp::ReadyToRun()
 {
+	if (fCaptureFailed) {
+		be_app->PostMessage(B_QUIT_REQUESTED);
+		return;
+	}
+
 	if (fLaunchWithAreaSelect)
 		be_app->PostMessage(new BMessage(SS_LAUNCH_AREA_SELECTOR));
 	else
 		fScreenshotWindow = new ScreenshotWindow(*fUtility, fSilent, fClipboard);
+}
+
+
+status_t
+ScreenshotApp::_ApplyUtilityData(BMessage* message)
+{
+	BMessage bitmap;
+	status_t status = message->FindMessage("wholeScreen", &bitmap);
+	if (status != B_OK)
+		return status;
+
+	fUtility->wholeScreen = new BBitmap(&bitmap);
+
+	status = message->FindMessage("cursorBitmap", &bitmap);
+	if (status != B_OK)
+		return status;
+
+	fUtility->cursorBitmap = new BBitmap(&bitmap);
+
+	status = message->FindMessage("cursorAreaBitmap", &bitmap);
+	if (status != B_OK)
+		return status;
+
+	fUtility->cursorAreaBitmap = new BBitmap(&bitmap);
+
+	status = message->FindPoint("cursorPosition", &fUtility->cursorPosition);
+	if (status != B_OK)
+		return status;
+
+	status = message->FindRect("activeWindowFrame",
+		&fUtility->activeWindowFrame);
+	if (status != B_OK)
+		return status;
+
+	status = message->FindRect("tabFrame", &fUtility->tabFrame);
+	if (status != B_OK)
+		return status;
+
+	status = message->FindFloat("borderSize", &fUtility->borderSize);
+	if (status != B_OK)
+		return status;
+
+	return message->FindBool("selectArea", &fLaunchWithAreaSelect);
+}
+
+
+status_t
+ScreenshotApp::_LoadCapture(const char* path)
+{
+	BFile file(path, B_READ_ONLY);
+	status_t status = file.InitCheck();
+	BMessage message;
+	if (status == B_OK)
+		status = message.Unflatten(&file);
+	file.Unset();
+	unlink(path);
+	if (status != B_OK)
+		return status;
+	if (message.what != SS_UTILITY_DATA)
+		return B_BAD_VALUE;
+	return _ApplyUtilityData(&message);
 }
 
 

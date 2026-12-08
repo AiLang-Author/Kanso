@@ -8,6 +8,8 @@
 # listed here is added to Applications only if it carries Haiku resources
 # (a .haiku.rsrc section), and the stage step prints a note. Command-line
 # tools have none and stay out of the menu.
+# screenshot is the PrintScreen CLI. The GUI is Screenshot.
+skip screenshot
 # renku-* tools are skipped by the stage script. They are not apps.
 
 # Applications
@@ -37,6 +39,7 @@ applications SoftwareUpdater
 applications SoundRecorder
 # Shipped in the image, not in the deskbar lists.
 applications AboutSystem
+applications MusicCollection
 applications ShowImage
 applications TextSearch
 applications ResEdit

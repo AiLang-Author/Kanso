@@ -1,0 +1,5 @@
+# Fixture pci.ids. Subsystem lines are indented twice and are not devices.
+8086  Intel Corporation
+	1234  Host Bridge
+	2922  SATA Controller
+		8086 0001  Should Not Be A Device

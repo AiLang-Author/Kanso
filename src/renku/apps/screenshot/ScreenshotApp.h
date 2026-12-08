@@ -26,12 +26,17 @@ public:
 			void		ReadyToRun();
 
 private:
+			status_t	_ApplyUtilityData(BMessage* message);
+			status_t	_LoadCapture(const char* path);
+
+private:
 			ScreenshotWindow*
 						fScreenshotWindow;
 			Utility*	fUtility;
 			bool		fSilent;
 			bool		fClipboard;
 			bool		fLaunchWithAreaSelect;
+			bool		fCaptureFailed;
 };
 
 
