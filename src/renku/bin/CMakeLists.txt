@@ -113,6 +113,9 @@ renku_cli_tool(finddir)
 renku_cli_tool(findpaths)
 renku_cli_tool(isvolume)
 
+renku_cli_tool(shutdown)
+renku_cli_tool(sysinfo)
+
 if(RENKU_BUILD_TESTS AND NOT CMAKE_CROSSCOMPILING)
 	add_test(NAME BIN_AttrRoundTrip
 		COMMAND /bin/bash "${CMAKE_CURRENT_SOURCE_DIR}/tests/attr_roundtrip.sh"
@@ -126,7 +129,11 @@ if(RENKU_BUILD_TESTS AND NOT CMAKE_CROSSCOMPILING)
 	add_test(NAME BIN_Desktop
 		COMMAND /bin/bash "${CMAKE_CURRENT_SOURCE_DIR}/tests/desktop.sh"
 			"${RENKU_BIN_DIR}")
-	set_tests_properties(BIN_AttrRoundTrip BIN_SetType BIN_QueryIndex BIN_Desktop PROPERTIES TIMEOUT 60)
+	add_test(NAME BIN_System
+		COMMAND /bin/bash "${CMAKE_CURRENT_SOURCE_DIR}/tests/system.sh"
+			"${RENKU_BIN_DIR}")
+	set_tests_properties(BIN_AttrRoundTrip BIN_SetType BIN_QueryIndex
+		BIN_Desktop BIN_System PROPERTIES TIMEOUT 60)
 endif()
 
 if(RENKU_BUILD_TESTS AND NOT CMAKE_CROSSCOMPILING
