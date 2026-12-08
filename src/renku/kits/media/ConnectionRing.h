@@ -1,0 +1,50 @@
+// One SPSC memfd ring and one eventfd doorbell for a media connection.
+// Samples live in the slot. The producer does not block when the ring is
+// full: the single doorbell wakes the consumer, and a full ring returns
+// B_WOULD_BLOCK. A pidfd on the peer makes the consumer stop when that
+// process dies.
+#ifndef RENKU_CONNECTION_RING_H
+#define RENKU_CONNECTION_RING_H
+
+#include <OS.h>
+
+#include <stddef.h>
+#include <stdint.h>
+
+namespace renku {
+namespace media {
+
+struct ConnectionRing {
+	int		memfd;
+	int		eventfd;
+	int		pidfd;
+	void*	map;
+	size_t	mapBytes;
+	uint32_t slots;
+	uint32_t stride;
+};
+
+// slots * stride must fit in one page after the header. stride is the
+// payload bytes per slot.
+status_t ring_create(uint32_t slots, uint32_t stride, ConnectionRing* out);
+
+// Takes ownership of neither fd. The ring dups both.
+status_t ring_import(int memfd, int eventfd, ConnectionRing* out);
+
+// pidfd_open. -1 leaves the ring without a death watch.
+status_t ring_watch_peer(ConnectionRing* ring, pid_t peer);
+
+void ring_close(ConnectionRing* ring);
+
+// Copies size bytes into the next slot. size must be <= stride.
+status_t ring_publish(ConnectionRing* ring, const void* data, size_t size);
+
+// Blocks until a slot arrives, the peer dies, or timeoutUs elapses.
+// timeoutUs < 0 waits without a deadline.
+status_t ring_consume(ConnectionRing* ring, void* data, size_t capacity,
+	size_t* size, bigtime_t timeoutUs);
+
+}  // namespace media
+}  // namespace renku
+
+#endif

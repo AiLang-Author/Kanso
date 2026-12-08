@@ -31,6 +31,9 @@ public:
 
 	static const media_node		null;
 
+			team_id				Team() const;
+			void				SetTeam(team_id team);
+
 private:
 			uint32				_reserved_[3];
 };

@@ -12,8 +12,11 @@
 #include <Messenger.h>
 #include <OS.h>
 
+#include <AppMisc.h>
 #include <MediaDebug.h>
 #include <MediaMisc.h>
+
+#include "port/Port.h"
 
 
 #define TIMEOUT 15000000 // 15 seconds timeout!
@@ -182,6 +185,19 @@ SendToPort(port_id sendPort, int32 msgCode, command_data* msg, size_t size)
 
 
 status_t
+SendToPort(team_id team, port_id sendPort, int32 msgCode, const void* msg,
+	size_t size)
+{
+	if (team <= 0 || team == BPrivate::current_team()) {
+		return SendToPort(sendPort, msgCode,
+			static_cast<command_data*>(const_cast<void*>(msg)), size);
+	}
+	return renku::ipc::SendToPort(team, sendPort, msgCode, msg, size,
+		B_RELATIVE_TIMEOUT, TIMEOUT, nullptr, 0);
+}
+
+
+status_t
 QueryPort(port_id requestPort, int32 msgCode, request_data* request,
 	size_t requestSize, reply_data* reply, size_t replySize)
 {
@@ -219,6 +235,32 @@ QueryPort(port_id requestPort, int32 msgCode, request_data* request,
 			B_PRId32 ": %s\n", msgCode, request->reply_port, strerror(status));
 	}
 
+	return status < B_OK ? status : reply->result;
+}
+
+
+status_t
+QueryPort(team_id team, port_id requestPort, int32 msgCode,
+	request_data* request, size_t requestSize, reply_data* reply,
+	size_t replySize)
+{
+	if (team <= 0 || team == BPrivate::current_team()) {
+		return QueryPort(requestPort, msgCode, request, requestSize, reply,
+			replySize);
+	}
+
+	status_t status = SendToPort(team, requestPort, msgCode,
+		reinterpret_cast<command_data*>(request), requestSize);
+	if (status != B_OK)
+		return status;
+
+	int32 code;
+	status = read_port_etc(request->reply_port, &code, reply, replySize,
+		B_RELATIVE_TIMEOUT, TIMEOUT);
+	if (status < B_OK) {
+		ERROR("QueryPort: read_port failed, msgcode 0x%" B_PRIx32 ", port %"
+			B_PRId32 ": %s\n", msgCode, request->reply_port, strerror(status));
+	}
 	return status < B_OK ? status : reply->result;
 }
 

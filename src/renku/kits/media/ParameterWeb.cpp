@@ -1318,7 +1318,7 @@ BParameter::GetValue(void* buffer, size_t* _size, bigtime_t* _when)
 	request.request_size = size;
 	request.area = area;
 
-	status_t status = QueryPort(node.port, CONTROLLABLE_GET_PARAMETER_DATA,
+	status_t status = QueryPort(node.Team(), node.port, CONTROLLABLE_GET_PARAMETER_DATA,
 		&request, sizeof(request), &reply, sizeof(reply));
 	if (status == B_OK) {
 		// we don't want to copy more than the buffer provides
@@ -1391,7 +1391,7 @@ BParameter::SetValue(const void* buffer, size_t size, bigtime_t when)
 	request.area = area;
 	request.size = size;
 
-	status_t status = QueryPort(node.port, CONTROLLABLE_SET_PARAMETER_DATA,
+	status_t status = QueryPort(node.Team(), node.port, CONTROLLABLE_SET_PARAMETER_DATA,
 		&request, sizeof(request), &reply, sizeof(reply));
 	if (status != B_OK) {
 		ERROR("BParameter::SetValue querying node failed: %s\n",

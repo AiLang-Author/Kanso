@@ -42,6 +42,14 @@ status_t SendToPort(port_id sendPort, int32 msgCode, command_data* msg,
 status_t QueryPort(port_id requestPort, int32 msgCode, request_data* request,
 	size_t requestSize, reply_data* reply, size_t replySize);
 
+// team <= 0, or this team, uses the local port. Any other team uses
+// renku::ipc::SendToPort. The reply port inside a query stays local.
+status_t SendToPort(team_id team, port_id sendPort, int32 msgCode,
+	const void* msg, size_t size);
+status_t QueryPort(team_id team, port_id requestPort, int32 msgCode,
+	request_data* request, size_t requestSize, reply_data* reply,
+	size_t replySize);
+
 
 }	// namespace dataexchange
 }	// namespace media

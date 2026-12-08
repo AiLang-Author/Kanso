@@ -14,6 +14,7 @@
 
 #include "SoundPlayNode.h"
 
+#include <AppMisc.h>
 #include <string.h>
 #include <stdlib.h>
 #include <unistd.h>
@@ -122,6 +123,7 @@ SoundPlayNode::NodeRegistered()
 	fOutput.format.u.raw_audio = media_multi_audio_format::wildcard;
 	fOutput.destination = media_destination::null;
 	fOutput.source.port = ControlPort();
+	fOutput.source.SetTeam(BPrivate::current_team());
 	fOutput.source.id = 0;
 	fOutput.node = Node();
 	strcpy(fOutput.name, Name());

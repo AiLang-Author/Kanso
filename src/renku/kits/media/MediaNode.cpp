@@ -33,6 +33,8 @@
 #include <BufferProducer.h>
 #include <Controllable.h>
 #include <FileInterface.h>
+
+#include <AppMisc.h>
 #include <MediaRoster.h>
 #include <MediaNode.h>
 #include <SupportDefs.h>
@@ -73,6 +75,23 @@ media_node::media_node()
 	port(-1),
 	kind(0)
 {
+	_reserved_[0] = 0;
+	_reserved_[1] = 0;
+	_reserved_[2] = 0;
+}
+
+
+team_id
+media_node::Team() const
+{
+	return static_cast<team_id>(_reserved_[0]);
+}
+
+
+void
+media_node::SetTeam(team_id team)
+{
+	_reserved_[0] = static_cast<uint32>(team);
 }
 
 
@@ -225,6 +244,7 @@ BMediaNode::Node() const
 	// use it to start the port read thread!
 	temp.port = ControlPort();
 	temp.kind = Kinds();
+	temp.SetTeam(BPrivate::current_team());
 	return temp;
 }
 

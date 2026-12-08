@@ -364,7 +364,7 @@ BMediaRosterEx::ReleaseNodeAll(const media_node& node)
 			B_PRId32 ", team %" B_PRId32 "!\n", node.node, node.port,
 			BPrivate::current_team());
 		node_final_release_command command;
-		rv = SendToPort(node.port, NODE_FINAL_RELEASE, &command,
+		rv = SendToPort(node.Team(), node.port, NODE_FINAL_RELEASE, &command,
 			sizeof(command));
 		if (rv != B_OK) {
 			ERROR("BMediaRoster::ReleaseNodeAll FAILED, node %" B_PRId32 ", port %"
@@ -462,7 +462,7 @@ BMediaRosterEx::GetAllOutputs(const media_node& node, List<media_output>* list)
 		producer_get_next_output_request request;
 		producer_get_next_output_reply reply;
 		request.cookie = cookie;
-		rv = QueryPort(node.port, PRODUCER_GET_NEXT_OUTPUT, &request,
+		rv = QueryPort(node.Team(), node.port, PRODUCER_GET_NEXT_OUTPUT, &request,
 			sizeof(request), &reply, sizeof(reply));
 		if (rv != B_OK)
 			break;
@@ -479,7 +479,7 @@ BMediaRosterEx::GetAllOutputs(const media_node& node, List<media_output>* list)
 
 	producer_dispose_output_cookie_request request;
 	producer_dispose_output_cookie_reply reply;
-	QueryPort(node.port, PRODUCER_DISPOSE_OUTPUT_COOKIE, &request,
+	QueryPort(node.Team(), node.port, PRODUCER_DISPOSE_OUTPUT_COOKIE, &request,
 		sizeof(request), &reply, sizeof(reply));
 
 	return result;
@@ -539,7 +539,7 @@ BMediaRosterEx::GetAllInputs(const media_node& node, List<media_input>* list)
 		consumer_get_next_input_request request;
 		consumer_get_next_input_reply reply;
 		request.cookie = cookie;
-		rv = QueryPort(node.port, CONSUMER_GET_NEXT_INPUT, &request,
+		rv = QueryPort(node.Team(), node.port, CONSUMER_GET_NEXT_INPUT, &request,
 			sizeof(request), &reply, sizeof(reply));
 		if (rv != B_OK)
 			break;
@@ -556,7 +556,7 @@ BMediaRosterEx::GetAllInputs(const media_node& node, List<media_input>* list)
 
 	consumer_dispose_input_cookie_request request;
 	consumer_dispose_input_cookie_reply reply;
-	QueryPort(node.port, CONSUMER_DISPOSE_INPUT_COOKIE, &request,
+	QueryPort(node.Team(), node.port, CONSUMER_DISPOSE_INPUT_COOKIE, &request,
 		sizeof(request), &reply, sizeof(reply));
 
 	return result;
@@ -983,7 +983,7 @@ BMediaRoster::MakeTimeSourceFor(const media_node& forNode)
 	status_t rv;
 
 	// ask the node to get it's current timesource id
-	rv = QueryPort(forNode.port, NODE_GET_TIMESOURCE, &request,
+	rv = QueryPort(forNode.Team(), forNode.port, NODE_GET_TIMESOURCE, &request,
 		sizeof(request), &reply, sizeof(reply));
 	if (rv != B_OK) {
 		ERROR("BMediaRoster::MakeTimeSourceFor: request failed\n");
@@ -1065,7 +1065,7 @@ BMediaRoster::Connect(const media_source& from, const media_destination& to,
 	// BBufferProducer::FormatProposal
 	request1.output = from;
 	request1.format = *io_format;
-	rv = QueryPort(from.port, PRODUCER_FORMAT_PROPOSAL, &request1,
+	rv = QueryPort(from.Team(), from.port, PRODUCER_FORMAT_PROPOSAL, &request1,
 		sizeof(request1), &reply1, sizeof(reply1));
 	if (rv != B_OK) {
 		ERROR("BMediaRoster::Connect: aborted after "
@@ -1083,7 +1083,7 @@ BMediaRoster::Connect(const media_source& from, const media_destination& to,
 	// BBufferConsumer::AcceptFormat
 	request2.dest = to;
 	request2.format = reply1.format;
-	rv = QueryPort(to.port, CONSUMER_ACCEPT_FORMAT, &request2,
+	rv = QueryPort(to.Team(), to.port, CONSUMER_ACCEPT_FORMAT, &request2,
 		sizeof(request2), &reply2, sizeof(reply2));
 	if (rv != B_OK) {
 		ERROR("BMediaRoster::Connect: aborted after "
@@ -1103,7 +1103,7 @@ BMediaRoster::Connect(const media_source& from, const media_destination& to,
 	request3.destination = to;
 	request3.format = reply2.format;
 	strcpy(request3.name, "XXX some default name"); // TODO: fix this
-	rv = QueryPort(from.port, PRODUCER_PREPARE_TO_CONNECT, &request3,
+	rv = QueryPort(from.Team(), from.port, PRODUCER_PREPARE_TO_CONNECT, &request3,
 		sizeof(request3), &reply3, sizeof(reply3));
 	if (rv != B_OK) {
 		ERROR("BMediaRoster::Connect: aborted after "
@@ -1129,7 +1129,7 @@ BMediaRoster::Connect(const media_source& from, const media_destination& to,
 	request4.input.format = reply3.format;
 	strcpy(request4.input.name, reply3.name);
 
-	con_status = QueryPort(to.port, CONSUMER_CONNECTED, &request4,
+	con_status = QueryPort(to.Team(), to.port, CONSUMER_CONNECTED, &request4,
 		sizeof(request4), &reply4, sizeof(reply4));
 	if (con_status != B_OK) {
 		ERROR("BMediaRoster::Connect: aborting after "
@@ -1154,7 +1154,7 @@ BMediaRoster::Connect(const media_source& from, const media_destination& to,
 	request5.destination = reply4.input.destination;
 	request5.format = reply4.input.format;
 	strcpy(request5.name, reply4.input.name);
-	rv = QueryPort(reply4.input.source.port, PRODUCER_CONNECT, &request5,
+	rv = QueryPort(reply4.input.source.Team(), reply4.input.source.port, PRODUCER_CONNECT, &request5,
 		sizeof(request5), &reply5, sizeof(reply5));
 	if (con_status != B_OK) {
 		ERROR("BMediaRoster::Connect: aborted\n");
@@ -1239,9 +1239,9 @@ BMediaRoster::Disconnect(media_node_id source_nodeid,
 	request2.source = source;
 	request2.destination = destination;
 
-	rv1 = QueryPort(source.port, PRODUCER_DISCONNECT, &request1,
+	rv1 = QueryPort(source.Team(), source.port, PRODUCER_DISCONNECT, &request1,
 		sizeof(request1), &reply1, sizeof(reply1));
-	rv2 = QueryPort(destination.port, CONSUMER_DISCONNECTED, &request2,
+	rv2 = QueryPort(destination.Team(), destination.port, CONSUMER_DISCONNECTED, &request2,
 		sizeof(request2), &reply2, sizeof(reply2));
 
 	// TODO: unregister connection with server
@@ -1349,7 +1349,7 @@ BMediaRoster::StartNode(const media_node& node, bigtime_t atPerformanceTime)
 	node_start_command command;
 	command.performance_time = atPerformanceTime;
 
-	return SendToPort(node.port, NODE_START, &command, sizeof(command));
+	return SendToPort(node.Team(), node.port, NODE_START, &command, sizeof(command));
 }
 
 
@@ -1368,7 +1368,7 @@ BMediaRoster::StopNode(const media_node& node, bigtime_t atPerformanceTime,
 	command.performance_time = atPerformanceTime;
 	command.immediate = immediate;
 
-	return SendToPort(node.port, NODE_STOP, &command, sizeof(command));
+	return SendToPort(node.Team(), node.port, NODE_STOP, &command, sizeof(command));
 }
 
 
@@ -1387,7 +1387,7 @@ BMediaRoster::SeekNode(const media_node& node, bigtime_t toMediaTime,
 	command.media_time = toMediaTime;
 	command.performance_time = atPerformanceTime;
 
-	return SendToPort(node.port, NODE_SEEK, &command, sizeof(command));
+	return SendToPort(node.Team(), node.port, NODE_SEEK, &command, sizeof(command));
 }
 
 
@@ -1423,7 +1423,7 @@ BMediaRoster::StartTimeSource(const media_node& node, bigtime_t atRealTime)
 	msg.op = BTimeSource::B_TIMESOURCE_START;
 	msg.real_time = atRealTime;
 
-	return write_port(node.port, TIMESOURCE_OP, &msg, sizeof(msg));
+	return SendToPort(node.Team(), node.port, TIMESOURCE_OP, &msg, sizeof(msg));
 }
 
 
@@ -1461,7 +1461,7 @@ BMediaRoster::StopTimeSource(const media_node& node, bigtime_t atRealTime,
 		: BTimeSource::B_TIMESOURCE_STOP;
 	msg.real_time = atRealTime;
 
-	return write_port(node.port, TIMESOURCE_OP, &msg, sizeof(msg));
+	return SendToPort(node.Team(), node.port, TIMESOURCE_OP, &msg, sizeof(msg));
 }
 
 
@@ -1501,7 +1501,7 @@ BMediaRoster::SeekTimeSource(const media_node& node,
 	msg.real_time = atRealTime;
 	msg.performance_time = toPerformanceTime;
 
-	return write_port(node.port, TIMESOURCE_OP, &msg, sizeof(msg));
+	return SendToPort(node.Team(), node.port, TIMESOURCE_OP, &msg, sizeof(msg));
 }
 
 
@@ -1523,7 +1523,7 @@ BMediaRoster::SyncToNode(const media_node& node, bigtime_t atTime,
 	request.performance_time = atTime;
 	request.port = waitPort;
 
-	status_t status = QueryPort(node.port, NODE_SYNC_TO, &request,
+	status_t status = QueryPort(node.Team(), node.port, NODE_SYNC_TO, &request,
 		sizeof(request), &reply, sizeof(reply));
 
 	if (status == B_OK) {
@@ -1549,7 +1549,7 @@ BMediaRoster::SetRunModeNode(const media_node& node, BMediaNode::run_mode mode)
 	node_set_run_mode_command msg;
 	msg.mode = mode;
 
-	return write_port(node.port, NODE_SET_RUN_MODE, &msg, sizeof(msg));
+	return SendToPort(node.Team(), node.port, NODE_SET_RUN_MODE, &msg, sizeof(msg));
 }
 
 
@@ -1561,7 +1561,7 @@ BMediaRoster::PrerollNode(const media_node& node)
 		return B_MEDIA_BAD_NODE;
 
 	char dummy = 0;
-	return write_port(node.port, NODE_PREROLL, &dummy, sizeof(dummy));
+	return SendToPort(node.Team(), node.port, NODE_PREROLL, &dummy, sizeof(dummy));
 }
 
 
@@ -1583,7 +1583,7 @@ BMediaRoster::RollNode(const media_node& node, bigtime_t startPerformance,
 	command.stop_performance_time = stopPerformance;
 	command.seek_media_time = atMediaTime;
 
-	return write_port(node.port, NODE_ROLL, &command, sizeof(command));
+	return SendToPort(node.Team(), node.port, NODE_ROLL, &command, sizeof(command));
 }
 
 
@@ -1602,7 +1602,7 @@ BMediaRoster::SetProducerRunModeDelay(const media_node& node,
 	command.mode = mode;
 	command.delay = delay;
 
-	return SendToPort(node.port, PRODUCER_SET_RUN_MODE_DELAY, &command,
+	return SendToPort(node.Team(), node.port, PRODUCER_SET_RUN_MODE_DELAY, &command,
 		sizeof(command));
 }
 
@@ -2370,7 +2370,7 @@ BMediaRoster::SetTimeSourceFor(media_node_id node, media_node_id time_source)
 		result = B_OK;
 		node_set_timesource_command cmd;
 		cmd.timesource_id = time_source;
-		result = SendToPort(clone.port, NODE_SET_TIMESOURCE,
+		result = SendToPort(clone.Team(), clone.port, NODE_SET_TIMESOURCE,
 			&cmd, sizeof(cmd));
 		if (result != B_OK) {
 			ERROR("BMediaRoster::SetTimeSourceFor"
@@ -2442,7 +2442,7 @@ BMediaRoster::GetParameterWebFor(const media_node& node, BParameterWeb** _web)
 		}
 		request.max_size = size;
 		request.area = area;
-		rv = QueryPort(node.port, CONTROLLABLE_GET_PARAMETER_WEB, &request,
+		rv = QueryPort(node.Team(), node.port, CONTROLLABLE_GET_PARAMETER_WEB, &request,
 			sizeof(request), &reply, sizeof(reply));
 		if (rv != B_OK) {
 			ERROR("BMediaRoster::GetParameterWebFor "
@@ -2499,7 +2499,7 @@ BMediaRoster::StartControlPanel(const media_node& node, BMessenger* _messenger)
 	request.node = node;
 
 	status_t rv;
-	rv = QueryPort(node.port, CONTROLLABLE_START_CONTROL_PANEL, &request,
+	rv = QueryPort(node.Team(), node.port, CONTROLLABLE_START_CONTROL_PANEL, &request,
 		sizeof(request), &reply, sizeof(reply));
 	if (rv != B_OK)
 		return rv;
@@ -2904,7 +2904,7 @@ BMediaRoster::GetLatencyFor(const media_node& producer, bigtime_t* _latency)
 	producer_get_latency_reply reply;
 	status_t rv;
 
-	rv = QueryPort(producer.port, PRODUCER_GET_LATENCY, &request,
+	rv = QueryPort(producer.Team(), producer.port, PRODUCER_GET_LATENCY, &request,
 		sizeof(request), &reply, sizeof(reply));
 	if (rv != B_OK)
 		return rv;
@@ -2931,7 +2931,7 @@ BMediaRoster::GetInitialLatencyFor(const media_node& producer,
 	producer_get_initial_latency_reply reply;
 	status_t rv;
 
-	rv = QueryPort(producer.port, PRODUCER_GET_INITIAL_LATENCY, &request,
+	rv = QueryPort(producer.Team(), producer.port, PRODUCER_GET_INITIAL_LATENCY, &request,
 		sizeof(request), &reply, sizeof(reply));
 	if (rv != B_OK)
 		return rv;
@@ -2961,7 +2961,7 @@ BMediaRoster::GetStartLatencyFor(const media_node& timeSource,
 	timesource_get_start_latency_reply reply;
 	status_t rv;
 
-	rv = QueryPort(timeSource.port, TIMESOURCE_GET_START_LATENCY, &request,
+	rv = QueryPort(timeSource.Team(), timeSource.port, TIMESOURCE_GET_START_LATENCY, &request,
 		sizeof(request), &reply, sizeof(reply));
 	if (rv != B_OK)
 		return rv;
@@ -3004,7 +3004,7 @@ BMediaRoster::GetFileFormatsFor(const media_node& fileInterface,
 	request.num_formats = *_numFormats;
 	request.data_area = area;
 
-	status_t status = QueryPort(fileInterface.port,
+	status_t status = QueryPort(fileInterface.Team(), fileInterface.port,
 		FILEINTERFACE_GET_FORMATS, &request,
 		sizeof(request), &reply, sizeof(reply));
 
@@ -3038,7 +3038,7 @@ BMediaRoster::SetRefFor(const media_node& file_interface, const entry_ref& file,
 	if (_length != NULL)
 		request.duration = *_length;
 
-	rv = QueryPort(file_interface.port, FILEINTERFACE_SET_REF, &request,
+	rv = QueryPort(file_interface.Team(), file_interface.port, FILEINTERFACE_SET_REF, &request,
 		sizeof(request), &reply, sizeof(reply));
 	if (rv != B_OK)
 		return rv;
@@ -3067,7 +3067,7 @@ BMediaRoster::GetRefFor(const media_node& node, entry_ref* _file,
 	fileinterface_get_ref_reply reply;
 	status_t rv;
 
-	rv = QueryPort(node.port, FILEINTERFACE_GET_REF, &request, sizeof(request),
+	rv = QueryPort(node.Team(), node.port, FILEINTERFACE_GET_REF, &request, sizeof(request),
 		&reply, sizeof(reply));
 	if (rv != B_OK)
 		return rv;
@@ -3102,7 +3102,7 @@ BMediaRoster::SniffRefFor(const media_node& file_interface,
 	request.directory = file.directory;
 	strcpy(request.name, file.name);
 
-	rv = QueryPort(file_interface.port, FILEINTERFACE_SNIFF_REF, &request,
+	rv = QueryPort(file_interface.Team(), file_interface.port, FILEINTERFACE_SNIFF_REF, &request,
 		sizeof(request), &reply, sizeof(reply));
 	if (rv != B_OK)
 		return rv;
@@ -3223,7 +3223,7 @@ BMediaRoster::GetFormatFor(const media_output& output, media_format* _format,
 	request.type = B_MEDIA_UNKNOWN_TYPE;
 	request.quality = 0; // TODO: what should this be?
 
-	rv = QueryPort(output.source.port, PRODUCER_FORMAT_SUGGESTION_REQUESTED,
+	rv = QueryPort(output.source.Team(), output.source.port, PRODUCER_FORMAT_SUGGESTION_REQUESTED,
 		&request, sizeof(request), &reply, sizeof(reply));
 	if (rv != B_OK)
 		return rv;
@@ -3252,7 +3252,7 @@ BMediaRoster::GetFormatFor(const media_input& input, media_format* _format,
 	request.dest = input.destination;
 	request.format.Clear(); // wildcard
 
-	rv = QueryPort(input.destination.port, CONSUMER_ACCEPT_FORMAT, &request,
+	rv = QueryPort(input.destination.Team(), input.destination.port, CONSUMER_ACCEPT_FORMAT, &request,
 		sizeof(request), &reply, sizeof(reply));
 	if (rv != B_OK)
 		return rv;
@@ -3307,7 +3307,7 @@ BMediaRoster::GetNodeAttributesFor(const media_node& node,
 	request.count = maxCount;
 	request.area = dataArea;
 
-	status = QueryPort(node.port, NODE_GET_ATTRIBUTES_FOR, &request,
+	status = QueryPort(node.Team(), node.port, NODE_GET_ATTRIBUTES_FOR, &request,
 		sizeof(request), &reply, sizeof(reply));
 	if (status != B_OK)
 		return status;

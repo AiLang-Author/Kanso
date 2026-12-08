@@ -3,6 +3,24 @@
 Public Haiku APIs that Renku implements differently. Apps ported from Haiku
 read this file. Other lanes append their own sections.
 
+## Media transport
+
+`media_node`, `media_source`, and `media_destination` store the owning
+`team_id` in the first reserved word (`Team()` / `SetTeam()`). Haiku ports
+were process-global, so that word was unused. `0` means this team.
+`BMediaNode::Node()` and a node's own source or destination set it.
+
+`BPrivate::media::dataexchange::SendToPort(team, port, ...)` and the
+matching `QueryPort` send across processes with `renku::ipc::SendToPort`.
+A team of `0` or this team still uses `write_port`. The reply port of a
+query stays in the caller.
+
+Sample bytes for a connection are one memfd ring of fixed slots plus one
+eventfd. The producer returns `B_WOULD_BLOCK` when the ring is full. The
+consumer returns `B_CANCELED` when the peer's pidfd reports the process
+has exited. `SendBuffer` still posts the Haiku buffer-id command. The
+samples are not in that message.
+
 ## Network (libnetapi)
 
 ### Link-level addresses

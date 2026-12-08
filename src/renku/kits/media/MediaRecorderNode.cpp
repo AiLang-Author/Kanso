@@ -8,6 +8,7 @@
 
 #include "MediaRecorderNode.h"
 
+#include <AppMisc.h>
 #include <Buffer.h>
 #include <scheduler.h>
 #include <MediaRoster.h>
@@ -32,6 +33,7 @@ BMediaRecorderNode::BMediaRecorderNode(const char* name,
 	fInput.node = Node();
 	fInput.destination.id = 1;
 	fInput.destination.port = ControlPort();
+	fInput.destination.SetTeam(BPrivate::current_team());
 
 	fName.SetTo(name);
 

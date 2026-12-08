@@ -291,7 +291,7 @@ BBufferProducer::HandleMessage(int32 message, const void* data, size_t size)
 			replycommand.info.user_data = command->user_data;
 			replycommand.info.source = command->source;
 			replycommand.info.destination = command->destination;
-			SendToPort(command->destination.port, NODE_REQUEST_COMPLETED,
+			SendToPort(command->destination.Team(), command->destination.port, NODE_REQUEST_COMPLETED,
 				&replycommand, sizeof(replycommand));
 			return B_OK;
 		}
@@ -315,7 +315,7 @@ BBufferProducer::HandleMessage(int32 message, const void* data, size_t size)
 			replycommand.info.user_data = command->user_data;
 			replycommand.info.source = command->source;
 			replycommand.info.destination = command->destination;
-			SendToPort(command->destination.port, NODE_REQUEST_COMPLETED,
+			SendToPort(command->destination.Team(), command->destination.port, NODE_REQUEST_COMPLETED,
 				&replycommand, sizeof(replycommand));
 			return B_OK;
 		}
@@ -341,7 +341,7 @@ BBufferProducer::HandleMessage(int32 message, const void* data, size_t size)
 			replycommand.info.destination = command->destination;
 			replycommand.info.format.type = B_MEDIA_RAW_VIDEO;
 			replycommand.info.format.u.raw_video.display = command->display;
-			SendToPort(command->destination.port, NODE_REQUEST_COMPLETED,
+			SendToPort(command->destination.Team(), command->destination.port, NODE_REQUEST_COMPLETED,
 				&replycommand, sizeof(replycommand));
 			return B_OK;
 		}
@@ -393,7 +393,7 @@ BBufferProducer::HandleMessage(int32 message, const void* data, size_t size)
 			replycommand.info.source = command->source;
 			replycommand.info.destination = command->destination;
 			//replycommand.info.format
-			SendToPort(command->destination.port, NODE_REQUEST_COMPLETED,
+			SendToPort(command->destination.Team(), command->destination.port, NODE_REQUEST_COMPLETED,
 				&replycommand, sizeof(replycommand));
 			return B_OK;
 		}
@@ -447,7 +447,7 @@ BBufferProducer::SendBuffer(BBuffer* buffer, const media_source& source,
 
 	//printf("BBufferProducer::SendBuffer     node %2ld, buffer %2ld, start_time %12Ld with lateness %6Ld\n", ID(), buffer->Header()->buffer, command.header.start_time, TimeSource()->Now() - command.header.start_time);
 
-	return SendToPort(destination.port, CONSUMER_BUFFER_RECEIVED, &command,
+	return SendToPort(destination.Team(), destination.port, CONSUMER_BUFFER_RECEIVED, &command,
 		sizeof(command));
 }
 
@@ -465,7 +465,7 @@ BBufferProducer::SendDataStatus(int32 status,
 	command.status = status;
 	command.at_performance_time = atTime;
 
-	return SendToPort(destination.port, CONSUMER_PRODUCER_DATA_STATUS, &command,
+	return SendToPort(destination.Team(), destination.port, CONSUMER_PRODUCER_DATA_STATUS, &command,
 		sizeof(command));
 }
 
@@ -483,7 +483,7 @@ BBufferProducer::ProposeFormatChange(media_format* format,
 
 	request.dest = destination;
 	request.format = *format;
-	status_t status = QueryPort(destination.port, CONSUMER_ACCEPT_FORMAT,
+	status_t status = QueryPort(destination.Team(), destination.port, CONSUMER_ACCEPT_FORMAT,
 		&request, sizeof(request), &reply, sizeof(reply));
 	if (status != B_OK)
 		return status;
@@ -511,7 +511,7 @@ BBufferProducer::ChangeFormat(const media_source& source,
 	request.format = *format;
 
 	// we use a request/reply to make this synchronous
-	return QueryPort(destination.port, CONSUMER_FORMAT_CHANGED, &request,
+	return QueryPort(destination.Team(), destination.port, CONSUMER_FORMAT_CHANGED, &request,
 		sizeof(request), &reply, sizeof(reply));
 }
 
@@ -529,7 +529,7 @@ BBufferProducer::FindLatencyFor(const media_destination& destination,
 
 	request.for_whom = destination;
 
-	status_t status = QueryPort(destination.port, CONSUMER_GET_LATENCY_FOR,
+	status_t status = QueryPort(destination.Team(), destination.port, CONSUMER_GET_LATENCY_FOR,
 		&request, sizeof(request), &reply, sizeof(reply));
 	if (status != B_OK)
 		return status;
@@ -556,7 +556,7 @@ BBufferProducer::FindSeekTag(const media_destination& destination,
 	request.target_time = targetTime;
 	request.flags = flags;
 
-	status_t status = QueryPort(destination.port, CONSUMER_SEEK_TAG_REQUESTED,
+	status_t status = QueryPort(destination.Team(), destination.port, CONSUMER_SEEK_TAG_REQUESTED,
 		&request, sizeof(request), &reply, sizeof(reply));
 	if (status != B_OK)
 		return status;
