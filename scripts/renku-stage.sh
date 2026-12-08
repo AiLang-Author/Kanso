@@ -41,6 +41,7 @@ fi
 for t in renku-fbtest renku-evtest renku-hwdemo; do
 	put "$BUILD/src/renku/tools/$t" "/usr/bin/$t"
 done
+put "$BUILD/src/renku/kits/media/media_tone" /usr/bin/media_tone
 
 # Deskbar menu. Links are generated from the binaries just staged.
 DATA=$(cd "$(dirname "$0")/../src/renku/data" && pwd)

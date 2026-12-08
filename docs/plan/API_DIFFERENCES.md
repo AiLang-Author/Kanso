@@ -29,6 +29,11 @@ slot this period contributes silence.
 The header is the 44-byte file QEMU's wav audiodev writes. `wav_read`
 reads that header back.
 
+`alsa_open` / `alsa_write` / `alsa_position` play that period on an ALSA
+`hw` device and report how many frames the device has consumed. The
+device rate and period are the ones `alsa_open` stored. `media_tone`
+publishes a 440 Hz tone into the ring, mixes one period, and writes it.
+
 ## Network (libnetapi)
 
 ### Link-level addresses

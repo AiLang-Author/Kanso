@@ -48,3 +48,11 @@ CONFIG_IO_URING=y
 CONFIG_UNIX=y
 CONFIG_SIGNALFD=y
 CONFIG_TIMERFD=y
+
+# QEMU intel-hda + hda-duplex. The generic parser binds QEMU's codec
+# (vendor 0x1af4). Built in, so the guest has /dev/snd with no modules.
+CONFIG_SOUND=y
+CONFIG_SND=y
+CONFIG_SND_PCI=y
+CONFIG_SND_HDA_INTEL=y
+CONFIG_SND_HDA_GENERIC=y
