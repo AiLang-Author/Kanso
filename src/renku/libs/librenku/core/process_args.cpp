@@ -1,4 +1,4 @@
-// __libc_argc / __libc_argv: Haiku's libroot exports these; glibc doesn't.
+// __libc_argc / __libc_argv / argv_save: Haiku's libroot exports these.
 // glibc calls DT_INIT_ARRAY functions with (argc, argv, envp), for shared
 // libraries as well as the executable, so we capture them at load time.
 #include <SupportDefs.h>
@@ -7,6 +7,7 @@ extern "C" {
 
 int __libc_argc = 0;
 char** __libc_argv = nullptr;
+char** argv_save = nullptr;
 
 }
 
@@ -17,6 +18,7 @@ capture_args(int argc, char** argv, char** /*envp*/)
 {
 	__libc_argc = argc;
 	__libc_argv = argv;
+	argv_save = argv;
 }
 
 __attribute__((section(".init_array"), used))

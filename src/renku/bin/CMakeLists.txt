@@ -80,6 +80,14 @@ renku_cli_tool(mkindex)
 renku_cli_tool(rmindex)
 renku_cli_tool(reindex)
 
+renku_cli_tool(hey RDEFS hey/hey.rdef)
+renku_cli_tool(roster)
+renku_cli_tool(open LIBS renku_bnetapi)
+renku_cli_tool(quit)
+renku_cli_tool(waitfor LIBS renku_bnetapi)
+renku_cli_tool(message)
+renku_cli_tool(spybmessage)
+
 if(RENKU_BUILD_TESTS AND NOT CMAKE_CROSSCOMPILING)
 	add_test(NAME BIN_AttrRoundTrip
 		COMMAND /bin/bash "${CMAKE_CURRENT_SOURCE_DIR}/tests/attr_roundtrip.sh"
@@ -91,4 +99,43 @@ if(RENKU_BUILD_TESTS AND NOT CMAKE_CROSSCOMPILING)
 		COMMAND /bin/bash "${CMAKE_CURRENT_SOURCE_DIR}/tests/query_index.sh"
 			"${RENKU_BIN_DIR}")
 	set_tests_properties(BIN_AttrRoundTrip BIN_SetType BIN_QueryIndex PROPERTIES TIMEOUT 60)
+endif()
+
+if(RENKU_BUILD_TESTS AND NOT CMAKE_CROSSCOMPILING
+		AND TARGET GTest::gtest_main AND TARGET renku_registrar_bin
+		AND TARGET renku-rc)
+	find_package(Threads REQUIRED)
+
+	add_executable(bin_script_app tests/BinScriptApp.cpp)
+	target_compile_definitions(bin_script_app PRIVATE
+		APP_SIGNATURE="application/x-vnd.renku-bin-script")
+	target_include_directories(bin_script_app PRIVATE
+		${RENKU_SOURCE_DIR}/libs/include/flat
+		${RENKU_SOURCE_DIR}/kits/app
+		${RENKU_SOURCE_DIR}/kits/support
+		${RENKU_SOURCE_DIR}/kits/storage)
+	target_link_libraries(bin_script_app PRIVATE renku_be renku)
+	renku_program(bin_script_app)
+	renku_add_resources(bin_script_app tests/bin_script_app.rdef)
+
+	add_executable(bin_script_tests tests/BinScriptTest.cpp)
+	add_dependencies(bin_script_tests
+		renku_registrar_bin bin_script_app hey roster open quit message settype)
+	target_compile_features(bin_script_tests PRIVATE cxx_std_17)
+	target_compile_options(bin_script_tests PRIVATE -Wno-multichar)
+	target_compile_definitions(bin_script_tests PRIVATE
+		BIN_DIR="${RENKU_BIN_DIR}"
+		BIN_SCRIPT_APP="$<TARGET_FILE:bin_script_app>"
+		ROSTER_REGISTRAR="$<TARGET_FILE:renku_registrar_bin>")
+	target_include_directories(bin_script_tests PRIVATE
+		${RENKU_SOURCE_DIR}/libs/include/flat
+		${RENKU_SOURCE_DIR}/kits/app
+		${RENKU_SOURCE_DIR}/kits/support
+		${RENKU_SOURCE_DIR}/kits/storage)
+	target_link_libraries(bin_script_tests PRIVATE
+		renku_be renku GTest::gtest_main Threads::Threads)
+	include(GoogleTest)
+	gtest_discover_tests(bin_script_tests
+		DISCOVERY_MODE PRE_TEST
+		PROPERTIES RESOURCE_LOCK roster_registrar TIMEOUT 120)
 endif()
