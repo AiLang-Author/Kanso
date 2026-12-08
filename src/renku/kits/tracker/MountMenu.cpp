@@ -42,6 +42,7 @@ All rights reserved.
 #include <Debug.h>
 #include <Locale.h>
 #include <MenuItem.h>
+#include <Messenger.h>
 #include <Mime.h>
 #include <InterfaceDefs.h>
 #include <VolumeRoster.h>
@@ -59,6 +60,8 @@ All rights reserved.
 #include "Tracker.h"
 #include "Bitmaps.h"
 #include "RenkuVolumes.h"
+
+#include <MountServer.h>
 
 
 #undef B_TRANSLATION_CONTEXT
@@ -141,6 +144,13 @@ MountMenu::AddDynamicItem(add_state)
 		B_TRANSLATE("Settings" B_UTF8_ELLIPSIS),
 		new BMessage(kRunAutomounterSettings));
 	AddItem(mountSettings);
+
+	// Both items are mount_server's job, and Renku has no mount_server yet:
+	// the settings panel would only report that it can't be contacted. They
+	// enable themselves once a mount_server is running.
+	bool haveMountServer = BMessenger(kMountServerSignature).IsValid();
+	mountAll->SetEnabled(haveMountServer);
+	mountSettings->SetEnabled(haveMountServer);
 
 	SetTargetForItems(be_app);
 
