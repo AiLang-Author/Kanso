@@ -88,6 +88,31 @@ renku_cli_tool(waitfor LIBS renku_bnetapi)
 renku_cli_tool(message)
 renku_cli_tool(spybmessage)
 
+renku_cli_tool(desklink
+	RDEFS desklink/desklink.rdef desklink/SpeakerBox.rdef)
+# Media kit is a static archive, not part of libbe. Link the archive
+# file so its public interface kit is not pulled in beside libbe.
+if(TARGET renku_media)
+	target_link_libraries(desklink PRIVATE $<TARGET_FILE:renku_media>)
+	add_dependencies(desklink renku_media)
+endif()
+renku_cli_tool(alert)
+renku_cli_tool(notify LIBS renku_translation_so RDEFS notify/notify.rdef)
+renku_cli_tool(clipboard)
+renku_cli_tool(filepanel LIBS renku_tracker_so)
+renku_cli_tool(trash)
+renku_cli_tool(draggers)
+renku_cli_tool(setdecor)
+renku_cli_tool(setcontrollook)
+renku_cli_tool(screeninfo)
+renku_cli_tool(listfont)
+renku_cli_tool(modifiers)
+renku_cli_tool(translate LIBS renku_translation_so)
+renku_cli_tool(urlwrapper RDEFS urlwrapper/urlwrapper.rdef)
+renku_cli_tool(finddir)
+renku_cli_tool(findpaths)
+renku_cli_tool(isvolume)
+
 if(RENKU_BUILD_TESTS AND NOT CMAKE_CROSSCOMPILING)
 	add_test(NAME BIN_AttrRoundTrip
 		COMMAND /bin/bash "${CMAKE_CURRENT_SOURCE_DIR}/tests/attr_roundtrip.sh"
@@ -98,7 +123,10 @@ if(RENKU_BUILD_TESTS AND NOT CMAKE_CROSSCOMPILING)
 	add_test(NAME BIN_QueryIndex
 		COMMAND /bin/bash "${CMAKE_CURRENT_SOURCE_DIR}/tests/query_index.sh"
 			"${RENKU_BIN_DIR}")
-	set_tests_properties(BIN_AttrRoundTrip BIN_SetType BIN_QueryIndex PROPERTIES TIMEOUT 60)
+	add_test(NAME BIN_Desktop
+		COMMAND /bin/bash "${CMAKE_CURRENT_SOURCE_DIR}/tests/desktop.sh"
+			"${RENKU_BIN_DIR}")
+	set_tests_properties(BIN_AttrRoundTrip BIN_SetType BIN_QueryIndex BIN_Desktop PROPERTIES TIMEOUT 60)
 endif()
 
 if(RENKU_BUILD_TESTS AND NOT CMAKE_CROSSCOMPILING
