@@ -16,6 +16,8 @@
 #include <sys/xattr.h>
 
 #include <cstddef>
+#include <cstdlib>
+#include <new>
 #include <string>
 #include <vector>
 
@@ -306,6 +308,13 @@ read_attr_dir(Descriptor& descriptor, struct dirent* buffer, size_t bufferSize,
 	return produced;
 }
 
+void
+rewind_attr_dir(Descriptor& descriptor)
+{
+	std::lock_guard<std::mutex> guard(descriptor.attr_lock);
+	descriptor.listing_index = 0;
+}
+
 }  // namespace fs
 }  // namespace renku
 
@@ -538,4 +547,128 @@ _kern_open_attr_dir(int fd, const char* path, bool traverseLeafLink)
 	if (id < 0)
 		close(opened);
 	return id;
+}
+
+namespace {
+
+// Haiku's fs_*_attr_dir returns a DIR whose readdir yields attribute names.
+// The names live in the descriptor table, not in a Linux directory, so this
+// stream is not a glibc DIR. Callers must use fs_read_attr_dir.
+struct AttrDirStream {
+	int fd;
+	struct dirent* entry;
+	size_t entry_cap;
+};
+
+DIR*
+open_attr_dir_stream(int file, const char* path, bool traverse)
+{
+	int id = _kern_open_attr_dir(file, path, traverse);
+	if (id < 0) {
+		errno = id;
+		return NULL;
+	}
+	AttrDirStream* stream = new (std::nothrow) AttrDirStream;
+	if (stream == NULL) {
+		_kern_close(id);
+		errno = B_NO_MEMORY;
+		return NULL;
+	}
+	stream->fd = id;
+	stream->entry = NULL;
+	stream->entry_cap = 0;
+	return reinterpret_cast<DIR*>(stream);
+}
+
+}  // namespace
+
+extern "C" DIR*
+fs_open_attr_dir(const char* path)
+{
+	return open_attr_dir_stream(AT_FDCWD, path, true);
+}
+
+extern "C" DIR*
+fs_lopen_attr_dir(const char* path)
+{
+	return open_attr_dir_stream(AT_FDCWD, path, false);
+}
+
+extern "C" DIR*
+fs_fopen_attr_dir(int fd)
+{
+	return open_attr_dir_stream(fd, NULL, false);
+}
+
+extern "C" int
+fs_close_attr_dir(DIR* dir)
+{
+	if (dir == NULL) {
+		errno = B_BAD_VALUE;
+		return B_BAD_VALUE;
+	}
+	AttrDirStream* stream = reinterpret_cast<AttrDirStream*>(dir);
+	status_t status = _kern_close(stream->fd);
+	free(stream->entry);
+	delete stream;
+	if (status != B_OK) {
+		errno = status;
+		return status;
+	}
+	return 0;
+}
+
+extern "C" struct dirent*
+fs_read_attr_dir(DIR* dir)
+{
+	if (dir == NULL) {
+		errno = B_BAD_VALUE;
+		return NULL;
+	}
+	AttrDirStream* stream = reinterpret_cast<AttrDirStream*>(dir);
+	auto descriptor = renku::fs::lookup(stream->fd);
+	if (!descriptor) {
+		errno = B_FILE_ERROR;
+		return NULL;
+	}
+
+	char buffer[offsetof(struct dirent, d_name) + B_FILE_NAME_LENGTH + 8];
+	ssize_t count = renku::fs::read_attr_dir(*descriptor,
+		reinterpret_cast<struct dirent*>(buffer), sizeof(buffer), 1);
+	if (count < 0) {
+		errno = static_cast<int>(count);
+		return NULL;
+	}
+	if (count == 0)
+		return NULL;
+
+	auto* source = reinterpret_cast<struct dirent*>(buffer);
+	size_t bytes = source->d_reclen;
+	if (bytes == 0 || bytes > sizeof(buffer)) {
+		errno = B_BAD_DATA;
+		return NULL;
+	}
+	if (stream->entry_cap < bytes) {
+		struct dirent* grown = static_cast<struct dirent*>(malloc(bytes));
+		if (grown == NULL) {
+			errno = B_NO_MEMORY;
+			return NULL;
+		}
+		free(stream->entry);
+		stream->entry = grown;
+		stream->entry_cap = bytes;
+	}
+	memcpy(stream->entry, source, bytes);
+	return stream->entry;
+}
+
+extern "C" void
+fs_rewind_attr_dir(DIR* dir)
+{
+	if (dir == NULL)
+		return;
+	AttrDirStream* stream = reinterpret_cast<AttrDirStream*>(dir);
+	auto descriptor = renku::fs::lookup(stream->fd);
+	if (descriptor)
+		renku::fs::rewind_attr_dir(*descriptor);
 }
