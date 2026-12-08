@@ -13,10 +13,13 @@
 #include <errno.h>
 #include <fcntl.h>
 #include <link.h>
+#include <stdio.h>
 #include <sys/auxv.h>
 #include <sys/stat.h>
+#include <syslog.h>
 #include <unistd.h>
 
+#include <algorithm>
 #include <cstdint>
 #include <cstring>
 #include <map>
@@ -35,7 +38,11 @@
  *   "Permission denied"                        -> B_PERMISSION_DENIED
  *   "cannot allocate memory"                   -> B_NO_MEMORY
  *   "cannot open shared object" / "No such file" -> B_MISSING_LIBRARY
+ *   "position-independent executable"          -> B_NOT_AN_EXECUTABLE
  *   anything else                              -> B_ERROR
+ * A PIE app is not dlopened. See resolve_app_module(): its DT_NEEDED and
+ * RUNPATH name the module under lib/renku/apps. A PIE with no such module
+ * is B_NOT_AN_EXECUTABLE and is logged from load_add_on only.
  * Pre-check: ENOENT -> B_MISSING_LIBRARY, EACCES -> B_PERMISSION_DENIED,
  * not a regular file or not an ELF64 ET_DYN/ET_EXEC -> B_NOT_AN_EXECUTABLE.
  *
@@ -62,6 +69,9 @@ struct Image {
 	dev_t device = 0;
 	ino_t node = 0;
 	std::string name;
+	// File whose dynsym is read. Empty means `name`. A loaded app module
+	// keeps the caller's executable in `name` and the mapped .so here.
+	std::string elf_path;
 	void* text = nullptr;
 	void* data = nullptr;
 	int32 text_size = 0;
@@ -182,6 +192,8 @@ map_dlerror(const char* error)
 		|| strstr(error, "No such file") != nullptr) {
 		return B_MISSING_LIBRARY;
 	}
+	if (strstr(error, "position-independent executable") != nullptr)
+		return B_NOT_AN_EXECUTABLE;
 	return B_ERROR;
 }
 
@@ -348,12 +360,305 @@ is_system_snap(const Snap& snap)
 	return base != 0 && snap.bias == static_cast<uintptr_t>(base);
 }
 
+#ifndef DF_1_PIE
+#define DF_1_PIE 0x08000000
+#endif
+
+// How load_add_on opens a path.
+enum class AppModule {
+	Direct,
+	Module,
+	Reject,
+};
+
+void
+report_pie_rejected(const char* path)
+{
+	const char* text =
+		"load_add_on: position-independent executable has no unique "
+		"module under lib/renku/apps";
+	syslog(LOG_ERR, "%s: %s", text, path != nullptr ? path : "");
+	fprintf(stderr, "%s: %s\n", text, path != nullptr ? path : "");
+}
+
+bool
+is_app_module_path(const std::string& path)
+{
+	const std::string marker = "/lib/renku/apps";
+	std::string::size_type slash = path.rfind('/');
+	if (slash == std::string::npos || slash == 0)
+		return false;
+	std::string dir = path.substr(0, slash);
+	if (dir.size() < marker.size())
+		return false;
+	return dir.compare(dir.size() - marker.size(), marker.size(), marker) == 0;
+}
+
+std::string
+expand_origin(const std::string& token, const std::string& origin)
+{
+	std::string out;
+	out.reserve(token.size() + origin.size());
+	for (std::string::size_type i = 0; i < token.size();) {
+		if (token.compare(i, 9, "${ORIGIN}") == 0) {
+			out += origin;
+			i += 9;
+		} else if (token.compare(i, 7, "$ORIGIN") == 0) {
+			out += origin;
+			i += 7;
+		} else {
+			out.push_back(token[i]);
+			i++;
+		}
+	}
+	return out;
+}
+
+void
+split_colon(const std::string& text, std::vector<std::string>& out)
+{
+	std::string::size_type start = 0;
+	while (start <= text.size()) {
+		std::string::size_type colon = text.find(':', start);
+		if (colon == std::string::npos)
+			colon = text.size();
+		if (colon > start)
+			out.emplace_back(text, start, colon - start);
+		if (colon == text.size())
+			break;
+		start = colon + 1;
+	}
+}
+
+off_t
+vaddr_to_offset(const Elf64_Phdr* ph, int count, uint64_t vaddr)
+{
+	for (int i = 0; i < count; i++) {
+		if (ph[i].p_type != PT_LOAD)
+			continue;
+		uint64_t start = ph[i].p_vaddr;
+		uint64_t end = start + ph[i].p_filesz;
+		if (vaddr >= start && vaddr < end)
+			return static_cast<off_t>(ph[i].p_offset + (vaddr - start));
+	}
+	return -1;
+}
+
+// A position-independent executable is not a shared object glibc will
+// dlopen. Ported apps name their module in DT_NEEDED and point RUNPATH
+// (RPATH only when RUNPATH is absent) at a directory whose path ends in
+// lib/renku/apps. Exactly one resolved regular file there is the module.
+// Zero or several is Reject. Anything that is not a PIE is Direct.
+// `report` is true only for load_add_on. Discovery of Deskbar, Tracker,
+// and the servers must stay quiet: those PIEs have no app module.
+AppModule
+resolve_app_module(const char* path, std::string& module_out, bool report)
+{
+	module_out.clear();
+	int fd = open(path, O_RDONLY | O_CLOEXEC);
+	if (fd < 0)
+		return AppModule::Direct;
+
+	Elf64_Ehdr eh;
+	if (pread(fd, &eh, sizeof(eh), 0) != static_cast<ssize_t>(sizeof(eh))
+		|| memcmp(eh.e_ident, ELFMAG, SELFMAG) != 0
+		|| eh.e_phnum == 0 || eh.e_phnum > 128
+		|| eh.e_phentsize != sizeof(Elf64_Phdr)) {
+		close(fd);
+		return AppModule::Direct;
+	}
+	std::vector<Elf64_Phdr> ph(eh.e_phnum);
+	ssize_t ph_bytes = static_cast<ssize_t>(eh.e_phnum * sizeof(Elf64_Phdr));
+	if (pread(fd, ph.data(), ph_bytes, static_cast<off_t>(eh.e_phoff))
+			!= ph_bytes) {
+		close(fd);
+		return AppModule::Direct;
+	}
+	const Elf64_Phdr* dynamic = nullptr;
+	for (const Elf64_Phdr& one : ph) {
+		if (one.p_type == PT_DYNAMIC) {
+			dynamic = &one;
+			break;
+		}
+	}
+	if (dynamic == nullptr || dynamic->p_filesz < sizeof(Elf64_Dyn)
+		|| dynamic->p_filesz > 1024 * 1024
+		|| dynamic->p_filesz % sizeof(Elf64_Dyn) != 0) {
+		close(fd);
+		return AppModule::Direct;
+	}
+	size_t ndyn = static_cast<size_t>(dynamic->p_filesz / sizeof(Elf64_Dyn));
+	std::vector<Elf64_Dyn> dyn(ndyn);
+	ssize_t dyn_bytes = static_cast<ssize_t>(ndyn * sizeof(Elf64_Dyn));
+	if (pread(fd, dyn.data(), dyn_bytes, static_cast<off_t>(dynamic->p_offset))
+			!= dyn_bytes) {
+		close(fd);
+		return AppModule::Direct;
+	}
+
+	bool pie = false;
+	uint64_t str_vaddr = 0;
+	uint64_t str_size = 0;
+	bool have_str = false;
+	bool have_runpath = false;
+	bool have_rpath = false;
+	uint64_t runpath_off = 0;
+	uint64_t rpath_off = 0;
+	std::vector<uint64_t> needed_off;
+	for (const Elf64_Dyn& entry : dyn) {
+		if (entry.d_tag == DT_NULL)
+			break;
+		if (entry.d_tag == DT_FLAGS_1)
+			pie = (entry.d_un.d_val & DF_1_PIE) != 0;
+		else if (entry.d_tag == DT_STRTAB) {
+			str_vaddr = entry.d_un.d_ptr;
+			have_str = true;
+		} else if (entry.d_tag == DT_STRSZ) {
+			str_size = entry.d_un.d_val;
+		} else if (entry.d_tag == DT_NEEDED) {
+			needed_off.push_back(entry.d_un.d_val);
+		} else if (entry.d_tag == DT_RUNPATH) {
+			runpath_off = entry.d_un.d_val;
+			have_runpath = true;
+		} else if (entry.d_tag == DT_RPATH) {
+			rpath_off = entry.d_un.d_val;
+			have_rpath = true;
+		}
+	}
+	if (!pie) {
+		close(fd);
+		return AppModule::Direct;
+	}
+	if (!have_str || str_size == 0 || str_size > 8u * 1024u * 1024u) {
+		close(fd);
+		if (report)
+			report_pie_rejected(path);
+		return AppModule::Reject;
+	}
+	off_t str_off = vaddr_to_offset(ph.data(), static_cast<int>(ph.size()),
+		str_vaddr);
+	if (str_off < 0) {
+		close(fd);
+		if (report)
+			report_pie_rejected(path);
+		return AppModule::Reject;
+	}
+	std::vector<char> strtab(static_cast<size_t>(str_size) + 1);
+	if (pread(fd, strtab.data(), static_cast<size_t>(str_size), str_off)
+			!= static_cast<ssize_t>(str_size)) {
+		close(fd);
+		if (report)
+			report_pie_rejected(path);
+		return AppModule::Reject;
+	}
+	close(fd);
+	strtab[static_cast<size_t>(str_size)] = '\0';
+
+	auto dyn_string = [&](uint64_t off) -> const char* {
+		if (off >= str_size)
+			return nullptr;
+		return strtab.data() + off;
+	};
+
+	std::string origin_dir;
+	std::string full(path);
+	std::string::size_type slash = full.rfind('/');
+	if (slash == std::string::npos)
+		origin_dir = ".";
+	else if (slash == 0)
+		origin_dir = "/";
+	else
+		origin_dir = full.substr(0, slash);
+
+	std::vector<std::string> dirs;
+	const char* path_text = nullptr;
+	if (have_runpath)
+		path_text = dyn_string(runpath_off);
+	else if (have_rpath)
+		path_text = dyn_string(rpath_off);
+	if (path_text != nullptr) {
+		std::vector<std::string> raw;
+		split_colon(path_text, raw);
+		for (const std::string& one : raw) {
+			std::string expanded = expand_origin(one, origin_dir);
+			if (!expanded.empty())
+				dirs.push_back(std::move(expanded));
+		}
+	}
+
+	std::vector<std::string> hits;
+	for (uint64_t off : needed_off) {
+		const char* soname = dyn_string(off);
+		if (soname == nullptr || soname[0] == '\0')
+			continue;
+		for (const std::string& dir : dirs) {
+			std::string candidate = dir;
+			if (candidate.back() != '/')
+				candidate.push_back('/');
+			candidate += soname;
+			struct stat st;
+			if (stat(candidate.c_str(), &st) != 0 || !S_ISREG(st.st_mode))
+				continue;
+			char canon[PATH_MAX];
+			if (realpath(candidate.c_str(), canon) == nullptr)
+				continue;
+			if (!is_app_module_path(canon))
+				continue;
+			hits.emplace_back(canon);
+		}
+	}
+	std::sort(hits.begin(), hits.end());
+	hits.erase(std::unique(hits.begin(), hits.end()), hits.end());
+	if (hits.size() != 1) {
+		if (report)
+			report_pie_rejected(path);
+		return AppModule::Reject;
+	}
+	module_out = hits[0];
+	return AppModule::Module;
+}
+
+// The mapped file is this process's own app module. Public name is then
+// the thin executable, so our_image and SetToImage open its resources.
+// No log: a PIE server simply has no module.
+bool
+self_app_module(const std::string& mapped_real, std::string& exe_real)
+{
+	static bool cached = false;
+	static bool have = false;
+	static std::string exe;
+	static std::string module;
+	if (!cached) {
+		cached = true;
+		char link[PATH_MAX];
+		ssize_t n = readlink("/proc/self/exe", link, sizeof(link) - 1);
+		if (n > 0) {
+			link[n] = '\0';
+			char canon[PATH_MAX];
+			if (realpath(link, canon) != nullptr)
+				exe = canon;
+			else
+				exe = link;
+			std::string mod;
+			if (resolve_app_module(exe.c_str(), mod, false) == AppModule::Module) {
+				module = std::move(mod);
+				have = true;
+			}
+		}
+	}
+	if (!have || mapped_real != module)
+		return false;
+	exe_real = exe;
+	return true;
+}
+
 void
 fill_new_image(Image& image, Snap snap)
 {
 	decorate(snap);
 	image.bias = snap.bias;
 	image.base_key = snap.base_key;
+	image.elf_path = snap.name;
 	image.name = snap.name;
 	if (snap.have_text) {
 		image.text = reinterpret_cast<void*>(snap.text_lo);
@@ -369,14 +674,20 @@ fill_new_image(Image& image, Snap snap)
 	if (snap.fini_addr != 0) {
 		image.term_routine = reinterpret_cast<void (*)()>(snap.fini_addr);
 	}
+	// Type comes from the file that was mapped. Rewriting the public name
+	// of an app module to the executable must not make the .so look like
+	// B_APP_IMAGE, and must not relabel some other team's module.
 	if (is_app_snap(snap))
 		image.type = B_APP_IMAGE;
 	else if (is_system_snap(snap))
 		image.type = B_SYSTEM_IMAGE;
 	else
 		image.type = B_LIBRARY_IMAGE;
+	std::string exe;
+	if (!image.elf_path.empty() && self_app_module(image.elf_path, exe))
+		image.name = exe;
 	struct stat st;
-	if (snap.name[0] != '\0' && stat(snap.name, &st) == 0) {
+	if (!image.name.empty() && stat(image.name.c_str(), &st) == 0) {
 		image.device = st.st_dev;
 		image.node = st.st_ino;
 	}
@@ -571,9 +882,10 @@ struct DefinedSymbol {
 status_t
 read_defined_symbols(const Image& image, std::vector<DefinedSymbol>& out)
 {
-	if (image.lookup != nullptr || image.name.empty())
+	const std::string& file = image.elf_path.empty() ? image.name : image.elf_path;
+	if (image.lookup != nullptr || file.empty())
 		return B_BAD_INDEX;
-	int fd = open(image.name.c_str(), O_RDONLY | O_CLOEXEC);
+	int fd = open(file.c_str(), O_RDONLY | O_CLOEXEC);
 	if (fd < 0)
 		return B_BAD_INDEX;
 	Elf64_Ehdr eh;
@@ -663,22 +975,33 @@ read_defined_symbols(const Image& image, std::vector<DefinedSymbol>& out)
 }
 
 bool
+same_path(const char* left_path, const std::string& right_path)
+{
+	if (left_path == nullptr || right_path.empty())
+		return false;
+	if (strcmp(left_path, right_path.c_str()) == 0)
+		return true;
+	char left[PATH_MAX];
+	char right[PATH_MAX];
+	if (realpath(left_path, left) != nullptr
+		&& realpath(right_path.c_str(), right) != nullptr) {
+		return strcmp(left, right) == 0;
+	}
+	return false;
+}
+
+bool
 same_object(const Dl_info& info, const Image& image)
 {
 	uintptr_t fbase = reinterpret_cast<uintptr_t>(info.dli_fbase);
 	if (fbase == image.bias || fbase == image.base_key)
 		return true;
-	if (info.dli_fname == nullptr || image.name.empty())
+	if (info.dli_fname == nullptr)
 		return false;
-	if (strcmp(info.dli_fname, image.name.c_str()) == 0)
+	// elf_path is the mapped object. name may be the thin executable.
+	if (same_path(info.dli_fname, image.elf_path))
 		return true;
-	char left[PATH_MAX];
-	char right[PATH_MAX];
-	if (realpath(info.dli_fname, left) != nullptr
-		&& realpath(image.name.c_str(), right) != nullptr) {
-		return strcmp(left, right) == 0;
-	}
-	return false;
+	return same_path(info.dli_fname, image.name);
 }
 
 image_id
@@ -722,9 +1045,22 @@ load_add_on_locked(const char* path)
 	if (elf != B_OK)
 		return elf;
 
-	void* handle = dlopen(path, RTLD_NOW | RTLD_LOCAL);
-	if (handle == nullptr)
-		return map_dlerror(dlerror());
+	std::string module;
+	AppModule kind = resolve_app_module(path, module, true);
+	if (kind == AppModule::Reject)
+		return B_NOT_AN_EXECUTABLE;
+	const char* open_path = kind == AppModule::Module ? module.c_str() : path;
+
+	void* handle = dlopen(open_path, RTLD_NOW | RTLD_LOCAL);
+	if (handle == nullptr) {
+		const char* error = dlerror();
+		status_t status = map_dlerror(error);
+		if (status == B_NOT_AN_EXECUTABLE && error != nullptr
+			&& strstr(error, "position-independent executable") != nullptr) {
+			report_pie_rejected(path);
+		}
+		return status;
+	}
 
 	struct link_map* map = nullptr;
 	if (dlinfo(handle, RTLD_DI_LINKMAP, &map) != 0 || map == nullptr) {
@@ -753,8 +1089,12 @@ load_add_on_locked(const char* path)
 	found->add_on = true;
 	if (found->refcount < 1)
 		found->refcount = 1;
+	// Callers, BAppFileInfo, and SetToImage see the path they passed.
+	// Dynsym stays on the mapped module when that is a different file.
 	if (!canon.empty())
 		found->name = canon;
+	if (kind == AppModule::Module && !module.empty())
+		found->elf_path = module;
 	struct stat st;
 	if (stat(found->name.c_str(), &st) == 0) {
 		found->device = st.st_dev;

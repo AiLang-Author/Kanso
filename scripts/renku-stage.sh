@@ -27,7 +27,23 @@ put "$BUILD/src/renku/libs/librenku/librenku.so" /usr/lib/librenku.so
 
 # Shared kits (libbe.so, ...) and the programs Schema.ailang starts from /usr/bin.
 for t in "$BUILD"/renku-lib/*.so; do put "$t" "/usr/lib/${t##*/}"; done
-for t in "$BUILD"/renku-bin/*; do put "$t" "/usr/bin/${t##*/}"; done
+for t in "$BUILD"/renku-bin/*; do
+	name=${t##*/}
+	# Host-only replicant probe. Not a product app.
+	[ "$name" = "repl_probe" ] && continue
+	put "$t" "/usr/bin/$name"
+done
+
+# App modules named by each thin executable's DT_NEEDED and RUNPATH.
+# repl_probe.so is the host test module and is not installed.
+if [ -d "$BUILD/lib/renku/apps" ]; then
+	for t in "$BUILD"/lib/renku/apps/*.so; do
+		[ -f "$t" ] || continue
+		name=${t##*/}
+		[ "$name" = "repl_probe.so" ] && continue
+		put "$t" "/usr/lib/renku/apps/$name"
+	done
+fi
 
 # Translators. No .so suffix. The roster appends "Translators" to
 # find_directory(B_SYSTEM_ADDONS_DIRECTORY), which is /usr/lib/renku/add-ons.

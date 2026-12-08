@@ -234,6 +234,44 @@ The exit status of the last 256 collected images is kept, so a
 `wait_for_thread()` after the exit still returns it, once. Their pipes and
 pidfd are closed at collection.
 
+## App modules and load_add_on
+
+Every program `renku_port_program` builds is a shared module plus a thin
+executable.
+
+The module is `<name>.so` (that SONAME) at `/usr/lib/renku/apps/<name>.so`.
+The executable is `/usr/bin/<name>`. Its `DT_NEEDED` is that SONAME. Its
+`RUNPATH` is `$ORIGIN/../lib/renku/apps`, which is `/usr/lib/renku/apps`
+for `/usr/bin/<name>` and the same relative directory in the build tree.
+Resources (`.haiku.rsrc`: signature, icons, app flags) stay on the
+executable. `BAppFileInfo`, Tracker, and Deskbar read that file.
+
+`load_add_on` of a position-independent executable (ELF `ET_DYN` with
+`DF_1_PIE`) does not dlopen that file. glibc refuses
+("cannot dynamically load position-independent executable"). It reads
+`DT_NEEDED` and `DT_RUNPATH` (`DT_RPATH` only when `DT_RUNPATH` is
+absent), expands `$ORIGIN` and `${ORIGIN}` against the executable's
+directory, and dlopens the one resolved regular file whose directory
+path ends in `lib/renku/apps`. The image's public name stays the path
+the caller passed, so `get_image_info`, `our_image`, and `SetToImage`
+see the executable. Symbol bytes are read from the mapped module.
+
+A PIE with no such file, or with more than one, returns
+`B_NOT_AN_EXECUTABLE`. `load_add_on` writes that to stderr and to
+syslog. Walking the team's images does not: Deskbar, Tracker, and the
+servers are PIEs and have no app module. A file that is not a PIE is
+dlopened as itself.
+
+The module is linked `-Bsymbolic-functions`, so a function it defines
+binds to itself when the loading executable exports the same name
+(Deskbar's `Switcher` and the Switcher app). Typeinfo stays
+interposable, so `dynamic_cast` of a replicant to `BView` still uses
+libbe's type.
+
+When the app itself is running, the mapped module's public name is the
+thin executable. Code that finds "the image containing this function"
+then opens the executable's resources.
+
 ## Translators
 
 Each translator is a loadable add-on under

@@ -189,3 +189,41 @@ target_link_libraries(Terminal PRIVATE
 	renku_be renku_translation_so renku_tracker_so renku)
 
 renku_finish_ported_apps()
+
+# Host checks for the app-module rule. The probe executable is a ported
+# app; these binaries are not installed.
+if(RENKU_BUILD_TESTS AND TARGET GTest::gtest_main AND TARGET renku_bin_repl_probe)
+	add_executable(repl_pie_bare
+		"${RENKU_SOURCE_DIR}/libs/librenku/image/tests/repl/repl_pie_bare.c")
+	set_target_properties(repl_pie_bare PROPERTIES POSITION_INDEPENDENT_CODE ON)
+
+	add_library(repl_item_addon MODULE
+		"${RENKU_SOURCE_DIR}/libs/librenku/image/tests/repl/repl_item_addon.c")
+	set_target_properties(repl_item_addon PROPERTIES
+		PREFIX ""
+		OUTPUT_NAME repl_item_addon)
+
+	add_executable(repl_kit_tests
+		"${RENKU_SOURCE_DIR}/libs/librenku/image/tests/repl/ReplKitTest.cpp")
+	target_include_directories(repl_kit_tests PRIVATE
+		${CMAKE_BINARY_DIR}
+		${RENKU_SOURCE_DIR}/libs/include/flat
+		${RENKU_SOURCE_DIR}/kits/support
+		${RENKU_SOURCE_DIR}/kits/app
+		${RENKU_SOURCE_DIR}/kits/interface
+		${RENKU_SOURCE_DIR}/kits/storage)
+	target_compile_features(repl_kit_tests PRIVATE cxx_std_17)
+	target_link_libraries(repl_kit_tests PRIVATE renku_be renku GTest::gtest_main)
+	# The clash test is only meaningful if this executable exports
+	# repl_clash_marker into the dynamic symbol table.
+	target_link_options(repl_kit_tests PRIVATE "-rdynamic")
+	add_dependencies(repl_kit_tests
+		renku_bin_repl_probe repl_pie_bare repl_item_addon)
+	file(GENERATE OUTPUT "${CMAKE_BINARY_DIR}/repl_paths.h" CONTENT
+"#define REPL_PROBE \"$<TARGET_FILE:renku_bin_repl_probe>\"
+#define REPL_BARE \"$<TARGET_FILE:repl_pie_bare>\"
+#define REPL_ITEM \"$<TARGET_FILE:repl_item_addon>\"
+")
+	include(GoogleTest)
+	gtest_discover_tests(repl_kit_tests)
+endif()

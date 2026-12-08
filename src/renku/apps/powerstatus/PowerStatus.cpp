@@ -106,6 +106,19 @@ PowerStatus::ReadyToRun()
 
 	if (ACPIDriverInterface().Connect() != B_OK) {
 		if (APMDriverInterface().Connect() != B_OK) {
+			// QEMU has no battery. Upstream stops here. --deskbar still
+			// installs the view, which draws the empty gauge.
+			if (fAutoInstallInDeskbar) {
+				image_info info;
+				entry_ref ref;
+				if (our_image(info) == B_OK
+					&& get_ref_for_path(info.name, &ref) == B_OK) {
+					BDeskbar deskbar;
+					deskbar.AddItem(&ref);
+				}
+				Quit();
+				return;
+			}
 			BString text(B_TRANSLATE("No supported battery detected. %appname% "
 				"cannot be used on your system."));
 			text.ReplaceFirst("%appname%", B_TRANSLATE_SYSTEM_NAME("PowerStatus"));

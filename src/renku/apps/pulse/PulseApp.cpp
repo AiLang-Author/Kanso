@@ -21,8 +21,10 @@
 #include <Alert.h>
 #include <Catalog.h>
 #include <Deskbar.h>
+#include <Entry.h>
 #include <Rect.h>
 #include <TextView.h>
+#include <image.h>
 
 #include <syscalls.h>
 
@@ -32,6 +34,10 @@
 
 #undef B_TRANSLATION_CONTEXT
 #define B_TRANSLATION_CONTEXT "PulseApp"
+
+// Set only for a process started with --deskbar. The prefs file keeps
+// DESKBAR_MODE after that, and a normal launch still opens a window.
+static bool sDeskbarLaunch = false;
 
 
 PulseApp::PulseApp(int argc, char **argv)
@@ -102,6 +108,9 @@ PulseApp::PulseApp(int argc, char **argv)
 	}
 
 	if (deskbar) {
+		// This launch only. A saved DESKBAR_MODE must not turn a later
+		// plain `Pulse` into an install-and-quit, or the app never opens.
+		sDeskbarLaunch = true;
 		fPrefs->window_mode = DESKBAR_MODE;
 		if (activecolor != 0)
 			fPrefs->deskbar_active_color = activecolor;
@@ -127,8 +136,17 @@ PulseApp::PulseApp(int argc, char **argv)
 void
 PulseApp::ReadyToRun()
 {
-	if (!fRunFromReplicant)
+	if (!fRunFromReplicant) {
+		// --deskbar only stored the mode. The window path never installs
+		// the tray item, and a BView add is not written to Deskbar's
+		// replicant list. Install from this executable and leave.
+		if (sDeskbarLaunch) {
+			LoadInDeskbar();
+			Quit();
+			return;
+		}
 		BuildPulse();
+	}
 
 	fIsRunning = true;
 }
@@ -308,16 +326,27 @@ LoadInDeskbar()
 	// Must be 16 pixels high, the width is retrieved from the Prefs class
 	int width = pulseapp->fPrefs->deskbar_icon_width;
 	int min_width = GetMinimumViewWidth();
-	if (width < min_width) {
+	if (width < min_width)
 		pulseapp->fPrefs->deskbar_icon_width = min_width;
-		width = min_width;
-	}
 
-	float height = deskbar->MaxItemHeight();
-	BRect rect(0, 0, width - 1, height - 1);
-	DeskbarPulseView *replicant = new DeskbarPulseView(rect);
-	status_t err = deskbar->AddItem(replicant);
-	delete replicant;
+	// Deskbar reads the width back from the prefs file when it
+	// instantiates the replicant. Write it before AddItem returns.
+	pulseapp->fPrefs->Save();
+
+	image_info info;
+	int32 cookie = 0;
+	status_t err = B_ERROR;
+	while (get_next_image_info(B_CURRENT_TEAM, &cookie, &info) == B_OK) {
+		if (info.type == B_APP_IMAGE) {
+			err = B_OK;
+			break;
+		}
+	}
+	entry_ref ref;
+	if (err == B_OK)
+		err = get_ref_for_path(info.name, &ref);
+	if (err == B_OK)
+		err = deskbar->AddItem(&ref);
 	delete deskbar;
 	if (err != B_OK) {
 		BString message;

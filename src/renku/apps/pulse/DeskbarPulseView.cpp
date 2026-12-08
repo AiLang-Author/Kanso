@@ -17,6 +17,7 @@
 
 #include <Alert.h>
 #include <Application.h>
+#include <BeBuild.h>
 #include <Catalog.h>
 #include <Deskbar.h>
 #include <Roster.h>
@@ -223,4 +224,27 @@ DeskbarPulseView::~DeskbarPulseView()
 {
 	if (messagerunner != NULL) delete messagerunner;
 	if (prefs != NULL) delete prefs;
+}
+
+
+// Deskbar's entry_ref path never archives a view. Build one the same way
+// the BMessage constructor does (menus and colors), then hand that back.
+extern "C" _EXPORT BView*
+instantiate_deskbar_item(float maxWidth, float maxHeight)
+{
+	Prefs prefs;
+	int width = prefs.deskbar_icon_width;
+	int minWidth = GetMinimumViewWidth();
+	if (width < minWidth)
+		width = minWidth;
+	if (maxWidth > 0 && width > (int)maxWidth)
+		width = (int)maxWidth;
+	float height = maxHeight > 1 ? maxHeight : 16;
+
+	BRect rect(0, 0, width - 1, height - 1);
+	DeskbarPulseView draft(rect);
+	BMessage archive;
+	if (draft.Archive(&archive, false) != B_OK)
+		return NULL;
+	return DeskbarPulseView::Instantiate(&archive);
 }

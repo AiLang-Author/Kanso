@@ -1,11 +1,13 @@
 # renku_port_program(<target> [OUTPUT_NAME name] [LIBS ...] [RDEFS ...]
 #                    [DEFINES ...] [EXCLUDE name...])
 #
-# Build a Haiku application or preference the way Terminal is built:
-# a static archive for the link probe (main renamed so it is not a second
-# entry point) and, when RENKU_LINK_PROGRAMS is on, the executable.
-# Called from the directory that owns the sources. renku_finish_ported_apps()
-# in RenkuShared.cmake links the executables after renku_program() exists.
+# Build a Haiku application or preference as three artifacts:
+#   renku_port_<target>   static archive for the link probe (main renamed)
+#   <target>              shared module <Name>.so, the code load_add_on maps
+#   renku_bin_<target>    thin executable /usr/bin/<Name> that calls that main
+# The executable keeps the .haiku.rsrc resources. The module is what glibc
+# can dlopen; a PIE executable cannot. renku_finish_ported_apps() links both
+# after renku_be exists. Called from the directory that owns the sources.
 
 function(renku_port_program target)
 	cmake_parse_arguments(APP "" "OUTPUT_NAME" "LIBS;RDEFS;DEFINES;EXCLUDE" ${ARGN})
@@ -13,7 +15,17 @@ function(renku_port_program target)
 	file(GLOB_RECURSE sources CONFIGURE_DEPENDS
 		"${CMAKE_CURRENT_SOURCE_DIR}/*.cpp"
 		"${CMAKE_CURRENT_SOURCE_DIR}/*.c")
-	list(FILTER sources EXCLUDE REGEX "/tests/")
+	# A tests/ directory of this app, not a parent directory that happens
+	# to be named tests. The replicant probe lives under image/tests/.
+	set(kept)
+	foreach(src IN LISTS sources)
+		file(RELATIVE_PATH rel "${CMAKE_CURRENT_SOURCE_DIR}" "${src}")
+		if(rel MATCHES "(^|/)tests/")
+			continue()
+		endif()
+		list(APPEND kept "${src}")
+	endforeach()
+	set(sources "${kept}")
 	foreach(ex IN LISTS APP_EXCLUDE)
 		list(FILTER sources EXCLUDE REGEX "/${ex}$")
 	endforeach()
@@ -51,24 +63,52 @@ function(renku_port_program target)
 		return()
 	endif()
 
-	add_executable(${target} ${sources})
+	if(APP_OUTPUT_NAME)
+		set(oname "${APP_OUTPUT_NAME}")
+	else()
+		set(oname "${target}")
+	endif()
+
+	# The public target name stays <App>, so later CMakeLists that add
+	# sources or libraries to the program attach them to the module.
+	add_library(${target} SHARED ${sources})
 	target_include_directories(${target} PRIVATE ${includes})
 	if(APP_DEFINES)
 		target_compile_definitions(${target} PRIVATE ${APP_DEFINES})
 	endif()
 	renku_configure_kit(${target})
-	if(APP_OUTPUT_NAME)
-		set_target_properties(${target} PROPERTIES
-			OUTPUT_NAME "${APP_OUTPUT_NAME}")
-	endif()
+	set_target_properties(${target} PROPERTIES
+		PREFIX ""
+		OUTPUT_NAME "${oname}"
+		SUFFIX ".so"
+		LIBRARY_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/lib/renku/apps")
 	set_property(TARGET ${target} PROPERTY RENKU_EXTRA_LIBS "${APP_LIBS}")
+	set_property(TARGET ${target} PROPERTY RENKU_APP_OUTPUT "${oname}")
+	set_property(TARGET ${target} PROPERTY RENKU_APP_EXE "renku_bin_${target}")
 	set_property(GLOBAL APPEND PROPERTY RENKU_PORTED_APPS "${target}")
+
+	# One stub for every app. The module keeps the symbol main and also
+	# exports it as renku_app_main, so this C file can call it without
+	# knowing the C++ signature. x86-64 ignores the unused argc/argv when
+	# the app's main takes none.
+	set(stub "${CMAKE_BINARY_DIR}/renku_app_main_stub.c")
+	if(NOT EXISTS "${stub}")
+		file(WRITE "${stub}"
+"extern int renku_app_main(int argc, char **argv);
+int main(int argc, char **argv)
+{
+	return renku_app_main(argc, argv);
+}
+")
+	endif()
+
+	add_executable("renku_bin_${target}" "${stub}")
 
 	if(NOT APP_RDEFS)
 		file(GLOB APP_RDEFS CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/*.rdef")
 	endif()
 	if(APP_RDEFS)
-		renku_add_resources(${target} ${APP_RDEFS})
+		renku_add_resources("renku_bin_${target}" ${APP_RDEFS})
 	endif()
 endfunction()
 
@@ -77,12 +117,64 @@ function(renku_finish_ported_apps)
 	if(NOT apps)
 		return()
 	endif()
+	# objcopy --redefine-sym updates .symtab and leaves .dynsym as main,
+	# so the thin executable never sees the new name. Alias it at link
+	# time and keep main out of the dynamic table. An exact name beats
+	# the wildcard, so instantiate_* stays exported.
+	set(ver "${CMAKE_BINARY_DIR}/renku_app_module.ver")
+	if(NOT EXISTS "${ver}")
+		file(WRITE "${ver}"
+"{
+  global:
+    *;
+  local:
+    main;
+};
+")
+	endif()
 	foreach(app IN LISTS apps)
-		renku_program(${app})
 		get_target_property(extra ${app} RENKU_EXTRA_LIBS)
 		if(extra STREQUAL "extra-NOTFOUND")
 			set(extra "")
 		endif()
+		get_target_property(oname ${app} RENKU_APP_OUTPUT)
+		get_target_property(exe ${app} RENKU_APP_EXE)
+
 		target_link_libraries(${app} PRIVATE ${extra} renku_be renku)
+		# -Bsymbolic-functions: a function this module defines binds to
+		# itself, so Deskbar's Switcher does not satisfy the Switcher app.
+		# Data symbols (typeinfo) stay interposable so dynamic_cast of a
+		# replicant view still sees libbe's BView.
+		target_link_options(${app} PRIVATE
+			"-Wl,-z,defs"
+			"-Wl,-Bsymbolic-functions"
+			"-Wl,--defsym=renku_app_main=main"
+			"-Wl,--version-script=${ver}")
+		set_property(TARGET ${app} APPEND PROPERTY BUILD_RPATH
+			"${RENKU_LIB_DIR}")
+		set_property(TARGET ${app} APPEND PROPERTY BUILD_RPATH
+			"\$ORIGIN/../..")
+		# GetCatalog() is a hidden per-image symbol. The code now lives
+		# in the module, so the stub does too.
+		renku_catalog_stub(${app})
+
+		set(final "${CMAKE_BINARY_DIR}/lib/renku/apps/${oname}.so")
+
+		set_target_properties(${exe} PROPERTIES
+			RUNTIME_OUTPUT_DIRECTORY "${RENKU_BIN_DIR}"
+			OUTPUT_NAME "${oname}")
+		add_dependencies(${exe} ${app})
+		# -lName looks for libName.so. The module file is Name.so, so pass
+		# that path straight to the linker. CMake would otherwise rewrite a
+		# bare path into -lName.
+		target_link_libraries(${exe} PRIVATE
+			"-Wl,--no-as-needed" "-Wl,${final}" "-Wl,--as-needed")
+		set_property(TARGET ${exe} APPEND PROPERTY LINK_DEPENDS "${final}")
+		target_link_options(${exe} PRIVATE "-Wl,-z,defs")
+		# /usr/bin/<Name> and build/renku-bin/<Name> both find the module
+		# at ../lib/renku/apps/<Name>.so. The absolute entry is the build
+		# tree; the guest skips it when that directory is absent.
+		set_property(TARGET ${exe} PROPERTY BUILD_RPATH
+			"${CMAKE_BINARY_DIR}/lib/renku/apps;\$ORIGIN/../lib/renku/apps")
 	endforeach()
 endfunction()

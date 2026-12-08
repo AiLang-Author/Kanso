@@ -40,7 +40,8 @@ if(RENKU_BUILD_TESTS AND TARGET GTest::gtest_main)
 		${CMAKE_CURRENT_SOURCE_DIR}/*/tests/*.cpp)
 	# The add-on is its own MODULE. The libbe hook test needs renku_app and
 	# stays out until that link succeeds (see image/tests/libbe/).
-	list(FILTER LIBRENKU_TESTS EXCLUDE REGEX "/tests/(libbe|addon)/")
+	# repl/ is repl_kit_tests (it links libbe). probe/ is the ported app.
+	list(FILTER LIBRENKU_TESTS EXCLUDE REGEX "/tests/(libbe|addon|repl|probe)/")
 	# These link renku_app (or have their own main). They are not librenku sources.
 	list(FILTER LIBRENKU_TESTS EXCLUDE REGEX "/port/tests/(IpcKitTest|ipc_helper|LooperTest|ipc_transport_helper|LinkMemfdTest|l6_link_helper)\\.cpp$")
 	add_executable(librenku_tests ${LIBRENKU_TESTS})
@@ -49,6 +50,13 @@ if(RENKU_BUILD_TESTS AND TARGET GTest::gtest_main)
 	target_compile_options(librenku_tests PRIVATE -Wall -Wextra -Wno-multichar)
 	include(GoogleTest)
 	gtest_discover_tests(librenku_tests)
+
+	# Replicant probe: a real renku_port_program app, not a librenku source.
+	# GLOB_RECURSE also matches image/tests/probe and image/tests/repl;
+	# the filter above keeps those out of librenku_tests.
+	if(RENKU_BUILD_KITS AND RENKU_LINK_PROGRAMS)
+		add_subdirectory(image/tests/probe)
+	endif()
 
 	# Test helpers are named by file only and found next to the test binary
 	# (core/tests/TestPaths.h), so the tests also run installed in the guest.
