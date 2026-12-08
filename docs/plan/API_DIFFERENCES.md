@@ -320,3 +320,41 @@ now at least two entries, which is the smallest table GIF89a can
 store, and the LZW code size is at least 2. WebP still encodes with
 the upstream default quality of 60, so a solid color can come back a
 few levels away from the source.
+
+## Apps (APPS2)
+
+PrintScreen with no modifiers is handled in `BWindow`
+(`kits/interface/Window.cpp`), not in input_server, app_server, or
+Shortcuts. It launches `application/x-vnd.haiku-screenshot-cli`, which
+is `/usr/bin/screenshot`. Option launches the same CLI with `--area`.
+Control adds `--clipboard` and Shift adds `--silent`; those launch the
+GUI signature `application/x-vnd.haiku-screenshot`.
+
+Devices reads `/sys/bus/pci/devices`, `/sys/bus/usb/devices`, ACPI, and
+platform. Names come from `pci.ids` / `usb.ids` when those files exist
+(`/usr/share/hwdata`, `/usr/share/misc`, or `/usr/share`). A missing id
+is printed in hex. A missing driver is "unknown". The block-driver
+control stays disabled and returns no success: Linux drivers are not
+unbound from this panel. There is no Haiku device manager.
+
+`BVolume::KnowsQuery()` is false (`B_FS_HAS_QUERY` stays off until
+FS-007). MusicCollection lists files whose `BEOS:TYPE` attribute begins
+with `audio/` by walking the volume, and does not claim a query ran.
+That walk does not emit live node-monitor updates. When a volume does
+know queries, only `BQuery` is used.
+
+VirtualMemory lists `/proc/swaps` and does not change swap. Creating or
+removing swap needs `swapon`, `swapoff`, and `mkswap` through a
+privileged helper of the kind Time uses. That helper is not installed.
+The change path returns `B_NOT_ALLOWED` and writes nothing.
+
+PoorMan's default web folder is `find_directory(B_USER_DIRECTORY)` plus
+`public_html` (or `/var/public_html` when the home directory cannot be
+found). The directory is created when it is missing, then the server
+starts. The IPv6 listen address uses `sockaddr_in6` / `in6addr_any`.
+
+ScreenSaver and screen_blanker are not ported. app_server can answer
+`AS_IDLE_TIME` (`EventDispatcher::IdleTime()`), which is a passive
+query, not a hook that launches a saver. `LinuxFBHWInterface::SetDPMSMode`
+returns `B_NOT_SUPPORTED` and does not call `FBIOBLANK`. input_server
+has no screen_saver filter. Owner: GFX.
