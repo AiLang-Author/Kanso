@@ -300,6 +300,10 @@ MessageAdapter::_ConvertFromKMessage(const KMessage *fromMessage,
 
 	BMessage::Private toPrivate(toMessage);
 	toPrivate.SetTarget(fromMessage->TargetToken());
+	// Reply team is a marker for "the kernel", not a process to deliver
+	// to. SendReply connects to the abstract socket
+	// renku/<uid>/<team>/<port>. kthreadd (pid 2) has no listener, so
+	// the connect fails and the reply is not sent to init.
 	toPrivate.SetReply(B_SYSTEM_TEAM, fromMessage->ReplyPort(),
 		fromMessage->ReplyToken());
 	if (fromMessage->ReplyPort() >= 0) {

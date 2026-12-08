@@ -57,7 +57,9 @@ typedef int32 thread_id;
 #define B_SYSTEM_TIMEBASE			0
 
 #define B_CURRENT_TEAM	0
-#define B_SYSTEM_TEAM	1
+/* Linux kthreadd, the parent of every kernel thread. Haiku's kernel team
+   is 1; on Linux pid 1 is /sbin/init, an ordinary process. */
+#define B_SYSTEM_TEAM	2
 
 /* Thread state */
 typedef enum {
