@@ -13,7 +13,9 @@
 #include <thread>
 #include <vector>
 
+#include <Deskbar.h>
 #include <Entry.h>
+#include <Message.h>
 #include <MimeType.h>
 #include <NodeInfo.h>
 #include <OS.h>
@@ -131,6 +133,12 @@ protected:
 		ASSERT_NE(made, nullptr);
 		fDir = made;
 
+		// The child inherits this. Recent lists must not touch the user's
+		// ~/.config/renku/system/registrar/RosterSettings.
+		std::string config = fDir + "/config";
+		ASSERT_EQ(mkdir(config.c_str(), 0755), 0);
+		ASSERT_EQ(setenv("XDG_CONFIG_HOME", config.c_str(), 1), 0);
+
 		fRegistrar = fork();
 		ASSERT_GE(fRegistrar, 0);
 		if (fRegistrar == 0) {
@@ -183,6 +191,40 @@ protected:
 	std::string fDir;
 	pid_t fRegistrar = -1;
 };
+
+
+int32
+ref_count(BMessage& message)
+{
+	type_code type;
+	int32 count = 0;
+	if (message.GetInfo("refs", &type, &count) != B_OK)
+		return 0;
+	return count;
+}
+
+
+std::string
+ref_name_at(BMessage& message, int32 index)
+{
+	entry_ref ref;
+	if (message.FindRef("refs", index, &ref) != B_OK || ref.name == NULL)
+		return std::string();
+	return ref.name;
+}
+
+
+int
+count_lines_with(const std::string& text, const char* needle)
+{
+	int count = 0;
+	size_t pos = 0;
+	while ((pos = text.find(needle, pos)) != std::string::npos) {
+		count++;
+		pos += strlen(needle);
+	}
+	return count;
+}
 
 
 }  // namespace
@@ -329,4 +371,173 @@ TEST_F(RosterLaunch, SymlinkInUnseenDirectoryLaunches)
 	ASSERT_EQ(launch_ref(ref, 0, NULL, &team), B_OK);
 	EXPECT_GT(team, 0);
 	ASSERT_TRUE(wait_for(fDir + "/log", "ready "));
+}
+
+
+TEST_F(RosterLaunch, RecentDocumentsAndFoldersOrderLimitPersist)
+{
+	const char* sig = "application/x-vnd.renku-recent";
+	std::string older = fDir + "/older";
+	std::string newer = fDir + "/newer";
+	FILE* file = fopen(older.c_str(), "w");
+	ASSERT_NE(file, nullptr);
+	fputs("older", file);
+	fclose(file);
+	file = fopen(newer.c_str(), "w");
+	ASSERT_NE(file, nullptr);
+	fputs("newer", file);
+	fclose(file);
+	entry_ref olderRef = ref_for(older);
+	entry_ref newerRef = ref_for(newer);
+	be_roster->AddToRecentDocuments(&olderRef, sig);
+	be_roster->AddToRecentDocuments(&newerRef, sig);
+
+	std::string folderA = fDir + "/folderA";
+	std::string folderB = fDir + "/folderB";
+	ASSERT_EQ(mkdir(folderA.c_str(), 0755), 0);
+	ASSERT_EQ(mkdir(folderB.c_str(), 0755), 0);
+	entry_ref folderARef = ref_for(folderA);
+	entry_ref folderBRef = ref_for(folderB);
+	be_roster->AddToRecentFolders(&folderARef, sig);
+	be_roster->AddToRecentFolders(&folderBRef, sig);
+
+	BMessage documents;
+	be_roster->GetRecentDocuments(&documents, 10, (const char*)NULL,
+		(const char*)NULL);
+	ASSERT_EQ(ref_count(documents), 2);
+	EXPECT_EQ(ref_name_at(documents, 0), "newer");
+	EXPECT_EQ(ref_name_at(documents, 1), "older");
+
+	BMessage folders;
+	be_roster->GetRecentFolders(&folders, 10, (const char*)NULL);
+	ASSERT_EQ(ref_count(folders), 2);
+	EXPECT_EQ(ref_name_at(folders, 0), "folderB");
+	EXPECT_EQ(ref_name_at(folders, 1), "folderA");
+
+	std::vector<entry_ref> many;
+	for (int i = 0; i < 101; i++) {
+		char name[32];
+		snprintf(name, sizeof(name), "doc-%03d", i);
+		std::string path = fDir + "/" + name;
+		file = fopen(path.c_str(), "w");
+		ASSERT_NE(file, nullptr);
+		fputs("x", file);
+		fclose(file);
+		entry_ref ref = ref_for(path);
+		many.push_back(ref);
+		be_roster->AddToRecentDocuments(&many.back(), sig);
+	}
+
+	BMessage capped;
+	be_roster->GetRecentDocuments(&capped, 200, (const char*)NULL,
+		(const char*)NULL);
+	ASSERT_EQ(ref_count(capped), 100);
+	EXPECT_EQ(ref_name_at(capped, 0), "doc-100");
+	bool sawFirst = false;
+	for (int32 i = 0; i < ref_count(capped); i++) {
+		if (ref_name_at(capped, i) == "doc-000")
+			sawFirst = true;
+	}
+	EXPECT_FALSE(sawFirst);
+
+	std::string saved = fDir + "/RosterSettings";
+	BRoster::Private().SaveRecentLists(saved.c_str());
+	BRoster::Private().ClearRecentDocuments();
+	BRoster::Private().ClearRecentFolders();
+	BMessage cleared;
+	be_roster->GetRecentDocuments(&cleared, 10, (const char*)NULL,
+		(const char*)NULL);
+	EXPECT_EQ(ref_count(cleared), 0);
+
+	BRoster::Private().LoadRecentLists(saved.c_str());
+	BMessage restored;
+	be_roster->GetRecentDocuments(&restored, 5, (const char*)NULL,
+		(const char*)NULL);
+	ASSERT_GE(ref_count(restored), 2);
+	EXPECT_EQ(ref_name_at(restored, 0), "doc-100");
+	BMessage restoredFolders;
+	be_roster->GetRecentFolders(&restoredFolders, 10, (const char*)NULL);
+	ASSERT_EQ(ref_count(restoredFolders), 2);
+	EXPECT_EQ(ref_name_at(restoredFolders, 0), "folderB");
+}
+
+
+TEST_F(RosterLaunch, RecentAppsExcludeSystemAndCapAtLimit)
+{
+	BRoster::Private roster;
+	roster.AddToRecentApps("application/x-vnd.renku-zeta");
+	roster.AddToRecentApps("application/x-vnd.Be-TRAK");
+	roster.AddToRecentApps("application/x-vnd.Be-TSKB");
+	roster.AddToRecentApps("application/x-vnd.renku-alpha");
+	for (int i = 0; i < 101; i++) {
+		char sig[64];
+		snprintf(sig, sizeof(sig), "application/x-vnd.renku-app-%03d", i);
+		roster.AddToRecentApps(sig);
+	}
+
+	std::string saved = fDir + "/RosterApps";
+	roster.SaveRecentLists(saved.c_str());
+	std::string text = read_file(saved);
+	EXPECT_EQ(text.find("application/x-vnd.Be-TRAK"), std::string::npos);
+	EXPECT_EQ(text.find("application/x-vnd.Be-TSKB"), std::string::npos);
+	EXPECT_EQ(text.find("application/x-vnd.renku-zeta"), std::string::npos);
+	EXPECT_EQ(text.find("application/x-vnd.renku-alpha"), std::string::npos);
+	EXPECT_EQ(count_lines_with(text, "RecentApp "), 100);
+	EXPECT_NE(text.find("RecentApp application/x-vnd.renku-app-100"),
+		std::string::npos);
+	EXPECT_EQ(text.find("application/x-vnd.renku-app-000"), std::string::npos);
+	size_t newest = text.find("application/x-vnd.renku-app-100");
+	size_t older = text.find("application/x-vnd.renku-app-099");
+	ASSERT_NE(newest, std::string::npos);
+	ASSERT_NE(older, std::string::npos);
+	EXPECT_LT(newest, older);
+
+	roster.ClearRecentApps();
+	roster.LoadRecentLists(saved.c_str());
+	roster.SaveRecentLists((fDir + "/RosterAppsReloaded").c_str());
+	std::string again = read_file(fDir + "/RosterAppsReloaded");
+	EXPECT_EQ(count_lines_with(again, "RecentApp "), 100);
+	EXPECT_LT(again.find("application/x-vnd.renku-app-100"),
+		again.find("application/x-vnd.renku-app-099"));
+}
+
+
+TEST_F(RosterLaunch, DeskbarProtocolFromAnotherProcess)
+{
+	std::string app = copy_app(fDir, DESKBAR_PROTO, "DeskbarProto");
+	entry_ref ref = ref_for(app);
+	team_id team = -1;
+	ASSERT_EQ(launch_ref(ref, 0, NULL, &team), B_OK);
+	ASSERT_TRUE(wait_for(fDir + "/log", "ready "));
+
+	BDeskbar deskbar;
+	ASSERT_TRUE(deskbar.IsRunning());
+
+	bool expanded = false;
+	EXPECT_EQ(deskbar.Location(&expanded), B_DESKBAR_RIGHT_TOP);
+	EXPECT_TRUE(expanded);
+
+	ASSERT_EQ(deskbar.SetLocation(B_DESKBAR_TOP, false), B_OK);
+	ASSERT_TRUE(wait_for(fDir + "/log", "mini absent"));
+
+	expanded = true;
+	EXPECT_EQ(deskbar.Location(&expanded), B_DESKBAR_TOP);
+	EXPECT_FALSE(expanded);
+	EXPECT_FALSE(deskbar.IsExpanded());
+
+	ASSERT_EQ(deskbar.Expand(true), B_OK);
+	EXPECT_TRUE(deskbar.IsExpanded());
+
+	EXPECT_EQ(deskbar.CountItems(), 1u);
+	EXPECT_TRUE(deskbar.HasItem("Clock"));
+	EXPECT_TRUE(deskbar.HasItem((int32)1));
+	EXPECT_FALSE(deskbar.HasItem("Missing"));
+
+	ASSERT_EQ(deskbar.RemoveItem((int32)1), B_OK);
+	EXPECT_EQ(deskbar.CountItems(), 0u);
+	EXPECT_FALSE(deskbar.HasItem((int32)1));
+
+	EXPECT_EQ(deskbar.Frame(), BRect(0, 0, 100, 20));
+	EXPECT_EQ(Log().find("mini 0"), std::string::npos);
+	EXPECT_EQ(Log().find("mini 1"), std::string::npos);
 }

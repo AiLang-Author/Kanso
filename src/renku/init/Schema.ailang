@@ -68,8 +68,10 @@ Function.Schema_Bootstrap {
         Schema_Exec(conn, "INSERT INTO services (name, display_name, binary_path, autostart, restart_policy, depends_on, run_as, priority, enabled, env_vars) VALUES ('registrar', 'Registrar', '/usr/bin/registrar', true, 'always', '', 'root', 20, true, '') ON CONFLICT (name) DO NOTHING")
         Schema_Exec(conn, "INSERT INTO services (name, display_name, binary_path, autostart, restart_policy, depends_on, run_as, priority, enabled, env_vars) VALUES ('app_server', 'App server', '/usr/bin/app_server', true, 'always', '', 'root', 30, true, '') ON CONFLICT (name) DO NOTHING")
         Schema_Exec(conn, "INSERT INTO services (name, display_name, binary_path, autostart, restart_policy, depends_on, run_as, priority, enabled, env_vars) VALUES ('input_server', 'Input server', '/usr/bin/input_server', true, 'always', 'app_server', 'root', 40, true, '') ON CONFLICT (name) DO NOTHING")
-        // The desktop session: Haiku's launch_daemon starts Deskbar at login.
-        // depends_on names a published service socket; input_server has none.
+        // The desktop session: Haiku's launch_daemon starts Tracker and
+        // Deskbar at login. depends_on names a published service socket;
+        // input_server has none. 'always' restarts the process if it exits.
+        Schema_Exec(conn, "INSERT INTO services (name, display_name, binary_path, autostart, restart_policy, depends_on, run_as, priority, enabled, env_vars) VALUES ('Tracker', 'Tracker', '/usr/bin/Tracker', true, 'always', 'app_server', 'root', 48, true, '') ON CONFLICT (name) DO NOTHING")
         Schema_Exec(conn, "INSERT INTO services (name, display_name, binary_path, autostart, restart_policy, depends_on, run_as, priority, enabled, env_vars) VALUES ('Deskbar', 'Deskbar', '/usr/bin/Deskbar', true, 'always', 'app_server', 'root', 50, true, '') ON CONFLICT (name) DO UPDATE SET depends_on = EXCLUDED.depends_on")
 
         PrintMessage("[SCHEMA] services seeded\n")

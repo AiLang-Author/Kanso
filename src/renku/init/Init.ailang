@@ -61,9 +61,19 @@ Function.Init_Mount {
         Rk_Mkdir(target)
         rc = SystemCall(RkSys.SYS_MOUNT, source, target, fstype, 0, 0)
         IfCondition LessThan(rc, 0) ThenBlock: {
-            PrintMessage("[INIT] WARNING: mount failed for ")
-            PrintString(target)
-            PrintMessage("\n")
+            // CONFIG_DEVTMPFS_MOUNT already mounted /dev before PID 1.
+            // EBUSY (-16) means the target is a mount; that is not a failure.
+            busy = EqualTo(rc, -16)
+            IfCondition EqualTo(busy, 1) ThenBlock: {
+                PrintMessage("[INIT] already mounted ")
+                PrintString(target)
+                PrintMessage("\n")
+            }
+            IfCondition EqualTo(busy, 0) ThenBlock: {
+                PrintMessage("[INIT] WARNING: mount failed for ")
+                PrintString(target)
+                PrintMessage("\n")
+            }
         }
     }
 }

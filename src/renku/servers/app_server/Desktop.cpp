@@ -57,6 +57,7 @@
 #include "ServerCursor.h"
 #include "ServerWindow.h"
 #include "SystemPalette.h"
+#include "TeamOrder.h"
 #include "WindowPrivate.h"
 #include "Window.h"
 #include "Workspace.h"
@@ -2380,8 +2381,10 @@ Desktop::BringApplicationToFront(team_id team)
 void
 Desktop::WindowAction(int32 windowToken, int32 action)
 {
-	if (action != B_MINIMIZE_WINDOW && action != B_BRING_TO_FRONT)
+	if (classify_window_action(action, false) == kWindowActionIgnore
+		&& classify_window_action(action, true) == kWindowActionIgnore) {
 		return;
+	}
 
 	LockAllWindows();
 
@@ -2394,12 +2397,19 @@ Desktop::WindowAction(int32 windowToken, int32 action)
 		return;
 	}
 
-	if (action == B_BRING_TO_FRONT && !window->IsMinimized()) {
-		// the window is visible, we just need to make it the front window
-		ActivateWindow(window);
-	} else {
-		// if not, ask the window if it wants to be unminimized
-		serverWindow->NotifyMinimize(action == B_MINIMIZE_WINDOW);
+	switch (classify_window_action(action, window->IsMinimized())) {
+		case kWindowActionActivate:
+			// the window is visible, we just need to make it the front window
+			ActivateWindow(window);
+			break;
+		case kWindowActionMinimize:
+			serverWindow->NotifyMinimize(true);
+			break;
+		case kWindowActionRestore:
+			serverWindow->NotifyMinimize(false);
+			break;
+		case kWindowActionIgnore:
+			break;
 	}
 
 	UnlockAllWindows();
@@ -2558,27 +2568,32 @@ Desktop::WriteApplicationOrder(int32 workspace, BPrivate::LinkSender& sender)
 		return;
 	}
 
-	int32 count = 0;
-
-	for (Window *window = _Windows(workspace).LastWindow(); window != NULL;
-			window = window->PreviousWindow(workspace)) {
-		team_id team = window->ServerWindow()->ClientTeam();
-		if (count > 1) {
-			// see if we already have this team
-			bool found = false;
-			for (int32 i = 0; i < count; i++) {
-				if (teams[i] == team) {
-					found = true;
-					break;
-				}
-			}
-			if (found)
-				continue;
+	// Front to back. Each team once: the old count > 1 check recorded the
+	// front team a second time when it had two windows, and that write
+	// walked off a buffer sized to the application count.
+	int32 windowCount = _Windows(workspace).Count();
+	team_id* windowTeams = NULL;
+	if (windowCount > 0) {
+		windowTeams = (team_id*)malloc(windowCount * sizeof(team_id));
+		if (windowTeams == NULL) {
+			free(teams);
+			sender.StartMessage(B_NO_MEMORY);
+			sender.Flush();
+			UnlockSingleWindow();
+			return;
 		}
-
-		ASSERT(count < maxCount);
-		teams[count++] = team;
 	}
+
+	int32 nwin = 0;
+	if (windowTeams != NULL) {
+		for (Window *window = _Windows(workspace).LastWindow(); window != NULL;
+				window = window->PreviousWindow(workspace)) {
+			windowTeams[nwin++] = window->ServerWindow()->ClientTeam();
+		}
+	}
+
+	int32 count = collect_team_order(windowTeams, nwin, teams, maxCount);
+	free(windowTeams);
 
 	UnlockSingleWindow();
 
