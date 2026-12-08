@@ -68,6 +68,18 @@ public:
 		return object;
 	}
 
+	// Removes the ID only while it still maps to this object. An ID that
+	// was reused by a newer object stays.
+	bool RemoveIf(int32_t id, const T* expected)
+	{
+		std::unique_lock<std::shared_mutex> lock(fLock);
+		auto it = fObjects.find(id);
+		if (it == fObjects.end() || it->second.get() != expected)
+			return false;
+		fObjects.erase(it);
+		return true;
+	}
+
 	// For get_next_*_info(cookie): returns the first entry with ID > *cookie
 	// that matches the filter and advances *cookie. Returns nullptr at the end.
 	std::shared_ptr<T> NextAfter(int32_t* cookie,

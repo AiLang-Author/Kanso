@@ -2,6 +2,7 @@
 #include <OS.h>
 #include <image.h>
 
+#include <fcntl.h>
 #include <pthread.h>
 #include <signal.h>
 #include <sys/syscall.h>
@@ -433,4 +434,88 @@ TEST(L2_Thread, TeamInfoKillAndLoadImage)
 	EXPECT_LT(bad, 0);
 
 	EXPECT_EQ(load_image(0, yes, const_cast<const char**>(environ)), B_BAD_VALUE);
+}
+
+namespace {
+
+// 'Z' for a zombie, 0 if the process is gone.
+char
+ProcState(pid_t pid)
+{
+	std::string path = "/proc/" + std::to_string(pid) + "/stat";
+	FILE* file = fopen(path.c_str(), "r");
+	if (file == nullptr)
+		return 0;
+	char line[512] = {};
+	size_t got = fread(line, 1, sizeof(line) - 1, file);
+	fclose(file);
+	line[got] = '\0';
+	const char* close = strrchr(line, ')');
+	return close != nullptr && close[1] == ' ' ? close[2] : '?';
+}
+
+size_t
+OpenFdCount()
+{
+	size_t count = 0;
+	for (int fd = 0; fd < 1024; fd++) {
+		if (fcntl(fd, F_GETFD) != -1)
+			count++;
+	}
+	return count;
+}
+
+}  // namespace
+
+// A resumed image that nobody waits for is collected when it exits: no
+// zombie, the way Haiku drops a team (Tracker and Deskbar never wait).
+TEST(L2_Thread, ResumedImageIsReapedWithoutWait)
+{
+	// Start the reaper thread first so its epoll fd is not counted.
+	{
+		const char* yes[] = {"/bin/true", nullptr};
+		thread_id warm = load_image(1, yes, const_cast<const char**>(environ));
+		ASSERT_GT(warm, 0);
+		status_t ignored;
+		ASSERT_EQ(wait_for_thread(warm, &ignored), B_OK);
+	}
+	size_t fdsBefore = OpenFdCount();
+
+	const char* yes[] = {"/bin/true", nullptr};
+	thread_id image = load_image(1, yes, const_cast<const char**>(environ));
+	ASSERT_GT(image, 0);
+	ASSERT_EQ(resume_thread(image), B_OK);
+
+	char state = 'R';
+	for (int i = 0; i < 200 && (state != 0 || OpenFdCount() != fdsBefore);
+			i++) {
+		std::this_thread::sleep_for(std::chrono::milliseconds(10));
+		state = ProcState(image);
+	}
+	EXPECT_EQ(state, 0) << "image " << image << " left as state " << state;
+	// Its pipe and pidfd are closed once collected; only the status stays.
+	EXPECT_EQ(OpenFdCount(), fdsBefore);
+
+	thread_info info;
+	EXPECT_EQ(get_thread_info(image, &info), B_BAD_THREAD_ID);
+	// The exit status is kept for a late wait_for_thread, once.
+	status_t status = -1;
+	EXPECT_EQ(wait_for_thread(image, &status), B_OK);
+	EXPECT_EQ(status, 0);
+	EXPECT_EQ(wait_for_thread(image, &status), B_BAD_THREAD_ID);
+}
+
+// wait_for_thread and the reaper collect the same child exactly once.
+TEST(L2_Thread, WaitRacesReaper)
+{
+	for (int i = 0; i < 20; i++) {
+		const char* no[] = {"/bin/false", nullptr};
+		thread_id image = load_image(1, no, const_cast<const char**>(environ));
+		ASSERT_GT(image, 0);
+		ASSERT_EQ(resume_thread(image), B_OK);
+		status_t status = -1;
+		ASSERT_EQ(wait_for_thread(image, &status), B_OK);
+		EXPECT_EQ(status, 1);
+		EXPECT_EQ(ProcState(image), 0);
+	}
 }

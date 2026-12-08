@@ -221,3 +221,15 @@ inode into a path, so a process otherwise resolves only directories it has
 opened (`path_cache.cpp`). The receiver keeps the path only when `lstat`
 shows the ref's device and directory inode. A ref with no path, or with a
 stale one, resolves only if the receiver has seen that directory itself.
+
+## load_image children
+
+`load_image()` forks a child that waits for `resume_thread()`. Linux keeps an
+exited child as a zombie until its parent waits for it; Haiku drops a team
+nobody waits for. Tracker and Deskbar launch apps and never wait, so after
+resume librenku watches the child's pidfd on one "image reaper" thread per
+process and collects it when it exits. `wait_for_thread()` and
+`kill_thread()` collect through the same code, so a child is reaped once.
+The exit status of the last 256 collected images is kept, so a
+`wait_for_thread()` after the exit still returns it, once. Their pipes and
+pidfd are closed at collection.

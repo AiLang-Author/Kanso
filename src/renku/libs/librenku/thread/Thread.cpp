@@ -17,6 +17,8 @@
 #include <pthread.h>
 #include <sched.h>
 #include <signal.h>
+#include <sys/epoll.h>
+#include <sys/prctl.h>
 #include <sys/resource.h>
 #include <sys/wait.h>
 #include <unistd.h>
@@ -30,7 +32,10 @@
 #include <cstdint>
 #include <cstdio>
 #include <cstdlib>
+#include <condition_variable>
 #include <cstring>
+#include <deque>
+#include <map>
 #include <memory>
 #include <mutex>
 #include <new>
@@ -76,6 +81,13 @@ struct ThreadRecord {
 	std::atomic<int32_t> dataReady{0};
 };
 
+// A team started by load_image(). Linux leaves an exited child as a zombie
+// until its parent waits; Haiku drops a team nobody waits for. After resume,
+// the image reaper (WatchImage) collects the child when it exits.
+// CollectImage is the one place that reads the exec status and calls
+// waitid, for the reaper, wait_for_thread and kill_thread alike. The result
+// stays in the table (bounded, kKeepCollected) so a later wait_for_thread
+// still gets the exit status, as Haiku's death entries allow.
 struct LoadedImage {
 	pid_t pid = -1;
 	int resumeWrite = -1;
@@ -83,14 +95,26 @@ struct LoadedImage {
 	int pidfd = -1;
 	std::atomic<int> resumed{0};
 
+	std::mutex mu;
+	std::condition_variable cv;
+	bool collecting = false;
+	bool collected = false;
+	bool haveExecError = false;
+	int execError = 0;
+	siginfo_t info{};
+
 	~LoadedImage()
 	{
-		if (resumeWrite >= 0)
-			close(resumeWrite);
-		if (statusRead >= 0)
-			close(statusRead);
-		if (pidfd >= 0)
-			close(pidfd);
+		CloseDescriptors();
+	}
+
+	void CloseDescriptors()
+	{
+		for (int* fd : {&resumeWrite, &statusRead, &pidfd}) {
+			if (*fd >= 0)
+				close(*fd);
+			*fd = -1;
+		}
 	}
 };
 
@@ -546,6 +570,198 @@ Trampoline(void* arg)
 	return nullptr;
 }
 
+// Collected images kept for a late wait_for_thread. Oldest go first.
+constexpr size_t kKeepCollected = 256;
+std::mutex gCollectedMu;
+std::deque<std::shared_ptr<LoadedImage>> gCollected;
+
+void
+NoteCollected(const std::shared_ptr<LoadedImage>& image)
+{
+	std::lock_guard<std::mutex> lock(gCollectedMu);
+	gCollected.push_back(image);
+	while (gCollected.size() > kKeepCollected) {
+		const std::shared_ptr<LoadedImage>& old = gCollected.front();
+		Images().RemoveIf(old->pid, old.get());
+		gCollected.pop_front();
+	}
+}
+
+void UnwatchImage(const std::shared_ptr<LoadedImage>& image);
+
+// Reads the exec status and reaps the child. block=false only after the
+// pidfd reported the exit (the reaper). Returns B_OK once the image is
+// collected (by this call or an earlier one), B_WOULD_BLOCK if another
+// caller is collecting it or it has not exited, else the error.
+status_t
+CollectImage(const std::shared_ptr<LoadedImage>& image, bool block)
+{
+	std::unique_lock<std::mutex> lock(image->mu);
+	while (!image->collected && image->collecting) {
+		if (!block)
+			return B_WOULD_BLOCK;
+		image->cv.wait(lock);
+	}
+	if (image->collected)
+		return B_OK;
+	image->collecting = true;
+	lock.unlock();
+
+	// The child writes errno here if exec fails. A successful exec closes
+	// the pipe (O_CLOEXEC), so after the exit this read returns at once.
+	int err = 0;
+	size_t got = 0;
+	status_t error = B_OK;
+	while (got < sizeof(err)) {
+		ssize_t n = read(image->statusRead, reinterpret_cast<char*>(&err) + got,
+			sizeof(err) - got);
+		if (n == 0)
+			break;
+		if (n < 0) {
+			if (errno == EINTR)
+				continue;
+			error = B_FROM_POSIX_ERROR(errno);
+			break;
+		}
+		got += static_cast<size_t>(n);
+	}
+
+	siginfo_t info{};
+	bool reaped = false;
+	if (error == B_OK) {
+		int flags = WEXITED | (block ? 0 : WNOHANG);
+		int rc;
+		while ((rc = waitid(P_PIDFD, static_cast<id_t>(image->pidfd), &info,
+				flags)) < 0 && errno == EINTR) {
+		}
+		if (rc == 0 && info.si_pid != 0)
+			reaped = true;
+		else if (rc == 0)
+			error = B_WOULD_BLOCK;
+		else if (errno == ECHILD) {
+			// Reaped outside librenku (waitpid(-1), SIGCHLD ignored).
+			reaped = true;
+			info = siginfo_t{};
+			info.si_code = CLD_KILLED;
+		} else
+			error = B_FROM_POSIX_ERROR(errno);
+	}
+
+	if (reaped)
+		UnwatchImage(image);
+
+	lock.lock();
+	image->collecting = false;
+	if (reaped) {
+		image->collected = true;
+		image->info = info;
+		image->haveExecError = got == sizeof(err);
+		image->execError = err;
+		// The kept record needs only the status, not the descriptors.
+		image->CloseDescriptors();
+	}
+	image->cv.notify_all();
+	lock.unlock();
+
+	if (!reaped)
+		return error;
+	NoteCollected(image);
+	return B_OK;
+}
+
+// One thread per process watches the pidfds of resumed images and collects
+// each child when it exits.
+struct ImageReaper {
+	std::mutex mu;
+	int epfd = -1;
+	std::map<pid_t, std::shared_ptr<LoadedImage>> watched;
+};
+
+ImageReaper&
+Reaper()
+{
+	static ImageReaper reaper;
+	return reaper;
+}
+
+void*
+ReaperLoop(void*)
+{
+	sigset_t all;
+	sigfillset(&all);
+	pthread_sigmask(SIG_BLOCK, &all, nullptr);
+	prctl(PR_SET_NAME, "image reaper", 0, 0, 0);
+
+	ImageReaper& reaper = Reaper();
+	epoll_event events[16];
+	for (;;) {
+		int n = epoll_wait(reaper.epfd, events, 16, -1);
+		if (n < 0) {
+			if (errno == EINTR)
+				continue;
+			return nullptr;
+		}
+		for (int i = 0; i < n; i++) {
+			pid_t pid = static_cast<pid_t>(events[i].data.u64);
+			std::shared_ptr<LoadedImage> image;
+			{
+				std::lock_guard<std::mutex> lock(reaper.mu);
+				auto it = reaper.watched.find(pid);
+				if (it == reaper.watched.end())
+					continue;
+				image = std::move(it->second);
+				reaper.watched.erase(it);
+				epoll_ctl(reaper.epfd, EPOLL_CTL_DEL, image->pidfd, nullptr);
+			}
+			// A wait_for_thread already collecting it finishes the job.
+			CollectImage(image, false);
+		}
+	}
+}
+
+void
+WatchImage(const std::shared_ptr<LoadedImage>& image)
+{
+	ImageReaper& reaper = Reaper();
+	std::lock_guard<std::mutex> lock(reaper.mu);
+	if (reaper.epfd < 0) {
+		int epfd = epoll_create1(EPOLL_CLOEXEC);
+		if (epfd < 0)
+			return;
+		pthread_t thread;
+		pthread_attr_t attr;
+		pthread_attr_init(&attr);
+		pthread_attr_setdetachstate(&attr, PTHREAD_CREATE_DETACHED);
+		reaper.epfd = epfd;
+		if (pthread_create(&thread, &attr, ReaperLoop, nullptr) != 0) {
+			close(epfd);
+			reaper.epfd = -1;
+			pthread_attr_destroy(&attr);
+			return;
+		}
+		pthread_attr_destroy(&attr);
+	}
+	epoll_event event{};
+	event.events = EPOLLIN;
+	event.data.u64 = static_cast<uint64_t>(image->pid);
+	if (epoll_ctl(reaper.epfd, EPOLL_CTL_ADD, image->pidfd, &event) == 0)
+		reaper.watched[image->pid] = image;
+}
+
+// Called by the collector before it closes the pidfd. The reaper already
+// dropped the image if the exit came through it.
+void
+UnwatchImage(const std::shared_ptr<LoadedImage>& image)
+{
+	ImageReaper& reaper = Reaper();
+	std::lock_guard<std::mutex> lock(reaper.mu);
+	auto it = reaper.watched.find(image->pid);
+	if (it == reaper.watched.end() || it->second != image)
+		return;
+	epoll_ctl(reaper.epfd, EPOLL_CTL_DEL, image->pidfd, nullptr);
+	reaper.watched.erase(it);
+}
+
 status_t
 ResumeImage(const std::shared_ptr<LoadedImage>& image)
 {
@@ -558,6 +774,7 @@ ResumeImage(const std::shared_ptr<LoadedImage>& image)
 			continue;
 		return B_FROM_POSIX_ERROR(errno);
 	}
+	WatchImage(image);
 	return B_OK;
 }
 
@@ -570,34 +787,16 @@ WaitImage(const std::shared_ptr<LoadedImage>& image, status_t* out)
 			return resume;
 	}
 
-	int err = 0;
-	size_t got = 0;
-	while (got < sizeof(err)) {
-		ssize_t n = read(image->statusRead, reinterpret_cast<char*>(&err) + got,
-			sizeof(err) - got);
-		if (n == 0)
-			break;
-		if (n < 0) {
-			if (errno == EINTR)
-				continue;
-			return B_FROM_POSIX_ERROR(errno);
-		}
-		got += static_cast<size_t>(n);
-	}
+	status_t error = CollectImage(image, true);
+	if (error != B_OK)
+		return error;
+	Images().RemoveIf(image->pid, image.get());
 
-	siginfo_t info{};
-	while (waitid(P_PIDFD, static_cast<id_t>(image->pidfd), &info, WEXITED) < 0) {
-		if (errno == EINTR)
-			continue;
-		return B_FROM_POSIX_ERROR(errno);
-	}
-	Images().Remove(image->pid);
-
-	if (got == sizeof(err))
-		return B_FROM_POSIX_ERROR(err);
+	if (image->haveExecError)
+		return B_FROM_POSIX_ERROR(image->execError);
 	if (out != nullptr) {
-		if (info.si_code == CLD_EXITED)
-			*out = info.si_status;
+		if (image->info.si_code == CLD_EXITED)
+			*out = image->info.si_status;
 		else
 			*out = B_INTERRUPTED;
 	}
@@ -692,13 +891,18 @@ kill_thread(thread_id thread)
 	// load_image() returns the child pid and keeps it out of the thread
 	// table until resume. A failed launch kills that id.
 	if (auto image = Images().Lookup(thread)) {
-		if (image->pid > 0) {
-			kill(image->pid, SIGKILL);
-			int status = 0;
-			while (waitpid(image->pid, &status, 0) < 0 && errno == EINTR)
-				continue;
+		{
+			// The collector closes the pidfd under this lock, so it is
+			// still this child's while we hold it.
+			std::lock_guard<std::mutex> lock(image->mu);
+			if (image->collected) {
+				Images().RemoveIf(thread, image.get());
+				return B_BAD_THREAD_ID;
+			}
+			syscall(SYS_pidfd_send_signal, image->pidfd, SIGKILL, nullptr, 0);
 		}
-		Images().Remove(thread);
+		CollectImage(image, true);
+		Images().RemoveIf(thread, image.get());
 		return B_OK;
 	}
 
@@ -886,6 +1090,11 @@ _get_thread_info(thread_id id, thread_info* info, size_t size)
 	// A loaded image is a new team, not a thread of this one. Launch asks
 	// for its team id before resume_thread() lets it exec.
 	if (auto image = Images().Lookup(id)) {
+		{
+			std::lock_guard<std::mutex> lock(image->mu);
+			if (image->collected)
+				return B_BAD_THREAD_ID;
+		}
 		memset(info, 0, sizeof(*info));
 		info->thread = id;
 		info->team = image->pid;
@@ -1310,6 +1519,13 @@ load_image(int32 argc, const char** argv, const char** env)
 		image->resumeWrite = resumePipe[1];
 		image->statusRead = statusPipe[0];
 		image->pidfd = pidfd;
+		// A collected image kept for wait_for_thread may hold this
+		// (reused) pid. The live child wins.
+		if (auto stale = Images().Lookup(pid)) {
+			std::lock_guard<std::mutex> lock(stale->mu);
+			if (stale->collected)
+				Images().RemoveIf(pid, stale.get());
+		}
 		if (!Images().AddWithId(pid, image)) {
 			kill(pid, SIGKILL);
 			waitpid(pid, nullptr, 0);
