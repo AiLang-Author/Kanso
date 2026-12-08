@@ -1059,6 +1059,12 @@ BBitmap::_InitObject(BRect bounds, color_space colorSpace, uint32 flags,
 #ifdef RUN_WITHOUT_APP_SERVER
 	flags |= B_BITMAP_NO_SERVER_LINK;
 #endif	// RUN_WITHOUT_APP_SERVER
+	// No BApplication means there is no app_server connection. AppServerLink
+	// aborts in that case. A guest app sets be_app and keeps a server token
+	// so DrawBitmap still works. Callers that already pass
+	// B_BITMAP_NO_SERVER_LINK are unchanged.
+	if (be_app == NULL)
+		flags |= B_BITMAP_NO_SERVER_LINK;
 
 	_CleanUp();
 

@@ -29,6 +29,15 @@ put "$BUILD/src/renku/libs/librenku/librenku.so" /usr/lib/librenku.so
 for t in "$BUILD"/renku-lib/*.so; do put "$t" "/usr/lib/${t##*/}"; done
 for t in "$BUILD"/renku-bin/*; do put "$t" "/usr/bin/${t##*/}"; done
 
+# Translators. No .so suffix. The roster appends "Translators" to
+# find_directory(B_SYSTEM_ADDONS_DIRECTORY), which is /usr/lib/renku/add-ons.
+if [ -d "$BUILD/renku-addons/Translators" ]; then
+	for t in "$BUILD"/renku-addons/Translators/*; do
+		[ -f "$t" ] || continue
+		put "$t" "/usr/lib/renku/add-ons/Translators/${t##*/}"
+	done
+fi
+
 for t in renku-fbtest renku-evtest renku-hwdemo; do
 	put "$BUILD/src/renku/tools/$t" "/usr/bin/$t"
 done

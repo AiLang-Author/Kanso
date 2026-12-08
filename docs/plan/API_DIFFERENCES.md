@@ -233,3 +233,52 @@ process and collects it when it exits. `wait_for_thread()` and
 The exit status of the last 256 collected images is kept, so a
 `wait_for_thread()` after the exit still returns it, once. Their pipes and
 pidfd are closed at collection.
+
+## Translators
+
+Each translator is a loadable add-on under
+`/usr/lib/renku/add-ons/Translators/<Name>` with no `.so` suffix. The
+names are the upstream package names (`STXTTranslator`, `PNGTranslator`,
+and the rest). `find_directory(B_SYSTEM_ADDONS_DIRECTORY)` is
+`/usr/lib/renku/add-ons`. `BTranslatorRoster` appends `Translators`, the
+same lookup Haiku does under `/system/add-ons/Translators`.
+
+`Identify`, `Translate`, and `make_nth_translator` behave as they do on
+Haiku. A tier-2 translator whose library pkg-config cannot find is left
+out of the build. Nothing is installed in its place.
+
+Image init and term hooks (`initialize_before`, `initialize_after`,
+`terminate_before`, `terminate_after`) run only when that image defines
+them. An add-on that links `libbe` does not run libbe's hooks. Libbe's
+own hooks still run when libbe is loaded and unloaded.
+
+Not built: AVIF (`libavif`), JPEG 2000 (`jasper`), RAW (`libraw`),
+ICNS (`libicns`, `jasper`, `libpng`), WonderBrush (`zlib`). The JPEG
+translator still compiles the raw translator's `TIFF.h` and
+`ReadHelper.h`, which it uses to read EXIF. The RAW translator itself
+is not built.
+
+`BBitmap` and `BBitmapStream` keep a server-backed bitmap when `be_app`
+is set, so `DrawBitmap` still has a server token. When `be_app` is
+null, both force `B_BITMAP_NO_SERVER_LINK` and the pixels live in a
+local buffer. A process with no application does not open an
+app_server link. Translators that allocate a `BBitmap` directly, such
+as GIF, take the same path.
+
+`GIFSave` acquires the translator's `TranslatorSettings` and releases
+that reference in its destructor. The upstream destructor released a
+reference it had not acquired, which freed the settings the translator
+still used.
+
+WebP `Identify` accepts a file shorter than 256 bytes when
+`WebPGetInfo` accepts the bytes that are there. The upstream read
+asked for 256 bytes and rejected a short file. The PCX translator
+still has its PCX output format commented out, so it only decodes.
+
+A one-color image used to leave `SavePalette`'s bit count at 0. GIF
+writes that count minus one into the header, so the file claimed a
+256-color table and then stored three palette bytes. The palette is
+now at least two entries, which is the smallest table GIF89a can
+store, and the LZW code size is at least 2. WebP still encodes with
+the upstream default quality of 60, so a solid color can come back a
+few levels away from the source.

@@ -167,4 +167,9 @@ if(RENKU_BUILD_TESTS AND RENKU_BUILD_KITS AND NOT CMAKE_CROSSCOMPILING
 	add_subdirectory(src/renku/servers/registrar/tests)
 endif()
 
+# Translators (APP-032). Own block: the apps lane adds programs above.
+if(RENKU_BUILD_KITS AND TARGET renku_be AND TARGET renku_translation_so)
+	add_subdirectory(src/renku/add-ons/translators)
+endif()
+
 renku_attach_recorded_resources()

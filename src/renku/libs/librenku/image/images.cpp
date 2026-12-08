@@ -44,6 +44,9 @@
  * unload we call terminate_before(id) and terminate_after(id) while the
  * object is still mapped, then dlclose (ELF destructors). One image_id per
  * path; init hooks run once, term hooks once, dlclose once per load.
+ * A hook is used only when that image defines it. dlsym also searches
+ * libraries the image links, and libbe defines these four names, so a
+ * raw dlsym would run libbe's hooks for every add-on.
  * get_nth_image_symbol walks SHT_DYNSYM (stable, not hash-bucket order).
  */
 
@@ -491,6 +494,9 @@ find_static(renku_static_add_on_lookup lookup)
 
 using hook_fn = void (*)(image_id);
 
+status_t symbol_from_image(Image& image, const char* name, int32 symbol_type,
+	void** location);
+
 void
 call_hook(Image& image, const char* name)
 {
@@ -506,8 +512,9 @@ call_hook(Image& image, const char* name)
 			return;
 		}
 		address = symbol.address;
-	} else if (image.handle != nullptr) {
-		address = dlsym(image.handle, name);
+	} else if (symbol_from_image(image, name, B_SYMBOL_TYPE_TEXT, &address)
+			!= B_OK) {
+		return;
 	}
 	if (address == nullptr)
 		return;

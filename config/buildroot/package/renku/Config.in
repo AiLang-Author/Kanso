@@ -19,6 +19,11 @@ config BR2_PACKAGE_RENKU_KITS
 	select BR2_PACKAGE_OPENSSL
 	select BR2_PACKAGE_ZLIB
 	select BR2_PACKAGE_ZSTD
+	select BR2_PACKAGE_LIBPNG
+	select BR2_PACKAGE_JPEG
+	select BR2_PACKAGE_JPEG_TURBO
+	select BR2_PACKAGE_TIFF
+	select BR2_PACKAGE_WEBP
 	help
 	  Also build the Haiku kits as shared libraries (libbe.so,
 	  libbnetapi.so, libtracker.so, libtranslation.so) and link

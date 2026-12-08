@@ -14,6 +14,7 @@
 
 #include <string.h>
 
+#include <Application.h>
 #include <Bitmap.h>
 #include <Debug.h>
 
@@ -149,8 +150,12 @@ BBitmapStream::WriteAt(off_t pos, const void* data, size_t size)
 			if (fBitmap == NULL) {
 				if (fHeader.bounds.left > 0.0 || fHeader.bounds.top > 0.0)
 					DEBUGGER("non-origin bounds!");
+				// A guest app has be_app and keeps a server-backed bitmap so
+				// DrawBitmap can use the server token. A host test has no
+				// application, and a server link would abort in AppServerLink.
+				uint32 bitmapFlags = be_app != NULL ? 0 : B_BITMAP_NO_SERVER_LINK;
 				fBitmap = new (std::nothrow )BBitmap(fHeader.bounds,
-					0, fHeader.colors, fHeader.rowBytes);
+					bitmapFlags, fHeader.colors, fHeader.rowBytes);
 				if (fBitmap == NULL)
 					return B_ERROR;
 				if (!fBitmap->IsValid()) {
