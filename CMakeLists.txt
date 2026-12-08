@@ -25,6 +25,7 @@ include_directories(${RENKU_SOURCE_DIR}/libs/include)
 # and renku_hw exist. A static archive does not need stub symbols resolved.
 include(${CMAKE_SOURCE_DIR}/cmake/RenkuKit.cmake)
 include(${CMAKE_SOURCE_DIR}/cmake/RenkuResources.cmake)
+include(${CMAKE_SOURCE_DIR}/cmake/RenkuApps.cmake)
 option(RENKU_BUILD_KITS "Build Haiku kits, servers, and apps" ON)
 option(RENKU_LINK_PROGRAMS "Link app and server executables" ON)
 option(RENKU_BUILD_RC_ONLY "Build only renku-rc and the kits it links" OFF)
@@ -77,6 +78,7 @@ if(RENKU_BUILD_KITS)
     # whole-archives every .a under src/renku, which is what resolves BIconUtils.
     add_subdirectory(src/renku/libs/agg)
     add_subdirectory(src/renku/libs/icon)
+    add_subdirectory(src/renku/libs/mapm)
     target_link_libraries(renku_interface PUBLIC renku_icon)
 
     # --- Network Kit (placeholder; another task fills it) ---
@@ -95,6 +97,24 @@ if(RENKU_BUILD_KITS)
     add_subdirectory(src/renku/apps/Tracker)
     add_subdirectory(src/renku/apps/Deskbar)
     add_subdirectory(src/renku/apps/Terminal)
+
+    # G17 tier-1 apps and preference panels. Each directory calls
+    # renku_port_program().
+    set(RENKU_TIER1_APPS
+        aboutsystem activitymonitor autoraise charactermap clock deskcalc
+        diskprobe diskusage expander fontdemo gradients icon-o-matic launchbox
+        magnify mandelbrot networkstatus overlayimage pairs people powerstatus
+        processcontroller pulse resedit screenshot serialconnect showimage
+        stylededit sudoku switcher text_search workspaces)
+    foreach(app IN LISTS RENKU_TIER1_APPS)
+        add_subdirectory(src/renku/apps/${app})
+    endforeach()
+    set(RENKU_TIER1_PREFS
+        appearance backgrounds datatranslations deskbar filetypes input keymap
+        locale network notifications screen shortcuts time tracker)
+    foreach(pref IN LISTS RENKU_TIER1_PREFS)
+        add_subdirectory(src/renku/preferences/${pref})
+    endforeach()
 endif()
 
 # enable_testing() has to run before any add_test / gtest_discover_tests.

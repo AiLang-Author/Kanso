@@ -1,0 +1,1 @@
+../../renku/interface/BitmapPrivate.h

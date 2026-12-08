@@ -84,6 +84,12 @@ extern status_t  _kern_stop_watching(dev_t device, ino_t node, port_id port,
                     uint32 token);
 extern status_t  _kern_stop_notifying(port_id port, uint32 token);
 
+/* Logical CPU online state, from /sys/devices/system/cpu/cpuN/online.
+   A missing online file (cpu0) is reported enabled. Setting it writes
+   that file and returns the write error, including B_PERMISSION_DENIED. */
+extern bool      _kern_cpu_enabled(int32 cpu);
+extern status_t  _kern_set_cpu_enabled(int32 cpu, bool enabled);
+
 #ifdef __cplusplus
 }
 #endif

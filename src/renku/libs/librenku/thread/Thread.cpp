@@ -325,9 +325,40 @@ CloseMailbox(ThreadRecord* rec)
 	renku::FutexWake(&rec->dataReady, INT32_MAX);
 }
 
+struct ExitCallback {
+	void (*function)(void*);
+	void* argument;
+	ExitCallback* next;
+};
+
+thread_local ExitCallback* gOnExit = nullptr;
+
+void
+RunOnExitCallbacks()
+{
+	while (gOnExit != nullptr) {
+		ExitCallback* node = gOnExit;
+		gOnExit = node->next;
+		void (*function)(void*) = node->function;
+		void* argument = node->argument;
+		delete node;
+		function(argument);
+	}
+}
+
 void
 FinishThread(ThreadRecord* rec, status_t status)
 {
+	bool runCallbacks = false;
+	{
+		std::lock_guard<std::mutex> lock(rec->mu);
+		// Callbacks belong to the thread that registered them.
+		if (!rec->finished && rec->id == gettid())
+			runCallbacks = true;
+	}
+	if (runCallbacks)
+		RunOnExitCallbacks();
+
 	bool won = false;
 	{
 		std::lock_guard<std::mutex> lock(rec->mu);
@@ -1031,6 +1062,27 @@ exit_thread(status_t status)
 }
 
 status_t
+on_exit_thread(void (*callback)(void*), void* data)
+{
+	if (callback == nullptr)
+		return B_BAD_VALUE;
+	auto* node = new (std::nothrow) thread_detail::ExitCallback;
+	if (node == nullptr)
+		return B_NO_MEMORY;
+	node->function = callback;
+	node->argument = data;
+	node->next = thread_detail::gOnExit;
+	thread_detail::gOnExit = node;
+	return B_OK;
+}
+
+status_t
+debug_thread(thread_id /*thread*/)
+{
+	return B_NOT_SUPPORTED;
+}
+
+status_t
 wait_for_thread(thread_id thread, status_t* returnValue)
 {
 	if (auto image = Images().Lookup(thread))
@@ -1281,6 +1333,35 @@ kill_team(team_id team)
 			return B_BAD_TEAM_ID;
 		return B_FROM_POSIX_ERROR(err);
 	}
+	return B_OK;
+}
+
+status_t
+_get_team_usage_info(team_id team, int32 who, team_usage_info* info, size_t size)
+{
+	if (info == nullptr || size != sizeof(team_usage_info))
+		return B_BAD_VALUE;
+	if (who != B_TEAM_USAGE_SELF && who != B_TEAM_USAGE_CHILDREN)
+		return B_BAD_VALUE;
+	if (team == B_CURRENT_TEAM)
+		team = getpid();
+	if (team <= 0 || !TeamExists(team))
+		return B_BAD_TEAM_ID;
+
+	std::string stat;
+	if (!ReadFile("/proc/" + std::to_string(team) + "/stat", &stat))
+		return B_BAD_TEAM_ID;
+
+	std::string state;
+	std::vector<unsigned long long> nums;
+	// utime/stime are nums[10]/[11]. cutime/cstime are [12]/[13].
+	if (!StatNumbers(stat, &nums, &state) || nums.size() < 14)
+		return B_BAD_TEAM_ID;
+
+	const size_t userIndex = who == B_TEAM_USAGE_CHILDREN ? 12 : 10;
+	const size_t kernelIndex = userIndex + 1;
+	info->user_time = TicksToMicros(nums[userIndex]);
+	info->kernel_time = TicksToMicros(nums[kernelIndex]);
 	return B_OK;
 }
 

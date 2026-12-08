@@ -96,6 +96,10 @@ extern status_t		suspend_thread(thread_id thread);
 extern status_t		rename_thread(thread_id thread, const char *newName);
 extern status_t		set_thread_priority(thread_id thread, int32 newPriority);
 extern void			exit_thread(status_t status);
+extern status_t		on_exit_thread(void (*callback)(void *), void *data);
+/* Haiku's user debugger is a kernel service. The Linux port returns
+   B_NOT_SUPPORTED. It does not attach with ptrace. */
+extern status_t		debug_thread(thread_id thread);
 extern status_t		wait_for_thread(thread_id thread, status_t *returnValue);
 extern thread_id	find_thread(const char *name);
 
@@ -136,6 +140,22 @@ extern status_t		_get_next_team_info(int32 *cookie, team_info *info, size_t size
 	_get_team_info((id), (info), sizeof(*(info)))
 #define get_next_team_info(cookie, info) \
 	_get_next_team_info((cookie), (info), sizeof(*(info)))
+
+typedef struct {
+	bigtime_t		user_time;
+	bigtime_t		kernel_time;
+} team_usage_info;
+
+enum {
+	/* Matches sys/resource.h RUSAGE_SELF and RUSAGE_CHILDREN. */
+	B_TEAM_USAGE_SELF		= 0,
+	B_TEAM_USAGE_CHILDREN	= -1
+};
+
+extern status_t		_get_team_usage_info(team_id team, int32 who,
+						team_usage_info *info, size_t size);
+#define get_team_usage_info(team, who, info) \
+	_get_team_usage_info((team), (who), (info), sizeof(*(info)))
 
 extern status_t		kill_team(team_id team);
 
@@ -292,6 +312,90 @@ extern status_t		get_system_info(system_info* info);
 extern status_t		get_cpu_info(uint32 firstCPU, uint32 cpuCount,
 						cpu_info* info);
 
+enum topology_level_type {
+	B_TOPOLOGY_UNKNOWN,
+	B_TOPOLOGY_ROOT,
+	B_TOPOLOGY_SMT,
+	B_TOPOLOGY_CORE,
+	B_TOPOLOGY_PACKAGE
+};
+
+enum cpu_platform {
+	B_CPU_UNKNOWN,
+	B_CPU_x86,
+	B_CPU_x86_64,
+	B_CPU_PPC,
+	B_CPU_PPC_64,
+	B_CPU_M68K,
+	B_CPU_ARM,
+	B_CPU_ARM_64,
+	B_CPU_ALPHA,
+	B_CPU_MIPS,
+	B_CPU_SH,
+	B_CPU_SPARC,
+	B_CPU_RISC_V
+};
+
+enum cpu_vendor {
+	B_CPU_VENDOR_UNKNOWN,
+	B_CPU_VENDOR_AMD,
+	B_CPU_VENDOR_CYRIX,
+	B_CPU_VENDOR_IDT,
+	B_CPU_VENDOR_INTEL,
+	B_CPU_VENDOR_NATIONAL_SEMICONDUCTOR,
+	B_CPU_VENDOR_RISE,
+	B_CPU_VENDOR_TRANSMETA,
+	B_CPU_VENDOR_VIA,
+	B_CPU_VENDOR_IBM,
+	B_CPU_VENDOR_MOTOROLA,
+	B_CPU_VENDOR_NEC,
+	B_CPU_VENDOR_HYGON,
+	B_CPU_VENDOR_SUN,
+	B_CPU_VENDOR_FUJITSU,
+	B_CPU_VENDOR_ARM,
+	B_CPU_VENDOR_BROADCOM,
+	B_CPU_VENDOR_CAVIUM,
+	B_CPU_VENDOR_DEC,
+	B_CPU_VENDOR_HISILICON,
+	B_CPU_VENDOR_INFINEON,
+	B_CPU_VENDOR_FREESCALE,
+	B_CPU_VENDOR_NVIDIA,
+	B_CPU_VENDOR_APM,
+	B_CPU_VENDOR_QUALCOMM,
+	B_CPU_VENDOR_MARVELL,
+	B_CPU_VENDOR_APPLE,
+	B_CPU_VENDOR_AMPERE,
+	B_CPU_VENDOR_MICROSOFT
+};
+
+typedef struct {
+	enum cpu_platform		platform;
+} cpu_topology_root_info;
+
+typedef struct {
+	enum cpu_vendor			vendor;
+	uint32					cache_line_size;
+} cpu_topology_package_info;
+
+typedef struct {
+	uint32					model;
+	uint64					default_frequency;
+} cpu_topology_core_info;
+
+typedef struct {
+	uint32							id;
+	enum topology_level_type		type;
+	uint32							level;
+	union {
+		cpu_topology_root_info		root;
+		cpu_topology_package_info	package;
+		cpu_topology_core_info		core;
+	} data;
+} cpu_topology_node_info;
+
+extern status_t		get_cpu_topology_info(cpu_topology_node_info* topologyInfos,
+						uint32* topologyInfoCount);
+
 /* Semaphore flags (needed by code that references them) */
 enum {
 	B_CAN_INTERRUPT			= 0x01,
@@ -341,6 +445,8 @@ extern status_t		set_area_protection(area_id id, uint32 newProtection);
 #define B_WRITE_AREA		(1 << 1)
 #define B_EXECUTE_AREA		(1 << 2)
 #define B_STACK_AREA		(1 << 3)
+/* Kernel mappings. User areas created here never carry this bit. */
+#define B_KERNEL_WRITE_AREA	(1 << 5)
 #define B_CLONEABLE_AREA	(1 << 8)
 
 typedef struct area_info {

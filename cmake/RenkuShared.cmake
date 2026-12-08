@@ -187,3 +187,5 @@ renku_whole_archive(Terminal renku_terminal)
 # BFilePanel lives in libtracker, same as upstream.
 target_link_libraries(Terminal PRIVATE
 	renku_be renku_translation_so renku_tracker_so renku)
+
+renku_finish_ported_apps()

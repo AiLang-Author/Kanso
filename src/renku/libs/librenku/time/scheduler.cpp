@@ -1,6 +1,101 @@
 #include <scheduler.h>
 
+#include <cerrno>
+#include <cstdio>
+#include <cstring>
+
+#include <fcntl.h>
 #include <sched.h>
+#include <unistd.h>
+
+namespace {
+
+// Haiku has two scheduler modes. Linux exposes the cpufreq governor.
+// "powersave" is power saving. "performance" is low latency. schedutil,
+// ondemand, and a missing cpufreq directory are not powersave, so
+// get_scheduler_mode reports low latency. set_scheduler_mode writes the
+// governor and returns the error if the kernel rejects it.
+const char kPowersave[] = "powersave";
+const char kPerformance[] = "performance";
+
+status_t
+ReadGovernor(char* buf, size_t size)
+{
+	FILE* file = std::fopen(
+		"/sys/devices/system/cpu/cpu0/cpufreq/scaling_governor", "r");
+	if (file == nullptr)
+		return B_FROM_POSIX_ERROR(errno);
+	if (std::fgets(buf, static_cast<int>(size), file) == nullptr) {
+		const int err = errno;
+		std::fclose(file);
+		return err != 0 ? B_FROM_POSIX_ERROR(err) : B_ERROR;
+	}
+	std::fclose(file);
+	const size_t length = std::strlen(buf);
+	if (length > 0 && buf[length - 1] == '\n')
+		buf[length - 1] = '\0';
+	return B_OK;
+}
+
+bool
+GovernorAvailable(const char* name)
+{
+	FILE* file = std::fopen(
+		"/sys/devices/system/cpu/cpu0/cpufreq/scaling_available_governors",
+		"r");
+	if (file == nullptr)
+		return false;
+	char line[256];
+	const bool got = std::fgets(line, sizeof(line), file) != nullptr;
+	std::fclose(file);
+	if (!got)
+		return false;
+	const size_t nameLength = std::strlen(name);
+	for (const char* p = line; (p = std::strstr(p, name)) != nullptr;
+			p += nameLength) {
+		const bool start = p == line || p[-1] == ' ';
+		const char after = p[nameLength];
+		if (start && (after == '\0' || after == ' ' || after == '\n'))
+			return true;
+	}
+	return false;
+}
+
+status_t
+WriteGovernor(const char* name)
+{
+	if (!GovernorAvailable(name))
+		return B_NOT_SUPPORTED;
+	bool wrote = false;
+	for (uint32 cpu = 0; cpu < 256; ++cpu) {
+		char path[128];
+		std::snprintf(path, sizeof(path),
+			"/sys/devices/system/cpu/cpu%u/cpufreq/scaling_governor", cpu);
+		const int fd = ::open(path, O_WRONLY | O_CLOEXEC);
+		if (fd < 0) {
+			if (errno != ENOENT)
+				return B_FROM_POSIX_ERROR(errno);
+			char cpuPath[96];
+			std::snprintf(cpuPath, sizeof(cpuPath),
+				"/sys/devices/system/cpu/cpu%u", cpu);
+			if (::access(cpuPath, F_OK) != 0)
+				break;
+			continue;
+		}
+		const size_t length = std::strlen(name);
+		const ssize_t n = ::write(fd, name, length);
+		const int err = errno;
+		::close(fd);
+		if (n < 0)
+			return B_FROM_POSIX_ERROR(err);
+		if (static_cast<size_t>(n) != length)
+			return B_ERROR;
+		wrote = true;
+	}
+	return wrote ? B_OK : B_NOT_SUPPORTED;
+}
+
+}  // namespace
 
 namespace {
 
@@ -60,4 +155,25 @@ estimate_max_scheduling_latency(thread_id thread)
 			return us;
 	}
 	return 10000;
+}
+
+extern "C" status_t
+set_scheduler_mode(int32 mode)
+{
+	if (mode == SCHEDULER_MODE_POWER_SAVING)
+		return WriteGovernor(kPowersave);
+	if (mode == SCHEDULER_MODE_LOW_LATENCY)
+		return WriteGovernor(kPerformance);
+	return B_BAD_VALUE;
+}
+
+extern "C" int32
+get_scheduler_mode(void)
+{
+	char governor[64];
+	if (ReadGovernor(governor, sizeof(governor)) != B_OK)
+		return SCHEDULER_MODE_LOW_LATENCY;
+	if (std::strcmp(governor, kPowersave) == 0)
+		return SCHEDULER_MODE_POWER_SAVING;
+	return SCHEDULER_MODE_LOW_LATENCY;
 }
