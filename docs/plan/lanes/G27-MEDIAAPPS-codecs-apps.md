@@ -29,9 +29,16 @@ From `MEDIA_DESIGN.md`:
   the caller's team and call the same libavcodec. MediaConverter, thumbnails and
   checksum tests are function calls, not workers. They return the file's native
   format unless the caller asks for another.
-- **Don't port Haiku's 9,000-line ffmpeg plugin.** It is not the playback path,
-  and in-process it only needs to be a thin `Reader`/`Decoder`/`Encoder` over
-  current libavformat/libavcodec.
+- **ffmpeg is split up, per the AOS design** (`~/Ailang-Self-Hosting-/MediaCenter/Codec/`).
+  There is no "ffmpeg plugin" and no ffmpeg pipeline. The pieces are separate and
+  each links only the upstream library it needs, unmodified:
+  - **demux**: libavformat, file → packets;
+  - **decode**: libavcodec, exactly one decoder per unit (mp3, aac, vorbis, opus,
+    flac, pcm, h264, hevc, vp9, av1: whatever buildroot's ffmpeg has);
+  - **resample**: libswresample, only where a rate or layout changes;
+  - **scale**: libswscale, only for video pixel formats.
+  Codec updates stay upstream. Don't port Haiku's 9,000-line ffmpeg plugin, and
+  don't write one add-on that wraps all of ffmpeg.
 - The plugin ABI stays for `raw_decoder`, `au_reader` and any non-ffmpeg add-on.
 - Video playback threads stay `SCHED_OTHER`. No realtime here.
 
@@ -39,18 +46,29 @@ From `MEDIA_DESIGN.md`:
 
 ### Part A: start now (needs nothing from G26)
 
-1. **ffmpeg in the image.** Select `BR2_PACKAGE_FFMPEG` with avcodec, avformat,
-   swscale and swresample, the way zlib is selected. Report buildroot's ffmpeg
-   version and the image size delta. Image rebuild needed. Host build: pkg-config,
-   skip with a message if missing.
-2. **A small ffmpeg add-on** in `add-ons/media/plugins/ffmpeg/`: `Reader` (libavformat),
-   `Decoder` (libavcodec + swscale for pixel formats), `Encoder` (enough for
-   MediaConverter's WAV → Ogg/Vorbis or another encoder buildroot's ffmpeg has).
-   Write it fresh against the current ffmpeg API; use upstream's plugin as the
+1. **The ffmpeg libraries in the image, not the ffmpeg tools.** Select
+   `BR2_PACKAGE_FFMPEG` with avcodec, avformat, swscale and swresample, and turn
+   off the `ffmpeg`/`ffprobe` programs and anything else that is the ffmpeg
+   pipeline rather than a library (avfilter, avdevice, postproc) unless a piece
+   below needs it; say which. Report buildroot's ffmpeg version and the image
+   size delta. Image rebuild needed. Host build: pkg-config, skip with a message
+   if missing.
+2. **The split pieces as media add-ons** under `add-ons/media/plugins/`, so
+   `BMediaFile`/`BMediaTrack` use them in-process through the plugin ABI:
+   - one **`Reader`** add-on on libavformat (the demux piece);
+   - one **`Decoder`** add-on per codec, each opening exactly one libavcodec
+     decoder. They share one small loop (in the common library below), so each
+     codec is a few lines of registration, not a copy of the loop;
+   - one **`Encoder`** add-on per encoder MediaConverter needs (Vorbis, or
+     another one buildroot's ffmpeg has);
+   - resample and scale as separate helpers, called only when the caller asks
+     for a format other than the file's.
+   Write them fresh against the current ffmpeg API. Use upstream's plugin as the
    spec for format mapping (`media_format` ↔ codec ids, `media_codec_info`), not
-   as code to port. Target: under 1,500 lines. Past 2,500, stop and report.
-   Shared helpers (codec-id/format mapping, pixel-format choice) go in one small
-   library the worker in part B links too, so there is one mapping.
+   as code to port. One small common library holds the codec-id/format mapping
+   and the decode loop; part B's worker links the same library, so there is one
+   mapping and one loop. Target for all of it: under 1,500 lines. Past 2,500,
+   stop and report.
 3. **`raw_decoder` and `au_reader`**: port from upstream. `ape_reader` is deferred
    (it bundles its own decoder).
 4. **Plugin install path** `/usr/lib/renku/add-ons/media/plugins/`. Check that
@@ -67,8 +85,12 @@ From `MEDIA_DESIGN.md`:
 
 Rebase onto main first, then:
 
-7. **The codec worker.** One executable (`renku-codec-worker`), role and codec on
-   argv (`demux <file>`, `decode <codec> --rate <hz>`), not one binary per codec.
+7. **The codec workers.** The same split as processes: a demux process, one
+   decode process per stream (exactly one decoder each), resample inside the
+   audio decode process at the device rate (G26 decision 5). One executable
+   (`renku-codec-worker`), role and codec on argv (`demux <file>`,
+   `decode <codec> --rate <hz>`), so it is one process per codec without ten
+   copies of the same loop (G26 decision; the AOS design has a binary per codec).
    The AOS workers in `~/Ailang-Self-Hosting-/MediaCenter/Codec/` are the design
    reference (about 260 lines each); keep the same shape but use G26's rings, not
    the AOS `/dev/shm` names or its 1 ms poll. Rings arrive as memfds, wake-ups on
