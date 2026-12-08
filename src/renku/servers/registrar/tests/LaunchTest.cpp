@@ -541,3 +541,37 @@ TEST_F(RosterLaunch, DeskbarProtocolFromAnotherProcess)
 	EXPECT_EQ(Log().find("mini 0"), std::string::npos);
 	EXPECT_EQ(Log().find("mini 1"), std::string::npos);
 }
+
+
+// Screenshot's CLI launches its GUI with the whole screen archived in the
+// launch message (several MB). The message must reach the new app, and
+// Launch must return, whatever its size.
+static void
+launch_with_blob(const std::string& dir, size_t bytes, const std::string& log)
+{
+	std::string app = copy_app(dir, ROSTER_LAUNCH_MULTI, "Multi");
+	entry_ref appRef = ref_for(app);
+	std::vector<char> data(bytes, 'x');
+	BMessage message('blob');
+	ASSERT_EQ(message.AddData("blob", B_RAW_TYPE, data.data(), data.size()),
+		B_OK);
+	team_id team = -1;
+	ASSERT_EQ(be_roster->Launch(&appRef, &message, &team), B_OK);
+	ASSERT_GT(team, 0);
+	gTeams.push_back(team);
+	std::string needle = "blob " + std::to_string(bytes);
+	ASSERT_TRUE(wait_for(log, needle.c_str()));
+	EXPECT_TRUE(wait_for(log, "ready "));
+}
+
+
+TEST_F(RosterLaunch, LaunchWithSmallMessageDelivers)
+{
+	launch_with_blob(fDir, 1024, fDir + "/log");
+}
+
+
+TEST_F(RosterLaunch, LaunchWithScreenSizedMessageDelivers)
+{
+	launch_with_blob(fDir, 1920 * 1080 * 4, fDir + "/log");
+}

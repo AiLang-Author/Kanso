@@ -203,7 +203,8 @@ TEST(L6_IpcTransport, RoundTripAndMemfd)
 		B_RELATIVE_TIMEOUT, kTimeout, nullptr, 0);
 	EXPECT_EQ(status, B_OK);
 
-	std::vector<char> blob(50 * 1024);
+	// Over the 256 KB inline port limit: a memfd payload has its own cap.
+	std::vector<char> blob(8 * 1024 * 1024);
 	blob.front() = 'A';
 	blob.back() = 'Z';
 	for (size_t i = 1; i + 1 < blob.size(); i++)

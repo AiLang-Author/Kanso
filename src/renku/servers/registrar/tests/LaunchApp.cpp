@@ -54,6 +54,21 @@ public:
 		}
 	}
 
+	void MessageReceived(BMessage* message) override
+	{
+		if (message->what != 'blob') {
+			BServer::MessageReceived(message);
+			return;
+		}
+		const void* data = NULL;
+		ssize_t size = 0;
+		if (message->FindData("blob", B_RAW_TYPE, &data, &size) != B_OK)
+			size = -1;
+		char line[64];
+		snprintf(line, sizeof(line), "blob %zd", size);
+		log_line(line);
+	}
+
 	void ReadyToRun() override
 	{
 		char line[64];

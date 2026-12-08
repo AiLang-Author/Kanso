@@ -50,6 +50,11 @@ namespace {
 constexpr int32 kMaxPorts = 4096;
 constexpr int32 kMaxQueueLength = 4096;
 constexpr size_t kMaxMessageSize = 256 * 1024;
+// Inline payloads go through the socket buffer and keep the port limit.
+// A memfd payload is how a large BMessage travels (IPC_TRANSPORT.md section 3),
+// Haiku's pass-by-area, which has no 256 KB limit: an archived screen-sized
+// BBitmap is several MB. The receiver maps it, so cap it far higher.
+constexpr size_t kMaxMemfdMessageSize = 256 * 1024 * 1024;
 constexpr uint32 kWireMemfd = 1;
 constexpr uint32 kServiceHelloMagic = 0x506b6e72u;  // 'rnkP'
 constexpr int kMaxClients = 128;
@@ -736,7 +741,7 @@ RecvPacket(int fd, Message* out, bool* hangup)
 		out->fds.erase(out->fds.begin());
 		struct stat st;
 		if (::fstat(memfd, &st) != 0 || st.st_size < 0
-			|| static_cast<size_t>(st.st_size) > kMaxMessageSize) {
+			|| static_cast<size_t>(st.st_size) > kMaxMemfdMessageSize) {
 			::close(memfd);
 			return false;
 		}
@@ -1099,6 +1104,16 @@ SendOn(Conn& conn, int32 code, const void* data, size_t size, uint32 flags,
 		return B_BAD_VALUE;
 	if (!memfd && size > kMaxMessageSize)
 		return B_BAD_VALUE;
+	if (memfd) {
+		// The receiver drops a memfd over the cap without a reply, so refuse
+		// it here, where the sender sees the error.
+		struct stat st;
+		if (::fstat(fds[0], &st) != 0)
+			return B_FROM_POSIX_ERROR(errno);
+		if (st.st_size < 0
+			|| static_cast<size_t>(st.st_size) > kMaxMemfdMessageSize)
+			return B_BAD_VALUE;
+	}
 	if (fdCount > 8)
 		return B_BAD_VALUE;
 
@@ -1196,7 +1211,8 @@ MapMemfd(int fd, std::vector<uint8_t>* out)
 	struct stat st;
 	if (::fstat(fd, &st) != 0)
 		return B_FROM_POSIX_ERROR(errno);
-	if (st.st_size < 0 || static_cast<size_t>(st.st_size) > kMaxMessageSize)
+	if (st.st_size < 0
+		|| static_cast<size_t>(st.st_size) > kMaxMemfdMessageSize)
 		return B_BAD_VALUE;
 	if (st.st_size == 0) {
 		out->clear();
