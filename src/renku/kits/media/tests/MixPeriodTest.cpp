@@ -1,7 +1,10 @@
 #include "MixPeriod.h"
+#include "WavPcm.h"
 
 #include <math.h>
+#include <stdio.h>
 #include <string.h>
+#include <unistd.h>
 #include <vector>
 
 #include <gtest/gtest.h>
@@ -53,6 +56,23 @@ TEST(MediaMix, ToneThroughRingIs440)
 	for (uint32_t i = 0; i < kFrames; i++)
 		EXPECT_EQ(quiet[i], 0);
 
+	char path[64];
+	snprintf(path, sizeof(path), "/tmp/renku-media-440-%d.wav",
+		static_cast<int>(getpid()));
+	renku::media::WavPcm wav;
+	wav.fd = -1;
+	struct CloseWav {
+		renku::media::WavPcm* wav;
+		const char* path;
+		~CloseWav()
+		{
+			if (wav->fd >= 0)
+				renku::media::wav_close(wav);
+			unlink(path);
+		}
+	} closeWav{ &wav, path };
+	ASSERT_EQ(renku::media::wav_create(&wav, path, kRate, 1), B_OK);
+
 	std::vector<int16_t> captured;
 	captured.reserve(kPeriods * kFrames);
 	double phase = 0;
@@ -78,14 +98,29 @@ TEST(MediaMix, ToneThroughRingIs440)
 		int16_t period[kFrames];
 		ASSERT_EQ(renku::media::mix_period(rings, gains, 1, period, kFrames, 1),
 			B_OK);
+		ASSERT_EQ(renku::media::wav_write(&wav, period, kFrames), B_OK);
 		captured.insert(captured.end(), period, period + kFrames);
 		mixed++;
 	}
 
 	renku::media::ring_close(&ring);
+	ASSERT_EQ(renku::media::wav_close(&wav), B_OK);
 	ASSERT_EQ(captured.size(), static_cast<size_t>(kPeriods * kFrames));
-	EXPECT_NEAR(measured_hz(captured.data(), static_cast<uint32_t>(captured.size()),
-		kRate), 440.0, 1.0);
+
+	uint32_t rate = 0;
+	uint32_t channels = 0;
+	uint32_t frames = 0;
+	std::vector<int16_t> fromFile(captured.size());
+	ASSERT_EQ(renku::media::wav_read(path, &rate, &channels, fromFile.data(),
+		static_cast<uint32_t>(fromFile.size()), &frames), B_OK);
+	unlink(path);
+	EXPECT_EQ(rate, kRate);
+	EXPECT_EQ(channels, 1u);
+	EXPECT_EQ(frames, static_cast<uint32_t>(captured.size()));
+	EXPECT_EQ(memcmp(fromFile.data(), captured.data(),
+		captured.size() * sizeof(int16_t)), 0);
+	EXPECT_NEAR(measured_hz(fromFile.data(), frames, rate), 440.0, 1.0);
+	(void)closeWav;
 }
 
 TEST(MediaMix, TwoStreamsCancelAndSaturate)

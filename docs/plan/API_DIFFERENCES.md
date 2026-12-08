@@ -25,6 +25,10 @@ samples are not in that message.
 fraction, 65536 meaning unity, and the sum saturates. A ring with no
 slot this period contributes silence.
 
+`wav_create` / `wav_write` / `wav_close` store that period as 16-bit PCM.
+The header is the 44-byte file QEMU's wav audiodev writes. `wav_read`
+reads that header back.
+
 ## Network (libnetapi)
 
 ### Link-level addresses
