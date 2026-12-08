@@ -1,0 +1,2 @@
+resource app_signature "application/x-vnd.renku-bin-script";
+resource app_flags B_MULTIPLE_LAUNCH;

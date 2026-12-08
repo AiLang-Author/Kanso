@@ -1,5 +1,9 @@
 #include "fs/index_query.h"
 
+#include <errno.h>
+
+#include <dirent.h>
+
 #include <fs_index.h>
 
 namespace renku {
@@ -45,16 +49,73 @@ set_index_query_backend(IndexQueryBackend* backend)
 	gBackend = backend ? backend : &gDefault;
 }
 
+// Haiku libroot stores the status in errno and often returns -1. Callers in
+// mkindex and rmindex print strerror(errno). The return value stays the
+// status_t: L5_FsTest expects B_UNSUPPORTED, not -1.
+static status_t
+return_index_status(status_t status)
+{
+	if (status < 0)
+		errno = status;
+	return status;
+}
+
 extern "C" int
 fs_create_index(dev_t device, const char* name, uint32 type, uint32 flags)
 {
-	return index_query_backend().CreateIndex(device, name, type, flags);
+	return return_index_status(
+		index_query_backend().CreateIndex(device, name, type, flags));
+}
+
+extern "C" int
+fs_remove_index(dev_t device, const char* name)
+{
+	(void)device;
+	(void)name;
+	// No backend hook yet. FS-007 replaces this with the real removal.
+	return return_index_status(B_UNSUPPORTED);
 }
 
 extern "C" int
 fs_stat_index(dev_t device, const char* name, struct index_info* info)
 {
-	return index_query_backend().StatIndex(device, name, info);
+	return return_index_status(
+		index_query_backend().StatIndex(device, name, info));
+}
+
+extern "C" DIR*
+fs_open_index_dir(dev_t device)
+{
+	(void)device;
+	errno = B_UNSUPPORTED;
+	return NULL;
+}
+
+extern "C" int
+fs_close_index_dir(DIR* indexDirectory)
+{
+	if (indexDirectory == NULL) {
+		errno = B_BAD_VALUE;
+		return B_BAD_VALUE;
+	}
+	return closedir(indexDirectory);
+}
+
+extern "C" struct dirent*
+fs_read_index_dir(DIR* indexDirectory)
+{
+	if (indexDirectory == NULL) {
+		errno = B_BAD_VALUE;
+		return NULL;
+	}
+	return readdir(indexDirectory);
+}
+
+extern "C" void
+fs_rewind_index_dir(DIR* indexDirectory)
+{
+	if (indexDirectory != NULL)
+		rewinddir(indexDirectory);
 }
 
 extern "C" int

@@ -777,3 +777,11 @@ get_cpu_topology_info(cpu_topology_node_info* topologyInfos, uint32* topologyInf
 	*topologyInfoCount = index;
 	return B_OK;
 }
+
+extern "C" int32
+is_computer_on(void)
+{
+	// Haiku's _user_is_computer_on always returns 1. sysinfo uses it as a
+	// joke gate ("The computer is not on"). There is nothing to read.
+	return 1;
+}

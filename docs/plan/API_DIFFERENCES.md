@@ -370,3 +370,68 @@ ScreenSaver and screen_blanker are not ported. app_server can answer
 query, not a hook that launches a saver. `LinuxFBHWInterface::SetDPMSMode`
 returns `B_NOT_SUPPORTED` and does not call `FBIOBLANK`. input_server
 has no screen_saver filter. Owner: GFX.
+## Command-line tools (BIN)
+
+Index and query calls in `librenku/fs/index_query.cpp` return
+`B_UNSUPPORTED` and set `errno` to that status. `L5_FsTest` still
+expects the status itself, not `-1`. `BVolume::KnowsQuery` is false
+because the volume flags leave `B_FS_HAS_QUERY` off, so `query` prints
+`not query-enabled` and does not list files. `mkindex` prints
+`strerror` of that error and still returns 0, which is the upstream
+exit. `lsindex` and `rmindex` return non-zero. `reindex` rewrites the
+named attribute; creating the index fails and that failure is ignored
+by the tool, same as upstream when the status is not `-1`. A real
+index is FS-007.
+
+`findpaths -r`, and `findpaths -d` on a path, return `B_NOT_SUPPORTED`.
+The package kit (`BPackageResolvableExpression`,
+`BFatalErrorException`) is not ported. `find_path_for_path_etc` already
+returns `B_NOT_SUPPORTED` when a dependency is set.
+
+`urlwrapper` nfs URLs used `fs_mount_volume`. That call is not ported.
+The tool prints `B_NOT_SUPPORTED` and does not create a directory.
+
+`isvolume -readonly-partion` (the upstream spelling) used
+`BDiskDeviceRoster`. The disk device kit is not in this tree. The
+option prints `B_NOT_SUPPORTED`. The filesystem flag checks use
+`fs_stat_dev`.
+
+`shutdown -q` used `_kern_shutdown`. Renku has no such syscall. `-q`
+prints `B_NOT_SUPPORTED` and returns 2. A shutdown without `-q` is
+`BRoster::Private::ShutDown`, the same call Deskbar's menu uses.
+
+`is_computer_on` returns 1. Haiku's `_user_is_computer_on` does the
+same. `sysinfo` uses it as a gate and otherwise prints `get_system_info`.
+
+`hey` constructs `BServer` with `initGUI` false. It only sends
+scripting messages. `BApplication`'s constructor exits when app_server
+is absent, which a command-line tool must not do. The server still
+registers with the registrar.
+
+Attribute tools open the file with `_kern_open`. `fs_read_attr` looks
+the descriptor up in Renku's table, and a glibc `open` fd is not in
+that table. There is no `fs_fopen_attr`: an attribute is an xattr, not
+a file descriptor. `mvattr` copies with `fs_read_attr` and
+`fs_write_attr`. `fs_write_attr` at offset 0 does not shorten a longer
+attribute, so a forced replace removes the destination attribute first
+when the name changes. `rmattr -p` matches with `fnmatch` and
+`fs_read_attr_dir`. The `DIR*` from `fs_open_attr_dir` is not a glibc
+`DIR`; `flat/dirent.h` uses Haiku's `d_name` offset, which breaks
+`glob` `GLOB_ALTDIRFUNC`.
+
+`argv_save` is the same pointer as `__libc_argv`, captured from the
+`.init_array` argument. `spybmessage` prints it before calling an
+add-on's `main`. `trash` walks volumes with `next_dev(int32*)`. Renku's
+`dev_t` is the Linux device number, so the cookie is not the device.
+
+`open` of a document whose preferred application is a signature uses
+`BRoster::_TranslateType` (`Roster.cpp` around the `GetAppHint` check).
+That resolves the signature from the MIME database app hint.
+`create_app_meta_mime` installs the hint only when the executable has a
+`BEOS:APP_SIG` attribute (`AppMetaMimeCreator.cpp` reads that
+attribute, not the resource). With no hint, the roster queries. No
+volume has `B_FS_HAS_QUERY`, so the query returns
+`B_LAUNCH_FAILED_APP_NOT_FOUND`. A running app reached as
+`open <signature> <file>` is `GetAppList` plus `B_REFS_RECEIVED` and
+does not need a query. Loading an application replicant through
+`desklink` waits on APP-033.
