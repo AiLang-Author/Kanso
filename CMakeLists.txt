@@ -105,7 +105,8 @@ if(RENKU_BUILD_KITS)
         diskprobe diskusage expander fontdemo gradients icon-o-matic launchbox
         magnify mandelbrot networkstatus overlayimage pairs people powerstatus
         processcontroller pulse resedit screenshot serialconnect showimage
-        stylededit sudoku switcher text_search workspaces)
+        stylededit sudoku switcher text_search workspaces
+        poorman)
     foreach(app IN LISTS RENKU_TIER1_APPS)
         add_subdirectory(src/renku/apps/${app})
     endforeach()
@@ -144,6 +145,9 @@ if(RENKU_BUILD_TESTS)
     add_subdirectory(src/renku/libs/tests)
     if(TARGET renku_terminal)
         add_subdirectory(src/renku/apps/Terminal/tests)
+    endif()
+    if(TARGET GTest::gtest_main AND TARGET renku_port_PoorMan)
+        add_subdirectory(src/renku/apps/poorman/tests)
     endif()
     if(TARGET renku_tracker)
         add_subdirectory(src/renku/kits/tracker/tests)
