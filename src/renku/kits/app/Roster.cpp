@@ -1437,14 +1437,6 @@ BRoster::_AddApplication(const char* signature, const entry_ref* ref,
 	if (error == B_OK && ref != NULL)
 		error = request.AddRef("ref", ref);
 
-	// The registrar can resolve an entry_ref only after it has opened that
-	// directory. Send the path this process already resolved.
-	if (error == B_OK && ref != NULL) {
-		BPath path;
-		if (path.SetTo(ref) == B_OK)
-			error = request.AddString("path", path.Path());
-	}
-
 	if (error == B_OK)
 		error = request.AddInt32("flags", (int32)flags);
 
@@ -1671,11 +1663,6 @@ BRoster::_IsAppRegistered(const entry_ref* ref, team_id team,
 	BMessage request(B_REG_IS_APP_REGISTERED);
 	if (ref)
 		error = request.AddRef("ref", ref);
-	if (error == B_OK && ref != NULL) {
-		BPath path;
-		if (path.SetTo(ref) == B_OK)
-			error = request.AddString("path", path.Path());
-	}
 	if (error == B_OK && team >= 0)
 		error = request.AddInt32("team", team);
 	if (error == B_OK && token > 0)

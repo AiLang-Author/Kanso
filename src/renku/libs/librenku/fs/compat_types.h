@@ -9,6 +9,8 @@
 #include <stdint.h>
 #include <sys/types.h>
 
+#include <string>
+
 namespace renku {
 namespace fs {
 
@@ -51,6 +53,19 @@ ino_from_wire(int64_t wire)
 {
 	return static_cast<ino_t>(wire);
 }
+
+// entry_ref directory path. Haiku's kernel turns any (device, inode) into
+// a path. Linux can't without CAP_DAC_READ_SEARCH, so a process resolves
+// only directories it has seen (path_cache.h). A ref sent to another process
+// therefore carries the sender's path for its directory: after the name's
+// NUL, the path and a NUL. A reader that stops at the name ignores the tail.
+//
+// ref_directory_path: the verified path this process has for (dev, dir),
+// or false if it has none.
+// learn_ref_directory: remember a received path, but only if lstat shows
+// exactly that device and inode. A stale or bogus path is dropped.
+bool ref_directory_path(dev_t dev, ino_t dir, std::string& path);
+void learn_ref_directory(dev_t dev, ino_t dir, const char* path);
 
 }  // namespace fs
 }  // namespace renku

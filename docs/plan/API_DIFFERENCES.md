@@ -215,9 +215,9 @@ Messages for an app that has no port yet are given to the registrar
 An app that exits before then is removed by the registrar's pidfd watch,
 and a later launch of that signature is not `B_ALREADY_RUNNING`.
 
-`AddApplication` and `IsAppRegistered` carry the path the caller already
-resolved. The registrar opens that path's parent directory and then
-checks the `entry_ref`. An `entry_ref` whose directory this process has
-never opened still fails in `resolve_node` (`path_cache.cpp`) with
-`B_ENTRY_NOT_FOUND`. A path that does not exist does not make the check
-succeed.
+A flattened `entry_ref` (`BMessage::AddRef`, `BPath::Flatten`) carries the
+sender's path for the ref's directory after the name. Linux can't turn an
+inode into a path, so a process otherwise resolves only directories it has
+opened (`path_cache.cpp`). The receiver keeps the path only when `lstat`
+shows the ref's device and directory inode. A ref with no path, or with a
+stale one, resolves only if the receiver has seen that directory itself.

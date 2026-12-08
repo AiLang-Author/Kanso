@@ -65,8 +65,23 @@ entry_ref_flatten(char *buffer, size_t *size, const entry_ref *ref)
 
 		memcpy(buffer + renku::fs::kWireRefSize, ref->name, nameLength);
 	}
+	*size -= nameLength;
 
-	*size = renku::fs::kWireRefSize + nameLength;
+	// The directory's path, for a receiver that never opened it
+	// (fs/compat_types.h). Only after a name, and only if it fits: the ref
+	// stays valid without it.
+	size_t pathLength = 0;
+	std::string directory;
+	if (nameLength > 0
+		&& renku::fs::ref_directory_path(ref->device, ref->directory,
+			directory)
+		&& directory.size() + 1 <= *size) {
+		pathLength = directory.size() + 1;
+		memcpy(buffer + renku::fs::kWireRefSize + nameLength,
+			directory.c_str(), pathLength);
+	}
+
+	*size = renku::fs::kWireRefSize + nameLength + pathLength;
 
 	return B_OK;
 }
@@ -88,10 +103,25 @@ entry_ref_unflatten(entry_ref *ref, const char *buffer, size_t size)
 	ref->directory = renku::fs::ino_from_wire(dirWire);
 
 	if (ref->device != (dev_t)-1 && size > renku::fs::kWireRefSize) {
-		ref->set_name(buffer + renku::fs::kWireRefSize);
+		const char* name = buffer + renku::fs::kWireRefSize;
+		size_t rest = size - renku::fs::kWireRefSize;
+		size_t nameLength = strnlen(name, rest);
+		if (nameLength == rest) {
+			// No NUL inside the field.
+			*ref = entry_ref();
+			return B_BAD_VALUE;
+		}
+		ref->set_name(name);
 		if (ref->name == NULL) {
 			*ref = entry_ref();
 			return B_NO_MEMORY;
+		}
+		// Optional directory path after the name (fs/compat_types.h).
+		const char* directory = name + nameLength + 1;
+		rest -= nameLength + 1;
+		if (rest > 0 && strnlen(directory, rest) < rest) {
+			renku::fs::learn_ref_directory(ref->device, ref->directory,
+				directory);
 		}
 	} else
 		ref->set_name(NULL);

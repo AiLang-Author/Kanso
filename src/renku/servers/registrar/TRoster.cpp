@@ -157,26 +157,6 @@ TRoster::~TRoster()
 }
 
 
-static void
-open_parent_directory(const char* path)
-{
-	// entry_ref resolution only works for a directory this process has
-	// opened. The caller already resolved the path, so open that parent.
-	if (path == NULL || path[0] == '\0')
-		return;
-
-	BPath file;
-	if (file.SetTo(path) != B_OK)
-		return;
-	BPath parent;
-	if (file.GetParent(&parent) != B_OK)
-		return;
-
-	BDirectory directory;
-	directory.SetTo(parent.Path());
-}
-
-
 /*!	\brief Handles an AddApplication() request.
 	\param request The request message
 */
@@ -222,9 +202,6 @@ TRoster::HandleAddApplication(BMessage* request)
 	uint32 token = 0;
 
 	uint32 launchFlags = flags & B_LAUNCH_MASK;
-	const char* path = NULL;
-	for (int32 i = 0; request->FindString("path", i, &path) == B_OK; i++)
-		open_parent_directory(path);
 	BEntry entry(&ref);
 	if (!entry.Exists())
 		SET_ERROR(error, B_ENTRY_NOT_FOUND);
@@ -423,11 +400,7 @@ TRoster::HandleIsAppRegistered(BMessage* request)
 		ref.name);
 
 	// check the parameters
-	// entry_ref. Open any path the caller could already resolve so this
-	// process can turn the ref into a directory it has seen.
-	const char* path = NULL;
-	for (int32 i = 0; request->FindString("path", i, &path) == B_OK; i++)
-		open_parent_directory(path);
+	// entry_ref (its directory path arrives with it, MessageUtils.cpp)
 	if (error == B_OK && !BEntry(&ref).Exists())
 		SET_ERROR(error, B_ENTRY_NOT_FOUND);
 	// team/token

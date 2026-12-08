@@ -1,5 +1,7 @@
 #include "fs/path_cache.h"
 
+#include "fs/compat_types.h"
+
 #include "fs/posix_status.h"
 
 #include <errno.h>
@@ -286,6 +288,26 @@ resolve_node(dev_t dev, ino_t ino, std::string& path)
 	remember_node(dev, ino, found);
 	path = found;
 	return B_OK;
+}
+
+bool
+ref_directory_path(dev_t dev, ino_t dir, std::string& path)
+{
+	return resolve_node(dev, dir, path) == B_OK;
+}
+
+void
+learn_ref_directory(dev_t dev, ino_t dir, const char* path)
+{
+	if (path == nullptr || path[0] != '/')
+		return;
+	std::string normal = normalize_path(path);
+	struct stat st;
+	if (lstat(normal.c_str(), &st) != 0 || !S_ISDIR(st.st_mode)
+		|| st.st_dev != dev || st.st_ino != dir) {
+		return;
+	}
+	remember_node(dev, dir, normal);
 }
 
 status_t

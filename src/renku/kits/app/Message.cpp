@@ -7,6 +7,8 @@
  */
 
 
+#include <limits.h>
+
 #include <Message.h>
 #include <MessageAdapter.h>
 #include <MessagePrivate.h>
@@ -2873,7 +2875,8 @@ BMessage::AddMessenger(const char* name, BMessenger messenger)
 status_t
 BMessage::AddRef(const char* name, const entry_ref* ref)
 {
-	size_t size = sizeof(entry_ref) + B_PATH_NAME_LENGTH;
+	// Name, then the directory path (MessageUtils.cpp entry_ref_flatten).
+	size_t size = sizeof(entry_ref) + B_FILE_NAME_LENGTH + PATH_MAX;
 	char buffer[size];
 
 	status_t error = BPrivate::entry_ref_flatten(buffer, &size, ref);
@@ -3341,7 +3344,8 @@ BMessage::ReplaceRef(const char* name, const entry_ref* ref)
 status_t
 BMessage::ReplaceRef(const char* name, int32 index, const entry_ref* ref)
 {
-	size_t size = sizeof(entry_ref) + B_PATH_NAME_LENGTH;
+	// Name, then the directory path (MessageUtils.cpp entry_ref_flatten).
+	size_t size = sizeof(entry_ref) + B_FILE_NAME_LENGTH + PATH_MAX;
 	char buffer[size];
 
 	status_t error = BPrivate::entry_ref_flatten(buffer, &size, ref);

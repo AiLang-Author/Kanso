@@ -8,6 +8,8 @@
 // - kPathCacheLimit entries, least-recently used eviction.
 // - No whole-filesystem search. An inode this process has never seen, and
 //   whose parent directory is not cached, resolves as B_ENTRY_NOT_FOUND.
+//   A flattened entry_ref brings its directory path along
+//   (compat_types.h: ref_directory_path / learn_ref_directory).
 // - A rename done outside _kern_rename is recovered only when the old parent
 //   directory still exists and still contains the inode.
 #ifndef RENKU_FS_PATH_CACHE_H

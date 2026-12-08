@@ -11,11 +11,13 @@
 
 #include <Path.h>
 
+#include <limits.h>
 #include <new>
 #include <string.h>
 
 #include <Directory.h>
 #include <Entry.h>
+#include <MessageUtils.h>
 #include <StorageDefs.h>
 #include <String.h>
 
@@ -399,16 +401,36 @@ BPath::TypeCode() const
 
 // Gets the size of the flattened entry_ref struct that represents
 // the path in bytes.
+// Same wire form as BMessage::AddRef (BPrivate::entry_ref_flatten): the
+// header, the name, then the directory path for a receiving process.
+static status_t
+flatten_path_ref(const char* path, char* buffer, size_t* size)
+{
+	entry_ref ref;
+	if (path != NULL) {
+		BEntry entry;
+		status_t status = entry.SetTo(path);
+		if (status == B_OK)
+			status = entry.GetRef(&ref);
+		if (status != B_OK)
+			return status;
+	}
+	return BPrivate::entry_ref_flatten(buffer, size, &ref);
+}
+
+
+static const size_t kMaxFlattenedRef
+	= flattened_entry_ref_size + B_FILE_NAME_LENGTH + PATH_MAX;
+
+
 ssize_t
 BPath::FlattenedSize() const
 {
-	ssize_t size = flattened_entry_ref_size;
-	BEntry entry;
-	entry_ref ref;
-	if (InitCheck() == B_OK
-		&& entry.SetTo(Path()) == B_OK
-		&& entry.GetRef(&ref) == B_OK) {
-		size += strlen(ref.name) + 1;
+	char buffer[kMaxFlattenedRef];
+	size_t size = sizeof(buffer);
+	if (InitCheck() != B_OK
+		|| flatten_path_ref(Path(), buffer, &size) != B_OK) {
+		return flattened_entry_ref_size;
 	}
 	return size;
 }
@@ -421,37 +443,14 @@ BPath::Flatten(void* buffer, ssize_t size) const
 	if (buffer == NULL)
 		return B_BAD_VALUE;
 
-	// ToDo: Reimplement for performance reasons: Don't call FlattenedSize().
-	ssize_t flattenedSize = FlattenedSize();
-	if (flattenedSize < 0)
-		return flattenedSize;
-	if (size < flattenedSize)
+	char flat[kMaxFlattenedRef];
+	size_t flatSize = sizeof(flat);
+	status_t status = flatten_path_ref(Path(), flat, &flatSize);
+	if (status != B_OK)
+		return status;
+	if (size < (ssize_t)flatSize)
 		return B_BAD_VALUE;
-
-	// convert the path to an entry_ref
-	BEntry entry;
-	entry_ref ref;
-
-	if (Path() != NULL) {
-		status_t status = entry.SetTo(Path());
-		if (status == B_OK)
-			status = entry.GetRef(&ref);
-		if (status != B_OK)
-			return status;
-	}
-
-	// store the entry_ref in the buffer
-	int32 devWire = 0;
-	if (!renku::fs::dev_to_wire(ref.device, &devWire))
-		return B_BAD_VALUE;
-	int64 dirWire = 0;
-	renku::fs::ino_to_wire(ref.directory, &dirWire);
-	char* raw = static_cast<char*>(buffer);
-	memcpy(raw, &devWire, renku::fs::kWireDevSize);
-	memcpy(raw + renku::fs::kWireDevSize, &dirWire, renku::fs::kWireInoSize);
-	if (ref.name)
-		strcpy(raw + flattened_entry_ref_size, ref.name);
-
+	memcpy(buffer, flat, flatSize);
 	return B_OK;
 }
 
@@ -480,17 +479,12 @@ BPath::Unflatten(type_code code, const void* buffer, ssize_t size)
 		if (size == (ssize_t)flattened_entry_ref_size) {
 			// already Unset();
 		} else {
-			// reconstruct the entry_ref from the buffer
-			const char* raw = static_cast<const char*>(buffer);
-			int32 devWire = 0;
-			int64 dirWire = 0;
-			memcpy(&devWire, raw, renku::fs::kWireDevSize);
-			memcpy(&dirWire, raw + renku::fs::kWireDevSize, renku::fs::kWireInoSize);
-			BString name(raw + flattened_entry_ref_size,
-				size - flattened_entry_ref_size);
-			entry_ref ref(renku::fs::dev_from_wire(devWire),
-				renku::fs::ino_from_wire(dirWire), name.String());
-			error = SetTo(&ref);
+			// reconstruct the entry_ref (and learn its directory path)
+			entry_ref ref;
+			error = BPrivate::entry_ref_unflatten(&ref,
+				static_cast<const char*>(buffer), size);
+			if (error == B_OK)
+				error = SetTo(&ref);
 		}
 	}
 	if (error != B_OK)
