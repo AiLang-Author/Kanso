@@ -25,6 +25,7 @@ public:
 private:
 			void		_ShowHelp();
 			void		_New(bigtime_t delay);
+			status_t	_SpawnGui(const BMessage& message);
 			status_t	_GetActiveWindowFrame();
 			int32		_ImageType(const char* name) const;
 

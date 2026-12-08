@@ -16,11 +16,18 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <strings.h>
+#include <spawn.h>
+#include <unistd.h>
+
+extern char** environ;
 
 #include <AppDefs.h>
 #include <Bitmap.h>
 #include <Catalog.h>
+#include <File.h>
+#include <FindDirectory.h>
 #include <Locale.h>
+#include <Path.h>
 #include <Roster.h>
 #include <Screen.h>
 #include <TranslatorFormats.h>
@@ -159,10 +166,65 @@ Screenshot::ReadyToRun()
 
 		message.AddBool("selectArea", fSelectArea);
 
-		be_roster->Launch("application/x-vnd.haiku-screenshot",	&message);
+		// Roster Launch queues B_REG_QUEUE_LAUNCH_MESSAGES while the new
+		// team's port is still -1, and that reply never arrives. The GUI
+		// is pre-registered, so it also never posts its own B_READY_TO_RUN.
+		_SpawnGui(message);
 	}
 
 	be_app->PostMessage(B_QUIT_REQUESTED);
+}
+
+
+status_t
+Screenshot::_SpawnGui(const BMessage& message)
+{
+	char name[B_PATH_NAME_LENGTH];
+	BPath dir;
+	const char* temp = "/tmp";
+	if (find_directory(B_SYSTEM_TEMP_DIRECTORY, &dir) == B_OK
+		&& dir.Path() != NULL)
+		temp = dir.Path();
+	snprintf(name, sizeof(name), "%s/renku-screenshot-XXXXXX", temp);
+
+	int fd = mkstemp(name);
+	if (fd < 0)
+		return B_FROM_POSIX_ERROR(errno);
+	close(fd);
+
+	BFile file(name, B_WRITE_ONLY | B_ERASE_FILE);
+	status_t status = file.InitCheck();
+	if (status == B_OK)
+		status = message.Flatten(&file);
+	file.Unset();
+	if (status != B_OK) {
+		unlink(name);
+		return status;
+	}
+
+	entry_ref appRef;
+	status = be_roster->FindApp("application/x-vnd.haiku-screenshot", &appRef);
+	BPath appPath;
+	if (status == B_OK)
+		status = appPath.SetTo(&appRef);
+	if (status != B_OK) {
+		unlink(name);
+		return status;
+	}
+
+	char* argv[] = {
+		const_cast<char*>(appPath.Path()),
+		const_cast<char*>("--renku-capture"),
+		name,
+		NULL
+	};
+	pid_t child = 0;
+	int rc = posix_spawn(&child, appPath.Path(), NULL, NULL, argv, environ);
+	if (rc != 0) {
+		unlink(name);
+		return B_FROM_POSIX_ERROR(rc);
+	}
+	return B_OK;
 }
 
 
