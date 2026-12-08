@@ -34,6 +34,14 @@ reads that header back.
 device rate and period are the ones `alsa_open` stored. `media_tone`
 publishes a 440 Hz tone into the ring, mixes one period, and writes it.
 
+`clock_create` / `clock_publish` / `clock_read` publish those consumed
+frames as performance time, in microseconds at the device rate, on one
+`TimeSourceTransmit` page. Real time is `CLOCK_MONOTONIC`. A position or
+a real time that did not move returns `B_BAD_VALUE` and leaves the page
+unchanged. `BTimeSource::GetTime` and `PublishTime` use that same page.
+The device thread asks for `SCHED_FIFO` and stays on `SCHED_OTHER` when
+the kernel refuses it.
+
 ## Network (libnetapi)
 
 ### Link-level addresses

@@ -19,6 +19,7 @@
 #include "DataExchange.h"
 #include "ServerInterface.h"
 #include "TimeSourceObject.h"
+#include "TimeSourceTransmit.h"
 #include "TMap.h"
 
 #define DEBUG_TIMESOURCE 0
@@ -32,22 +33,6 @@
 namespace BPrivate { namespace media {
 
 #define _atomic_read(p) 	atomic_or((p), 0)
-
-// must be multiple of page size
-#define TS_AREA_SIZE		B_PAGE_SIZE
-// must be power of two
-#define TS_INDEX_COUNT		128
-
-// sizeof(TimeSourceTransmit) must be <= TS_AREA_SIZE
-struct TimeSourceTransmit
-{
-	int32 readindex;
-	int32 writeindex;
-	int32 isrunning;
-	bigtime_t realtime[TS_INDEX_COUNT];
-	bigtime_t perftime[TS_INDEX_COUNT];
-	float drift[TS_INDEX_COUNT];
-};
 
 #define MAX_SLAVE_NODES 300
 
@@ -247,11 +232,7 @@ BTimeSource::GetTime(bigtime_t* performance_time,
 	if (fBuf == NULL)
 		debugger("BTimeSource::GetTime: fBuf == NULL");
 
-	int32 index = _atomic_read(&fBuf->readindex);
-	index &= (TS_INDEX_COUNT - 1);
-	*real_time = fBuf->realtime[index];
-	*performance_time = fBuf->perftime[index];
-	*drift = fBuf->drift[index];
+	BPrivate::media::transmit_read(fBuf, performance_time, real_time, drift);
 
 	TRACE_TIMESOURCE("BTimeSource::GetTime     timesource %" B_PRId32
 		", perf %16" B_PRId64 ", real %16" B_PRId64 ", drift %2.2f\n", ID(),
@@ -381,12 +362,7 @@ BTimeSource::PublishTime(bigtime_t performance_time,
 	if (drift <= 0.0f)
 		debugger("BTimeSource::PublishTime: drift must be > 0");
 
-	int32 index = atomic_add(&fBuf->writeindex, 1);
-	index &= (TS_INDEX_COUNT - 1);
-	fBuf->realtime[index] = real_time;
-	fBuf->perftime[index] = performance_time;
-	fBuf->drift[index] = drift;
-	atomic_add(&fBuf->readindex, 1);
+	BPrivate::media::transmit_publish(fBuf, performance_time, real_time, drift);
 }
 
 

@@ -20,6 +20,7 @@ if(RENKU_ASOUND)
 		ConnectionRing.cpp
 		MixPeriod.cpp
 		WavPcm.cpp
+		DeviceClock.cpp
 	)
 	target_include_directories(media_tone PRIVATE
 		${CMAKE_CURRENT_SOURCE_DIR}

@@ -1,11 +1,18 @@
 // Publish a 440 Hz tone into the connection ring, mix one period, and
-// write it to the ALSA device. --check reads a captured wav and prints
-// the frequency of channel 0. It does not open a device.
+// write it to the ALSA device. Each period publishes the frames the
+// device has consumed onto the master clock. --check reads a captured
+// wav and prints the frequency of channel 0. It does not open a device.
+#ifndef _GNU_SOURCE
+#define _GNU_SOURCE
+#endif
+
 #include "AlsaPeriod.h"
+#include "DeviceClock.h"
 #include "MixPeriod.h"
 #include "WavPcm.h"
 
 #include <math.h>
+#include <sched.h>
 #include <stdio.h>
 #include <string.h>
 #include <vector>
@@ -105,99 +112,157 @@ check_wav(const char* path)
 	return 0;
 }
 
+struct Play {
+	renku::media::AlsaPeriod device;
+	renku::media::ConnectionRing ring;
+	renku::media::DeviceClock clock;
+	bool ringOpen;
+};
+
+void
+play_init(Play* play)
+{
+	memset(play, 0, sizeof(*play));
+	play->clock.memfd = -1;
+	play->ring.memfd = -1;
+	play->ring.eventfd = -1;
+	play->ring.pidfd = -1;
+}
+
+void
+play_stop(Play* play)
+{
+	renku::media::clock_close(&play->clock);
+	if (play->ringOpen)
+		renku::media::ring_close(&play->ring);
+	renku::media::alsa_close(&play->device);
+}
+
+int
+play_fail(Play* play, const char* what, status_t error)
+{
+	fprintf(stderr, "%s failed: %d\n", what, static_cast<int>(error));
+	play_stop(play);
+	return 1;
+}
+
+// The device thread asks. EPERM leaves it on SCHED_OTHER. No rlimit change.
+void
+ask_device_realtime()
+{
+	sched_param param;
+	memset(&param, 0, sizeof(param));
+	param.sched_priority = sched_get_priority_min(SCHED_FIFO);
+	sched_setscheduler(0, SCHED_FIFO, &param);
+}
+
+status_t
+publish_position(Play* play, uint32_t* consumed)
+{
+	status_t error = renku::media::alsa_position(&play->device, consumed);
+	if (error != B_OK)
+		return error;
+	error = renku::media::clock_publish(&play->clock, *consumed,
+		play->device.rate);
+	if (error == B_BAD_VALUE)
+		return B_OK;
+	return error;
+}
+
 int
 play()
 {
-	renku::media::AlsaPeriod device;
-	memset(&device, 0, sizeof(device));
-	status_t error = renku::media::alsa_open(&device, "default", kRate, 2,
+	Play play;
+	play_init(&play);
+	status_t error = renku::media::alsa_open(&play.device, "default", kRate, 2,
 		kAskFrames);
 	if (error != B_OK)
-		error = renku::media::alsa_open(&device, "default", kRate, 1,
+		error = renku::media::alsa_open(&play.device, "default", kRate, 1,
 			kAskFrames);
-	if (error != B_OK) {
-		fprintf(stderr, "alsa_open failed: %d\n", static_cast<int>(error));
-		return 1;
-	}
-	printf("device rate %u channels %u period %u\n", device.rate,
-		device.channels, device.frames);
+	if (error != B_OK)
+		return play_fail(&play, "alsa_open", error);
+	printf("device rate %u channels %u period %u\n", play.device.rate,
+		play.device.channels, play.device.frames);
 
-	uint32_t stride = device.frames * device.channels * sizeof(int16_t);
+	uint32_t stride = play.device.frames * play.device.channels
+		* sizeof(int16_t);
 	uint32_t slots = ring_slots(stride);
 	if (slots < 2) {
-		fprintf(stderr, "period %u does not fit a ring slot\n", device.frames);
-		renku::media::alsa_close(&device);
+		fprintf(stderr, "period %u does not fit a ring slot\n",
+			play.device.frames);
+		play_stop(&play);
 		return 1;
 	}
 
-	renku::media::ConnectionRing ring;
-	error = renku::media::ring_create(slots, stride, &ring);
-	if (error != B_OK) {
-		fprintf(stderr, "ring_create failed: %d\n", static_cast<int>(error));
-		renku::media::alsa_close(&device);
-		return 1;
-	}
+	error = renku::media::ring_create(slots, stride, &play.ring);
+	if (error != B_OK)
+		return play_fail(&play, "ring_create", error);
+	play.ringOpen = true;
 
-	const uint32_t periods = device.rate * 2 / device.frames;
-	std::vector<int16_t> slot(static_cast<size_t>(device.frames)
-		* device.channels);
+	error = renku::media::clock_create(&play.clock);
+	if (error != B_OK)
+		return play_fail(&play, "clock_create", error);
+
+	const uint32_t periods = play.device.rate * 2 / play.device.frames;
+	std::vector<int16_t> slot(static_cast<size_t>(play.device.frames)
+		* play.device.channels);
 	std::vector<int16_t> period(slot.size());
-	renku::media::ConnectionRing* rings[] = { &ring };
+	renku::media::ConnectionRing* rings[] = { &play.ring };
 	uint32_t gains[] = { kGain };
 	double phase = 0;
-	const double step = 2.0 * 3.14159265358979323846 * 440.0 / device.rate;
+	const double step = 2.0 * 3.14159265358979323846 * 440.0
+		/ play.device.rate;
 	bool pending = false;
 	uint32_t produced = 0;
 	uint32_t mixed = 0;
+	uint32_t consumed = 0;
+	ask_device_realtime();
 	while (mixed < periods) {
 		if (!pending && produced < periods) {
-			fill_tone(slot.data(), device.frames, device.channels, &phase,
-				step);
+			fill_tone(slot.data(), play.device.frames, play.device.channels,
+				&phase, step);
 			pending = true;
 		}
 		if (pending) {
-			error = renku::media::ring_publish(&ring, slot.data(),
+			error = renku::media::ring_publish(&play.ring, slot.data(),
 				slot.size() * sizeof(int16_t));
 			if (error == B_OK) {
 				pending = false;
 				produced++;
 				continue;
 			}
-			if (error != B_WOULD_BLOCK) {
-				fprintf(stderr, "ring_publish failed: %d\n",
-					static_cast<int>(error));
-				renku::media::ring_close(&ring);
-				renku::media::alsa_close(&device);
-				return 1;
-			}
+			if (error != B_WOULD_BLOCK)
+				return play_fail(&play, "ring_publish", error);
 		}
 		error = renku::media::mix_period(rings, gains, 1, period.data(),
-			device.frames, device.channels);
-		if (error != B_OK) {
-			fprintf(stderr, "mix_period failed: %d\n", static_cast<int>(error));
-			renku::media::ring_close(&ring);
-			renku::media::alsa_close(&device);
-			return 1;
-		}
-		error = renku::media::alsa_write(&device, period.data(), device.frames);
-		if (error != B_OK) {
-			fprintf(stderr, "alsa_write failed: %d\n", static_cast<int>(error));
-			renku::media::ring_close(&ring);
-			renku::media::alsa_close(&device);
-			return 1;
-		}
+			play.device.frames, play.device.channels);
+		if (error != B_OK)
+			return play_fail(&play, "mix_period", error);
+		error = renku::media::alsa_write(&play.device, period.data(),
+			play.device.frames);
+		if (error != B_OK)
+			return play_fail(&play, "alsa_write", error);
+		error = publish_position(&play, &consumed);
+		if (error != B_OK)
+			return play_fail(&play, "clock_publish", error);
 		mixed++;
 	}
 
-	uint32_t consumed = 0;
-	error = renku::media::alsa_position(&device, &consumed);
-	renku::media::ring_close(&ring);
-	renku::media::alsa_close(&device);
+	error = publish_position(&play, &consumed);
+	if (error != B_OK)
+		return play_fail(&play, "clock_publish", error);
+	bigtime_t performance = 0;
+	bigtime_t real = 0;
+	float drift = 0;
+	error = renku::media::clock_read(&play.clock, &performance, &real, &drift);
+	uint32_t written = play.device.written;
+	play_stop(&play);
 	if (error != B_OK) {
-		fprintf(stderr, "alsa_position failed: %d\n", static_cast<int>(error));
+		fprintf(stderr, "clock_read failed: %d\n", static_cast<int>(error));
 		return 1;
 	}
-	printf("wrote %u position %u\n", device.written, consumed);
+	printf("wrote %u position %u performance %lld\n", written, consumed,
+		static_cast<long long>(performance));
 	return 0;
 }
 

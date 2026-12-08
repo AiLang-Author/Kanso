@@ -1,9 +1,11 @@
 add_executable(media_ring_tests
 	ConnectionRingTest.cpp
 	MixPeriodTest.cpp
+	DeviceClockTest.cpp
 	../ConnectionRing.cpp
 	../MixPeriod.cpp
 	../WavPcm.cpp
+	../DeviceClock.cpp
 )
 target_include_directories(media_ring_tests PRIVATE
 	${CMAKE_CURRENT_SOURCE_DIR}/..
