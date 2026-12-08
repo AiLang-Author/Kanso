@@ -1,8 +1,8 @@
 # MEDIA-001: media core design
 
 Phase 1 only. No `media_server`, no add-on, no kernel sound in this change.
-G27 stays on hold (`223646f`, "G27 on hold") until the decisions at the end
-are picked. Playback in that lane waits on this one.
+The seven decisions are picked in "Decisions taken" at the end. G27 can
+start from that section. Playback in that lane waits on this one.
 
 The recommendation, argued below and repeated at the end: carry `(team, port)`
 on every media control port; move buffer bytes on a memfd ring with an eventfd
@@ -811,16 +811,14 @@ they never take FIFO.
 
 ## 6. Process model
 
-Keep both servers. Haiku split them so an add-on crash does not kill the
-roster (`NodeManager::CleanupDormantFlavorInfos` is the recovery). Merging
-saves one process and loses that boundary. Not worth it.
+`media_addon_server` is merged into `media_server`. The cost of that
+split, and why the presenter stays separate, is in "Decisions taken".
 
-Three roles, not two:
+Two roles, plus workers:
 
 | Process | Owns | Dies, and |
 |---|---|---|
-| `media_server` | Roster, node ids, buffer-id table, notifications, the memfd for the time-source page's directory. No sample touching. | AOS Init restarts it. Running nodes keep their rings. New connects fail until it is back. Same as Haiku, minus the peer data path which never went through it. |
-| `media_addon_server` | Legacy and third-party add-ons, dormant flavors. | Restart, flush dormant flavors, clients reconnect. Must not own the device. |
+| `media_server` | Roster, node ids, buffer-id table, notifications, dormant flavor scan, the memfd for the time-source page's directory. No sample touching. Does not own the device. | AOS Init restarts it. Running nodes keep their rings. New connects fail until it is back. |
 | `media_presenter` | The ALSA fd or the PipeWire stream. The only writer of `PublishTime`. The mixer's downstream. | Init restarts it. media_server warps the clock. A decoder crash does not kill it, and its crash does not kill the roster. |
 
 Codec workers are not Init services. The decoder node `posix_spawn`s
@@ -831,8 +829,7 @@ Dead clients. Don't wait for `B_SOME_APP_QUIT`. That message only arrives
 for teams the registrar knows, and a node can be registered by a team
 that is not a full application. Copy the registrar's `TeamWatch`: pidfd
 in an epoll, readable means exited, then `CleanupTeam` (nodes, buffer
-ids, rings, slave-list entries). Also watch the add-on server and the
-presenter. `SO_PEERCRED` on the control connection stays as it is, so one
+ids, rings, slave-list entries). Also watch the presenter. `SO_PEERCRED` on the control connection stays as it is, so one
 user cannot write another user's port.
 
 Where the mixer runs: in the presenter process, or in media_server if we
@@ -891,19 +888,24 @@ events are the control-port rule without the ring. No third audio stack.
 4. Clock: the device position (ALSA hardware pointer, or PipeWire's
    driver position), published through `TimeSourceTransmit` on a memfd.
    Real axis `CLOCK_MONOTONIC`. RAW for a diagnostic only.
-5. Codecs: workers for playback, in-process libavcodec for
-   `BMediaFile` / `BMediaTrack`. Resample is its own node. G27 part A
-   is rewritten around that. The monolithic ffmpeg plugin is not ported
-   as the playback graph.
-6. Processes: keep both servers. Presenter is a third process and owns
-   the device and the clock. pidfd teardown, same idea as `TeamWatch`.
-7. Realtime: FIFO as `Thread.cpp` already asks, rlimits from AOS Init,
-   no rtkit. `mlock` the presenter ring and the time-source page only.
-   A miss drops; it does not catch up.
+5. Codecs: workers for playback. Resample runs inside the playback
+   decoder and writes the device rate. `BMediaFile` / `BMediaTrack`
+   stay in-process and return the file's format unless the caller asks
+   for another. G27 part A is rewritten around that. The monolithic
+   ffmpeg plugin is not ported as the playback graph.
+6. Processes: merge `media_addon_server` into `media_server`. Presenter
+   stays its own process and owns the device and the clock. pidfd
+   teardown, same idea as `TeamWatch`.
+7. Realtime: `SCHED_FIFO` only for the presenter and for a node that
+   sets a realtime priority. Ordinary video playback stays
+   `SCHED_OTHER` at about a 10 ms period. `mlock` the presenter ring
+   and the time-source page only. A miss drops; it does not catch up.
 8. `BSoundPlayer`, the game kit and the soft synth go through the mixer.
    midi2 events get `(team, port)` and no ring.
 
 ## Decisions
+
+These were the open questions. The choices are in the next section.
 
 1. Literal PipeWire graph, or PipeWire only as the device backend? A full
    graph gives DAWs a port on every node and cannot run a decoder or
@@ -923,3 +925,73 @@ events are the control-port rule without the ring. No third audio stack.
    set of threads that are allowed to freeze the machine.
 7. Keep `media_addon_server`, or merge it into `media_server`? A bad
    add-on does not kill the roster, against one less process.
+
+## Decisions taken
+
+Picked 2026-12-08.
+
+1. **PipeWire is the device backend.** A Haiku node is not a PipeWire
+   node. The presenter is one playback stream and one capture stream.
+2. **The desktop default is PipeWire.** Exclusive ALSA stays the other
+   backend of the same presenter, for the QEMU wav test and for a mode
+   that wants the device alone. They do not run at once.
+3. **Playback is workers.** The monolithic ffmpeg plugin is not the
+   playback path. It is large, it runs in the app, and a bug in it is
+   hard to separate from the mixer. Demux, one codec worker, and the
+   mixer's ring stay the graph.
+4. **`BMediaTrack` stays the Haiku API.** Upstream, `BMediaFile` /
+   `BMediaTrack` load a `Decoder` add-on in the caller's team and
+   `Decode()` runs on the caller's thread. A file convert has no clock
+   and no graph. The playback worker and `BMediaTrack` call the same
+   libavcodec. Only the worker is a process. MediaConverter, thumbnails,
+   and the checksum tests stay function calls.
+5. **Resample is inside the playback decoder.** The worker writes the
+   device rate, the way AOS resamples inside the codec worker. The
+   device rate is an input to that worker. A rate change (a new
+   headset, a new quantum) restarts it with the new rate. `BMediaTrack`
+   does not resample unless the caller sets an output format. The file's
+   native format is what Haiku returns.
+6. **Realtime is opt-in.** `Thread.cpp` already maps priority `>= 100`
+   to `SCHED_FIFO` and leaves `B_VIDEO_PLAYBACK` (20) on `SCHED_OTHER`.
+   Keep that. The presenter device thread is realtime because it owns
+   the quantum. A node that asks (a phone call, a DAW, a live stream)
+   gets `SCHED_FIFO` in its own team, and that team is the one whose
+   `RLIMIT_RTPRIO` is raised. Ordinary video playback does not. Its
+   target period is about 10 ms (512 frames at 48 kHz), which is enough
+   for lip sync and is not a claim that the thread may freeze the
+   machine. The session does not get the rlimit at boot. No rtkit.
+7. **Merge `media_addon_server` into `media_server`.** Do not merge the
+   presenter.
+
+### Add-on server, cost and benefit
+
+Upstream `src/servers/media_addon` is 1193 lines: `MediaAddonServer.cpp`
+835, `MediaFilePlayer` 221, `SystemTimeSource` 137. `media_server` is
+5083 lines and already launches, quits, and restarts the add-on server.
+
+Merging does not delete the 835 lines. Flavor scan, autostart, and
+global-node instantiate still run. They become objects in
+`media_server`. `MediaFilePlayer` still plays system sounds.
+`SystemTimeSource` stops being the master clock, because the presenter
+publishes the device position. What actually goes away is the second
+signature, the second port, the launch/quit/wait loop, the kit's second
+messenger (`find_media_addon_server_port`, the add-on send path in
+`DataExchange.cpp`), the "add-on server crashed" recovery in
+`MediaDefs.cpp`, and one Init service. That is a few hundred lines of
+plumbing and one process, not the 1193.
+
+The split exists so `dlopen` of an add-on cannot kill the roster. Under
+the choices above, that `dlopen` is no longer where the risky code
+lives. Playback ffmpeg is a pidfd-watched worker. The device and the
+clock are the presenter. `BMediaTrack` loads libavcodec in the app, so a
+bad file kills the converter, not the roster. The add-on server's
+remaining `dlopen` is the dormant flavor scan. We have no third-party
+media add-ons yet. Porting the second server means porting the crash
+boundary before we have the code it protects.
+
+If the merged scan crashes, Init restarts `media_server`. Nodes that
+already hold rings keep them. New connects fail until the roster is
+back. That is the same failure the design already accepts for a
+`media_server` crash. When a third-party add-on shows up, a
+pidfd-watched scanner can come back without carrying Haiku's second
+port protocol until then.
