@@ -1,43 +1,71 @@
 # Renku OS
 
-A Linux-native operating system with Haiku's userland UX.
-
-## Architecture
-
-- **Kernel**: Linux (unmodified)
-- **Libc**: glibc (standard)
-- **Binary format**: native ELF, x86-64
-- **Target**: x86-64 (ARM64 deferred)
-
-Renku replaces Haiku's kernel-level primitives with Linux equivalents:
-
-| Haiku primitive | Renku replacement |
-|---|---|
-| Ports (IPC) | Unix domain sockets |
-| Areas (shared memory) | POSIX shm_open/mmap + SCM_RIGHTS |
-| Threads/semaphores | pthreads |
-| Jam build system | CMake |
-| Typed attributes | xattr |
-| Node monitoring | inotify |
+A Linux-native operating system with Haiku's userland UX. Renku keeps Haiku's application framework—kits, servers, and apps—while replacing kernel-level primitives with Linux/POSIX equivalents. The kernel is unmodified Linux, libc is glibc, and applications are standard x86-64 ELF binaries.
 
 ## Project status
 
-**Planning phase** — 84 active tasks across 11 milestones, ~265.5 person-days estimated.
+**Renku now boots.** Development is moving quickly, and the repository is an evolving snapshot of the implementation rather than a complete description of everything in progress.
 
-See [docs/plan/MASTER_PLAN.md](docs/plan/MASTER_PLAN.md) for the full migration plan.
+Current work focuses on media integration: connecting ALSA and PipeWire with Haiku's Media Kit using direct, maintainable mappings. The goal is to keep abstractions minimal and avoid unnecessary code and maintenance burden. More work is landing in the tree soon.
+
+## Architecture
+
+- **Kernel:** unmodified Linux
+- **Libc:** glibc
+- **Binary format:** native ELF
+- **Target:** x86-64 (ARM64 deferred)
+- **Build system:** CMake
+
+Renku maps Haiku kernel-level primitives to Linux mechanisms rather than recreating Haiku's kernel API:
+
+| Haiku primitive | Renku/Linux mechanism |
+|---|---|
+| Ports (IPC) | `io_uring` or `eventfd` + `epoll` |
+| Semaphores | Linux futexes |
+| Areas (shared memory) | `memfd_create` + `mmap` |
+| Threads | glibc `pthread_create`, with Linux syscalls around thread management |
+| Teams (processes) | `posix_spawn`/`fork` and pidfds |
+| Object waiting | `epoll` + `eventfd` |
+| Node monitoring | `inotify` |
+| Filesystem attributes | extended attributes (`xattr`) |
+| Display and input bring-up | fbdev and evdev, owned by `app_server` and `input_server` |
+
+Linux syscalls are used directly where they provide the best fit for the performance-critical substrate. glibc is used for general-purpose file I/O, networking, and standard library operations. Threads are created through glibc, not raw `clone3`.
 
 ## Repository layout
 
 ```
+src/
+  haiku-upstream/   # Read-only Haiku source reference submodule
+  linux-upstream/   # Read-only Linux kernel headers reference submodule
+  renku/            # All new and ported Renku code
+    kits/           # Ported Haiku kits
+    servers/        # System servers
+    apps/           # Applications
+    libs/           # Shared libraries and compatibility headers
+    init/           # AOS Init and ServiceDaemon
+    tools/          # Build tools and test harnesses
 docs/
-  plan/           # Master plan, task graph, manifests
-    agents/       # Per-agent task breakdowns (JSON)
-  analysis/       # Dependency analysis from Haiku source audit
-  bridge-archive/ # Historical docs from the Haiku-Linux bridge prototype
-src/              # Source code (migration target)
-scripts/          # Build and automation scripts
-config/           # Configuration files
+  plan/             # Master plan, task graph, manifests, and agent plans
+  analysis/         # Haiku dependency analysis reports
+  bridge-archive/   # Historical documentation from the prototype phase
+scripts/            # Build automation and CI helpers
+config/             # Buildroot, CMake, and toolchain configuration
 ```
+
+The upstream submodules are read-only references. New and ported code belongs in `src/renku/`.
+
+## Planning and migration documentation
+
+The `docs/` tree contains the project's planning and migration material, including dependency analysis and implementation task tracking:
+
+- [Master plan](docs/plan/MASTER_PLAN.md)
+- [Stub audit and Linux mappings](docs/plan/STUB_AUDIT.md)
+- [Planning manifests](docs/plan/)
+- [Haiku dependency analysis](docs/analysis/)
+- [Historical bridge archive](docs/bridge-archive/)
+
+Because implementation is moving quickly, check the source tree and these documents together for the latest project state.
 
 ## License
 
