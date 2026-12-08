@@ -170,7 +170,13 @@ function(renku_finish_ported_apps)
 		target_link_libraries(${exe} PRIVATE
 			"-Wl,--no-as-needed" "-Wl,${final}" "-Wl,--as-needed")
 		set_property(TARGET ${exe} APPEND PROPERTY LINK_DEPENDS "${final}")
-		target_link_options(${exe} PRIVATE "-Wl,-z,defs")
+		target_link_options(${exe} PRIVATE
+			"-Wl,-z,defs"
+			# -z defs walks into the module. ld does not search the
+			# module's RUNPATH while linking the executable, so point
+			# it at the kit libraries the module was linked against.
+			"-Wl,-rpath-link,${RENKU_LIB_DIR}"
+			"-Wl,-rpath-link,${CMAKE_BINARY_DIR}/src/renku/libs/librenku")
 		# /usr/bin/<Name> and build/renku-bin/<Name> both find the module
 		# at ../lib/renku/apps/<Name>.so. The absolute entry is the build
 		# tree; the guest skips it when that directory is absent.

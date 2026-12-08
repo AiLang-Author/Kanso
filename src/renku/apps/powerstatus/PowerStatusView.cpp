@@ -873,8 +873,11 @@ PowerStatusReplicant::_Init()
 		delete fDriverInterface;
 		fDriverInterface = new APMDriverInterface;
 		if (fDriverInterface->Connect() != B_OK) {
+			// QEMU has no battery device. _Quit() would RemoveItem the
+			// replicant while Deskbar is still installing it, so the
+			// tray entry never sticks. Keep the view; it draws the
+			// empty gauge.
 			fprintf(stderr, "No power interface found.\n");
-			_Quit();
 		}
 	}
 

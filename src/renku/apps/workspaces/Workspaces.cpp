@@ -199,6 +199,7 @@ class WorkspacesApp : public BApplication {
 
 	private:
 		WorkspacesWindow*	fWindow;
+		bool			fInstallInDeskbar;
 };
 
 
@@ -995,7 +996,8 @@ WorkspacesWindow::SetAutoRaise(bool enable)
 
 
 WorkspacesApp::WorkspacesApp()
-	: BApplication(kSignature)
+	: BApplication(kSignature),
+	fInstallInDeskbar(false)
 {
 	fWindow = new WorkspacesWindow(new WorkspacesSettings());
 }
@@ -1026,6 +1028,7 @@ WorkspacesApp::Usage(const char *programName)
 		"  --notmovable\t\twindow can't be moved around\n"
 		"  --autoraise\t\tauto-raise the workspace window when mouse is at the "
 		"screen edge\n"
+		"  --deskbar\t\tinstall the tray replicant and exit\n"
 		"  --help\t\tdisplay this help and exit\n"
 		"  -i\t\t\tdisplay workspace layout and exit\n"
 		"\"workspace\" is the number of the Workspace to which to switch (+|-|0-31)\n"
@@ -1057,6 +1060,8 @@ WorkspacesApp::ArgvReceived(int32 argc, char **argv)
 				fWindow->SetFeel(B_FLOATING_ALL_WINDOW_FEEL);
 			else if (!strcmp(argv[i], "--autoraise"))
 				fWindow->SetAutoRaise(true);
+			else if (!strcmp(argv[i], "--deskbar"))
+				fInstallInDeskbar = true;
 			else {
 				const char *programName = strrchr(argv[0], '/');
 				programName = programName ? programName + 1 : argv[0];
@@ -1103,6 +1108,18 @@ WorkspacesApp::ArgvReceived(int32 argc, char **argv)
 void
 WorkspacesApp::ReadyToRun()
 {
+	if (fInstallInDeskbar) {
+		// Same path as the window's "live in Deskbar" item: the
+		// executable, which load_add_on maps to the app module.
+		BDeskbar deskbar;
+		if (!deskbar.HasItem(kDeskbarItemName)) {
+			entry_ref ref;
+			if (be_roster->FindApp(kSignature, &ref) == B_OK)
+				deskbar.AddItem(&ref);
+		}
+		Quit();
+		return;
+	}
 	fWindow->Show();
 }
 
