@@ -360,10 +360,6 @@ is_system_snap(const Snap& snap)
 	return base != 0 && snap.bias == static_cast<uintptr_t>(base);
 }
 
-#ifndef DF_1_PIE
-#define DF_1_PIE 0x08000000
-#endif
-
 // How load_add_on opens a path.
 enum class AppModule {
 	Direct,
