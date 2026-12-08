@@ -101,7 +101,41 @@ Back the numbers with small prototypes, not estimates. Keep the prototypes in
    (NLEs), and anything that speaks PipeWire or JACK. That leaning comes with
    breaking ffmpeg into its parts: demux, decode and resample as separate stages
    that sit as nodes in the graph, instead of the monolithic ffmpeg plugin G27
-   ports. The user has started that work in their own AOS project.
+   ports.
+
+   The user has built this in AOS. Read it and treat it as a primary candidate,
+   not background:
+   - **`~/Ailang-Self-Hosting-/MediaCenter/Codec/`.** One small worker process per
+     codec (`mp3_worker.c`, `aac_worker.c`, `opus_worker.c`, `flac_worker.c`,
+     `vorbis_worker.c`, `pcm_worker.c`, `h264_worker.c`, `h265_worker.c`,
+     `vp9_worker.c`, `av1_worker.c`, about 260 lines each). Each links upstream
+     `libavcodec` unmodified and wraps exactly one decoder. ffmpeg's own pipeline
+     (the wrapper) is gone, and the codecs stay upstream code, so updates stay
+     cheap. `demux_worker.c` turns a file into packet rings.
+   - **`ailang_codec_abi.h`.** The worker ABI. A packet ring in, a frame ring out,
+     both shared-memory rings. Every record carries `pts_ns`, absolute
+     nanoseconds on the media clock, so clock sync attaches at each codec.
+   - **`~/Ailang-Self-Hosting-/Librarys/Media/Library.MediaClock.ailang`.** One
+     authoritative clock, derived from ALSA's `samples_out` (the audio crystal).
+     `CLOCK_MONOTONIC_RAW` is only used to measure drift.
+   - **`Library.NodeGraph.ailang`.** Nodes are processes joined by rings: source,
+     decoder, mixer, presenter. Presenters tick on each ALSA period.
+   - **`Library.CodecRing.ailang`, `Library.MixerNode.ailang`, the `Demux*`
+     libraries.**
+
+   Questions for this candidate:
+   - How do Haiku's nodes, `BMediaRoster` connections, `BBufferGroup` and
+     `BTimeSource` map onto worker processes, rings and the crystal clock?
+   - Do `BMediaFile`/`BMediaTrack` become thin clients of a codec worker, or do
+     the workers load in-process?
+   - Where does PipeWire sit: as a presenter or sink alongside ALSA, or under
+     both?
+   - On Renku the rings are memfds handed over a socket, not `/dev/shm` names
+     (CLAUDE.md). Say what changes.
+   - Ring indices shared between processes need atomics or a futex doorbell.
+     Check the ABI's.
+
+   Measure this path in the prototypes next to (a) and (b) of question 2.
 
    Lay out what (d) with one master clock means in practice:
    - how Haiku's `BTimeSource` and node latencies map onto PipeWire's graph clock

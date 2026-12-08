@@ -10,6 +10,12 @@ Read `COMMON.md`, CLAUDE.md, `G26-MEDIA-media-core.md` (a design study first, so
 the app loop. **Don't touch** the media kit's transport, the servers, or the ALSA node
 (G26). If the kit needs a fix, report it to G26 with file and line.
 
+**On hold until G26's design is decided.** G26 is weighing per-codec worker
+processes on unmodified `libavcodec` (the user's AOS design in
+`~/Ailang-Self-Hosting-/MediaCenter/Codec/`) against Haiku's single ffmpeg plugin
+below. If the worker design is chosen, this lane is rewritten around it. Don't
+start part A until then.
+
 ## Order
 
 **Part A: start now, in parallel with G26.** Decoding and encoding happen in the
