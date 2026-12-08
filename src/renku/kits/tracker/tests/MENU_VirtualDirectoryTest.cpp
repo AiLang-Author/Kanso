@@ -184,8 +184,11 @@ TEST(MENU_Stage, UnknownAppLandsInApplications)
 		"DeskCalc", "MysteryApp", "app_server", "renku-fbtest",
 		"DeskbarPreferences", "Clock", "NetworkStatus", "Deskbar", NULL
 	};
+	// A ported program carries a .haiku.rsrc section; the script only
+	// greps for that name. A CLI tool without it never reaches the menu.
 	for (int i = 0; bins[i] != NULL; i++)
-		write_file(bin + "/" + bins[i], "bin\n");
+		write_file(bin + "/" + bins[i], "bin .haiku.rsrc\n");
+	write_file(bin + "/cli-tool", "bin\n");
 
 	std::string errFile = dest + "/stderr";
 	command = "sh '" + std::string(RENKU_DESKBAR_LINKS) + "' '" + dest
@@ -209,6 +212,9 @@ TEST(MENU_Stage, UnknownAppLandsInApplications)
 	EXPECT_EQ(read_link(apps + "/DeskCalc"), "../../../bin/DeskCalc");
 	EXPECT_EQ(read_link(menu + "/Applications/DeskCalc"), "../../../apps/DeskCalc");
 	EXPECT_EQ(read_link(menu + "/Applications/MysteryApp"), "../../../apps/MysteryApp");
+	EXPECT_EQ(read_link(menu + "/Applications/cli-tool"), "");
+	EXPECT_EQ(read_link(apps + "/cli-tool"), "");
+	EXPECT_FALSE(contains(errText.str(), "cli-tool"));
 	EXPECT_EQ(read_link(prefs + "/Deskbar"), "../../../bin/DeskbarPreferences");
 	EXPECT_EQ(read_link(menu + "/Preferences/Deskbar"), "../../../preferences/Deskbar");
 	EXPECT_EQ(read_link(menu + "/Desktop applets/NetworkStatus"),
