@@ -435,3 +435,65 @@ volume has `B_FS_HAS_QUERY`, so the query returns
 `open <signature> <file>` is `GetAppList` plus `B_REFS_RECEIVED` and
 does not need a query. Loading an application replicant through
 `desklink` waits on APP-033.
+
+## Mount server (MOUNT)
+
+`mount_server` lists partitions from `/sys/class/block` and libblkid. Directory
+names come from `getdents64`. The kit include path has Haiku's `dirent.h`,
+whose `d_name` is not at glibc's offset, so `readdir` would see no names.
+It
+does not implement `BDiskDevice`, `BDiskDeviceRoster`, or `BPartition`,
+and it does not parse `/proc/self/mountinfo` itself. A mounted volume is
+`list_unique_volumes` plus `fs_stat_dev` (`device_name` is the mount
+source). The desktop rule stays `classify_desktop_volumes`.
+
+`kGetMountablePartitions` (`'gmpt'`) is the one new request. The reply
+holds a `partition` message for each block device the scan kept:
+`device` (path), `label`, `fs_type`, `size` (int64 bytes), `mounted`
+(bool), and `device_id` (int32) when that device is mounted. The int32
+is the same truncated wire as `BVolume::Device` /
+`RenkuDeviceFromWire`. Tracker's Mount menu lists unmounted rows from
+this reply. It still uses `BVolumeRoster` only for a mounted desktop
+volume the scan did not already name.
+
+`kMountNotice` (`'mntx'`) carries `text`. Tracker shows that string.
+The server sends it when a mount fails and the request had no reply
+waiting (hotplug, boot, or the settings button's `kMountAllNow`). A
+menu action waits and shows the reply's `error` string instead.
+
+`kVolumeMounted` stays in the header. Nothing sends it, and Tracker
+does not handle it.
+
+`autoMountAllBFS` and `initialMountAllBFS` are stored false. A BFS-only
+automount is "Don't automount". A BFS-only boot choice is "Only the
+boot disk". Tracker greys those two radios. There is no BFS and no HFS.
+
+Mount options are `nosuid,nodev`. `noexec` is not set: a Haiku disk is
+where its applications live. A device sysfs reports `ro`, and iso9660
+or udf, are mounted read-only. The mount point is `/media/<label>` (or
+the device name). `/run` is not used, because `classify_desktop_volumes`
+hides it. The server removes a mount directory only when it created
+that directory. `umount2` is called with no flags. `MNT_DETACH` is not
+used. Tracker posts the unmount and returns to the menu first: menu
+tracking otherwise still has the volume directory open, and Linux
+returns EBUSY. A busy unmount is retried for a fraction of a second. An unclean filesystem is the `mount(2)` error shown to the user.
+Nothing runs fsck.
+
+`CDROMEJECT` runs only for optical media (sysfs `device/type` 5, or
+`sr*`) and only when `ejectWhenUnmounting` is set on a user unmount.
+Other media are not ejected. A hotplug remove does not eject.
+
+The server does not add a second uid check. `port.cpp` `TakeControl`
+rejects a peer uid that is not the server euid. Init runs the server
+as root, and Tracker runs as root.
+
+Loop, ram, `dm-`, zram, nbd, and floppy names are skipped. A whole disk
+that has a child partition is skipped. Swap, `crypto_LUKS`,
+`LVM2_member`, and `linux_raid_member` are not mounted. The boot device
+(the mount at `/`) is never mounted or unmounted by the server. Linux
+names that mount `/dev/root`, which is not a device node. The server
+resolves it with the dev_t `list_unique_volumes` already returned,
+matched to the block device's rdev. It does not parse mountinfo itself.
+`SAFEMODE=yes` disables automount. An explicit `kMountVolume` or
+`kMountAllNow` still mounts what `ShouldMount` allows.
+

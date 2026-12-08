@@ -153,6 +153,12 @@ AutomountSettingsPanel::AutomountSettingsPanel()
 			.Add(fMountAllNow)
 			.AddGlue();
 
+	// No BFS volumes. The server stores these flags false. Leave the
+	// radios visible so the panel still matches upstream, and grey them
+	// so they cannot claim a mode that does not exist.
+	fAutoMountAllBFSCheck->SetEnabled(false);
+	fInitialMountAllBFSCheck->SetEnabled(false);
+
 	ShowCurrentSettings();
 }
 
