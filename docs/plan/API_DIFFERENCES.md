@@ -42,6 +42,12 @@ unchanged. `BTimeSource::GetTime` and `PublishTime` use that same page.
 The device thread asks for `SCHED_FIFO` and stays on `SCHED_OTHER` when
 the kernel refuses it.
 
+`media_codec` is the playback decoder worker, one process. It reads a
+file with libavformat, decodes one audio stream with libavcodec,
+resamples to the device rate in that process, and publishes int16
+periods on the connection ring. It does not open a device and it does
+not ask for `SCHED_FIFO`. `BMediaTrack` is unchanged.
+
 ## Network (libnetapi)
 
 ### Link-level addresses

@@ -18,4 +18,10 @@ set_target_properties(media_ring_tests PROPERTIES
 	CXX_STANDARD 17
 	CXX_STANDARD_REQUIRED ON
 )
+if(TARGET media_codec)
+	target_sources(media_ring_tests PRIVATE CodecWorkerTest.cpp)
+	target_compile_definitions(media_ring_tests PRIVATE
+		"MEDIA_CODEC_PATH=\"$<TARGET_FILE:media_codec>\"")
+	add_dependencies(media_ring_tests media_codec)
+endif()
 gtest_discover_tests(media_ring_tests DISCOVERY_MODE PRE_TEST)
