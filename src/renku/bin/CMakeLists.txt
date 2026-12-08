@@ -74,6 +74,12 @@ renku_cli_tool(version)
 renku_cli_tool(listres)
 renku_cli_tool(xres)
 
+renku_cli_tool(query)
+renku_cli_tool(lsindex)
+renku_cli_tool(mkindex)
+renku_cli_tool(rmindex)
+renku_cli_tool(reindex)
+
 if(RENKU_BUILD_TESTS AND NOT CMAKE_CROSSCOMPILING)
 	add_test(NAME BIN_AttrRoundTrip
 		COMMAND /bin/bash "${CMAKE_CURRENT_SOURCE_DIR}/tests/attr_roundtrip.sh"
@@ -81,5 +87,8 @@ if(RENKU_BUILD_TESTS AND NOT CMAKE_CROSSCOMPILING)
 	add_test(NAME BIN_SetType
 		COMMAND /bin/bash "${CMAKE_CURRENT_SOURCE_DIR}/tests/settype_resources.sh"
 			"${RENKU_BIN_DIR}")
-	set_tests_properties(BIN_AttrRoundTrip BIN_SetType PROPERTIES TIMEOUT 60)
+	add_test(NAME BIN_QueryIndex
+		COMMAND /bin/bash "${CMAKE_CURRENT_SOURCE_DIR}/tests/query_index.sh"
+			"${RENKU_BIN_DIR}")
+	set_tests_properties(BIN_AttrRoundTrip BIN_SetType BIN_QueryIndex PROPERTIES TIMEOUT 60)
 endif()
