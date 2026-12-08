@@ -90,6 +90,30 @@ Back the numbers with small prototypes, not estimates. Keep the prototypes in
 
    For each one: what it costs in the image (size, packages, services), what it
    means for latency, and what it means for future Linux apps on Renku.
+
+   **The user's current leaning, to weigh seriously, not to rubber-stamp:**
+   - Put the media nodes on the PipeWire path (d).
+   - Make one hardware clock, the audio device's crystal, the master time base for
+     everything: audio, video presentation, and the time sources in question 4.
+   - Feed it either through PipeWire or straight to ALSA.
+
+   A PipeWire port matters for third-party Linux software: DAWs, video editors
+   (NLEs), and anything that speaks PipeWire or JACK. That leaning comes with
+   breaking ffmpeg into its parts: demux, decode and resample as separate stages
+   that sit as nodes in the graph, instead of the monolithic ffmpeg plugin G27
+   ports. The user has started that work in their own AOS project.
+
+   Lay out what (d) with one master clock means in practice:
+   - how Haiku's `BTimeSource` and node latencies map onto PipeWire's graph clock
+     and quantum;
+   - what a Haiku node looks like as a PipeWire node (in-process filter, or a
+     client per node);
+   - whether `BMediaRoster` connections map onto PipeWire links;
+   - what a split-up ffmpeg means for G27;
+   - what "PipeWire or ALSA directly" means: one design with two back ends, or two
+     designs.
+
+   Compare this honestly with (a).
 4. **Time sources.** A memfd-shared `TimeSourceTransmit`, versus a time source
    driven by the ALSA hardware pointer, versus `CLOCK_MONOTONIC` plus drift
    correction. How does each map to `BTimeSource` semantics (`PerformanceTimeFor`,
