@@ -422,8 +422,13 @@ TDeskbarMenu::ScreenLocation()
 BMessenger
 TDeskbarMenu::DefaultTarget()
 {
-	// Launch here. An entry_ref only resolves in a process that has already
-	// opened that directory, and Tracker has not opened the menu directories.
+	// Tracker opens documents and folders. A flattened entry_ref carries
+	// the directory path, so Tracker can resolve a menu ref it has not
+	// opened itself. BarApp launches the ref only when Tracker is down.
+	BMessenger target(kTrackerSignature);
+	if (target.IsValid())
+		return target;
+
 	return BMessenger(be_app);
 }
 

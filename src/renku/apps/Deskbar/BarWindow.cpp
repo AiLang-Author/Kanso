@@ -470,11 +470,16 @@ void
 TBarWindow::SetLocation(BMessage* message)
 {
 	deskbar_location location;
-	bool expand, mini;
-	if (message->FindInt32("location", (int32*)&location) == B_OK
-		&& message->FindBool("expand", &expand) == B_OK
-		&& message->FindBool("mini", &mini) == B_OK)
-		SetDeskbarLocation(location, expand, mini);
+	bool expand;
+	if (message->FindInt32("location", (int32*)&location) != B_OK
+		|| message->FindBool("expand", &expand) != B_OK)
+		return;
+
+	// BDeskbar::SetLocation sends location and expand only. The preferences
+	// corner selector also sends mini. A missing mini is not mini mode.
+	bool mini = false;
+	message->FindBool("mini", &mini);
+	SetDeskbarLocation(location, expand, mini);
 }
 
 

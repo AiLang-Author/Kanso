@@ -21,12 +21,25 @@ roster_launch_app(roster_launch_single
 roster_launch_app(roster_launch_exclusive
 	"application/x-vnd.renku-roster-exclusive" exclusive.rdef)
 
+add_executable(deskbar_proto DeskbarProto.cpp)
+target_compile_definitions(deskbar_proto PRIVATE
+	APP_SIGNATURE="application/x-vnd.Be-TSKB")
+target_include_directories(deskbar_proto PRIVATE
+	${RENKU_SOURCE_DIR}/libs/include/flat
+	${RENKU_SOURCE_DIR}/kits/app
+	${RENKU_SOURCE_DIR}/kits/support
+)
+target_link_libraries(deskbar_proto PRIVATE renku_be renku)
+renku_program(deskbar_proto)
+renku_add_resources(deskbar_proto deskbar_proto.rdef)
+
 add_executable(roster_launch_tests LaunchTest.cpp)
 add_dependencies(roster_launch_tests
 	renku_registrar_bin
 	roster_launch_multi
 	roster_launch_single
-	roster_launch_exclusive)
+	roster_launch_exclusive
+	deskbar_proto)
 target_compile_features(roster_launch_tests PRIVATE cxx_std_17)
 target_compile_options(roster_launch_tests PRIVATE -Wno-multichar)
 target_compile_definitions(roster_launch_tests PRIVATE
@@ -34,6 +47,7 @@ target_compile_definitions(roster_launch_tests PRIVATE
 	ROSTER_LAUNCH_SINGLE="$<TARGET_FILE:roster_launch_single>"
 	ROSTER_LAUNCH_EXCLUSIVE="$<TARGET_FILE:roster_launch_exclusive>"
 	ROSTER_REGISTRAR="$<TARGET_FILE:renku_registrar_bin>"
+	DESKBAR_PROTO="$<TARGET_FILE:deskbar_proto>"
 )
 target_include_directories(roster_launch_tests PRIVATE
 	${RENKU_SOURCE_DIR}/libs/include/flat

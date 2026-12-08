@@ -1,4 +1,7 @@
-add_executable(renku_app_server_tests LinuxFBInputTest.cpp)
+add_executable(renku_app_server_tests
+	LinuxFBInputTest.cpp
+	WindowOrderTest.cpp
+)
 target_link_libraries(renku_app_server_tests PRIVATE
 	renku_app_server
 	renku_hw

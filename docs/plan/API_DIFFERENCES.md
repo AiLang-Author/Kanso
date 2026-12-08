@@ -221,6 +221,14 @@ inode into a path, so a process otherwise resolves only directories it has
 opened (`path_cache.cpp`). The receiver keeps the path only when `lstat`
 shows the ref's device and directory inode. A ref with no path, or with a
 stale one, resolves only if the receiver has seen that directory itself.
+Deskbar's recent menus use that path: `TDeskbarMenu::DefaultTarget` is
+Tracker when Tracker is running, and `BarApp` only when it is not.
+
+## Deskbar location
+
+`BDeskbar::SetLocation` sends `location` and `expand`. It does not send
+`mini`. `TBarWindow::SetLocation` treats a missing `mini` as not mini.
+The preferences corner selector still sends `mini` when that mode is on.
 
 ## load_image children
 
