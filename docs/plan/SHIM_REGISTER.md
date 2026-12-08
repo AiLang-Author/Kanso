@@ -33,6 +33,7 @@ Haiku kernel. Each such guard is resolved by keeping exactly one path.
 | S-06 | `src/renku/libs/include/renku/drivers/fs_interface.h` | Flags-only stub of the Haiku kernel FS-module API | Kits include it for a few constants | Move the needed constants to their user, delete the header | L5 (G4) |
 | S-11 | `src/renku/libs/include/renku/system/syscalls.h` | 48 Haiku `_kern_*` syscall declarations, implemented in librenku | The kits call Haiku's syscall layer | Transitional boundary. TX-017 replaces each `_kern_*` call in the kits with the direct Linux call; delete declarations as their callers go; delete the header | L5, L6, then TX-017 |
 | S-14 | `src/renku/libs/libroot/stack_protector.cpp` | Defines `__stack_chk_fail`, `__stack_chk_fail_local`, `__stack_chk_guard` | Haiku's libroot provides stack protection itself | **Delete** (don't move it into librenku): glibc provides these, and an override would replace glibc's stack-smashing protection | G1 (B0) |
+| S-15 | `src/renku/libs/include/renku/net/NetworkInterface.h` | `#define IFF_LINK (1u << 16)` (Linux `IFF_LOWER_UP`) and `IFF_CONFIGURING (1u << 31)` (never set) | Haiku public flag names that NetworkStatus and the Network panel test against `BNetworkInterface::Flags()`, which returns Linux `ifi_flags`. Haiku's `IFF_LINK` value 0x1000 is Linux `IFF_MULTICAST`, so the Haiku number would be wrong | Callers ask `BNetworkInterface::HasLink()` (and drop the configuring state, which Linux does not report); delete both defines | G17 (APPS) |
 
 ## Upstream platform guards to resolve (one path each)
 

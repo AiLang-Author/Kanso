@@ -6,12 +6,17 @@ renku_port_program(Screen
 # the framebuffer returns B_NOT_SUPPORTED.
 set(_timing
 	${HAIKU_SOURCE_DIR}/src/add-ons/accelerants/common/compute_display_timing.cpp)
-target_sources(renku_port_Screen PRIVATE ${_timing})
-target_sources(Screen PRIVATE ${_timing})
-foreach(_target renku_port_Screen Screen)
+# Screen (the linked program) exists only with RENKU_LINK_PROGRAMS.
+set(_targets renku_port_Screen)
+if(TARGET Screen)
+	list(APPEND _targets Screen)
+endif()
+foreach(_target ${_targets})
+	target_sources(${_target} PRIVATE ${_timing})
 	target_include_directories(${_target} PRIVATE
 		${HAIKU_SOURCE_DIR}/headers/private/graphics/common
 		${HAIKU_SOURCE_DIR}/headers/private/graphics/radeon)
 endforeach()
 unset(_timing)
 unset(_target)
+unset(_targets)
