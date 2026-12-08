@@ -67,9 +67,19 @@ renku_cli_tool(rmattr)
 renku_cli_tool(copyattr)
 renku_cli_tool(mvattr)
 
+renku_cli_tool(setmime RDEFS setmime/setmime.rdef)
+renku_cli_tool(settype)
+renku_cli_tool(setversion)
+renku_cli_tool(version)
+renku_cli_tool(listres)
+renku_cli_tool(xres)
+
 if(RENKU_BUILD_TESTS AND NOT CMAKE_CROSSCOMPILING)
 	add_test(NAME BIN_AttrRoundTrip
 		COMMAND /bin/bash "${CMAKE_CURRENT_SOURCE_DIR}/tests/attr_roundtrip.sh"
 			"${RENKU_BIN_DIR}")
-	set_tests_properties(BIN_AttrRoundTrip PROPERTIES TIMEOUT 60)
+	add_test(NAME BIN_SetType
+		COMMAND /bin/bash "${CMAKE_CURRENT_SOURCE_DIR}/tests/settype_resources.sh"
+			"${RENKU_BIN_DIR}")
+	set_tests_properties(BIN_AttrRoundTrip BIN_SetType PROPERTIES TIMEOUT 60)
 endif()

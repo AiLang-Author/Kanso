@@ -98,3 +98,4 @@ skip net_server
 skip registrar
 skip Deskbar
 skip mimeset
+skip setmime
