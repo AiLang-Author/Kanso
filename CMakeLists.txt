@@ -106,7 +106,7 @@ if(RENKU_BUILD_KITS)
         magnify mandelbrot networkstatus overlayimage pairs people powerstatus
         processcontroller pulse resedit screenshot serialconnect showimage
         stylededit sudoku switcher text_search workspaces
-        devices poorman)
+        devices musiccollection poorman)
     foreach(app IN LISTS RENKU_TIER1_APPS)
         add_subdirectory(src/renku/apps/${app})
     endforeach()
@@ -151,6 +151,9 @@ if(RENKU_BUILD_TESTS)
     endif()
     if(TARGET GTest::gtest_main AND TARGET renku_port_Devices)
         add_subdirectory(src/renku/apps/devices/tests)
+    endif()
+    if(TARGET GTest::gtest_main AND TARGET renku_port_MusicCollection)
+        add_subdirectory(src/renku/apps/musiccollection/tests)
     endif()
     if(TARGET renku_tracker)
         add_subdirectory(src/renku/kits/tracker/tests)

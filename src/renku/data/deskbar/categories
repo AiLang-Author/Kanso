@@ -39,6 +39,7 @@ applications SoftwareUpdater
 applications SoundRecorder
 # Shipped in the image, not in the deskbar lists.
 applications AboutSystem
+applications MusicCollection
 applications ShowImage
 applications TextSearch
 applications ResEdit
