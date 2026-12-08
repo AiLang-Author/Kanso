@@ -4,9 +4,9 @@ A Linux-native operating system with Haiku's userland UX. Renku keeps Haiku's ap
 
 ## Project status
 
-**Renku now boots.** Work is moving quickly, and the repository is an evolving snapshot of the current implementation rather than a complete description of everything in active development.
+**Renku now boots.** Development is moving quickly, and the repository is an evolving snapshot of the implementation rather than a complete description of everything in progress.
 
-Current work is focused on media integration: bringing ALSA and PipeWire together with Haiku's Media Kit in a direct, maintainable way. The goal is to keep abstractions to a minimum and avoid unnecessary code and long-term maintenance burden. More work is expected to land in the tree soon.
+Current work focuses on media integration: connecting ALSA and PipeWire with Haiku's Media Kit using direct, maintainable mappings. The goal is to keep abstractions minimal and avoid unnecessary code and maintenance burden. More work is landing in the tree soon.
 
 ## Architecture
 
@@ -16,7 +16,7 @@ Current work is focused on media integration: bringing ALSA and PipeWire togethe
 - **Target:** x86-64 (ARM64 deferred)
 - **Build system:** CMake
 
-Renku maps Haiku's kernel-level primitives to Linux mechanisms rather than recreating Haiku's kernel API:
+Renku maps Haiku kernel-level primitives to Linux mechanisms rather than recreating Haiku's kernel API:
 
 | Haiku primitive | Renku/Linux mechanism |
 |---|---|
@@ -30,7 +30,7 @@ Renku maps Haiku's kernel-level primitives to Linux mechanisms rather than recre
 | Filesystem attributes | extended attributes (`xattr`) |
 | Display and input bring-up | fbdev and evdev, owned by `app_server` and `input_server` |
 
-Linux syscalls are used directly where they are the right fit for the performance-critical substrate; glibc is used normally for general-purpose file I/O, networking, and other standard library functions. Threads are created through glibc, not raw `clone3`.
+Linux syscalls are used directly where they provide the best fit for the performance-critical substrate. glibc is used for general-purpose file I/O, networking, and standard library operations. Threads are created through glibc, not raw `clone3`.
 
 ## Repository layout
 
@@ -38,7 +38,7 @@ Linux syscalls are used directly where they are the right fit for the performanc
 src/
   haiku-upstream/   # Read-only Haiku source reference submodule
   linux-upstream/   # Read-only Linux kernel headers reference submodule
-  renku/            # New and ported Renku code
+  renku/            # All new and ported Renku code
     kits/           # Ported Haiku kits
     servers/        # System servers
     apps/           # Applications
@@ -47,20 +47,25 @@ src/
     tools/          # Build tools and test harnesses
 docs/
   plan/             # Master plan, task graph, manifests, and agent plans
-  analysis/          # Haiku dependency analysis
-  bridge-archive/   # Historical prototype documentation
+  analysis/         # Haiku dependency analysis reports
+  bridge-archive/   # Historical documentation from the prototype phase
 scripts/            # Build automation and CI helpers
-config/             # Build and toolchain configuration
+config/             # Buildroot, CMake, and toolchain configuration
 ```
 
 The upstream submodules are read-only references. New and ported code belongs in `src/renku/`.
 
-## Project documentation
+## Planning and migration documentation
 
-The planning documents provide migration context and task tracking; because implementation is moving quickly, check the source tree for the latest project state.
+The `docs/` tree contains the project's planning and migration material, including dependency analysis and implementation task tracking:
 
 - [Master plan](docs/plan/MASTER_PLAN.md)
 - [Stub audit and Linux mappings](docs/plan/STUB_AUDIT.md)
+- [Planning manifests](docs/plan/)
+- [Haiku dependency analysis](docs/analysis/)
+- [Historical bridge archive](docs/bridge-archive/)
+
+Because implementation is moving quickly, check the source tree and these documents together for the latest project state.
 
 ## License
 
