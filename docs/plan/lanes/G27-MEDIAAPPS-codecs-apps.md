@@ -6,7 +6,7 @@ defconfig and `config/buildroot/package/renku/` (ffmpeg only),
 `src/renku/data/deskbar/categories`, their tests and `docs/plan/API_DIFFERENCES.md`.
 Task IDs: MEDIA-020 and up.
 Work in `~/renku-wt/MEDIAAPPS` on branch `lane/MEDIAAPPS`, from current main.
-Read `COMMON.md`, CLAUDE.md, `G26-MEDIA-media-core.md`, and `G17-APPS-port-apps.md` for
+Read `COMMON.md`, CLAUDE.md, `G26-MEDIA-media-core.md` (a design study first, so the media transport may change; keep part A in-process), and `G17-APPS-port-apps.md` for
 the app loop. **Don't touch** the media kit's transport, the servers, or the ALSA node
 (G26). If the kit needs a fix, report it to G26 with file and line.
 

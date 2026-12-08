@@ -1,106 +1,132 @@
-# Grok 26: media kit, media servers and sound output (lane MEDIA)
+# Grok 26: media on Renku, design study first (lane MEDIA)
 
-Lane: `MEDIA`. Directories: `src/renku/kits/media/`, new
-`src/renku/servers/media/` and `src/renku/servers/media_addon/`, new
-`src/renku/add-ons/media/media-add-ons/` (mixer, the ALSA node), new
-`src/renku/preferences/media/` and `preferences/sounds/`, the media service rows in
-`src/renku/init/`, the kernel fragment
-(`config/buildroot/board/renku/qemu-x86_64/linux.fragment`), the defconfig and
-`config/buildroot/package/renku/` (alsa-lib only), `run-qemu.sh` (audio options),
-`scripts/renku-stage.sh` (media layout), their tests, `docs/plan/IPC_TRANSPORT.md`
-(the media section) and `docs/plan/API_DIFFERENCES.md`. Task IDs: MEDIA-001 and up
-(IPC-009 is the transport part).
+Lane: `MEDIA`. Task IDs: MEDIA-001 and up (IPC-009 is the transport part).
 Work in `~/renku-wt/MEDIA` on branch `lane/MEDIA`, from current main.
-Read `COMMON.md`, CLAUDE.md ("No shoehorning", dev loop, Linux syscall strategy) and
-**all of** `docs/plan/IPC_TRANSPORT.md`, especially sections 5 and 6 and the note
-that the media kit uses `SendToPort` and memfds (IPC-009).
-G27 (codecs and media apps) starts on codecs in parallel and needs your servers for
-playback. G28 (GL) and G29 (Mail) also touch the defconfig. Keep your rows together
-and expect small merges.
+Read `COMMON.md`, CLAUDE.md ("No shoehorning", Linux syscall strategy, "app_server
+owns the glass") and **all of** `docs/plan/IPC_TRANSPORT.md`.
 
-## The problem
+**This lane has two phases.**
+- **Phase 1** is a design study. Its result is a document, plus prototype code with
+  measurements.
+- **Stop at the end of phase 1 and report.** The user and the reviewer will discuss
+  the options and pick one.
+- **Phase 2** (implementation) starts only after that, with the decisions written
+  into the design document.
 
-The media kit compiles (`4c3ecb4`, 61/61 files) and nothing runs. There is no
-`media_server` or `media_addon_server`, no sound in the kernel config (no
-`CONFIG_SND`), no ALSA in the image, no audio device in QEMU, and no media add-ons.
-ActivityMonitor links the media kit and only reads from it.
+Don't port the servers or the add-ons in phase 1.
 
-The hard part is the transport, not the code:
-- The media kit talks to nodes by writing to their control ports
-  (`DataExchange.cpp`, `SendToPort`/`QueryPort`, `PortPool`). Those ports belong
-  to other processes. On Renku, `write_port` to another process's port_id returns
-  `B_BAD_PORT_ID`. A `port_id` only works across processes together with its team
-  (`IPC_TRANSPORT.md` section 1 and section 6).
-- Buffers are areas shared by `area_id` (`BufferCache`, `SharedBufferList`,
-  `BBufferGroup`, `media_server`'s `BufferManager`). On Renku,
-  `clone_area(foreign id)` is `B_BAD_VALUE`. Memory crosses processes as a memfd
-  over a socket, and the receiver calls `renku_area_import`.
+## Where things stand
 
-## What to build
+- The media kit compiles (`4c3ecb4`, 61/61 files) and nothing runs.
+- There is no `media_server`, no `media_addon_server` and no media add-on.
+- The kernel has no sound (`CONFIG_SND` is off).
+- There is no ALSA in the image and no audio device in QEMU.
+- G27 (codecs and media apps) is decoding in-process in parallel. Its playback
+  waits for this lane.
 
-1. **Transport (IPC-009).** Find every cross-process port write and area clone in
-   the media kit and servers (`grep write_port\|clone_area\|SendToPort` gives about
-   27 sites in the kit). Route each through the existing team-aware transport:
-   `SendToPort(team, port, ...)` in `librenku/port/Port.h`, with the team taken from
-   where the kit already has it (`media_node`, `live_node_info`, the server's node
-   table). Where the kit has only a port, find where the team is known and carry
-   it. Don't add a global port namespace. Shared buffers travel as memfds; the
-   media_server hands them out. Write the design into the media section of
-   `IPC_TRANSPORT.md` **before** coding the rest, and say so in your first WIP
-   commit so the review can look at it early.
-2. **Servers.** Port `media_server` and `media_addon_server` from
-   `src/haiku-upstream/src/servers/media{,_addon}`. AOS Init starts them with the
-   desktop session and restarts them if they die (same as Deskbar, `3f059bd`).
-   A node in a client that dies is cleaned up by watching its pidfd, the way the
-   registrar's `TeamWatch` does. Don't poll.
-3. **Sound in the kernel and QEMU.** Add `CONFIG_SND`, `CONFIG_SND_HDA_INTEL` and
-   the HDA generic codec to the kernel fragment. Add `BR2_PACKAGE_ALSA_LIB` to the
-   renku package (Config.in select + `RENKU_DEPENDENCIES`, like zlib).
-   `run-qemu.sh` gets `-device intel-hda -device hda-duplex`, with
-   `-audiodev wav,path=<file>` for `--headless` (tests read the file) and
-   `-audiodev none` by default for the window. An `--audio` option uses the host's
-   default backend. This needs an image rebuild. List the packages and options
-   in the report.
-4. **The ALSA node.** A new media add-on (`media-add-ons/alsa`) that publishes each
-   ALSA PCM playback and capture device as a `BBufferConsumer`/`BBufferProducer`
-   with its own `BTimeSource`, timed from the ALSA hardware pointer. It replaces
-   Haiku's `multi_audio` (which talks to Haiku's hmulti driver). Don't fake an
-   hmulti device. Use alsa-lib, mmap or read/write, in a realtime thread. Underruns
-   are recovered and counted, not hidden.
-5. **Mixer.** Port `media-add-ons/mixer`. Default output is the ALSA node. Volume
-   and mute work.
-6. **Preferences.** Media (`preferences/media`: choose the in/out device and show the
-   mixer) and Sounds (`preferences/sounds`: system event sounds). Also the Deskbar
-   volume control (`desklink`'s VolumeControl replicant; it needs G22's replicant
-   loading, so test it once G22 lands or report that it is waiting).
-7. **A tone you can hear.** `media-add-ons/tone_producer_demo` (or a small test
-   program) connected to the mixer plays a 440 Hz tone. In headless QEMU it shows up
-   in the wav file.
+How Haiku's media kit works, and why it doesn't fit Renku as-is (check each point in
+the source):
+- **Control.** Every node has a control port. Clients and other nodes write to it
+  directly (`DataExchange.cpp`, `PortPool`, `MediaRoster.cpp`).
+  `media_source`/`media_destination` carry a `port_id`
+  (`MediaDefs.h`: "must be the same as media_node.port for owner"). On Renku a
+  `port_id` is process-local. `write_port` to another process's port returns
+  `B_BAD_PORT_ID`. Across processes a port means something only as the pair
+  `(team, port)` (`IPC_TRANSPORT.md`, sections 1 and 6).
+- **Buffers.** Buffers live in areas shared by `area_id` (`BufferCache`,
+  `SharedBufferList`, `BBufferGroup`, media_server's `BufferManager`). A producer
+  tells a consumer about each buffer with a port message (`BUFFER_RECEIVED`). On
+  Renku `clone_area` of another process's area is `B_BAD_VALUE`. Memory crosses as
+  a memfd over a socket (`renku_area_import`).
+- **Time.** `BTimeSource` publishes its time to all clients through a shared area
+  (`TimeSource.cpp`, `TimeSourceTransmit`). Same area problem.
+- **Realtime.** Nodes run at `B_REAL_TIME_PRIORITY`, with locked memory
+  (`RealtimeAlloc.cpp`).
+- **Hardware.** Haiku's `multi_audio` add-on talks to Haiku's hmulti driver. Renku
+  has ALSA. We won't fake an hmulti device.
 
-## Tests
+## Phase 1: the design study
 
-- GTest (host):
-  - The transport: two processes, one publishes a node with a control port, the
-    other sends it a request and gets the reply. A buffer group created in one
-    process is readable and writable from the other (memfd), and freed when either
-    side dies.
-  - media_server node registration, roster queries (`GetDormantNodes`,
-    `GetLiveNodes`, `Connect`, `Disconnect`), and cleanup when a client process is
-    killed.
-  - The ALSA node against ALSA's `null` plugin or a `file` PCM (no hardware): format
-    negotiation, buffer flow, time source advancing.
-- QEMU guest (your own, headless, with its own SSH port and monitor socket; never
-  the host desktop):
-  1. media_server and media_addon_server running after boot; `ps` output.
-  2. The tone: the wav file has a 440 Hz peak. Check with a small FFT or
-     zero-crossing script in the test.
-  3. The Media preference showing the ALSA output and the mixer (screendump).
-  4. Killing a client that owns a node leaves media_server healthy.
+Write `docs/plan/MEDIA_DESIGN.md`. For each question below:
+- describe each option concretely: which files change and how big the change is;
+- give the cost in latency, CPU, complexity and risk;
+- say how it fits CLAUDE.md;
+- give your recommendation and why.
 
-## Done when
-- A tone plays through mixer → ALSA in QEMU; servers are supervised; the transport
-  design is written down and tested.
-- ctest passes, `link_probe.sh` 0, `shim_audit.sh` 0 unregistered.
-- The 7-item report from COMMON.md, plus the IPC design summary, the packages and
-  kernel options added, the measured latency (buffer size and period) on QEMU, and
-  the list of media kit calls that still return an error with the reason.
+Back the numbers with small prototypes, not estimates. Keep the prototypes in
+`src/renku/tools/media-proto/` or on the branch only; they don't need to merge.
+
+1. **Control messages across processes.**
+   - (a) Carry the team with every port. Add the team to `media_node`,
+     `media_source`, `media_destination` and `live_node_info`, and send with
+     `SendToPort(team, port, ...)`. All add-ons and apps rebuild, which is fine
+     (no binary compatibility).
+   - (b) Media-scoped global IDs. media_server hands out IDs that map to
+     `(team, port)`, and the kit resolves and caches them. That is a small global
+     namespace, but only inside the media kit. Does it break the "no global port
+     namespace" rule, or is it acceptable when it's private to media?
+   - (c) media_server relays all control messages. It already knows every node.
+   - Any other option you find.
+2. **The buffer data path.**
+   - (a) Haiku's model: shared buffers as memfds handed out by media_server, and a
+     `BUFFER_RECEIVED` message per buffer over the cross-process transport.
+   - (b) A shared-memory ring per connection between producer and consumer
+     (memfd), signalled with an eventfd or futex. Control messages stay on ports.
+   - Prototype both. Measure a 48 kHz stereo float stream with 256-frame and
+     1024-frame buffers between two processes: the latency, the jitter histogram
+     (p50/p99/max over at least 60 s) and the CPU, idle and under load (a parallel
+     build). Run on the host and in QEMU.
+3. **Who mixes, and who owns the sound device.**
+   - (a) The Haiku stack is the only audio stack. The mixer node plus an ALSA node
+     open the `hw:` device exclusively, the way app_server owns the frame buffer.
+     Linux programs that use ALSA directly then can't play at the same time.
+   - (b) The ALSA node uses ALSA's `dmix`/`plug`, so others can share the device.
+     This adds latency.
+   - (c) PipeWire (or JACK) underneath: the media kit's output node is a PipeWire
+     client. You get coexistence with Linux apps, Bluetooth audio and device
+     switching, but a large daemon and a second graph under Haiku's node graph.
+   - (d) Haiku's media nodes on top of PipeWire's graph directly, as a deeper
+     integration. Is it feasible?
+
+   For each one: what it costs in the image (size, packages, services), what it
+   means for latency, and what it means for future Linux apps on Renku.
+4. **Time sources.** A memfd-shared `TimeSourceTransmit`, versus a time source
+   driven by the ALSA hardware pointer, versus `CLOCK_MONOTONIC` plus drift
+   correction. How does each map to `BTimeSource` semantics (`PerformanceTimeFor`,
+   `RealTimeFor`, drift)?
+5. **Realtime scheduling.** How `B_REAL_TIME_PRIORITY` maps to Linux: SCHED_FIFO or
+   SCHED_RR with `RLIMIT_RTPRIO`, rtkit, or no realtime. Who grants it under AOS
+   Init. `mlock` limits for `RealtimeAlloc`. What happens to a node that misses a
+   deadline.
+6. **Process model.** Keep `media_server` and `media_addon_server` as two processes
+   like Haiku, or merge them? Where does the device-owning node run? How is a dead
+   client's node cleaned up (pidfd, as the registrar's `TeamWatch` does)?
+7. **What else needs the same answer.** The MIDI kit (`midi_server`), the game kit's
+   sound (`BGameSound`, `BPushGameSound`) and `BSoundPlayer`. Check whether they
+   use the same paths.
+
+End the document with a recommended combination. Also add a short list of the
+questions you think the user must decide, with each one's trade-off in one line.
+
+**Phase 1 report:** the document, the prototype numbers (tables), and the list of
+decisions needed. Don't change any code outside the prototypes. Then stop.
+
+## Phase 2 (after the decisions; outline, refined in the design doc)
+
+- The transport and buffer path as decided (IPC-009), with tests: two processes
+  exchange control requests and buffers, and a dying side is cleaned up.
+- `media_server` and `media_addon_server`, supervised by AOS Init with the desktop
+  session.
+- Sound in the kernel and QEMU:
+  - `CONFIG_SND`, `CONFIG_SND_HDA_INTEL` and the HDA generic codec in the
+    kernel fragment;
+  - `BR2_PACKAGE_ALSA_LIB` (or what the decision needs) in the renku package;
+  - `run-qemu.sh` with `-device intel-hda -device hda-duplex`,
+    `-audiodev wav,path=...` for headless, `none` by default for the window, and
+    an `--audio` option.
+- The ALSA node (or the decided output), the mixer, the Media and Sounds
+  preferences, and the Deskbar volume control (needs G22).
+- Acceptance: in headless QEMU a 440 Hz tone goes through the mixer to the output
+  and lands in the wav file. A test checks the frequency.
+  Then: ctest passes, `link_probe.sh` is 0, `shim_audit.sh` has 0 unregistered,
+  and the 7-item report from COMMON.md.
