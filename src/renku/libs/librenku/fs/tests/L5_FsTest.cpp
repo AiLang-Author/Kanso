@@ -3,8 +3,10 @@
 #endif
 
 #include "fs/compat_types.h"
+#include "fs/desktop_volume.h"
 #include "fs/node_monitor.h"
 #include "fs/path_cache.h"
+#include <renku_volume.h>
 
 #include <errno.h>
 #include <fcntl.h>
@@ -51,6 +53,7 @@ protected:
 
 	void TearDown() override
 	{
+		renku::fs::testing_reset_mounts();
 		renku::fs::set_node_monitor_sink(nullptr);
 		if (!root_.empty())
 			rm_tree(root_);
@@ -323,6 +326,12 @@ TEST_F(L5_Fs, VolumeAndBirthTime)
 	EXPECT_NE(info.fsh_name[0], '\0');
 	EXPECT_EQ(info.flags & B_FS_HAS_QUERY, 0u);
 
+	struct fs_info rootInfo;
+	ASSERT_EQ(fs_stat_dev(dev_for_path("/"), &rootInfo), 0);
+	EXPECT_STRNE(rootInfo.volume_name, "Root");
+	EXPECT_STRNE(rootInfo.volume_name, "Haiku");
+	EXPECT_NE(rootInfo.volume_name[0], '\0');
+
 	bool saw = false;
 	int32 cookie = 0;
 	for (int i = 0; i < 10000; i++) {
@@ -439,4 +448,164 @@ TEST_F(L5_Fs, ConcurrentOpenReadClose)
 		thread.join();
 	EXPECT_EQ(failures, 0);
 	ASSERT_EQ(_kern_close(dir), B_OK);
+}
+
+TEST_F(L5_Fs, DesktopDiskTable)
+{
+	using renku::fs::DesktopDisk;
+	using renku::fs::DesktopMountRow;
+	std::vector<DesktopMountRow> rows = {
+		{1, "/", "/", "ext4", ""},
+		{2, "/proc", "/", "proc", ""},
+		{3, "/run", "/", "tmpfs", ""},
+		{4, "/media/usb", "/", "vfat", ""},
+		{1, "/mnt/usr", "/usr", "ext4", ""},
+		{5, "/mnt/share", "/", "nfs", "share"},
+		{6, "/mnt/sub", "/sub", "ext4", ""},
+		{4, "/media/usb", "/", "vfat", ""},
+	};
+	// A bind listed before "/" still loses to the root mount.
+	rows.insert(rows.begin(), DesktopMountRow{7, "/mnt/early", "/usr", "ext4", ""});
+	rows.insert(rows.begin() + 1, DesktopMountRow{7, "/", "/", "ext4", "labeled"});
+
+	std::vector<DesktopDisk> disks;
+	renku::fs::classify_desktop_volumes(rows, &disks);
+
+	auto find = [&](dev_t dev) -> const DesktopDisk* {
+		for (const DesktopDisk& disk : disks) {
+			if (disk.dev == dev)
+				return &disk;
+		}
+		return nullptr;
+	};
+	ASSERT_NE(find(1), nullptr);
+	EXPECT_EQ(find(1)->name, "Renku");
+	EXPECT_FALSE(find(1)->shared);
+	EXPECT_TRUE(find(1)->persistent);
+	EXPECT_EQ(find(2), nullptr);
+	EXPECT_EQ(find(3), nullptr);
+	ASSERT_NE(find(4), nullptr);
+	EXPECT_EQ(find(4)->name, "usb");
+	EXPECT_FALSE(find(4)->shared);
+	ASSERT_NE(find(5), nullptr);
+	EXPECT_TRUE(find(5)->shared);
+	EXPECT_EQ(find(5)->name, "share");
+	EXPECT_TRUE(find(5)->persistent);
+	EXPECT_EQ(find(6), nullptr);
+	ASSERT_NE(find(7), nullptr);
+	EXPECT_EQ(find(7)->name, "labeled");
+
+	int copies = 0;
+	for (const DesktopDisk& disk : disks) {
+		if (disk.dev == 4)
+			copies++;
+	}
+	EXPECT_EQ(copies, 1);
+
+	EXPECT_TRUE(renku_volume_on_desktop(dev_for_path("/")));
+}
+
+TEST_F(L5_Fs, MountEventDiff)
+{
+	const dev_t added = static_cast<dev_t>(0x7fff0001);
+	FakeSink sink;
+	renku::fs::set_node_monitor_sink(&sink);
+	const port_id port = 7;
+	const uint32 token = 21;
+	ASSERT_EQ(_kern_start_watching(static_cast<dev_t>(-1), static_cast<ino_t>(-1),
+		B_WATCH_MOUNT, port, token), B_OK);
+
+	std::vector<renku::fs::NodeMonitorTestMount> live;
+	int32 cookie = 0;
+	for (;;) {
+		errno = 0;
+		dev_t device = next_dev(&cookie);
+		if (device == static_cast<dev_t>(-1))
+			break;
+		renku::fs::NodeMonitorTestMount item;
+		item.device = device;
+		item.mount_point = "/";
+		live.push_back(item);
+	}
+	ASSERT_FALSE(live.empty());
+
+	size_t before = 0;
+	{
+		std::lock_guard<std::mutex> guard(sink.mu_);
+		before = sink.events_.size();
+	}
+	renku::fs::testing_set_mounts(live);
+	{
+		std::lock_guard<std::mutex> guard(sink.mu_);
+		EXPECT_EQ(sink.events_.size(), before);
+	}
+
+	live.push_back(renku::fs::NodeMonitorTestMount{added, "/tmp/renku-vol-synthetic"});
+	renku::fs::testing_set_mounts(live);
+	renku::fs::NodeMonitorEvent mounted;
+	ASSERT_TRUE(sink.Wait(B_DEVICE_MOUNTED, "", &mounted));
+	EXPECT_EQ(mounted.new_device, added);
+	EXPECT_EQ(mounted.port, port);
+	EXPECT_EQ(mounted.token, token);
+	struct stat parent;
+	ASSERT_EQ(stat("/tmp", &parent), 0);
+	EXPECT_EQ(mounted.device, parent.st_dev);
+	EXPECT_EQ(mounted.directory, parent.st_ino);
+
+	size_t afterMount = 0;
+	{
+		std::lock_guard<std::mutex> guard(sink.mu_);
+		afterMount = sink.events_.size();
+	}
+	renku::fs::testing_set_mounts(live);
+	{
+		std::lock_guard<std::mutex> guard(sink.mu_);
+		EXPECT_EQ(sink.events_.size(), afterMount);
+	}
+
+	live.pop_back();
+	renku::fs::testing_set_mounts(live);
+	bool sawUnmount = false;
+	{
+		std::lock_guard<std::mutex> guard(sink.mu_);
+		for (const auto& event : sink.events_) {
+			if (event.opcode == B_DEVICE_UNMOUNTED && event.device == added)
+				sawUnmount = true;
+		}
+	}
+	EXPECT_TRUE(sawUnmount);
+
+	ASSERT_EQ(_kern_stop_watching(static_cast<dev_t>(-1), static_cast<ino_t>(-1),
+		port, token), B_OK);
+	renku::fs::testing_reset_mounts();
+	renku::fs::set_node_monitor_sink(nullptr);
+}
+
+// The cases Tracker's old filter (RenkuVolumeVisibleOnDesktop) covered. The
+// classifier is now the only filter.
+TEST_F(L5_Fs, DesktopDiskPseudoAndPaths)
+{
+	using renku::fs::DesktopDisk;
+	using renku::fs::DesktopMountRow;
+	std::vector<DesktopMountRow> rows = {
+		{1, "/", "/", "ext4", ""},
+		{2, "/home", "/", "ext4", ""},
+		{3, "/boot/efi", "/", "vfat", ""},
+		{4, "/media/bob/USB", "/", "fuse", ""},
+		{5, "/runtime", "/", "ext4", ""},
+		{10, "/proc", "/", "proc", ""},
+		{11, "/sys", "/", "sysfs", ""},
+		{12, "/sys/fs/cgroup", "/", "cgroup2", ""},
+		{13, "/run/user/1000", "/", "tmpfs", ""},
+		{14, "/dev/shm", "/", "tmpfs", ""},
+		{15, "/dev", "/", "devtmpfs", ""},
+		{16, "/srv", "/", "", ""},
+		{17, "/run/media/disk", "/", "ext4", ""},
+	};
+	std::vector<DesktopDisk> disks;
+	renku::fs::classify_desktop_volumes(rows, &disks);
+	std::vector<dev_t> shown;
+	for (const DesktopDisk& disk : disks)
+		shown.push_back(disk.dev);
+	EXPECT_EQ(shown, (std::vector<dev_t>{1, 2, 3, 4, 5}));
 }

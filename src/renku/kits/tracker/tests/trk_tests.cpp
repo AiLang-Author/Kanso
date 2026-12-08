@@ -1,6 +1,5 @@
 #include "RenkuPause.h"
 #include "RenkuTrash.h"
-#include "RenkuVolumes.h"
 
 #include <atomic>
 #include <chrono>
@@ -105,27 +104,6 @@ TEST(TRK_TaskLoopSleep, QuitBeforeWait)
 	RenkuInterruptableSleep sleep;
 	sleep.Quit();
 	EXPECT_FALSE(sleep.WaitForUs(1000000));
-}
-
-
-TEST(TRK_Volumes, DesktopFilter)
-{
-	EXPECT_TRUE(RenkuVolumeVisibleOnDesktop("ext4", "/"));
-	EXPECT_TRUE(RenkuVolumeVisibleOnDesktop("ext4", "/home"));
-	EXPECT_TRUE(RenkuVolumeVisibleOnDesktop("vfat", "/boot/efi"));
-	EXPECT_TRUE(RenkuVolumeVisibleOnDesktop("fuse", "/media/bob/USB"));
-	EXPECT_TRUE(RenkuVolumeVisibleOnDesktop("overlay", "/"));
-	EXPECT_TRUE(RenkuVolumeVisibleOnDesktop("ext4", "/runtime"));
-
-	EXPECT_FALSE(RenkuVolumeVisibleOnDesktop("proc", "/proc"));
-	EXPECT_FALSE(RenkuVolumeVisibleOnDesktop("sysfs", "/sys"));
-	EXPECT_FALSE(RenkuVolumeVisibleOnDesktop("cgroup2", "/sys/fs/cgroup"));
-	EXPECT_FALSE(RenkuVolumeVisibleOnDesktop("tmpfs", "/run"));
-	EXPECT_FALSE(RenkuVolumeVisibleOnDesktop("tmpfs", "/run/user/1000"));
-	EXPECT_FALSE(RenkuVolumeVisibleOnDesktop("tmpfs", "/dev/shm"));
-	EXPECT_FALSE(RenkuVolumeVisibleOnDesktop("devtmpfs", "/dev"));
-	EXPECT_FALSE(RenkuVolumeVisibleOnDesktop("", "/home"));
-	EXPECT_FALSE(RenkuVolumeVisibleOnDesktop("ext4", ""));
 }
 
 

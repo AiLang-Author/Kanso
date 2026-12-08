@@ -3,7 +3,6 @@ add_executable(trk_tests
 	TRK_LoaderErrorTest.cpp
 	${CMAKE_CURRENT_SOURCE_DIR}/../RenkuPause.cpp
 	${CMAKE_CURRENT_SOURCE_DIR}/../RenkuTrash.cpp
-	${CMAKE_CURRENT_SOURCE_DIR}/../RenkuVolumes.cpp
 	${CMAKE_CURRENT_SOURCE_DIR}/../RenkuLoaderError.cpp
 )
 target_include_directories(trk_tests PRIVATE

@@ -150,7 +150,7 @@ BTrashWatcher::MessageReceived(BMessage* message)
 
 		case B_DEVICE_MOUNTED:
 		{
-			// L5 does not deliver this opcode yet. When it does, pick up
+			// B_DEVICE_MOUNTED is delivered from the mountinfo watch. Pick up
 			// any trash files/ directory that was not watched at startup.
 			WatchTrashDirs();
 			if (CheckTrashDirs() && !fTrashFull) {

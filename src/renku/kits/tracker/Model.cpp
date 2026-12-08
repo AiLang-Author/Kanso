@@ -690,13 +690,11 @@ Model::FinishSettingUpType()
 
 		case kVolumeNode:
 		{
-			if (NodeRef()->node == fEntryRef.directory
-				&& NodeRef()->device == fEntryRef.device) {
-				// promote from volume to file system root
-				fBaseType = kRootNode;
-				fMimeType = B_ROOT_MIMETYPE;
-				break;
-			}
+			// Linux stat of a volume root reports the mounted filesystem, so
+			// NodeRef() and the entry_ref (name ".") carry the same device
+			// and inode for every volume, including "/". Promoting that to
+			// kRootNode would draw a folder and list disks instead of the
+			// directory. The pose stays kVolumeNode; its name is GetName().
 
 			// volumes have to have a B_VOLUME_MIMETYPE type
 			fMimeType = B_VOLUME_MIMETYPE;
@@ -919,18 +917,8 @@ Model::WatchVolumeAndMountPoint(uint32 , BHandler* target)
 {
 	ASSERT(IsVolume());
 
-	if (fEntryRef.name != NULL && fVolumeName != NULL
-		&& strcmp(fEntryRef.name, "boot") == 0) {
-		// watch mount point for boot volume
-		BString bootMountPoint("/");
-		bootMountPoint += fVolumeName;
-		BEntry mountPointEntry(bootMountPoint.String());
-		Model mountPointModel(&mountPointEntry);
-
-		TTracker::WatchNode(mountPointModel.NodeRef(),
-			B_WATCH_NAME | B_WATCH_STAT | B_WATCH_ATTR, target);
-	}
-
+	// The volume node is the mount point. On Linux that includes "/", so
+	// there is no separate "boot" directory to watch.
 	return TTracker::WatchNode(NodeRef(),
 		B_WATCH_NAME | B_WATCH_STAT | B_WATCH_ATTR, target);
 }

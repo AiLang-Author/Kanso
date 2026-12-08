@@ -33,13 +33,16 @@ All rights reserved.
 */
 
 #include "Tracker.h"
+#include "RenkuNodeWire.h"
 
 #include <errno.h>
 #include <fs_attr.h>
 #include <fs_info.h>
 #include <image.h>
 #include <stdlib.h>
+#include <string.h>
 #include <strings.h>
+#include <sys/mount.h>
 #include <sys/resource.h>
 #include <unistd.h>
 
@@ -52,11 +55,14 @@ All rights reserved.
 #include <MenuItem.h>
 #include <NodeInfo.h>
 #include <NodeMonitor.h>
+#include <Directory.h>
+#include <Entry.h>
 #include <Path.h>
 #include <PathMonitor.h>
 #include <Roster.h>
 #include <StackOrHeapArray.h>
 #include <StopWatch.h>
+#include <String.h>
 #include <Volume.h>
 #include <VolumeRoster.h>
 
@@ -454,6 +460,50 @@ TTracker::Quit()
 }
 
 
+static void
+ShowVolumeAlert(const char* text)
+{
+	BAlert* alert = new BAlert("", text, B_TRANSLATE("OK"),
+		NULL, NULL, B_WIDTH_AS_USUAL, B_WARNING_ALERT);
+	alert->SetFlags(alert->Flags() | B_CLOSE_ON_ESCAPE);
+	alert->Go();
+}
+
+
+// umount(2) on the volume's mount point; a failure shows strerror. No
+// MNT_DETACH. The pose is removed by the mount watch, not here.
+static void
+UnmountDesktopVolume(dev_t device)
+{
+	dev_t boot = dev_for_path("/");
+	if (device == static_cast<dev_t>(-1) || (boot != static_cast<dev_t>(-1)
+		&& device == boot)) {
+		ShowVolumeAlert(B_TRANSLATE("The boot volume cannot be unmounted."));
+		return;
+	}
+
+	BVolume volume(device);
+	BDirectory root;
+	BEntry entry;
+	BPath path;
+	if (volume.InitCheck() != B_OK || volume.GetRootDirectory(&root) != B_OK
+		|| root.GetEntry(&entry) != B_OK || entry.GetPath(&path) != B_OK
+		|| path.Path() == NULL || path.Path()[0] == '\0') {
+		ShowVolumeAlert(B_TRANSLATE("Could not unmount the volume."));
+		return;
+	}
+
+	if (umount(path.Path()) != 0) {
+		int saved = errno;
+		BString text;
+		text.SetToFormat(B_TRANSLATE("Could not unmount %s: %s"),
+			path.Path(), strerror(saved));
+		ShowVolumeAlert(text.String());
+		return;
+	}
+}
+
+
 void
 TTracker::MessageReceived(BMessage* message)
 {
@@ -528,14 +578,24 @@ TTracker::MessageReceived(BMessage* message)
 #endif
 
 		case kUnmountVolume:
-			// When the user attempts to unmount a volume from the mount
-			// context menu, this is where the message gets received.
-			// Save pose locations and forward this to the automounter
+		{
+			// Save pose locations, then umount(2). The mount server is
+			// not built. Do not report success when nothing was unmounted.
 			SaveAllPoseLocations();
-			// Fall through...
+			int32 wire = 0;
+			if (message->FindInt32("device_id", &wire) != B_OK) {
+				ShowVolumeAlert(B_TRANSLATE("Could not unmount the volume."));
+				break;
+			}
+			UnmountDesktopVolume(RenkuDeviceFromWire(wire));
+			break;
+		}
 		case kMountVolume:
 		case kMountAllNow:
-			MountServer().SendMessage(message);
+			// Mounting a device from this menu is not available. Do not
+			// scan partitions and do not pretend the mount happened.
+			ShowVolumeAlert(B_TRANSLATE(
+				"Mounting a device from this menu is not available."));
 			break;
 
 		case B_RESTORE_BACKGROUND_IMAGE:

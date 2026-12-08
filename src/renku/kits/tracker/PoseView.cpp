@@ -1785,17 +1785,15 @@ BPoseView::CreateVolumePose(BVolume* volume)
 	fs_info info = {};
 	if (fs_stat_dev(volume->Device(), &info) != 0)
 		return;
-	if (!RenkuVolumeVisibleOnDesktop(info.fsh_name, mountPath.Path()))
+	// Desktop disks are "/" and mounts whose mountinfo root is "/". A mount
+	// is not hidden just because its directory lives on the boot volume.
+	// Binds, subtree mounts, and a second mount of a dev_t already shown
+	// are rejected here.
+	if (!renku_volume_on_desktop(volume->Device()))
 		return;
 
 	entry_ref ref;
 	entry.GetRef(&ref);
-
-	// If the volume is mounted at a directory of a persistent volume, we don't
-	// want it on the desktop or in the disks window.
-	BVolume parentVolume(ref.device);
-	if (parentVolume.InitCheck() == B_OK && parentVolume.IsPersistent())
-		return;
 
 	node_ref itemNode;
 	root.GetNodeRef(&itemNode);

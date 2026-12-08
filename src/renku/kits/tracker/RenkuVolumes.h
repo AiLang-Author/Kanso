@@ -1,19 +1,16 @@
 #ifndef RENKU_VOLUMES_H
 #define RENKU_VOLUMES_H
 
-// Desktop volume filter. Mounts come from /proc/self/mountinfo (lane L5's
-// BVolumeRoster). Pseudo filesystems are hidden the way file managers hide
-// them: proc, sysfs, cgroup, devtmpfs, and tmpfs under /run, /dev, /sys, /proc.
-// A real filesystem (ext4, btrfs, vfat, ...) stays visible, including "/".
-bool RenkuVolumeVisibleOnDesktop(const char* fsType, const char* mountPoint);
+// Which volumes are desktop disks: renku_volume_on_desktop (librenku,
+// fs/desktop_volume.h has the rules and the pseudo-filesystem list).
+#include <renku_volume.h>
 
-// Node-monitor opcodes L5's inotify path delivers: B_ENTRY_CREATED,
+// Node-monitor opcodes the watcher delivers: B_ENTRY_CREATED,
 // B_ENTRY_REMOVED, B_ENTRY_MOVED (IN_MOVED_FROM/TO), B_STAT_CHANGED,
-// B_ATTR_CHANGED (IN_ATTRIB). Tracker already handles those.
-// Not delivered, and not required for the window to stay consistent:
-//   B_DEVICE_MOUNTED / B_DEVICE_UNMOUNTED (B_WATCH_MOUNT) — desktop volume
-//     icons and TrashWatcher do not update on mount until something emits
-//     these. Handlers no-op when the message never arrives.
+// B_ATTR_CHANGED (IN_ATTRIB), and B_DEVICE_MOUNTED / B_DEVICE_UNMOUNTED
+// from a /proc/self/mountinfo poll (B_WATCH_MOUNT). PoseView and
+// TrashWatcher already handle the mount opcodes.
+// Not delivered:
 //   B_WATCH_INTERIM_STAT — no separate opcode; stat changes arrive as
 //     B_STAT_CHANGED, just not at Haiku's interim rate.
 //   B_QUERY_UPDATE — live queries. Query windows show

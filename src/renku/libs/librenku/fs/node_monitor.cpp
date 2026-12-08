@@ -1,23 +1,32 @@
-// Node monitoring over inotify. Build libroot had no watcher; this is the
-// desktop runtime. Pair IN_MOVED_FROM/TO by cookie inside one read and
-// across a single pending batch. Unpaired FROM becomes B_ENTRY_REMOVED,
-// unpaired TO becomes B_ENTRY_CREATED.
+// Node monitoring over inotify plus a /proc/self/mountinfo poll. Pair
+// IN_MOVED_FROM/TO by cookie inside one read and across a single pending
+// batch. Unpaired FROM becomes B_ENTRY_REMOVED, unpaired TO becomes
+// B_ENTRY_CREATED.
+//
+// Mounts: the mountinfo fd is polled for POLLPRI (the kernel also sets
+// POLLERR). The baseline is taken before the thread polls, so the first
+// spurious POLLPRI diffs empty. Added and removed dev_t values are
+// delivered to every B_WATCH_MOUNT listener.
+//
+// Each event is sent to the listener port as a B_NODE_MONITOR KMessage
+// and then passed to the sink. Do not construct a BMessenger or a
+// BMessage here. A dev_t that does not survive the int32
+// wire is reported and not delivered as a different volume.
 //
 // Limits: inotify is not recursive, IN_Q_OVERFLOW is dropped, IN_ATTRIB
-// cannot tell a mode change from an xattr change (both are emitted when
-// the listener asked for them), and a move's node id is 0 when the source
-// name is already gone. Volume watches (ino == -1) and B_WATCH_MOUNT are
-// recorded and not delivered. Mount events need a mountinfo watch, which
-// this lane does not install.
-//
-// TODO(L6-node-monitor-sink): the default sink discards events. Wire a
-// BMessenger sink after L6 phase A. Do not construct a BMessenger here.
+// cannot name the attribute (the "attr" field is omitted so Tracker still
+// takes the stat path), and a move's node id is 0 when the source name is
+// already gone.
+#include "fs/desktop_volume.h"
 #include "fs/node_monitor.h"
 #include "fs/path_cache.h"
 #include "fs/posix_status.h"
 
 #include <errno.h>
 #include <fcntl.h>
+#include <stddef.h>
+#include <stdint.h>
+#include <stdio.h>
 #include <stdlib.h>
 #include <poll.h>
 #include <pthread.h>
@@ -34,7 +43,10 @@
 #include <utility>
 #include <vector>
 
+#include <AppDefs.h>
 #include <NodeMonitor.h>
+#include <TypeConstants.h>
+#include <kernel/util/KMessage.h>
 #include <syscalls.h>
 
 namespace renku {
@@ -76,10 +88,21 @@ NodeMonitorSink* gSink = &gNoop;
 
 int gInotify = -1;
 int gEventFd = -1;
+int gMountInfoFd = -1;
+bool gMountOpenFailed = false;
 pthread_t gThread;
 bool gThreadLive = false;
 bool gReady = false;
 std::atomic<bool> gStop{false};
+
+struct MountSnap {
+	dev_t dev = 0;
+	std::string point;
+};
+
+std::vector<MountSnap> gMountBaseline;
+bool gMountBaselineReady = false;
+bool gMountOverride = false;
 
 std::vector<Listener> gListeners;
 std::map<int, Watch> gWatches;
@@ -166,11 +189,258 @@ stat_node(const std::string& path, dev_t* device, ino_t* node)
 	return true;
 }
 
+// Events go out as KMessages, as Haiku's kernel node monitor sends them.
+// BLooper converts the 'KMSG' wire format with MessageAdapter, so this
+// library never builds the BMessage format itself.
+
+// Wire -1 is (dev_t)-1. Any other dev_t that does not come back unchanged
+// is not a volume we may deliver.
+bool
+WireDevice(dev_t device, int32_t* wire)
+{
+	if (device > static_cast<dev_t>(0xffffffffu))
+		return false;
+	int32_t value = static_cast<int32_t>(static_cast<uint32_t>(device));
+	dev_t back = value == -1
+		? static_cast<dev_t>(-1)
+		: static_cast<dev_t>(static_cast<uint32_t>(value));
+	if (back != device)
+		return false;
+	*wire = value;
+	return true;
+}
+
+bool
+AddDevice(KMessage* message, const char* name, dev_t device, bool sentinelOk)
+{
+	if (sentinelOk && device == static_cast<dev_t>(-1))
+		return message->AddInt32(name, -1) == B_OK;
+	int32_t wire = 0;
+	if (!WireDevice(device, &wire)) {
+		fprintf(stderr,
+			"node_monitor: dev_t %llu does not fit in an int32; not delivering\n",
+			static_cast<unsigned long long>(device));
+		return false;
+	}
+	return message->AddInt32(name, wire) == B_OK;
+}
+
+bool
+AddInode(KMessage* message, const char* name, ino_t inode)
+{
+	if (static_cast<uint64_t>(inode) > static_cast<uint64_t>(INT64_MAX)) {
+		fprintf(stderr,
+			"node_monitor: inode does not fit in an int64; not delivering\n");
+		return false;
+	}
+	return message->AddInt64(name, static_cast<int64>(inode)) == B_OK;
+}
+
+bool
+BuildEvent(const NodeMonitorEvent& event, KMessage* message)
+{
+	if (message->AddInt32("opcode", event.opcode) != B_OK)
+		return false;
+	switch (event.opcode) {
+		case B_DEVICE_MOUNTED:
+			return AddDevice(message, "new device", event.new_device, false)
+				&& AddDevice(message, "device", event.device, true)
+				&& AddInode(message, "directory", event.directory);
+		case B_DEVICE_UNMOUNTED:
+			return AddDevice(message, "device", event.device, false);
+		case B_ENTRY_CREATED:
+			return AddDevice(message, "device", event.device, false)
+				&& AddInode(message, "directory", event.directory)
+				&& AddInode(message, "node", event.node)
+				&& message->AddString("name", event.name.c_str()) == B_OK;
+		case B_ENTRY_REMOVED:
+			return AddDevice(message, "device", event.device, false)
+				&& AddInode(message, "node", event.node)
+				&& (event.directory == 0
+					|| AddInode(message, "directory", event.directory))
+				&& message->AddString("name", event.name.c_str()) == B_OK;
+		case B_ENTRY_MOVED:
+			return AddDevice(message, "device", event.device, false)
+				&& AddInode(message, "from directory", event.from_directory)
+				&& AddInode(message, "to directory", event.to_directory)
+				&& AddDevice(message, "node device", event.node_device, false)
+				&& AddInode(message, "node", event.node)
+				&& message->AddString("from name", event.from_name.c_str()) == B_OK
+				&& message->AddString("name", event.name.c_str()) == B_OK;
+		case B_STAT_CHANGED:
+			return AddDevice(message, "device", event.device, false)
+				&& AddInode(message, "node", event.node)
+				&& message->AddInt32("fields",
+					static_cast<int32>(event.stat_fields)) == B_OK;
+		case B_ATTR_CHANGED:
+			// The attribute name is unknown (inotify only says the file).
+			// Omitting "attr" makes Tracker refresh the node instead of a
+			// widget that does not exist.
+			return AddDevice(message, "device", event.device, false)
+				&& (event.directory == 0
+					|| AddInode(message, "directory", event.directory))
+				&& AddInode(message, "node", event.node)
+				&& message->AddInt32("cause", event.cause) == B_OK;
+		default:
+			return true;
+	}
+}
+
 void
 deliver(const NodeMonitorEvent& event)
 {
+	if (event.port >= 0) {
+		char buffer[1024];
+		KMessage message;
+		if (message.SetTo(buffer, sizeof(buffer), B_NODE_MONITOR) == B_OK
+			&& BuildEvent(event, &message)) {
+			// Timeout 0 is a poll: a full queue drops the event instead of
+			// stalling the watcher thread.
+			message.SendTo(event.port, static_cast<int32>(event.token), -1, -1,
+				0);
+		}
+	}
 	std::lock_guard<std::mutex> guard(gSinkLock);
 	gSink->OnNodeEvent(event);
+}
+
+void
+ParentOf(const std::string& point, dev_t* device, ino_t* inode)
+{
+	std::string path = point;
+	while (path.size() > 1 && path.back() == '/')
+		path.pop_back();
+	if (path.empty() || path == "/") {
+		*device = static_cast<dev_t>(-1);
+		*inode = 0;
+		return;
+	}
+	size_t slash = path.rfind('/');
+	std::string parent;
+	if (slash == std::string::npos)
+		parent.clear();
+	else if (slash == 0)
+		parent = "/";
+	else
+		parent = path.substr(0, slash);
+	struct stat st;
+	if (parent.empty() || stat(parent.c_str(), &st) != 0) {
+		*device = static_cast<dev_t>(-1);
+		*inode = 0;
+		return;
+	}
+	*device = st.st_dev;
+	*inode = st.st_ino;
+}
+
+bool
+SnapHas(const std::vector<MountSnap>& list, dev_t device)
+{
+	for (const MountSnap& item : list) {
+		if (item.dev == device)
+			return true;
+	}
+	return false;
+}
+
+std::vector<NodeMonitorEvent>
+DiffMounts(const std::vector<MountSnap>& previous, const std::vector<MountSnap>& next)
+{
+	std::vector<NodeMonitorEvent> events;
+	for (const MountSnap& item : next) {
+		if (SnapHas(previous, item.dev))
+			continue;
+		NodeMonitorEvent event;
+		event.opcode = B_DEVICE_MOUNTED;
+		event.new_device = item.dev;
+		ParentOf(item.point, &event.device, &event.directory);
+		events.push_back(event);
+	}
+	for (const MountSnap& item : previous) {
+		if (SnapHas(next, item.dev))
+			continue;
+		NodeMonitorEvent event;
+		event.opcode = B_DEVICE_UNMOUNTED;
+		event.device = item.dev;
+		events.push_back(event);
+	}
+	return events;
+}
+
+void
+PublishMounts(const std::vector<NodeMonitorEvent>& raw)
+{
+	if (raw.empty())
+		return;
+	std::vector<Listener> listeners;
+	{
+		std::lock_guard<std::mutex> guard(gLock);
+		for (const Listener& listener : gListeners) {
+			if ((listener.flags & B_WATCH_MOUNT) != 0)
+				listeners.push_back(listener);
+		}
+	}
+	for (const NodeMonitorEvent& proto : raw) {
+		for (const Listener& listener : listeners) {
+			NodeMonitorEvent event = proto;
+			event.port = listener.port;
+			event.token = listener.token;
+			deliver(event);
+		}
+	}
+}
+
+std::vector<MountSnap>
+SnapsFromListed(const std::vector<ListedVolume>& listed)
+{
+	std::vector<MountSnap> snaps;
+	snaps.reserve(listed.size());
+	for (const ListedVolume& item : listed) {
+		MountSnap snap;
+		snap.dev = item.dev;
+		snap.point = item.point;
+		snaps.push_back(snap);
+	}
+	return snaps;
+}
+
+void
+StoreBaselineLocked(const std::vector<MountSnap>& next)
+{
+	gMountBaseline = next;
+	gMountBaselineReady = true;
+}
+
+void
+PollMounts()
+{
+	if (gMountInfoFd < 0)
+		return;
+	std::vector<ListedVolume> listed;
+	if (!list_unique_volumes(&listed))
+		return;
+	std::vector<MountSnap> next = SnapsFromListed(listed);
+	std::vector<NodeMonitorEvent> raw;
+	{
+		std::lock_guard<std::mutex> guard(gLock);
+		if (gMountOverride)
+			return;
+		if (gMountBaselineReady)
+			raw = DiffMounts(gMountBaseline, next);
+		StoreBaselineLocked(next);
+	}
+	PublishMounts(raw);
+}
+
+void
+SnapshotBaselineLocked()
+{
+	if (gMountBaselineReady || gMountOverride)
+		return;
+	std::vector<ListedVolume> listed;
+	if (!list_unique_volumes_for_monitor(&listed))
+		return;
+	StoreBaselineLocked(SnapsFromListed(listed));
 }
 
 void
@@ -427,14 +697,21 @@ void*
 watcher_main(void*)
 {
 	while (!gStop.load()) {
-		struct pollfd fds[2];
+		struct pollfd fds[3];
 		fds[0].fd = gInotify;
 		fds[0].events = POLLIN;
 		fds[0].revents = 0;
 		fds[1].fd = gEventFd;
 		fds[1].events = POLLIN;
 		fds[1].revents = 0;
-		int ready = poll(fds, 2, -1);
+		nfds_t count = 2;
+		if (gMountInfoFd >= 0) {
+			fds[2].fd = gMountInfoFd;
+			fds[2].events = POLLPRI;
+			fds[2].revents = 0;
+			count = 3;
+		}
+		int ready = poll(fds, count, -1);
 		if (ready < 0) {
 			if (errno == EINTR)
 				continue;
@@ -449,6 +726,8 @@ watcher_main(void*)
 		}
 		if ((fds[0].revents & POLLIN) != 0)
 			drain_inotify();
+		if (count == 3 && (fds[2].revents & (POLLPRI | POLLERR)) != 0)
+			PollMounts();
 	}
 	return nullptr;
 }
@@ -485,8 +764,15 @@ shutdown_node_monitor()
 		close(gInotify);
 	if (gEventFd >= 0)
 		close(gEventFd);
+	if (gMountInfoFd >= 0)
+		close(gMountInfoFd);
 	gInotify = -1;
 	gEventFd = -1;
+	gMountInfoFd = -1;
+	gMountOpenFailed = false;
+	gMountOverride = false;
+	gMountBaselineReady = false;
+	gMountBaseline.clear();
 	gReady = false;
 	gWatches.clear();
 	gListeners.clear();
@@ -515,12 +801,28 @@ ensure_started_locked()
 		return posix_status(error);
 	}
 	gStop.store(false);
+	// Snapshot before the thread's first poll. mounts_poll returns
+	// POLLPRI|POLLERR on the first call; the diff against this baseline
+	// is empty unless a mount landed in between.
+	if (gMountInfoFd < 0 && !gMountOpenFailed) {
+		gMountInfoFd = open("/proc/self/mountinfo", O_RDONLY | O_CLOEXEC);
+		if (gMountInfoFd < 0) {
+			gMountOpenFailed = true;
+			fprintf(stderr,
+				"node_monitor: cannot watch /proc/self/mountinfo: %s\n",
+				strerror(errno));
+		}
+	}
+	SnapshotBaselineLocked();
 	int rc = pthread_create(&gThread, nullptr, watcher_main, nullptr);
 	if (rc != 0) {
 		close(gInotify);
 		close(gEventFd);
+		if (gMountInfoFd >= 0)
+			close(gMountInfoFd);
 		gInotify = -1;
 		gEventFd = -1;
+		gMountInfoFd = -1;
 		errno = rc;
 		return posix_status();
 	}
@@ -550,6 +852,40 @@ set_node_monitor_sink(NodeMonitorSink* sink)
 {
 	std::lock_guard<std::mutex> guard(gSinkLock);
 	gSink = sink != nullptr ? sink : &gNoop;
+}
+
+void
+testing_set_mounts(const std::vector<NodeMonitorTestMount>& mounts)
+{
+	std::vector<MountSnap> next;
+	next.reserve(mounts.size());
+	for (const NodeMonitorTestMount& item : mounts) {
+		MountSnap snap;
+		snap.dev = item.device;
+		snap.point = item.mount_point;
+		next.push_back(snap);
+	}
+	std::vector<NodeMonitorEvent> raw;
+	{
+		std::lock_guard<std::mutex> guard(gLock);
+		if (gMountBaselineReady)
+			raw = DiffMounts(gMountBaseline, next);
+		StoreBaselineLocked(next);
+		gMountOverride = true;
+	}
+	PublishMounts(raw);
+}
+
+void
+testing_reset_mounts()
+{
+	std::vector<ListedVolume> listed;
+	bool ok = list_unique_volumes(&listed);
+	std::lock_guard<std::mutex> guard(gLock);
+	gMountOverride = false;
+	if (!ok)
+		return;
+	StoreBaselineLocked(SnapsFromListed(listed));
 }
 
 }  // namespace fs

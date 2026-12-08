@@ -19,8 +19,6 @@
 #include <VolumeRoster.h>
 
 
-static const char kBootVolumePath[] = "/boot";
-
 using namespace std;
 
 
@@ -79,8 +77,11 @@ BVolumeRoster::GetBootVolume(BVolume *volume)
 	status_t error = (volume ? B_OK : B_BAD_VALUE);
 	// get device
 	dev_t device;
+	// The boot volume is the filesystem mounted at "/". /boot is the
+	// configuration directory from find_directory, not this device.
+	// 0 and (dev_t)-1 keep the meaning paths.cpp documents.
 	if (error == B_OK) {
-		device = dev_for_path(kBootVolumePath);
+		device = dev_for_path("/");
 		if (device == (dev_t)-1)
 			error = B_FROM_POSIX_ERROR(errno);
 	}

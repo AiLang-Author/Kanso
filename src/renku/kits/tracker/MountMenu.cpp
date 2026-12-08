@@ -103,7 +103,7 @@ MountMenu::AddDynamicItem(add_state)
 		BPath path;
 		if (root.GetEntry(&entry) != B_OK || entry.GetPath(&path) != B_OK)
 			continue;
-		if (!RenkuVolumeVisibleOnDesktop(info.fsh_name, path.Path()))
+		if (!renku_volume_on_desktop(volume.Device()))
 			continue;
 
 		BString volumeName;

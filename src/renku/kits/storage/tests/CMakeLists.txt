@@ -43,11 +43,12 @@ include(GoogleTest)
 gtest_discover_tests(storage_rsrc_tests)
 
 # entry_ref crosses processes with its directory path (fs/compat_types.h).
-add_executable(storage_ref_wire_tests RefWireTest.cpp)
+add_executable(storage_ref_wire_tests RefWireTest.cpp VolDiskTest.cpp)
 target_compile_features(storage_ref_wire_tests PRIVATE cxx_std_17)
 target_compile_options(storage_ref_wire_tests PRIVATE -Wno-multichar)
 target_include_directories(storage_ref_wire_tests PRIVATE
 	${RENKU_SOURCE_DIR}/libs/include/flat
+	${RENKU_SOURCE_DIR}/libs/librenku
 )
 target_link_libraries(storage_ref_wire_tests PRIVATE
 	renku_be

@@ -2,17 +2,27 @@
 // dev_t is the mount point's st_dev (glibc's encoding), not the raw
 // major:minor field, when the two differ. next_dev / dev_for_path return
 // (dev_t)-1 on failure and set errno, because dev_t is unsigned.
+#include "fs/desktop_volume.h"
+#include "fs/path_cache.h"
 #include "fs/posix_status.h"
 
+#include <renku_volume.h>
+
 #include <errno.h>
+#include <fcntl.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <sys/ioctl.h>
 #include <sys/stat.h>
 #include <sys/statvfs.h>
 #include <sys/sysmacros.h>
+#include <unistd.h>
+
+#include <linux/fs.h>  // FS_IOC_GETFSLABEL, FSLABEL_MAX
 
 #include <algorithm>
+#include <map>
 #include <mutex>
 #include <string>
 #include <vector>
@@ -33,6 +43,7 @@ struct Mount {
 	unsigned major = 0;
 	unsigned minor = 0;
 	std::string point;
+	std::string fsroot;
 	std::string source;
 	std::string fstype;
 	std::string options;
@@ -144,17 +155,153 @@ copy_field(char* dest, size_t size, const std::string& src)
 }
 
 static std::string
-volume_name(const std::string& point)
+normalize_mount_path(const std::string& path)
 {
-	if (point.empty() || point == "/")
-		return "Root";
-	std::string trimmed = point;
+	if (path.empty())
+		return path;
+	std::string trimmed = path;
 	while (trimmed.size() > 1 && trimmed.back() == '/')
 		trimmed.pop_back();
+	return trimmed;
+}
+
+static bool
+is_mount_root(const std::string& path)
+{
+	return normalize_mount_path(path) == "/";
+}
+
+static bool
+path_is_under(const std::string& path, const char* root)
+{
+	std::string normal = normalize_mount_path(path);
+	size_t length = strlen(root);
+	if (normal.compare(0, length, root) != 0)
+		return false;
+	return normal.size() == length || normal[length] == '/';
+}
+
+// Pseudo filesystems never shown as disks. The only copy of this list.
+static bool
+is_desktop_pseudo(const std::string& fstype)
+{
+	static const char* names[] = {
+		"proc", "sysfs", "devtmpfs", "devpts", "cgroup", "cgroup2",
+		"pstore", "bpf", "tracefs", "debugfs", "securityfs", "configfs",
+		"fusectl", "mqueue", "hugetlbfs", "ramfs", "autofs", "binfmt_misc",
+		"efivarfs", "nsfs", "rpc_pipefs", "nfsd", "selinuxfs", "tmpfs",
+		nullptr
+	};
+	return is_one_of(fstype, names);
+}
+
+static bool
+is_shared_fstype(const std::string& fstype)
+{
+	static const char* names[] = {
+		"nfs", "nfs4", "cifs", "smb3", "smbfs", nullptr
+	};
+	return is_one_of(fstype, names);
+}
+
+static bool
+better_representative(const std::string& candPoint, const std::string& candRoot,
+	const std::string& curPoint, const std::string& curRoot)
+{
+	bool candAtRoot = is_mount_root(candPoint);
+	bool curAtRoot = is_mount_root(curPoint);
+	if (candAtRoot != curAtRoot)
+		return candAtRoot;
+	bool candFsRoot = is_mount_root(candRoot);
+	bool curFsRoot = is_mount_root(curRoot);
+	if (candFsRoot != curFsRoot)
+		return candFsRoot;
+	return false;
+}
+
+static std::string
+read_label_uncached(const std::string& point)
+{
+	int fd = open(point.c_str(), O_RDONLY | O_DIRECTORY | O_CLOEXEC);
+	if (fd < 0)
+		return std::string();
+	char label[FSLABEL_MAX];
+	memset(label, 0, sizeof(label));
+	if (ioctl(fd, FS_IOC_GETFSLABEL, label) != 0) {
+		close(fd);
+		return std::string();
+	}
+	close(fd);
+	label[FSLABEL_MAX - 1] = '\0';
+	size_t length = strlen(label);
+	while (length > 0 && (label[length - 1] == ' ' || label[length - 1] == '\n'
+		|| label[length - 1] == '\r' || label[length - 1] == '\t')) {
+		length--;
+	}
+	label[length] = '\0';
+	return std::string(label);
+}
+
+// fs_stat_dev runs for every BVolume query, so the label is read once per
+// mount (device + mount point), not per call. Network filesystems are never
+// opened for it: they have no label ioctl and the open can block.
+std::mutex gLabelLock;
+std::map<std::pair<dev_t, std::string>, std::string> gLabels;
+
+static std::string
+read_label(const Mount& mount)
+{
+	if (is_shared_fstype(mount.fstype))
+		return std::string();
+	std::pair<dev_t, std::string> key(mount.dev, mount.point);
+	{
+		std::lock_guard<std::mutex> guard(gLabelLock);
+		auto it = gLabels.find(key);
+		if (it != gLabels.end())
+			return it->second;
+	}
+	std::string label = read_label_uncached(mount.point);
+	std::lock_guard<std::mutex> guard(gLabelLock);
+	gLabels[key] = label;
+	return label;
+}
+
+// Drop labels of mounts that are gone, so a reused loop device with a new
+// image is read again.
+static void
+prune_labels(const std::vector<Mount>& mounts)
+{
+	std::lock_guard<std::mutex> guard(gLabelLock);
+	for (auto it = gLabels.begin(); it != gLabels.end();) {
+		bool live = false;
+		for (const Mount& mount : mounts) {
+			if (mount.dev == it->first.first && mount.point == it->first.second) {
+				live = true;
+				break;
+			}
+		}
+		it = live ? std::next(it) : gLabels.erase(it);
+	}
+}
+
+// A real label is kept, including a volume that is genuinely named "Root".
+// An empty label on "/" is Renku. Any other empty label is the last path
+// component. Never the hardcoded names Root or Haiku.
+static std::string
+desktop_volume_name(const std::string& point, const std::string& label)
+{
+	if (!label.empty())
+		return label;
+	std::string trimmed = normalize_mount_path(point);
+	if (trimmed.empty() || trimmed == "/")
+		return "Renku";
 	size_t slash = trimmed.rfind('/');
 	if (slash == std::string::npos)
 		return trimmed;
-	return trimmed.substr(slash + 1);
+	std::string leaf = trimmed.substr(slash + 1);
+	if (leaf.empty())
+		return "Renku";
+	return leaf;
 }
 
 static bool
@@ -177,6 +324,7 @@ read_mounts(std::vector<Mount>* mounts, int* errorOut)
 		if (left.size() < 6 || right.size() < 2)
 			continue;
 		Mount mount;
+		mount.fsroot = left[3];
 		mount.point = left[4];
 		mount.options = left[5];
 		if (sscanf(left[2].c_str(), "%u:%u", &mount.major, &mount.minor) != 2)
@@ -188,6 +336,11 @@ read_mounts(std::vector<Mount>* mounts, int* errorOut)
 		if (stat(mount.point.c_str(), &st) == 0) {
 			mount.dev = st.st_dev;
 			mount.root = st.st_ino;
+			// Remember filesystem-root mounts only. A bind of /usr onto
+			// /mnt/usr has the same inode as /usr; caching that path would
+			// hide the real directory.
+			if (is_mount_root(mount.fsroot) || is_mount_root(mount.point))
+				remember_node(mount.dev, mount.root, normalize_mount_path(mount.point));
 		} else {
 			mount.dev = makedev(mount.major, mount.minor);
 			mount.root = 0;
@@ -196,6 +349,7 @@ read_mounts(std::vector<Mount>* mounts, int* errorOut)
 	}
 	free(line);
 	fclose(file);
+	prune_labels(*mounts);
 	return true;
 }
 
@@ -234,6 +388,8 @@ fill_info(const Mount& mount, struct fs_info* info)
 		flags |= B_FS_IS_READONLY;
 	if (!is_nonpersistent(mount.fstype))
 		flags |= B_FS_IS_PERSISTENT;
+	if (is_shared_fstype(mount.fstype))
+		flags |= B_FS_IS_SHARED;
 	if (has_user_xattr(mount.fstype))
 		flags |= B_FS_HAS_ATTR;
 	if (supports_node_monitor(mount.fstype))
@@ -243,9 +399,105 @@ fill_info(const Mount& mount, struct fs_info* info)
 	// B_FS_HAS_QUERY stays off. Queries are B_UNSUPPORTED until FS-007.
 	info->flags = flags;
 	copy_field(info->device_name, B_DEV_NAME_LENGTH, mount.source);
-	copy_field(info->volume_name, B_FILE_NAME_LENGTH, volume_name(mount.point));
+	copy_field(info->volume_name, B_FILE_NAME_LENGTH,
+		desktop_volume_name(mount.point, read_label(mount)));
 	copy_field(info->fsh_name, B_OS_NAME_LENGTH, mount.fstype);
 	return 0;
+}
+
+static const Mount*
+representative_of(const std::vector<Mount>& mounts, dev_t device)
+{
+	const Mount* best = nullptr;
+	for (const Mount& mount : mounts) {
+		if (mount.dev != device)
+			continue;
+		if (best == nullptr || better_representative(mount.point, mount.fsroot,
+			best->point, best->fsroot)) {
+			best = &mount;
+		}
+	}
+	return best;
+}
+
+void
+classify_desktop_volumes(const std::vector<DesktopMountRow>& rows,
+	std::vector<DesktopDisk>* disks)
+{
+	disks->clear();
+	std::vector<dev_t> seen;
+	for (size_t i = 0; i < rows.size(); i++) {
+		if (std::find(seen.begin(), seen.end(), rows[i].dev) != seen.end())
+			continue;
+		seen.push_back(rows[i].dev);
+		const DesktopMountRow* rep = &rows[i];
+		for (size_t j = i + 1; j < rows.size(); j++) {
+			if (rows[j].dev != rows[i].dev)
+				continue;
+			if (better_representative(rows[j].point, rows[j].fsroot,
+				rep->point, rep->fsroot)) {
+				rep = &rows[j];
+			}
+		}
+		// A second mount of this dev_t is not its own disk. A bind or a
+		// subtree (mountinfo root is not "/") is not a disk either. Do not
+		// hide a mount only because its mount-point directory lives on /.
+		if (rep->fstype.empty() || is_desktop_pseudo(rep->fstype))
+			continue;
+		if (path_is_under(rep->point, "/proc") || path_is_under(rep->point, "/sys")
+			|| path_is_under(rep->point, "/dev") || path_is_under(rep->point, "/run")) {
+			continue;
+		}
+		if (!is_mount_root(rep->point) && !is_mount_root(rep->fsroot))
+			continue;
+		DesktopDisk disk;
+		disk.dev = rep->dev;
+		disk.name = desktop_volume_name(rep->point, rep->label);
+		disk.shared = is_shared_fstype(rep->fstype);
+		disk.persistent = !is_nonpersistent(rep->fstype);
+		disks->push_back(disk);
+	}
+}
+
+static bool
+list_unique_volumes_unlocked(std::vector<ListedVolume>* out)
+{
+	std::vector<Mount> mounts;
+	int error = 0;
+	if (!read_mounts(&mounts, &error))
+		return false;
+	out->clear();
+	std::vector<dev_t> seen;
+	for (const Mount& mount : mounts) {
+		if (std::find(seen.begin(), seen.end(), mount.dev) != seen.end())
+			continue;
+		seen.push_back(mount.dev);
+		const Mount* rep = representative_of(mounts, mount.dev);
+		if (rep == nullptr)
+			continue;
+		ListedVolume item;
+		item.dev = rep->dev;
+		item.ino = rep->root;
+		item.point = rep->point;
+		item.fsroot = rep->fsroot;
+		out->push_back(item);
+	}
+	return true;
+}
+
+bool
+list_unique_volumes(std::vector<ListedVolume>* out)
+{
+	std::lock_guard<std::mutex> guard(gMountLock);
+	return list_unique_volumes_unlocked(out);
+}
+
+// Called while the node-monitor lock is held. Does not take gMountLock,
+// so that lock cannot be acquired in the opposite order.
+bool
+list_unique_volumes_for_monitor(std::vector<ListedVolume>* out)
+{
+	return list_unique_volumes_unlocked(out);
 }
 
 }  // namespace fs
@@ -306,12 +558,12 @@ fs_stat_dev(dev_t device, struct fs_info* info)
 		errno = error;
 		return -1;
 	}
-	for (const renku::fs::Mount& mount : mounts) {
-		if (mount.dev == device)
-			return renku::fs::fill_info(mount, info);
+	const renku::fs::Mount* mount = renku::fs::representative_of(mounts, device);
+	if (mount == nullptr) {
+		errno = ENOENT;
+		return -1;
 	}
-	errno = ENOENT;
-	return -1;
+	return renku::fs::fill_info(*mount, info);
 }
 
 extern "C" status_t
@@ -319,4 +571,31 @@ _kern_write_fs_info(dev_t /*device*/, const struct fs_info* /*info*/, int /*mask
 {
 	// Linux has no generic volume rename. FS_WRITE_FSINFO_NAME cannot be honored.
 	return B_NOT_SUPPORTED;
+}
+
+extern "C" bool
+renku_volume_on_desktop(dev_t device)
+{
+	std::lock_guard<std::mutex> guard(renku::fs::gMountLock);
+	std::vector<renku::fs::Mount> mounts;
+	int error = 0;
+	if (!renku::fs::read_mounts(&mounts, &error))
+		return false;
+	std::vector<renku::fs::DesktopMountRow> rows;
+	rows.reserve(mounts.size());
+	for (const renku::fs::Mount& mount : mounts) {
+		renku::fs::DesktopMountRow row;
+		row.dev = mount.dev;
+		row.point = mount.point;
+		row.fsroot = mount.fsroot;
+		row.fstype = mount.fstype;
+		rows.push_back(row);
+	}
+	std::vector<renku::fs::DesktopDisk> disks;
+	renku::fs::classify_desktop_volumes(rows, &disks);
+	for (const renku::fs::DesktopDisk& disk : disks) {
+		if (disk.dev == device)
+			return true;
+	}
+	return false;
 }

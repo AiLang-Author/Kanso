@@ -4118,7 +4118,10 @@ WellKnowEntryList::AddOne(directory_which which, const char* path,
 WellKnowEntryList::WellKnowEntryList()
 {
 	AddOne(B_SYSTEM_DIRECTORY, "system");
-	AddOne((directory_which)B_BOOT_DISK, "/boot", "boot");
+	// The boot-disk well-known node is "/", so IconCache selects
+	// R_BootVolumeIcon. The name stays "boot" (the icon key, not the
+	// pose name). /boot is the configuration directory.
+	AddOne((directory_which)B_BOOT_DISK, "/", "boot");
 	AddOne(B_USER_DIRECTORY, "home");
 
 	AddOne(B_BEOS_FONTS_DIRECTORY, "fonts");

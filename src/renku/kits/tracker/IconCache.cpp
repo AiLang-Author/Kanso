@@ -619,26 +619,28 @@ IconCache::GetVolumeIcon(AutoLock<SimpleIconCache>*nodeCacheLocker,
 				entry = fNodeCache.AddItem(model->NodeRef());
 			}
 			entry->SetIcon(lazyBitmap->Adopt(), kNormalIcon, size);
-		} else if (volume.GetIcon(lazyBitmap->Get(), icon_size_for(size)) == B_OK) {
-			// ask the device for an icon
-			BBitmap* bitmap = lazyBitmap->Adopt();
-			ASSERT(bitmap != NULL);
-			if (entry == NULL) {
-				PRINT_ADD_ITEM(
-					("File %s; Line %d # adding entry for model %s\n",
-					__FILE__, __LINE__, model->Name()));
-				entry = fNodeCache.AddItem(model->NodeRef());
-			}
-			ASSERT(entry != NULL);
-			entry->SetIcon(bitmap, kNormalIcon, size);
-			source = kVolume;
 		} else {
+			// No B_GET_ICON ioctl. The volume MIME icon Tracker installs,
+			// or R_HardDiskIcon when that MIME icon is missing. The boot
+			// volume does not get here: it is kTrackerSupplied /
+			// R_BootVolumeIcon.
 			*resultingOpenCache = sharedCacheLocker;
 			sharedCacheLocker->Lock();
 
-			// if the volume doesnt have a device it gets the generic icon
 			entry = GetIconFromMetaMime(B_VOLUME_MIMETYPE, mode,
 				size, lazyBitmap, entry);
+			if (entry == NULL
+				|| !entry->HaveIconBitmap(NORMAL_ICON_ONLY, size)) {
+				BBitmap* bitmap = lazyBitmap->Get();
+				if (GetTrackerResources()->GetIconResource(R_HardDiskIcon,
+						icon_size_for(size), bitmap) == B_OK) {
+					if (entry == NULL)
+						entry = fSharedCache.AddItem(B_VOLUME_MIMETYPE);
+					if (entry != NULL)
+						entry->SetIcon(lazyBitmap->Adopt(), kNormalIcon, size);
+				}
+			}
+			source = kVolume;
 		}
 	}
 
