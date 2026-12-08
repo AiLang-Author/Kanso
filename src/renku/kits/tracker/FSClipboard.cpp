@@ -708,8 +708,10 @@ BClipboardRefsWatcher::RemoveNodesByDevice(dev_t device)
 
 	BMessage* clip = be_clipboard->Data();
 	if (clip != NULL) {
-		char deviceName[6];
-		sprintf(deviceName, "r%" B_PRIdDEV "_", device);
+		// Linux device numbers run to 20 digits ("r1792_" for loop0
+		// already overflows Haiku's 6-byte buffer).
+		char deviceName[32];
+		snprintf(deviceName, sizeof(deviceName), "r%" B_PRIdDEV "_", device);
 
 		int32 index = 0;
 		char* refName;
