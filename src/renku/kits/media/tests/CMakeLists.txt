@@ -1,6 +1,8 @@
 add_executable(media_ring_tests
 	ConnectionRingTest.cpp
+	MixPeriodTest.cpp
 	../ConnectionRing.cpp
+	../MixPeriod.cpp
 )
 target_include_directories(media_ring_tests PRIVATE
 	${CMAKE_CURRENT_SOURCE_DIR}/..

@@ -21,6 +21,10 @@ consumer returns `B_CANCELED` when the peer's pidfd reports the process
 has exited. `SendBuffer` still posts the Haiku buffer-id command. The
 samples are not in that message.
 
+`mix_period` sums those slots into one int16 period. Gain is a Q16
+fraction, 65536 meaning unity, and the sum saturates. A ring with no
+slot this period contributes silence.
+
 ## Network (libnetapi)
 
 ### Link-level addresses
