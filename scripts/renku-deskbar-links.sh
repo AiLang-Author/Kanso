@@ -26,6 +26,11 @@ mkdir -p "$APPS" "$PREFS" "$DEMOS" \
 	"$MENU/Applications" "$MENU/Desktop applets" \
 	"$MENU/Preferences" "$MENU/Demos"
 
+# The links are generated. Drop the previous run's, so a program that
+# left the menu (or the image) leaves no stale entry.
+find "$APPS" "$PREFS" "$DEMOS" "$MENU/Applications" "$MENU/Desktop applets" \
+	"$MENU/Preferences" "$MENU/Demos" -mindepth 1 -maxdepth 1 -type l -delete
+
 map=$(mktemp)
 trap 'rm -f "$map"' EXIT
 awk '
@@ -65,6 +70,10 @@ for path in "$BIN"/*; do
 	if line=$(lookup "$bin"); then
 		cat=${line%%|*}
 		menu=${line#*|}
+	elif ! grep -qaF .haiku.rsrc "$path"; then
+		# No Haiku resources (no app signature, no icon): a
+		# command-line tool from buildroot or a CLI port.
+		continue
 	else
 		echo "renku-deskbar: $bin is not in the deskbar category file; adding it to Applications" >&2
 		cat=applications

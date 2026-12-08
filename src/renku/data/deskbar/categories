@@ -5,7 +5,9 @@
 # The lists are Haiku's DESKBAR_APPLICATIONS, DESKBAR_DESKTOP_APPLETS,
 # SYSTEM_PREFERENCES and SYSTEM_DEMOS (minimum + regular), plus Renku
 # apps Haiku ships outside those lists. A staged program that is not
-# listed here is added to Applications, and the stage step prints a note.
+# listed here is added to Applications only if it carries Haiku resources
+# (a .haiku.rsrc section), and the stage step prints a note. Command-line
+# tools have none and stay out of the menu.
 # renku-* tools are skipped by the stage script. They are not apps.
 
 # Applications
@@ -39,6 +41,7 @@ applications ShowImage
 applications TextSearch
 applications ResEdit
 applications Tracker
+applications Screenshot
 
 # Desktop applets. The canonical symlink lives in apps/.
 applets NetworkStatus
@@ -94,3 +97,4 @@ skip input_server
 skip net_server
 skip registrar
 skip Deskbar
+skip mimeset
