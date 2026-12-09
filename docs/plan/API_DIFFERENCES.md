@@ -690,3 +690,23 @@ protocols are IMAP, POP3, and SMTP, as modules under
 at priority 55, `depends_on` `app_server`, `run_as` root, restart
 `always`. Deskbar does not publish a service socket, so the daemon
 waits for `BDeskbar::IsRunning` before it adds the replicant.
+
+## OpenGL
+
+There is no software rasterizer. Mesa's Gallium drivers are radeonsi,
+r600, iris, crocus, nouveau, and virgl. softpipe, llvmpipe, and swrast
+are not in the image. Vulkan (RADV, ANV) is not built with them; each is
+a separate driver and not a free extra.
+
+GPU kernel drivers are modules (`amdgpu` with SI and CIK, `radeon`,
+`i915`, `nouveau`, `virtio-gpu`, `bochs`). Linux 6.6.18 has no Xe driver,
+so Intel uses i915. Firmware is read from `/lib/firmware` after the root
+filesystem is mounted. Init coldplugs modules from `/sys` modaliases
+before app_server, because there is no udev. GCN 1.0 and 1.1 bind to
+amdgpu (`si_support=1 cik_support=1`); radeon keeps older cards.
+
+With no usable GPU, app_server keeps drawing on the framebuffer
+(simpledrm's firmware fb, or the display driver's fbdev emulation once
+that module has bound). A GL context is not created. `BGLView` returns
+`B_ERROR` when EGL cannot initialize and `B_UNSUPPORTED` when the only
+renderer Mesa offers is llvmpipe, softpipe, or swrast.

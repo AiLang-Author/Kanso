@@ -1,13 +1,30 @@
 # Applied on top of x86_64_defconfig.
 
-# Display: DRM drivers for QEMU's std VGA (bochs) and virtio-gpu, plus
-# simpledrm, all with fbdev emulation so /dev/fb0 exists (GFX-001). KMS stays
-# available for GFX-012.
+# Display. simpledrm stays built in so a firmware framebuffer (EFI GOP or
+# VESA) is /dev/fb0 before any module loads. With no usable GPU the desktop
+# still draws on that framebuffer. The GPU drivers are modules: amdgpu
+# firmware alone is tens of MB and has to come from /lib/firmware on the
+# root filesystem, which a built-in driver probes before it is mounted.
+# Init coldplug modprobes the module for each device. Network drivers stay
+# built in. KMS stays available for GFX-012.
 CONFIG_DRM=y
 CONFIG_DRM_FBDEV_EMULATION=y
-CONFIG_DRM_BOCHS=y
-CONFIG_DRM_VIRTIO_GPU=y
 CONFIG_DRM_SIMPLEDRM=y
+# GCN 1.0 (SI) and 1.1 (CIK, including Hawaii) are in amdgpu. The module
+# options in /etc/modprobe.d/gpu.conf turn that support on and turn it off
+# in radeon, which keeps the pre-GCN cards. DC is the display path for
+# Vega and later.
+CONFIG_DRM_AMDGPU=m
+CONFIG_DRM_AMDGPU_SI=y
+CONFIG_DRM_AMDGPU_CIK=y
+CONFIG_DRM_AMD_DC=y
+CONFIG_DRM_RADEON=m
+CONFIG_DRM_I915=m
+CONFIG_DRM_NOUVEAU=m
+CONFIG_DRM_VIRTIO_GPU=m
+CONFIG_DRM_BOCHS=m
+# Linux 6.6.18 has no CONFIG_DRM_XE. The Xe driver arrived in 6.8, so Intel
+# GPUs this kernel can drive use i915.
 CONFIG_FB=y
 CONFIG_FB_DEVICE=y
 CONFIG_VT=y
