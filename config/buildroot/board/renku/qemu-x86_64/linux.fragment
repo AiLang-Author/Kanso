@@ -1,4 +1,12 @@
 # Applied on top of x86_64_defconfig.
+# Drivers for every wired NIC and every disk controller are in
+# linux-wired.fragment, which is merged after this file.
+
+# Plain x86-64. A Phenom II has SSE3 and SSE4a, and no SSSE3, SSE4.1,
+# SSE4.2, or AVX. The kernel C code is built without those, and the
+# alternatives mechanism patches them in only when the CPU has them.
+CONFIG_GENERIC_CPU=y
+# CONFIG_X86_NATIVE_CPU is not set
 
 # Display: DRM drivers for QEMU's std VGA (bochs) and virtio-gpu, plus
 # simpledrm, all with fbdev emulation so /dev/fb0 exists (GFX-001). KMS stays
@@ -14,12 +22,30 @@ CONFIG_VT=y
 CONFIG_VT_CONSOLE=y
 CONFIG_FRAMEBUFFER_CONSOLE=y
 
+# Early console on a real PC. simpledrm takes the EFI or VESA framebuffer
+# GRUB (BIOS) or the firmware (UEFI) hands us. efifb and vesafb stay
+# available when that framebuffer is not a simple-framebuffer.
+# G28 owns amdgpu, radeonsi, and the Hawaii firmware names. Do not add them.
+CONFIG_SYSFB_SIMPLEFB=y
+CONFIG_FB_EFI=y
+CONFIG_FB_VESA=y
+CONFIG_EFI=y
+CONFIG_EFI_STUB=y
+CONFIG_EFIVAR_FS=y
+
+# UEFI boots this kernel directly, with no bootloader, so the command line
+# is built in. It is prepended. A bootloader or QEMU -append is added after
+# it, and the last root= wins. Do not set CONFIG_CMDLINE_OVERRIDE: that would
+# ignore init=/bin/sh and the QEMU root=/dev/vda append.
+CONFIG_CMDLINE_BOOL=y
+CONFIG_CMDLINE="root=PARTUUID=52454e4b-2222-4222-8222-222222222222 rw rootwait console=tty0 console=ttyS0,115200 amdgpu.cik_support=1 radeon.cik_support=0"
+# CONFIG_CMDLINE_OVERRIDE is not set
+
 # Input: evdev nodes for virtio and USB HID (GFX-002)
 CONFIG_INPUT_EVDEV=y
 CONFIG_VIRTIO_INPUT=y
 CONFIG_HID_GENERIC=y
 CONFIG_USB_HID=y
-CONFIG_USB_XHCI_HCD=y
 
 # Virtio block/net/console
 CONFIG_VIRTIO_PCI=y
@@ -49,10 +75,37 @@ CONFIG_UNIX=y
 CONFIG_SIGNALFD=y
 CONFIG_TIMERFD=y
 
-# QEMU intel-hda + hda-duplex. The generic parser binds QEMU's codec
-# (vendor 0x1af4). Built in, so the guest has /dev/snd with no modules.
+# Partitions: GPT (BIOS boot + ESP + root) and the protective MBR.
+CONFIG_PARTITION_ADVANCED=y
+CONFIG_EFI_PARTITION=y
+CONFIG_MSDOS_PARTITION=y
+CONFIG_BLK_DEV_INITRD=y
+
+# PS/2 keyboard and mouse. USB HID is already enabled above.
+CONFIG_SERIO=y
+CONFIG_SERIO_I8042=y
+CONFIG_INPUT_KEYBOARD=y
+CONFIG_KEYBOARD_ATKBD=y
+CONFIG_INPUT_MOUSE=y
+CONFIG_MOUSE_PS2=y
+
+# HDA audio, kernel only. G26 owns the audio software.
+# The generic parser binds QEMU's codec (vendor 0x1af4). Realtek and HDMI
+# cover a PC, including the R9 290X HDMI audio.
 CONFIG_SOUND=y
 CONFIG_SND=y
 CONFIG_SND_PCI=y
 CONFIG_SND_HDA_INTEL=y
+CONFIG_SND_HDA_CODEC_REALTEK=y
 CONFIG_SND_HDA_GENERIC=y
+CONFIG_SND_HDA_CODEC_HDMI=y
+
+# PC CMOS RTC. Microcode itself is def_bool y; do not enable late loading.
+CONFIG_RTC_CLASS=y
+CONFIG_RTC_DRV_CMOS=y
+
+# NIC firmware baked into the kernel. One sorted line so G28's GPU blobs
+# merge as a one-line conflict. Names are the files the linux-firmware
+# package installs for rtl_nic, bnx2, bnx2x, tigon, and e100.
+CONFIG_EXTRA_FIRMWARE_DIR="firmware"
+CONFIG_EXTRA_FIRMWARE="bnx2/bnx2-mips-06-6.2.3.fw bnx2/bnx2-mips-09-6.2.1b.fw bnx2/bnx2-rv2p-06-6.0.15.fw bnx2/bnx2-rv2p-09-6.0.17.fw bnx2/bnx2-rv2p-09ax-6.0.17.fw bnx2x/bnx2x-e1-7.13.1.0.fw bnx2x/bnx2x-e1-7.13.11.0.fw bnx2x/bnx2x-e1-7.13.15.0.fw bnx2x/bnx2x-e1-7.13.21.0.fw bnx2x/bnx2x-e1h-7.13.1.0.fw bnx2x/bnx2x-e1h-7.13.11.0.fw bnx2x/bnx2x-e1h-7.13.15.0.fw bnx2x/bnx2x-e1h-7.13.21.0.fw bnx2x/bnx2x-e2-7.13.1.0.fw bnx2x/bnx2x-e2-7.13.11.0.fw bnx2x/bnx2x-e2-7.13.15.0.fw bnx2x/bnx2x-e2-7.13.21.0.fw e100/d101m_ucode.bin e100/d101s_ucode.bin e100/d102e_ucode.bin rtl_nic/rtl8105e-1.fw rtl_nic/rtl8106e-1.fw rtl_nic/rtl8106e-2.fw rtl_nic/rtl8107e-1.fw rtl_nic/rtl8107e-2.fw rtl_nic/rtl8125a-3.fw rtl_nic/rtl8125b-2.fw rtl_nic/rtl8153a-2.fw rtl_nic/rtl8153a-3.fw rtl_nic/rtl8153a-4.fw rtl_nic/rtl8153b-2.fw rtl_nic/rtl8153c-1.fw rtl_nic/rtl8156a-2.fw rtl_nic/rtl8156b-2.fw rtl_nic/rtl8168d-1.fw rtl_nic/rtl8168d-2.fw rtl_nic/rtl8168e-1.fw rtl_nic/rtl8168e-2.fw rtl_nic/rtl8168e-3.fw rtl_nic/rtl8168f-1.fw rtl_nic/rtl8168f-2.fw rtl_nic/rtl8168fp-3.fw rtl_nic/rtl8168g-2.fw rtl_nic/rtl8168g-3.fw rtl_nic/rtl8168h-1.fw rtl_nic/rtl8168h-2.fw rtl_nic/rtl8402-1.fw rtl_nic/rtl8411-1.fw rtl_nic/rtl8411-2.fw tigon/tg3.bin tigon/tg357766.bin tigon/tg3_tso.bin tigon/tg3_tso5.bin"

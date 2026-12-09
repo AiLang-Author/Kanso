@@ -1,5 +1,6 @@
 add_library(renku_hw STATIC
 	PixelConvert.cpp
+	FramebufferPick.cpp
 	FBDevice.cpp
 	ConsoleGuard.cpp
 	KeyMap.cpp
@@ -21,8 +22,12 @@ if(RENKU_BUILD_TESTS)
 		tests/EventAssemblerTest.cpp
 		tests/PointerTrackerTest.cpp
 		tests/EvdevDrainTest.cpp
+		tests/HW_HardwareTest.cpp
 	)
 	target_link_libraries(renku_hw_tests PRIVATE renku_hw GTest::gtest_main)
+	target_compile_definitions(renku_hw_tests PRIVATE
+		RENKU_FIRST_NIC="${CMAKE_SOURCE_DIR}/scripts/renku-first-nic.sh"
+		RENKU_INSTALL="${CMAKE_SOURCE_DIR}/scripts/renku-install.sh")
 	target_compile_features(renku_hw_tests PRIVATE cxx_std_17)
 	target_compile_options(renku_hw_tests PRIVATE -Wall -Wextra)
 	include(GoogleTest)

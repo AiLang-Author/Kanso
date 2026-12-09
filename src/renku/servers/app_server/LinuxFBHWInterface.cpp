@@ -3,12 +3,39 @@
 #include "RenkuDesktopStream.h"
 #include "RenderingBuffer.h"
 
+#include "../../libs/hw/FramebufferPick.h"
 #include "../../libs/hw/PixelConvert.h"
 
 #include <new>
+#include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 
 #include <errno.h>
+#include <time.h>
+#include <unistd.h>
+
+
+static void
+CopyField(char* dst, size_t n, const char* src)
+{
+	if (n == 0)
+		return;
+	if (src == NULL)
+		src = "";
+	strncpy(dst, src, n - 1);
+	dst[n - 1] = '\0';
+}
+
+
+static int64_t
+MonotonicNs()
+{
+	struct timespec ts;
+	if (clock_gettime(CLOCK_MONOTONIC, &ts) != 0)
+		return 0;
+	return (int64_t)ts.tv_sec * 1000000000LL + (int64_t)ts.tv_nsec;
+}
 
 
 class LinuxFBHWInterface::ExternalBuffer : public RenderingBuffer {
@@ -69,9 +96,13 @@ LinuxFBHWInterface::LinuxFBHWInterface()
 	fBorrowed(NULL),
 	fFront(NULL),
 	fBack(NULL),
-	fInitStatus(B_NO_INIT)
+	fInitStatus(B_NO_INIT),
+	fFbScore(0),
+	fLastPickNs(0)
 {
 	memset(&fMode, 0, sizeof(fMode));
+	fFbPath[0] = '\0';
+	fFbName[0] = '\0';
 }
 
 
@@ -80,9 +111,13 @@ LinuxFBHWInterface::LinuxFBHWInterface(renku::FBDevice* borrowed)
 	fBorrowed(borrowed),
 	fFront(NULL),
 	fBack(NULL),
-	fInitStatus(B_NO_INIT)
+	fInitStatus(B_NO_INIT),
+	fFbScore(0),
+	fLastPickNs(0)
 {
 	memset(&fMode, 0, sizeof(fMode));
+	fFbPath[0] = '\0';
+	fFbName[0] = '\0';
 }
 
 
@@ -179,7 +214,15 @@ LinuxFBHWInterface::Initialize()
 	if (!device.HasFrame()) {
 		if (fBorrowed != NULL)
 			return B_NO_INIT;
-		int rc = fDevice.Open("/dev/fb0");
+		const char* sysfs = getenv("RENKU_FB_SYSFS");
+		if (sysfs == NULL || sysfs[0] == '\0')
+			sysfs = "/sys/class/graphics";
+		renku::FramebufferChoice choice;
+		const char* path = "/dev/fb0";
+		bool picked = renku::PickFramebuffer(sysfs, &choice) == 0;
+		if (picked)
+			path = choice.path;
+		int rc = fDevice.Open(path);
 		if (rc != 0)
 			return rc;
 		rc = fConsole.Activate();
@@ -187,6 +230,16 @@ LinuxFBHWInterface::Initialize()
 			fDevice.Close();
 			return rc;
 		}
+		if (picked) {
+			CopyField(fFbPath, sizeof(fFbPath), choice.path);
+			CopyField(fFbName, sizeof(fFbName), choice.name);
+			fFbScore = choice.score;
+		} else {
+			CopyField(fFbPath, sizeof(fFbPath), path);
+			fFbName[0] = '\0';
+			fFbScore = renku::FramebufferScore("");
+		}
+		fLastPickNs = MonotonicNs();
 	}
 
 	AdoptBuffers();
@@ -434,6 +487,11 @@ LinuxFBHWInterface::_CopyBackToFront(BRegion& region)
 	if (fInitStatus != B_OK)
 		return;
 
+	if (fBorrowed == NULL)
+		MaybeRetarget();
+	if (!Device().HasFrame())
+		return;
+
 	int32 count = region.CountRects();
 	if (count <= 0)
 		return;
@@ -456,4 +514,48 @@ LinuxFBHWInterface::_CopyBackToFront(BRegion& region)
 	}
 	Device().Flush(rects, (int)count);
 	delete[] heap;
+}
+
+
+void
+LinuxFBHWInterface::MaybeRetarget()
+{
+	// ConsoleGuard stays in graphics mode across the switch. Restoring
+	// the VT here would flash the console and drop the desktop.
+	if (fBorrowed != NULL)
+		return;
+
+	int64_t now = MonotonicNs();
+	if (fLastPickNs != 0 && now - fLastPickNs < 500000000LL)
+		return;
+	fLastPickNs = now;
+
+	const char* sysfs = getenv("RENKU_FB_SYSFS");
+	if (sysfs == NULL || sysfs[0] == '\0')
+		sysfs = "/sys/class/graphics";
+
+	renku::FramebufferChoice next;
+	int picked = renku::PickFramebuffer(sysfs, &next);
+	bool nodeExists = fFbPath[0] != '\0' && access(fFbPath, F_OK) == 0;
+	bool should = false;
+	if (!fDevice.IsOpen())
+		should = picked == 0;
+	else if (picked == 0)
+		should = renku::FramebufferShouldSwitch(fFbPath, fFbName, fFbScore,
+			&next, nodeExists);
+	if (!should)
+		return;
+
+	char oldPath[64];
+	CopyField(oldPath, sizeof(oldPath), fFbPath);
+	if (fDevice.Open(next.path) != 0) {
+		if (oldPath[0] != '\0')
+			fDevice.Open(oldPath);
+		return;
+	}
+	CopyField(fFbPath, sizeof(fFbPath), next.path);
+	CopyField(fFbName, sizeof(fFbName), next.name);
+	fFbScore = next.score;
+	AdoptBuffers();
+	_NotifyFrameBufferChanged();
 }
