@@ -240,4 +240,10 @@ if(RENKU_BUILD_TESTS AND RENKU_BUILD_KITS AND NOT CMAKE_CROSSCOMPILING
 	add_subdirectory(src/renku/kits/mail/tests)
 endif()
 
+# Native job-cap check. The dev image is not a cross compile, and neither
+# is a host build. The Buildroot package build is, so it skips this.
+if(RENKU_BUILD_TESTS AND NOT CMAKE_CROSSCOMPILING)
+	add_subdirectory(tests/selfhost)
+endif()
+
 renku_attach_recorded_resources()
