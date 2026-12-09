@@ -154,3 +154,10 @@ for fw in AMDGPU:amdgpu RADEON:radeon I915:i915; do
 		exit 1
 	fi
 done
+
+# DNS: net_server (Haiku's DHCP client) writes the system settings copy,
+# /etc/renku/network/resolv.conf. glibc reads /etc/resolv.conf, which the
+# buildroot skeleton points at an empty /tmp file. Point it at net_server's.
+# udhcpc (images without net_server) writes through the same link.
+mkdir -p "$TARGET_DIR/etc/renku/network"
+ln -sfn renku/network/resolv.conf "$TARGET_DIR/etc/resolv.conf"
