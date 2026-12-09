@@ -16,7 +16,7 @@ are linked into an image yet.
 | red | Compile failed. The breakage cell is the first error. |
 | not started | Not attempted. |
 
-Counts: 51 green, 4 yellow, 37 red, 58 not started.
+Counts: 55 green, 5 yellow, 45 red, 45 not started.
 
 | Port | Status | Category | Prominence | What it is | Notes |
 |---|---|---|---:|---|---|
@@ -31,9 +31,11 @@ Counts: 51 green, 4 yellow, 37 red, 58 not started.
 | bafx | green | haiku-apps | 1000 | A file manager for Haiku | `kernel/fs_attr.h` is the flat `<fs_attr.h>`. `struct tm` needs `<ctime>`. A missing file reports `B_ENTRY_NOT_FOUND`. Sources are in `src/renku/apps/bafx`. |
 | bebattle | green | haiku-games | 1000 | A fun strategy board game | No source change. Sources are in `src/renku/apps/bebattle`. |
 | beohms | green | haiku-apps | 1000 | Ohm's Law calculator | `main()` had no return type. It is `int main` now. Sources are in `src/renku/apps/beohms`. |
+| beostilink | green | haiku-apps | 1000 | A port of GTKTILink for BeOS | Default arguments stay on the `MsgBox` declaration. Sources are in `src/renku/apps/beostilink`. |
 | bevexed | green | haiku-games | 300 | A maddeningly-addictive puzzle game | `BObjectList` takes ownership as a template argument, `BObjectList<BString, true>`, not as a second constructor argument. Sources are in `src/renku/apps/bevexed`. |
 | bookmarkconverter | green | haiku-apps | 1000 | A tool to convert browser bookmarks | No source change. Sources are in `src/renku/apps/bookmarkconverter`, output name `bookmarkconverter`. |
 | bsnow | green | haiku-apps | 1000 | An app to make it snow | No source change. Sources are in `src/renku/apps/bsnow`. |
+| butterfly | green | haiku-apps | 1000 | A picture browser based on the translators | `B_BACKGROUND_ERASE_TEXT` is `B_BACKGROUND_TEXT_OUTLINE`. `oldPrefsView.cpp` is not in the makefile. Sources are in `src/renku/apps/butterfly`. |
 | colors | green | haiku-apps | 1000 | A color picker like that in Adobe Photoshop | The cursor hotspot is `0xFF`. An `unsigned char` cannot hold `-1`. Sources are in `src/renku/apps/colors`. |
 | commandtimer | green | haiku-apps | 1000 | Execute or repeat commands after a countdown | No source change. Sources are in `src/renku/apps/commandtimer`. |
 | connect4 | green | haiku-games | 1000 | The well known board game Connect Four | No source change. Sources are in `src/renku/apps/connect4`. |
@@ -49,6 +51,7 @@ Counts: 51 green, 4 yellow, 37 red, 58 not started.
 | hdialog | green | haiku-apps | 1000 | Create GUI dialogs from shell scripts | No source change. Sources are in `src/renku/apps/hdialog`, output name `hdialog`. |
 | hexvexed | green | haiku-games | 1000 | A tile puzzle game for Haiku | No source change. Sources are in `src/renku/apps/hexvexed`. |
 | matching-columns | green | haiku-games | 1000 | A matching game | High-score names are copied with `memcpy`, because a `char` array cannot be assigned. The `Display` default argument stays on the declaration. Sources are in `src/renku/apps/matching-columns`, output name `matching-columns`. |
+| netpulse | green | haiku-apps | 1000 | A replicant showing the network status | No source change. Sources are in `src/renku/apps/netpulse`. |
 | openoriginpackage | green | haiku-apps | 1000 | A Tracker add-on to find the package a file originates from | No source change. The binary name is `Open Origin Package`. Sources are in `src/renku/apps/openoriginpackage`. |
 | pad | green | app-text | 1000 | A freeware notepad program, similar to Apple's Notepad app | The headers lived beside `code/`, so both directories are flattened into the app directory. Sources are in `src/renku/apps/pad`. |
 | ponpokodiff | green | haiku-apps | 1000 | A tool to compare text files | Node-monitor `device` and `node` are read as `int32` and `int64`. `DiffData.h` includes `Path.h`. `TextFileFilter.cpp` includes `string.h`. `DirectoryData.cpp` is not in the upstream Makefile and is excluded. Sources are in `src/renku/apps/ponpokodiff`. |
@@ -66,6 +69,7 @@ Counts: 51 green, 4 yellow, 37 red, 58 not started.
 | superprefs | green | haiku-apps | 1000 | Control Panel with Categorization and Search for Haiku | `private/interface/AboutWindow.h` is the public `<AboutWindow.h>`. Sources are in `src/renku/apps/superprefs`. |
 | taresizer | green | haiku-apps | 1000 | A tool to quickly manipulate images | No source change. Sources are in `src/renku/apps/taresizer`. |
 | tipster | green | haiku-apps | 100 | An application to display Haiku usage tips | Same AboutWindow include as 2Pow. Sources are in `src/renku/apps/tipster`. |
+| vcardpeople | green | haiku-misc | 1000 | Utilities to convert between VCard and BeOS 'Person' files | Two programs, `people2vcard` and `vcard2people`. Sources are in `src/renku/apps/vcardpeople`. |
 | webwatch | green | haiku-apps | 1000 | A time utility that runs inside the Deskbar | No source change. Sources are in `src/renku/apps/webwatch`. |
 | whereismymouse | green | haiku-apps | 1000 | Find your mouse pointer with animated concentric circles | No source change. Sources are in `src/renku/apps/whereismymouse`. |
 | wordclock | green | haiku-apps | 1000 | An imprecise clock | No source change. Sources are in `src/renku/apps/wordclock`. |
@@ -74,6 +78,7 @@ Counts: 51 green, 4 yellow, 37 red, 58 not started.
 | bamkeys | yellow | haiku-apps | 1000 | Spatially map your display to navigate windows with the keyboard | The preflet compiles. The input-server filter includes `InputServerFilter.h` and is not in the build. Also provides an add-on. Sources are in `src/renku/apps/bamkeys`. |
 | bdhcalc | yellow | haiku-apps | 1000 | Fully functional 64bit calculator | Translates. The icon is a binary `Ressources/bdh.rsrc`, not an rdef, so nothing attaches it. Sources are in `src/renku/apps/bdhcalc`. |
 | binaryclock | yellow | haiku-apps | 1000 | A binary clock application and screensaver | The application compiles. The `SetTwentyFour` default argument stays on the declaration. The screensaver includes `ScreenSaver.h` and is not in the build. Also provides an add-on. Sources are in `src/renku/apps/binaryclock`. |
+| pecorename | yellow | haiku-apps | 1000 | A powerful renaming utility | The application compiles. The Tracker add-on is not in the build. Also provides an add-on. Sources are in `src/renku/apps/pecorename`. |
 | shredder | yellow | haiku-apps | 300 | Safely delete files | The application compiles. The Tracker add-on in `Shredder-S` is not in the build. Sources are in `src/renku/apps/shredder`. |
 | a_book | red | haiku-apps | 100 | A small calendar application with reminders | `TimeInfo.h` includes `KernelKit.h`, which is not in the tree. |
 | babybe | red | haiku-apps | 1000 | Simple game for small children | `SimpleGameSound.h`. The game kit is not ported. |
@@ -82,14 +87,19 @@ Counts: 51 green, 4 yellow, 37 red, 58 not started.
 | bemines | red | haiku-games | 1000 | More than a near-exact clone of the classic Windows game | `FileGameSound.h`. The game kit is not ported. `BObjectList` is also still constructed with the old `(count, owning)` arguments. |
 | bephonebook | red | haiku-apps | 1000 | A phone book manager | `be/kernel/fs_attr.h` is missing, and a `void*` to `int32` cast loses precision. |
 | bespider | red | haiku-games | 300 | A spider solitaire clone for Haiku | `FileGameSound.h`. The game kit is not ported. |
+| betex | red | haiku-apps | 1000 | A TeX source text graphical editor | `AboutWindow.cpp` includes `be/app/Roster.h`, which is not on the include path. |
 | bong | red | haiku-games | 1000 | BeOS version of Pong | `KernelKit.h`, the old BeOS umbrella header, is not in the tree. |
 | bshisen | red | haiku-apps | 1000 | BeOS tile matching game | `SimpleGameSound.h` and `FileGameSound.h`. The game kit is not ported. `map` does not name a type. |
 | catkeyseditor | red | haiku-apps | 300 | A tool to translate catkeys used to localize Haiku apps | `CatKeyStore.h` and the translation widgets live in a sibling `shared/` directory. The Pootle client is a second program. Not built. |
+| cdplayer | red | haiku-apps | 1000 | A 'remote control' for the CD-ROM drive | `CDAudioDevice.cpp` includes `scsi.h`, which is not in the tree. |
 | clipup | red | haiku-apps | 1000 | A tool to manage multiple clipboards | The input-server pieces include `InputServerDevice.h` and `InputServerFilter.h`, which are not ported. The application uses `string` and `vector` without the standard headers. |
+| drive_encryption | red | haiku-apps | 1000 | A tool to encrypt devices and file images | `DriveEncryption.cpp` includes `KernelExport.h`, which is not in the tree. Also provides an add-on. |
 | eventual | red | haiku-apps | 1000 | A time management system | `ostream.h` is not in the tree. The archive builds four programs. |
 | fontboy | red | haiku-apps | 1000 | A small application to show your installed fonts | `ColorPreview` does not name a type. `alien/FFont` includes `os/support/ByteOrder.h`. A SplitPane demo is a second program. |
 | functionplotter | red | haiku-apps | 1000 | Plots an abitrary number of functions in parameter form | `be/support/List.h`. The old `be/` prefix is not on the include path. `AppKit.h` and `InterfaceKit.h` are not in the flat headers either. |
+| hakidecors | red | haiku-misc | 1000 | Haki Decorators Pack for Haiku | `HakiDecorator.h` includes `DecorManager.h`, which is not in the tree. |
 | jammin | red | haiku-apps | 1000 | The Jamfile Administrator | `iostream.h`, the pre-standard header, is not in the tree. |
+| joystickutilizer | red | haiku-apps | 1000 | Converts joystick signals to keyboard events | `JoystickSettings.h` includes `Joystick.h`, which is not in the tree. Also provides an add-on. |
 | keycursor | red | haiku-apps | 1000 | Control your mouse with the keyboard | `InputServerFilter.h` is included from the preflet and from the application. Also provides an add-on. |
 | keymapswitcher | red | haiku-apps | 1000 | An easy to use Keymap Switcher | `DeskView.cpp` includes `InputServerDevice.h` and `SwitchFilter.cpp` includes `InputServerFilter.h`. `KeymapSwitcher.cpp` includes `DeskView.h`, so these are the application's translation units. |
 | lightsoff | red | haiku-games | 1000 | A puzzle game based on the original handheld game Lights Out | `FileGameSound.h`. The game kit is not ported. |
@@ -107,10 +117,13 @@ Counts: 51 green, 4 yellow, 37 red, 58 not started.
 | stylededitplus | red | haiku-apps | 1000 | An improved version of StyledEdit | `main.cpp` includes `App.h`, which is not in the archive. |
 | takenotes | red | haiku-apps | 1000 | A note taking application | `kernel/fs_index.h` is missing, and `SettingsWindow.h` is not in the source archive. |
 | taskmanager | red | haiku-apps | 1000 | Cool NT-like system and process monitor | `NetPositive.h` is not in the tree. |
+| thememanager | red | haiku-apps | 1000 | A tool to manage Haiku themes | `make_color` is redefined in `UITheme.h`. The kit already has that function. |
 | timebomb | red | haiku-apps | 1000 | A loud digital alarm clock | `SimpleGameSound.h`. The game kit is not ported. `cd.h` also includes `scsi.h`, which is not in the tree. |
 | timetracker | red | haiku-apps | 1000 | Keeps track of the time you spend on your various projects | `TimeTicker.cpp` includes `KernelKit.h`, which is not in the tree. |
 | tolmach | red | haiku-apps | 1000 | A dictionary for Haiku | `KernelExport.h` is not in the tree. |
 | transplus | red | haiku-apps | 1000 | Extension to the data-stream translation kit | `TransWP.cp` declares `TranslatorWP` with `__declspec(dllexport)`, which this compiler rejects. |
+| unicode_input_method | red | haiku-misc | 1000 | Unicode input method for Haiku | `UnicodeInputServerMethod.cpp` includes `InputServerMethod.h`, which is not in the tree. |
+| universalscroller | red | haiku-misc | 1000 | Enhanced input methods for BeOS and Haiku | `UniversalScroller.h` includes `InputServerFilter.h`, which is not in the tree. |
 | wakeup | red | haiku-apps | 1000 | An application that plays a sound after a given time | `FileGameSound.h`. The game kit is not ported. |
 | alivejournal | not started | haiku-apps | 100 | A client for the LiveJournal online journalling community |  |
 | amc | not started | media-sound | 1000 | A'dam Music Composer |  |
@@ -121,33 +134,24 @@ Counts: 51 green, 4 yellow, 37 red, 58 not started.
 | befar | not started | haiku-apps | 1000 | A two-panel filemanager |  |
 | benettris | not started | haiku-games | 1000 | Tetris client and server |  |
 | benormal | not started | haiku-apps | 1000 | An application that normalizes WAV files |  |
-| beostilink | not started | haiku-apps | 1000 | A port of GTKTILink for BeOS |  |
-| betex | not started | haiku-apps | 1000 | A TeX source text graphical editor |  |
 | bic | not started | haiku-apps | 1000 | WYSIWYG GUI designer |  |
 | brie | not started | haiku-apps | 1000 | An IDE for rapid development of apps |  |
-| butterfly | not started | haiku-apps | 1000 | A picture browser based on the translators |  |
-| cdplayer | not started | haiku-apps | 1000 | A 'remote control' for the CD-ROM drive |  |
 | digiclock | not started | haiku-misc | 1000 | A screensaver showing a binary clock |  |
-| drive_encryption | not started | haiku-apps | 1000 | A tool to encrypt devices and file images | Also provides an add-on. |
 | ducksaver | not started | haiku-misc | 300 | A screensaver with ducks |  |
 | ftppositive | not started | haiku-apps | 1000 | A simple graphical FTP client |  |
 | globe | not started | haiku-apps | 100 | A web editor |  |
 | gloom3d | not started | haiku-games | 1000 | Port of the Boom3D Quake-like engine to Haiku |  |
 | haikuwebsearch | not started | haiku-apps | 1000 | A search application |  |
-| hakidecors | not started | haiku-misc | 1000 | Haki Decorators Pack for Haiku |  |
 | internalmidi | not started | haiku-apps | 1000 | A MIDI node creator |  |
-| joystickutilizer | not started | haiku-apps | 1000 | Converts joystick signals to keyboard events | Also provides an add-on. |
 | konfetti | not started | haiku-misc | 1000 | A little screensaver which draws confetti on your desktop |  |
-| lnlauncher | not started | haiku-apps | 1000 | A tool to launch applications |  |
+| lnlauncher | not started | haiku-apps | 1000 | A tool to launch applications | Left unported. Mikael Eiman's Haiku edge dock. 8Dock, QuickLaunch, and LaunchBox already launch apps. |
 | melt | not started | haiku-apps | 1000 | A CD burning application |  |
 | mev | not started | haiku-apps | 1000 | A MIDI/music sequencer |  |
 | microbe | not started | haiku-apps | 1000 | Source code editor |  |
 | midikeyboard | not started | haiku-apps | 1000 | An on-screen MIDI Keyboard |  |
 | nanodot | not started | haiku-apps | 1000 | A minimal pattern-based MIDI sequencer |  |
 | neonlights | not started | haiku-misc | 1000 | Screensaver drawing neon lines |  |
-| netpulse | not started | haiku-apps | 1000 | A replicant showing the network status |  |
 | niue | not started | haiku-apps | 1000 | An easy to use but powerful development environment |  |
-| pecorename | not started | haiku-apps | 1000 | A powerful renaming utility | Also provides an add-on. |
 | q | not started | haiku-apps | 1000 | An interactive 'analogue' synth sequencer |  |
 | qscope | not started | haiku-apps | 1000 | A triggered oscilloscope application |  |
 | remotecontrol | not started | haiku-apps | 1000 | Remote control your Haiku machines with ease! |  |
@@ -158,11 +162,7 @@ Counts: 51 green, 4 yellow, 37 red, 58 not started.
 | space | not started | haiku-misc | 1000 | A space screensaver |  |
 | substrate | not started | haiku-misc | 1000 | Screensaver drawing interesting city-like structures |  |
 | textsaver | not started | haiku-misc | 1000 | A screensaver displaying some text |  |
-| thememanager | not started | haiku-apps | 1000 | A tool to manage Haiku themes |  |
 | toner | not started | haiku-apps | 1000 | A tone generator |  |
-| unicode_input_method | not started | haiku-misc | 1000 | Unicode input method for Haiku |  |
-| universalscroller | not started | haiku-misc | 1000 | Enhanced input methods for BeOS and Haiku |  |
-| vcardpeople | not started | haiku-misc | 1000 | Utilities to convert between VCard and BeOS 'Person' files |  |
 | virtualbelive | not started | haiku-apps | 1000 | A basic video editing software |  |
 | vision | not started | haiku-apps | 1000 | A fast and full-featured native IRC client |  |
 | vmware-addons | not started | app-emulation | 1000 | Tools for using Haiku in a VMware virtual machine |  |

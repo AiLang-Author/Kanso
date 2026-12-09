@@ -108,18 +108,18 @@ if(RENKU_BUILD_KITS)
     # renku_port_program().
     set(RENKU_TIER1_APPS
         2dphysicsdemo 2pow 8dock aboutsystem activitymonitor aesaddon animator
-        app2png autoraise backup bafx bamkeys bdhcalc bebattle beohms bevexed
-        binaryclock bookmarkconverter bsnow charactermap clock colors
+        app2png autoraise backup bafx bamkeys bdhcalc bebattle beohms beostilink bevexed
+        binaryclock bookmarkconverter bsnow butterfly charactermap clock colors
         commandtimer connect4 conway copynametoclipboard debugmonitor
         deeperpeople deskcalc desknotes diskprobe diskusage expander filwip
         flyingtroll foldershaper fontdemo getconf gradients haiku2048 hdialog
         hexvexed icon-o-matic launchbox magnify mandelbrot matching-columns
-        networkstatus openoriginpackage overlayimage pad pairs people
-        ponpokodiff powerstatus ppviewer processcontroller pulse quicklaunch
+        netpulse networkstatus openoriginpackage overlayimage pad pairs pecorename
+        people ponpokodiff powerstatus ppviewer processcontroller pulse quicklaunch
         randomizer rawaes remember rename resedit resourceedit runprogram
         screenshot serialconnect serviceswatcher shredder showimage
         simplebackup snapshot stylededit sudoku superprefs switcher taresizer
-        text_search tipster webwatch whereismymouse wordclock workspacenumber
+        text_search tipster vcardpeople webwatch whereismymouse wordclock workspacenumber
         workspaces zookeeper
         devices musiccollection poorman mediaconverter mail iceweasel)
     foreach(app IN LISTS RENKU_TIER1_APPS)
