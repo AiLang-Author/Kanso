@@ -1,1 +1,1 @@
-../renku/support/mail_encoding.h
+../renku/mail/mail_encoding.h

@@ -29,6 +29,7 @@ applications HaikuDepot
 applications Icon-O-Matic
 applications Magnify
 applications Mail
+skip mail_daemon
 applications MediaConverter
 applications MediaPlayer
 applications MidiPlayer
@@ -70,6 +71,7 @@ preferences Shortcuts
 preferences Time
 preferences TrackerPreferences Tracker
 preferences VirtualMemory
+preferences E-mail
 preferences Bluetooth
 preferences DataTranslations
 preferences Media

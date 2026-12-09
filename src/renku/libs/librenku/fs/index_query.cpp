@@ -1,5 +1,7 @@
 #include "fs/index_query.h"
 
+#include "fs/query_scan.h"
+
 #include <errno.h>
 
 #include <dirent.h>
@@ -32,9 +34,12 @@ IndexQueryBackend::StatIndex(dev_t, const char*, struct index_info*)
 }
 
 status_t
-IndexQueryBackend::OpenQuery(dev_t, const char*, size_t, uint32, port_id, int32)
+IndexQueryBackend::OpenQuery(dev_t device, const char* query, size_t length,
+	uint32, port_id, int32)
 {
-	return B_UNSUPPORTED;
+	// A positive file descriptor. CreateIndex stays B_UNSUPPORTED: this
+	// walks the volume and reads xattrs. Live updates are not delivered.
+	return open_scanned_query(device, query, length);
 }
 
 IndexQueryBackend&

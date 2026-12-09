@@ -372,16 +372,19 @@ returns `B_NOT_SUPPORTED` and does not call `FBIOBLANK`. input_server
 has no screen_saver filter. Owner: GFX.
 ## Command-line tools (BIN)
 
-Index and query calls in `librenku/fs/index_query.cpp` return
-`B_UNSUPPORTED` and set `errno` to that status. `L5_FsTest` still
-expects the status itself, not `-1`. `BVolume::KnowsQuery` is false
-because the volume flags leave `B_FS_HAS_QUERY` off, so `query` prints
-`not query-enabled` and does not list files. `mkindex` prints
-`strerror` of that error and still returns 0, which is the upstream
-exit. `lsindex` and `rmindex` return non-zero. `reindex` rewrites the
-named attribute; creating the index fails and that failure is ignored
-by the tool, same as upstream when the status is not `-1`. A real
-index is FS-007.
+`fs_create_index`, `fs_remove_index`, and `fs_stat_index` return
+`B_UNSUPPORTED` and set `errno` to that status. `L5_FsTest` expects
+the status itself, not `-1`. There is no on-disk index. `_kern_open_query`
+walks the volume and compares typed xattrs (`user.haiku.*`, the same
+bytes `fs_write_attr` stores). `B_FS_HAS_QUERY` is set on filesystems
+that have user xattrs, so `BVolume::KnowsQuery` is true there. A live
+query does not push updates. `query` lists matches by scanning.
+`mkindex` prints `strerror` of the create-index error and still returns
+0, which is the upstream exit. `lsindex` and `rmindex` return non-zero.
+`reindex` rewrites the named attribute; creating the index fails and
+that failure is ignored by the tool. A B+tree index is still FS-007.
+The roster's `query_for_app` skips a volume when `fs_stat_index` of
+`BEOS:APP_SIG` fails, so launching an app does not scan the disk.
 
 `findpaths -r`, and `findpaths -d` on a path, return `B_NOT_SUPPORTED`.
 The package kit (`BPackageResolvableExpression`,
@@ -429,9 +432,45 @@ add-on's `main`. `trash` walks volumes with `next_dev(int32*)`. Renku's
 That resolves the signature from the MIME database app hint.
 `create_app_meta_mime` installs the hint only when the executable has a
 `BEOS:APP_SIG` attribute (`AppMetaMimeCreator.cpp` reads that
-attribute, not the resource). With no hint, the roster queries. No
-volume has `B_FS_HAS_QUERY`, so the query returns
-`B_LAUNCH_FAILED_APP_NOT_FOUND`. A running app reached as
+attribute, not the resource). With no hint, the roster queries.
+`query_for_app` skips any volume whose `BEOS:APP_SIG` index is missing,
+and Renku does not create indexes, so the call still returns
+`B_LAUNCH_FAILED_APP_NOT_FOUND` without a scan. A running app reached as
 `open <signature> <file>` is `GetAppList` plus `B_REFS_RECEIVED` and
 does not need a query. Loading an application replicant through
 `desklink` waits on APP-033.
+
+## Mail
+
+Saved messages are files with typed attributes (`MAIL:subject`,
+`MAIL:status`, `MAIL:flags`, and the rest of `E-mail.h`). There is no
+BFS index. `fs_create_index` stays `B_UNSUPPORTED`. Mail calls it and
+ignores the status. Finding mail is `_kern_open_query`, which walks the
+volume and reads the same xattrs `fs_write_attr` writes. The predicate
+subset is `==` / `=` (string `=` is a glob, `*` and `?` and a simple
+`[abc]` class), `!=`, `<`, `>`, `<=`, `>=`, `&&`, `||`, `!`, and
+parentheses. `name` is the filename. `size` and `last_modified` come
+from `stat`. Other names are attributes. A missing attribute does not
+match. The result dirent's `d_pdev`, `d_pino`, and `d_name` are the
+file's real parent, so `BEntry` can open it. Live queries are not
+pushed; a later `Fetch` sees the tree as it is then.
+
+`passwd_crypt` in the mail kit is the upstream XOR with the fixed key
+`Dr. Zoidberg Enterprises, BeMail`, truncated to 32 bytes, stored as
+`B_RAW_TYPE`. It hides the password from a casual reader of the settings
+file. It is not a KDF and it is not an OS keystore.
+
+`BSecureSocket` calls `SSL_CTX_set_default_verify_paths`, which uses
+`SSL_CERT_FILE` / `SSL_CERT_DIR` or OpenSSL's compiled default. The
+guest test trusts a local CA by installing it on that path. No package
+was added to the default image for a mail server.
+
+`spam_filter` is not built. It needs `spamdbm`, a separate Bayesian
+server of about 7800 lines, and that does not port cleanly. The inbound
+filters that are built are `MatchHeader` and `NewMailNotification`.
+`Fortune` is built as a small outbound filter. The protocols are IMAP,
+POP3, and SMTP, as modules under
+`/usr/lib/renku/add-ons/mail_daemon/`. `mail_daemon` is an Init service
+at priority 55, `depends_on` `app_server`, `run_as` root, restart
+`always`. Deskbar does not publish a service socket, so the daemon
+waits for `BDeskbar::IsRunning` before it adds the replicant.

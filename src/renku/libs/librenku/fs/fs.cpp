@@ -9,6 +9,7 @@
 #include "fs/descriptors.h"
 #include "fs/path_cache.h"
 #include "fs/posix_status.h"
+#include "fs/query_scan.h"
 
 #include <dirent.h>
 #include <errno.h>
@@ -315,6 +316,43 @@ read_directory(Descriptor& descriptor, struct dirent* buffer, size_t bufferSize,
 	return produced;
 }
 
+static ssize_t
+read_query(Descriptor& descriptor, struct dirent* buffer, size_t bufferSize,
+	uint32 maxCount)
+{
+	if (!descriptor.query || maxCount == 0)
+		return descriptor.query ? 0 : B_FILE_ERROR;
+	std::lock_guard<std::mutex> guard(descriptor.pos_lock);
+	ssize_t produced = 0;
+	char* out = reinterpret_cast<char*>(buffer);
+	size_t left = bufferSize;
+	while (static_cast<uint32>(produced) < maxCount) {
+		QueryHit hit;
+		if (!descriptor.query->Next(&hit))
+			return produced;
+		size_t used = 0;
+		if (haiku_dirent_size(hit.name.size(), left, &used) == 0) {
+			descriptor.query->PushBack(std::move(hit));
+			if (produced == 0)
+				return B_BUFFER_OVERFLOW;
+			return produced;
+		}
+		auto* dirent = reinterpret_cast<struct dirent*>(out);
+		memset(dirent, 0, used);
+		dirent->d_dev = hit.dev;
+		dirent->d_ino = hit.ino;
+		dirent->d_pdev = hit.pdev;
+		dirent->d_pino = hit.pino;
+		dirent->d_reclen = static_cast<unsigned short>(used);
+		memcpy(dirent->d_name, hit.name.data(), hit.name.size());
+		dirent->d_name[hit.name.size()] = '\0';
+		out += used;
+		left -= used;
+		produced++;
+	}
+	return produced;
+}
+
 static status_t
 write_stat_fd(int fd, const struct stat* st, int statMask)
 {
@@ -608,6 +646,8 @@ _kern_read_dir(int fd, struct dirent* buffer, size_t bufferSize, uint32 maxCount
 		return B_FILE_ERROR;
 	if (descriptor->kind == renku::fs::Kind::AttrDir)
 		return renku::fs::read_attr_dir(*descriptor, buffer, bufferSize, maxCount);
+	if (descriptor->kind == renku::fs::Kind::Query)
+		return renku::fs::read_query(*descriptor, buffer, bufferSize, maxCount);
 	if (descriptor->kind != renku::fs::Kind::Dir)
 		return B_FILE_ERROR;
 	return renku::fs::read_directory(*descriptor, buffer, bufferSize, maxCount);
@@ -623,6 +663,12 @@ _kern_rewind_dir(int fd)
 		std::lock_guard<std::mutex> guard(descriptor->attr_lock);
 		descriptor->listing_index = 0;
 		descriptor->listing_valid = false;
+		return B_OK;
+	}
+	if (descriptor->kind == renku::fs::Kind::Query) {
+		std::lock_guard<std::mutex> guard(descriptor->pos_lock);
+		if (descriptor->query)
+			descriptor->query->Rewind();
 		return B_OK;
 	}
 	if (descriptor->kind != renku::fs::Kind::Dir)

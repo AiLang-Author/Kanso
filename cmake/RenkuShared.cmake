@@ -174,6 +174,12 @@ renku_adopt_build(net_server renku_net_server)
 renku_whole_archive(net_server renku_net_server)
 target_link_libraries(net_server PRIVATE renku_bnetapi renku_be renku)
 
+if(TARGET mail_daemon)
+	# The module, not the thin executable, owns the mail archives.
+	# renku_finish_ported_apps() links the kits and the stub exe.
+	renku_whole_archive(mail_daemon renku_mail_daemon renku_mail)
+endif()
+
 renku_program(Tracker)
 target_link_libraries(Tracker PRIVATE renku_tracker_so renku_be renku)
 
