@@ -4,6 +4,7 @@
 # usage: run-qemu.sh [--headless] [--tablet] [--usb]
 #                    [--ssh-port N] [--monitor SOCK] [--qmp SOCK]
 #                    [--rootfs FILE] [--extra-drive FILE] [--cdrom FILE]
+#                    [--audio WAV]  (--port N is an alias of --ssh-port)
 #                    [images_dir]
 #   images_dir     default: $RENKU_BR_OUT/images or ~/renku-br/images
 #   --headless     no window; use serial + SSH (tests only)
@@ -16,16 +17,24 @@
 #   --rootfs FILE  root disk instead of images/rootfs.ext4
 #   --extra-drive  another virtio raw disk. Repeatable. Not added by default.
 #   --cdrom FILE   ide-cd. Not added by default.
-#
-# With none of the test-disk flags, the command line is the shared guest:
-# root on vda, SSH on 2223, and the headless monitor at the path above.
-#                    [--audio WAV]  (--port N is an alias of --ssh-port)
 #   --audio WAV    exclusive ALSA capture to this wav. Adds intel-hda and
 #                  hda-duplex with a wav audiodev. Omitted, the machine has
 #                  no sound device and the host mixer is left alone.
 #
+# With none of the test-disk flags, the command line is the shared guest:
+# root on vda, SSH on 2223, and the headless monitor at the path above.
+#
+# PC image (the way a machine boots: no -kernel, no virtio):
+#   run-qemu.sh --pc [--firmware uefi|bios] [--bus usb|ahci|nvme]
+#               [--nic e1000e|igb] [--port N] [--monitor SOCK]
+#               [--serial-log FILE] [--extra-disk FILE]
+#               [--cpu MODEL] [--vars FILE] [--vars-keep] [images_dir]
+#   Default port is 2272. The dev loop on 2223 is unchanged.
+#   UEFI loads the kernel EFI stub. BIOS loads a hidden GRUB core.
+#   The kernel command line is built into the kernel. It is not -append.
+#
 # Serial console: this terminal (Ctrl-A X quits QEMU).
-# Graphics: the guest always has a bochs VGA, so /dev/fb0 exists.
+# Graphics: the guest always has a VGA, so /dev/fb0 exists.
 #   With a window, tty1 is that VGA. Headless keeps the device and a
 #   monitor socket (screendump).
 # SSH: ssh -p 2223 root@127.0.0.1   (2222 belonged to the old Haiku guest)
@@ -39,41 +48,146 @@ set -e
 HEADLESS=0
 TABLET=0
 USB=0
+PC=0
 SSH_PORT=2223
+PORT_SET=0
 MONITOR=/tmp/renku-qemu-monitor.sock
+MON_SET=0
 QMP=""
 ROOTFS=""
 EXTRA_DRIVES=""
 CDROM=""
 IMAGES=""
 AUDIO=""
+FIRMWARE=uefi
+BUS=usb
+NIC=e1000e
+SERIAL_LOG=""
+EXTRA_DISK=""
+CPU=""
+VARS_FILE=""
+VARS_KEEP=0
 while [ $# -gt 0 ]; do
 	case "$1" in
 		--headless) HEADLESS=1 ;;
 		--tablet) TABLET=1 ;;
 		--usb) USB=1 ;;
-		--ssh-port) SSH_PORT=$2; shift ;;
-		--monitor) MONITOR=$2; shift ;;
+		--pc) PC=1 ;;
+		--ssh-port) SSH_PORT=$2; PORT_SET=1; shift ;;
+		--port) SSH_PORT=$2; PORT_SET=1; shift ;;
+		--monitor) MONITOR=$2; MON_SET=1; shift ;;
 		--qmp) QMP=$2; shift ;;
 		--rootfs) ROOTFS=$2; shift ;;
 		--extra-drive) EXTRA_DRIVES="$EXTRA_DRIVES -drive file=$2,format=raw,if=virtio"; shift ;;
 		--cdrom) CDROM=$2; shift ;;
-		--port) SSH_PORT=$2; shift ;;
 		--audio) AUDIO=$2; shift ;;
+		--firmware) FIRMWARE=$2; shift ;;
+		--bus) BUS=$2; shift ;;
+		--nic) NIC=$2; shift ;;
+		--serial-log) SERIAL_LOG=$2; shift ;;
+		--extra-disk) EXTRA_DISK=$2; shift ;;
+		--cpu) CPU=$2; shift ;;
+		--vars) VARS_FILE=$2; shift ;;
+		--vars-keep) VARS_KEEP=1 ;;
 		*) IMAGES=$1 ;;
 	esac
 	shift
 done
 [ -n "$IMAGES" ] || IMAGES="${RENKU_BR_OUT:-$HOME/renku-br}/images"
 
+if [ "$PC" -eq 1 ] && [ "$PORT_SET" -eq 0 ]; then
+	SSH_PORT=2272
+fi
+if [ "$PC" -eq 1 ] && [ "$MON_SET" -eq 0 ]; then
+	MONITOR=/tmp/renku-hw-monitor.sock
+fi
+
+ACCEL=""
+if [ -n "$CPU" ]; then
+	ACCEL="-cpu $CPU"
+	[ -w /dev/kvm ] && ACCEL="-enable-kvm -cpu $CPU"
+elif [ -w /dev/kvm ]; then
+	ACCEL="-enable-kvm -cpu host"
+fi
+
+if [ "$PC" -eq 1 ]; then
+	IMG="$IMAGES/renku-usb.img"
+	[ -f "$IMG" ] || { echo "missing $IMG; build first: scripts/renku-buildroot.sh usb" >&2; exit 1; }
+	[ -b "$IMG" ] && { echo "refusing block device $IMG" >&2; exit 1; }
+	if [ -n "$EXTRA_DISK" ]; then
+		[ -f "$EXTRA_DISK" ] || { echo "missing extra disk $EXTRA_DISK" >&2; exit 1; }
+		[ -b "$EXTRA_DISK" ] && { echo "refusing block device $EXTRA_DISK" >&2; exit 1; }
+	fi
+	case $FIRMWARE in
+		uefi)
+			CODE=/usr/share/OVMF/OVMF_CODE_4M.fd
+			VARS_SRC=/usr/share/OVMF/OVMF_VARS_4M.fd
+			[ -f "$CODE" ] && [ -f "$VARS_SRC" ] || { echo "OVMF firmware missing" >&2; exit 1; }
+			if [ -n "$VARS_FILE" ]; then
+				VARS=$VARS_FILE
+			else
+				VARS=/tmp/renku-hw-vars-$SSH_PORT.fd
+			fi
+			if [ "$VARS_KEEP" -eq 1 ] && [ -f "$VARS" ]; then
+				:
+			else
+				cp "$VARS_SRC" "$VARS"
+			fi
+			FW="-drive if=pflash,format=raw,readonly=on,file=$CODE -drive if=pflash,format=raw,file=$VARS"
+			;;
+		bios) FW="" ;;
+		*) echo "firmware must be uefi or bios" >&2; exit 1 ;;
+	esac
+	case $NIC in
+		e1000e|igb) ;;
+		*) echo "nic must be e1000e or igb" >&2; exit 1 ;;
+	esac
+	case $BUS in
+		usb)
+			DISK="-device qemu-xhci,id=xhci -drive if=none,id=disk,format=raw,file=$IMG -device usb-storage,bus=xhci.0,drive=disk"
+			;;
+		ahci)
+			DISK="-device ich9-ahci,id=ahci -drive if=none,id=disk,format=raw,file=$IMG -device ide-hd,bus=ahci.0,drive=disk"
+			;;
+		nvme)
+			DISK="-drive if=none,id=nvme0,format=raw,file=$IMG -device nvme,serial=renku,drive=nvme0"
+			;;
+		*) echo "bus must be usb, ahci, or nvme" >&2; exit 1 ;;
+	esac
+	if [ -n "$EXTRA_DISK" ]; then
+		# Second scratch disk. Not virtio. The installer names it.
+		DISK="$DISK -drive if=none,id=extra,format=raw,file=$EXTRA_DISK"
+		if [ "$BUS" = "ahci" ]; then
+			DISK="$DISK -device ide-hd,bus=ahci.1,drive=extra"
+		elif [ "$BUS" = "nvme" ]; then
+			DISK="$DISK -device nvme,serial=extra,drive=extra"
+		else
+			DISK="$DISK -device ich9-ahci,id=ahci -device ide-hd,bus=ahci.0,drive=extra"
+		fi
+	fi
+	if [ -n "$SERIAL_LOG" ]; then
+		SER="-serial file:$SERIAL_LOG"
+	else
+		SER="-serial stdio"
+	fi
+	rm -f "$MONITOR"
+	# shellcheck disable=SC2086
+	exec qemu-system-x86_64 $ACCEL \
+		-m 2G -smp 2 \
+		$FW \
+		$DISK \
+		-vga std -display none \
+		-monitor "unix:$MONITOR,server,nowait" \
+		-netdev user,id=net0,hostfwd=tcp:127.0.0.1:$SSH_PORT-:22 \
+		-device "$NIC,netdev=net0" \
+		$SER
+fi
+
 KERNEL="$IMAGES/bzImage"
 [ -n "$ROOTFS" ] || ROOTFS="$IMAGES/rootfs.ext4"
 for f in "$KERNEL" "$ROOTFS"; do
 	[ -f "$f" ] || { echo "missing $f; build first: scripts/renku-buildroot.sh" >&2; exit 1; }
 done
-
-ACCEL=""
-[ -w /dev/kvm ] && ACCEL="-enable-kvm -cpu host"
 
 if [ "$HEADLESS" -eq 1 ]; then
 	# No host window. The VGA stays so app_server can take /dev/fb0,
