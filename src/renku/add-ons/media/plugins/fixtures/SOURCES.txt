@@ -1,0 +1,14 @@
+Synthetic fixtures. Generated with the host ffmpeg lavfi sources.
+No capture device is opened.
+
+tone.wav: 1 second, 48000 Hz, mono, pcm_s16le, 440 Hz sine.
+  ffmpeg -nostdin -y -f lavfi -i "sine=frequency=440:sample_rate=48000:duration=1" -ac 1 -c:a pcm_s16le tone.wav
+
+tone.ogg: same sine, libvorbis quality 2.
+  ffmpeg -nostdin -y -f lavfi -i "sine=frequency=440:sample_rate=48000:duration=1" -ac 1 -c:a libvorbis -q:a 2 tone.ogg
+
+clip.mp4: 2 seconds, 160x120, 10 fps testsrc (frame counter), H.264 yuv420p,
+keyframe every 10 frames. Audio is a 20 ms 1 kHz click at each second, AAC.
+  ffmpeg -nostdin -y -f lavfi -i "testsrc=size=160x120:rate=10:duration=2" \
+    -f lavfi -i "aevalsrc=0.4*sin(2*PI*1000*t)*lt(mod(t\\,1)\\,0.02):s=48000:d=2" \
+    -c:v libx264 -pix_fmt yuv420p -g 10 -c:a aac -shortest -movflags +faststart clip.mp4

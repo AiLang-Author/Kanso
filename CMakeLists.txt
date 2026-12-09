@@ -106,7 +106,7 @@ if(RENKU_BUILD_KITS)
         magnify mandelbrot networkstatus overlayimage pairs people powerstatus
         processcontroller pulse resedit screenshot serialconnect showimage
         stylededit sudoku switcher text_search workspaces
-        devices musiccollection poorman)
+        devices musiccollection poorman mediaconverter)
     foreach(app IN LISTS RENKU_TIER1_APPS)
         add_subdirectory(src/renku/apps/${app})
     endforeach()
@@ -204,6 +204,13 @@ endif()
 # Translators (APP-032). Own block: the apps lane adds programs above.
 if(RENKU_BUILD_KITS AND TARGET renku_be AND TARGET renku_translation_so)
 	add_subdirectory(src/renku/add-ons/translators)
+endif()
+
+# Media add-ons (G27). Kits create renku_media_plugin; RenkuShared creates
+# renku_be and RENKU_LIB_DIR. The plugin list skips itself when pkg-config
+# has no ffmpeg.
+if(RENKU_BUILD_KITS AND TARGET renku_be AND TARGET renku_media_plugin)
+	add_subdirectory(src/renku/add-ons/media/plugins)
 endif()
 
 renku_attach_recorded_resources()

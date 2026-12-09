@@ -919,8 +919,12 @@ BMediaTrack::SetupWorkaround()
 	app_info	ainfo;
 	thread_info	tinfo;
 
+	// The registrar is not running in a host test. Leave the signature
+	// empty when the roster call fails so the comparisons below are safe.
+	memset(&ainfo, 0, sizeof(ainfo));
 	get_thread_info(find_thread(0), &tinfo);
-	be_roster->GetRunningAppInfo(tinfo.team, &ainfo);
+	if (be_roster != NULL)
+		be_roster->GetRunningAppInfo(tinfo.team, &ainfo);
 
 	if (strcmp(ainfo.signature, "application/x-vnd.marcone-soundplay") == 0) {
 		fWorkaroundFlags = FORCE_RAW_AUDIO | FORCE_RAW_AUDIO_INT16_FORMAT

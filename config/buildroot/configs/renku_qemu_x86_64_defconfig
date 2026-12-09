@@ -63,6 +63,29 @@ BR2_PACKAGE_EVTEST=y
 BR2_PACKAGE_ATTR=y
 BR2_PACKAGE_E2FSPROGS=y
 
+# G27: ffmpeg libraries only. Programs, avfilter, avdevice and postproc
+# stay off. swresample is on by default in ffmpeg 4.4 and has no Config.in
+# symbol. libvorbis supplies the encoder MediaConverter uses.
+BR2_PACKAGE_FFMPEG=y
+# BR2_PACKAGE_FFMPEG_FFMPEG is not set
+# BR2_PACKAGE_FFMPEG_FFPLAY is not set
+# BR2_PACKAGE_FFMPEG_FFPROBE is not set
+# BR2_PACKAGE_FFMPEG_AVRESAMPLE is not set
+# BR2_PACKAGE_FFMPEG_POSTPROC is not set
+BR2_PACKAGE_FFMPEG_SWSCALE=y
+BR2_PACKAGE_FFMPEG_ENCODERS="libvorbis pcm_s16le"
+BR2_PACKAGE_FFMPEG_DECODERS="aac av1 flac h264 hevc mp3 opus pcm_s16le vorbis vp9"
+BR2_PACKAGE_FFMPEG_MUXERS="ogg wav"
+BR2_PACKAGE_FFMPEG_DEMUXERS="aac flac matroska mov mp3 ogg wav"
+BR2_PACKAGE_FFMPEG_PARSERS="aac flac h264 hevc mpegaudio opus vorbis vp9"
+BR2_PACKAGE_FFMPEG_BSFS=""
+BR2_PACKAGE_FFMPEG_PROTOCOLS="file"
+BR2_PACKAGE_FFMPEG_FILTERS=""
+# BR2_PACKAGE_FFMPEG_INDEVS is not set
+# BR2_PACKAGE_FFMPEG_OUTDEVS is not set
+BR2_PACKAGE_FFMPEG_EXTRACONF="--disable-avfilter --disable-avdevice --disable-postproc --disable-avresample"
+BR2_PACKAGE_LIBVORBIS=y
+
 # Root filesystem: ext4 (user xattrs on by default) for attribute tests
 BR2_TARGET_ROOTFS_EXT2=y
 BR2_TARGET_ROOTFS_EXT2_4=y

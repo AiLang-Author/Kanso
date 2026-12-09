@@ -435,3 +435,31 @@ volume has `B_FS_HAS_QUERY`, so the query returns
 `open <signature> <file>` is `GetAppList` plus `B_REFS_RECEIVED` and
 does not need a query. Loading an application replicant through
 `desklink` waits on APP-033.
+
+## Media formats (MEDIA-020)
+
+`media_format.encoding` for an encoded audio or video stream is the
+FFmpeg `AVCodecID`. Zero stays the kit wildcard, so a registered decoder
+publishes that id and leaves rate, channel count and size at zero. The
+reader publishes the same id plus the stream's native rate, channels
+and size. `user_data_type` `'AvFf'` carries the `AVSampleFormat` or
+`AVPixelFormat` as a 32-bit integer in `user_data`. `Matches()` does
+not compare `user_data`.
+
+Add-on code does not call `media_format` or `media_encode_info`
+constructors. Those symbols live in the media kit archive. A plugin
+fills a byte buffer, or writes fields on an object the kit already
+cleared.
+
+Decoded audio stays packed in the file's sample format unless the
+caller sets a different rate, channel count or sample format. That
+request is the only path that loads `librenku_resample.so`. Decoded
+video stays tightly packed I420 (`B_YUV420`) unless the caller sets
+another colorspace or the frame is not 4:2:0. That request loads
+`librenku_scale.so` and writes `B_RGB32` (`B,G,R,x`).
+
+Plugin bases (`ReaderPlugin`, `DecoderPlugin`, `WriterPlugin`,
+`EncoderPlugin`, `MediaPlugin`) live in `librenku_media_plugin.so`.
+The app and the add-on share that typeinfo so `dynamic_cast` in
+`AddOnManager` sees one class. The static media archive does not
+contain a second copy.

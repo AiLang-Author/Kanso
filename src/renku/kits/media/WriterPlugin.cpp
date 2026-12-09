@@ -22,6 +22,11 @@ Writer::~Writer()
 }
 
 
+WriterPlugin::~WriterPlugin()
+{
+}
+
+
 BDataIO*
 Writer::Target() const
 {

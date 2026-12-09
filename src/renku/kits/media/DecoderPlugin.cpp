@@ -59,3 +59,8 @@ void Decoder::_ReservedDecoder5() {}
 DecoderPlugin::DecoderPlugin()
 {
 }
+
+
+DecoderPlugin::~DecoderPlugin()
+{
+}

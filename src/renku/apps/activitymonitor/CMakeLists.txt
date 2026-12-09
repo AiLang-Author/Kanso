@@ -6,5 +6,6 @@ renku_port_program(ActivityMonitor
 # would pull a second copy of the interface kit beside libbe.
 if(TARGET ActivityMonitor)
 	target_link_libraries(ActivityMonitor PRIVATE
-		$<TARGET_FILE:renku_media>)
+		$<TARGET_FILE:renku_media>
+		renku_media_plugin)
 endif()

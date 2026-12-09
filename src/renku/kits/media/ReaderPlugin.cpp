@@ -24,6 +24,11 @@ Reader::~Reader()
 }
 
 
+ReaderPlugin::~ReaderPlugin()
+{
+}
+
+
 status_t
 Reader::GetMetaData(BMessage* _data)
 {

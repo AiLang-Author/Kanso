@@ -135,3 +135,8 @@ void Encoder::_ReservedEncoder20() {}
 EncoderPlugin::EncoderPlugin()
 {
 }
+
+
+EncoderPlugin::~EncoderPlugin()
+{
+}

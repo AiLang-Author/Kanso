@@ -46,6 +46,12 @@ cmake --build "$BUILD" -j"$(nproc)" >"$OUT/build.log" 2>&1 || {
 mapfile -t ARCHIVES < <(find "$BUILD/src/renku" -name '*.a' -not -path '*/libs/hw/*' | sort)
 HW_ARCHIVE=$(find "$BUILD/src/renku/libs/hw" -name 'librenku_hw.a' -print -quit)
 LIBRENKU="$BUILD/src/renku/libs/librenku/librenku.so"
+# Plugin bases moved out of renku_media.a. The probe whole-archives that
+# archive, so the shared typeinfo library has to be on the link line.
+PLUGIN_SO=""
+if [ -f "$BUILD/renku-lib/librenku_media_plugin.so" ]; then
+	PLUGIN_SO="$BUILD/renku-lib/librenku_media_plugin.so"
+fi
 if [ ${#ARCHIVES[@]} -eq 0 ] || [ ! -f "$LIBRENKU" ]; then
 	echo "no kit archives or librenku.so under $BUILD" >&2
 	exit 2
@@ -66,6 +72,7 @@ g++ -shared -o "$OUT/probe.so" \
 	-Wl,-z,defs -Wl,--version-script="$VERSCRIPT" \
 	-Wl,--whole-archive "${ARCHIVES[@]}" -Wl,--no-whole-archive \
 	${HW_ARCHIVE:+"$HW_ARCHIVE"} \
+	${PLUGIN_SO:+"$PLUGIN_SO"} \
 	"$LIBRENKU" $EXTRA_LIBS >"$OUT/link.log" 2>&1
 set -e
 

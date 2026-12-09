@@ -62,6 +62,7 @@ public: // XXX for test programs only
 
 class WriterPlugin : public virtual MediaPlugin {
 public:
+	virtual						~WriterPlugin();
 	virtual	Writer*				NewWriter() = 0;
 	virtual	status_t			GetSupportedFileFormats(
 									const media_file_format** _fileFormats,

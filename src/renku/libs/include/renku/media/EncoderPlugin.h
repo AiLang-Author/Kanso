@@ -118,6 +118,7 @@ private:
 class EncoderPlugin : public virtual MediaPlugin {
 public:
 								EncoderPlugin();
+	virtual						~EncoderPlugin();
 
 	virtual	Encoder*			NewEncoder(
 									const media_codec_info& codecInfo) = 0;

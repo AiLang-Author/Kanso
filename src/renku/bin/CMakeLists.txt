@@ -93,8 +93,10 @@ renku_cli_tool(desklink
 # Media kit is a static archive, not part of libbe. Link the archive
 # file so its public interface kit is not pulled in beside libbe.
 if(TARGET renku_media)
-	target_link_libraries(desklink PRIVATE $<TARGET_FILE:renku_media>)
-	add_dependencies(desklink renku_media)
+	target_link_libraries(desklink PRIVATE
+		$<TARGET_FILE:renku_media>
+		renku_media_plugin)
+	add_dependencies(desklink renku_media renku_media_plugin)
 endif()
 renku_cli_tool(alert)
 renku_cli_tool(notify LIBS renku_translation_so RDEFS notify/notify.rdef)

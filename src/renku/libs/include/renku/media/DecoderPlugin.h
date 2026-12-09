@@ -67,6 +67,7 @@ private:
 class DecoderPlugin : public virtual MediaPlugin {
 public:
 								DecoderPlugin();
+	virtual						~DecoderPlugin();
 
 	virtual	Decoder*			NewDecoder(uint index) = 0;
 	virtual	status_t			GetSupportedFormats(media_format** formats,

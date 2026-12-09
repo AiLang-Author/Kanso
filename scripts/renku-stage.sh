@@ -54,6 +54,21 @@ if [ -d "$BUILD/renku-addons/Translators" ]; then
 	done
 fi
 
+# Media plugins. Helpers are not plugins: AddOnManager scans every file
+# in the plugin directory for instantiate_plugin.
+if [ -d "$BUILD/renku-addons/media/plugins" ]; then
+	for t in "$BUILD"/renku-addons/media/plugins/*.so; do
+		[ -f "$t" ] || continue
+		put "$t" "/usr/lib/renku/add-ons/media/plugins/${t##*/}"
+	done
+fi
+if [ -d "$BUILD/renku-addons/media/helpers" ]; then
+	for t in "$BUILD"/renku-addons/media/helpers/*.so; do
+		[ -f "$t" ] || continue
+		put "$t" "/usr/lib/renku/${t##*/}"
+	done
+fi
+
 for t in renku-fbtest renku-evtest renku-hwdemo; do
 	put "$BUILD/src/renku/tools/$t" "/usr/bin/$t"
 done

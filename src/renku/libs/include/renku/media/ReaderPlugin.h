@@ -72,6 +72,7 @@ public: // XXX for test programs only
 
 class ReaderPlugin : public virtual MediaPlugin {
 public:
+	virtual						~ReaderPlugin();
 	virtual	Reader*				NewReader() = 0;
 };
 
