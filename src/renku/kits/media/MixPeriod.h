@@ -1,0 +1,24 @@
+// Sum int16 slots from connection rings into one device period.
+// gain is a Q16 fraction: 65536 is unity. The sum saturates to int16.
+// A ring with no slot this period contributes silence.
+#ifndef RENKU_MIX_PERIOD_H
+#define RENKU_MIX_PERIOD_H
+
+#include "ConnectionRing.h"
+
+#include <stdint.h>
+
+namespace renku {
+namespace media {
+
+void mix_add(int16_t* dst, const int16_t* src, uint32_t samples, uint32_t gain);
+
+// channels is the interleave of each slot. The slot byte size must be
+// frames * channels * sizeof(int16_t).
+status_t mix_period(ConnectionRing** rings, const uint32_t* gains,
+	uint32_t count, int16_t* dst, uint32_t frames, uint32_t channels);
+
+}  // namespace media
+}  // namespace renku
+
+#endif

@@ -19,6 +19,10 @@
 #
 # With none of the test-disk flags, the command line is the shared guest:
 # root on vda, SSH on 2223, and the headless monitor at the path above.
+#                    [--audio WAV]  (--port N is an alias of --ssh-port)
+#   --audio WAV    exclusive ALSA capture to this wav. Adds intel-hda and
+#                  hda-duplex with a wav audiodev. Omitted, the machine has
+#                  no sound device and the host mixer is left alone.
 #
 # Serial console: this terminal (Ctrl-A X quits QEMU).
 # Graphics: the guest always has a bochs VGA, so /dev/fb0 exists.
@@ -42,6 +46,7 @@ ROOTFS=""
 EXTRA_DRIVES=""
 CDROM=""
 IMAGES=""
+AUDIO=""
 while [ $# -gt 0 ]; do
 	case "$1" in
 		--headless) HEADLESS=1 ;;
@@ -53,6 +58,8 @@ while [ $# -gt 0 ]; do
 		--rootfs) ROOTFS=$2; shift ;;
 		--extra-drive) EXTRA_DRIVES="$EXTRA_DRIVES -drive file=$2,format=raw,if=virtio"; shift ;;
 		--cdrom) CDROM=$2; shift ;;
+		--port) SSH_PORT=$2; shift ;;
+		--audio) AUDIO=$2; shift ;;
 		*) IMAGES=$1 ;;
 	esac
 	shift
@@ -96,6 +103,12 @@ QMP_OPTS=""
 if [ -n "$QMP" ]; then
 	QMP_OPTS="-qmp unix:${QMP},server,nowait"
 fi
+AUDIO_OPTS=""
+if [ -n "$AUDIO" ]; then
+	# 48 kHz stereo s16 matches the period media_tone writes. The wav
+	# header is patched when QEMU exits.
+	AUDIO_OPTS="-audiodev wav,id=snd0,path=${AUDIO},out.frequency=48000,out.channels=2,out.format=s16 -device intel-hda,id=hda0 -device hda-duplex,bus=hda0.0,audiodev=snd0"
+fi
 
 # shellcheck disable=SC2086
 exec qemu-system-x86_64 $ACCEL \
@@ -107,6 +120,7 @@ exec qemu-system-x86_64 $ACCEL \
 	$DISPLAY_OPTS \
 	-device virtio-keyboard-pci $POINTER \
 	$CD_OPTS \
+	$AUDIO_OPTS \
 	-nic user,model=virtio-net-pci,hostfwd=tcp:127.0.0.1:${SSH_PORT}-:22 \
 	-serial mon:stdio \
 	$QMP_OPTS

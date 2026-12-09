@@ -5,6 +5,7 @@
 
 #include <MediaConnection.h>
 
+#include <AppMisc.h>
 #include <string.h>
 
 #include "MediaClientNode.h"
@@ -136,11 +137,13 @@ BMediaConnection::_ConnectionRegistered(BMediaClient* owner,
 	if (fConnection.IsOutput()) {
 		fConnection.source.port = fOwner->fNode->ControlPort();
 		fConnection.source.id = fConnection.id;
+		fConnection.source.SetTeam(BPrivate::current_team());
 
 		fConnection.destination = media_destination::null;
 	} else {
 		fConnection.destination.port = fOwner->fNode->ControlPort();
 		fConnection.destination.id = fConnection.id;
+		fConnection.destination.SetTeam(BPrivate::current_team());
 
 		fConnection.source = media_source::null;
 	}

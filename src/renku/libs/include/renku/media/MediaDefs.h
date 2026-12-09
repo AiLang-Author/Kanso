@@ -187,6 +187,11 @@ struct media_destination {
 			int32				id;
 	static	media_destination	null;
 
+			// Renku: the owning team. 0 means "this team". Haiku left
+			// this word reserved because a port id was global.
+			team_id				Team() const;
+			void				SetTeam(team_id team);
+
 private:
 			uint32				_reserved_media_destination_[2];
 };
@@ -203,6 +208,9 @@ struct media_source {
 										/* media_node.port for owner */
 			int32				id;
 	static	media_source		null;
+
+			team_id				Team() const;
+			void				SetTeam(team_id team);
 
 private:
 			uint32				_reserved_media_source_[2];

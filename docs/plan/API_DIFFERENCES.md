@@ -3,6 +3,51 @@
 Public Haiku APIs that Renku implements differently. Apps ported from Haiku
 read this file. Other lanes append their own sections.
 
+## Media transport
+
+`media_node`, `media_source`, and `media_destination` store the owning
+`team_id` in the first reserved word (`Team()` / `SetTeam()`). Haiku ports
+were process-global, so that word was unused. `0` means this team.
+`BMediaNode::Node()` and a node's own source or destination set it.
+
+`BPrivate::media::dataexchange::SendToPort(team, port, ...)` and the
+matching `QueryPort` send across processes with `renku::ipc::SendToPort`.
+A team of `0` or this team still uses `write_port`. The reply port of a
+query stays in the caller.
+
+Sample bytes for a connection are one memfd ring of fixed slots plus one
+eventfd. The producer returns `B_WOULD_BLOCK` when the ring is full. The
+consumer returns `B_CANCELED` when the peer's pidfd reports the process
+has exited. `SendBuffer` still posts the Haiku buffer-id command. The
+samples are not in that message.
+
+`mix_period` sums those slots into one int16 period. Gain is a Q16
+fraction, 65536 meaning unity, and the sum saturates. A ring with no
+slot this period contributes silence.
+
+`wav_create` / `wav_write` / `wav_close` store that period as 16-bit PCM.
+The header is the 44-byte file QEMU's wav audiodev writes. `wav_read`
+reads that header back.
+
+`alsa_open` / `alsa_write` / `alsa_position` play that period on an ALSA
+`hw` device and report how many frames the device has consumed. The
+device rate and period are the ones `alsa_open` stored. `media_tone`
+publishes a 440 Hz tone into the ring, mixes one period, and writes it.
+
+`clock_create` / `clock_publish` / `clock_read` publish those consumed
+frames as performance time, in microseconds at the device rate, on one
+`TimeSourceTransmit` page. Real time is `CLOCK_MONOTONIC`. A position or
+a real time that did not move returns `B_BAD_VALUE` and leaves the page
+unchanged. `BTimeSource::GetTime` and `PublishTime` use that same page.
+The device thread asks for `SCHED_FIFO` and stays on `SCHED_OTHER` when
+the kernel refuses it.
+
+`media_codec` is the playback decoder worker, one process. It reads a
+file with libavformat, decodes one audio stream with libavcodec,
+resamples to the device rate in that process, and publishes int16
+periods on the connection ring. It does not open a device and it does
+not ask for `SCHED_FIFO`. `BMediaTrack` is unchanged.
+
 ## Network (libnetapi)
 
 ### Link-level addresses

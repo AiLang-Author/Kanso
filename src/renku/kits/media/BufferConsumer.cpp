@@ -110,7 +110,7 @@ BBufferConsumer::NotifyLateProducer(const media_source& whatSource,
 	command.how_much = howMuch;
 	command.performance_time = performanceTime;
 
-	SendToPort(whatSource.port, PRODUCER_LATE_NOTICE_RECEIVED, &command,
+	SendToPort(whatSource.Team(), whatSource.port, PRODUCER_LATE_NOTICE_RECEIVED, &command,
 		sizeof(command));
 }
 
@@ -150,7 +150,7 @@ BBufferConsumer::SetVideoClippingFor(const media_source& output,
 	if (_changeTag != NULL)
 		*_changeTag = command->change_tag;
 
-	status_t status = SendToPort(output.port, PRODUCER_VIDEO_CLIPPING_CHANGED,
+	status_t status = SendToPort(output.Team(), output.port, PRODUCER_VIDEO_CLIPPING_CHANGED,
 		command, size);
 
 	free(command);
@@ -182,7 +182,7 @@ BBufferConsumer::SetOutputEnabled(const media_source &source,
 	if (change_tag != NULL)
 		*change_tag = command.change_tag;
 
-	return SendToPort(source.port, PRODUCER_ENABLE_OUTPUT, &command, sizeof(command));
+	return SendToPort(source.Team(), source.port, PRODUCER_ENABLE_OUTPUT, &command, sizeof(command));
 }
 
 
@@ -210,7 +210,7 @@ BBufferConsumer::RequestFormatChange(const media_source &source,
 	if (change_tag != NULL)
 		*change_tag = command.change_tag;
 
-	return SendToPort(source.port, PRODUCER_FORMAT_CHANGE_REQUESTED, &command, sizeof(command));
+	return SendToPort(source.Team(), source.port, PRODUCER_FORMAT_CHANGE_REQUESTED, &command, sizeof(command));
 }
 
 
@@ -231,7 +231,7 @@ BBufferConsumer::RequestAdditionalBuffer(const media_source &source,
 	command.has_seek_tag = false;
 	//command.prev_tag =
 
-	return SendToPort(source.port, PRODUCER_ADDITIONAL_BUFFER_REQUESTED, &command, sizeof(command));
+	return SendToPort(source.Team(), source.port, PRODUCER_ADDITIONAL_BUFFER_REQUESTED, &command, sizeof(command));
 }
 
 
@@ -250,7 +250,7 @@ BBufferConsumer::RequestAdditionalBuffer(const media_source& source,
 	command.prev_time = startTime;
 	command.has_seek_tag = false;
 
-	return SendToPort(source.port, PRODUCER_ADDITIONAL_BUFFER_REQUESTED,
+	return SendToPort(source.Team(), source.port, PRODUCER_ADDITIONAL_BUFFER_REQUESTED,
 		&command, sizeof(command));
 }
 
@@ -299,7 +299,7 @@ BBufferConsumer::SetOutputBuffersFor(const media_source &source,
 	if (change_tag != NULL)
 		*change_tag = command->change_tag;
 
-	status_t status = SendToPort(source.port, PRODUCER_SET_BUFFER_GROUP,
+	status_t status = SendToPort(source.Team(), source.port, PRODUCER_SET_BUFFER_GROUP,
 		command, size);
 
 	if (status == B_OK) {
@@ -332,7 +332,7 @@ BBufferConsumer::SendLatencyChange(const media_source& source,
 		"%" B_PRId32 "/%" B_PRId32 " changed to %" B_PRId64 "\n", source.port, source.id,
 		destination.port, destination.id, newLatency);
 
-	return SendToPort(source.port, PRODUCER_LATENCY_CHANGED, &command,
+	return SendToPort(source.Team(), source.port, PRODUCER_LATENCY_CHANGED, &command,
 		sizeof(command));
 }
 
@@ -453,7 +453,7 @@ BBufferConsumer::HandleMessage(int32 message, const void* data, size_t size)
 			completedcommand.info.source = request->producer;
 			completedcommand.info.destination = request->consumer;
 			completedcommand.info.format = request->format;
-			SendToPort(request->consumer.port, NODE_REQUEST_COMPLETED, &completedcommand, sizeof(completedcommand));
+			SendToPort(request->consumer.Team(), request->consumer.port, NODE_REQUEST_COMPLETED, &completedcommand, sizeof(completedcommand));
 			return B_OK;
 		}
 
@@ -525,7 +525,7 @@ BBufferConsumer::SetVideoClippingFor(const media_source &output,
 	if (change_tag != NULL)
 		*change_tag = command->change_tag;
 
-	rv = SendToPort(output.port, PRODUCER_VIDEO_CLIPPING_CHANGED, command, size);
+	rv = SendToPort(output.Team(), output.port, PRODUCER_VIDEO_CLIPPING_CHANGED, command, size);
 	free(command);
 	return rv;
 }
@@ -554,7 +554,7 @@ BBufferConsumer::RequestFormatChange(const media_source& source,
 	if (_changeTag != NULL)
 		*_changeTag = command.change_tag;
 
-	return SendToPort(source.port, PRODUCER_FORMAT_CHANGE_REQUESTED, &command,
+	return SendToPort(source.Team(), source.port, PRODUCER_FORMAT_CHANGE_REQUESTED, &command,
 		sizeof(command));
 }
 
@@ -579,7 +579,7 @@ BBufferConsumer::SetOutputEnabled(const media_source& source, bool enabled,
 	if (_changeTag != NULL)
 		*_changeTag = command.change_tag;
 
-	return SendToPort(source.port, PRODUCER_ENABLE_OUTPUT, &command,
+	return SendToPort(source.Team(), source.port, PRODUCER_ENABLE_OUTPUT, &command,
 		sizeof(command));
 }
 

@@ -136,6 +136,10 @@ endif()
 # librenku: libroot replacement. Builds and links without the kits.
 add_subdirectory(src/renku/libs/librenku)
 
+if(RENKU_BUILD_TESTS AND TARGET renku AND TARGET GTest::gtest_main)
+    add_subdirectory(src/renku/kits/media/tests)
+endif()
+
 # Display and input. Links and runs without the kits.
 add_subdirectory(src/renku/libs/hw)
 add_subdirectory(src/renku/tools)

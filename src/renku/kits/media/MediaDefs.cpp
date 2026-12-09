@@ -49,6 +49,8 @@ media_destination::media_destination(port_id port, int32 id)
 	port(port),
 	id(id)
 {
+	_reserved_media_destination_[0] = 0;
+	_reserved_media_destination_[1] = 0;
 }
 
 
@@ -57,6 +59,8 @@ media_destination::media_destination(const media_destination& clone)
 	port(clone.port),
 	id(clone.id)
 {
+	_reserved_media_destination_[0] = clone._reserved_media_destination_[0];
+	_reserved_media_destination_[1] = clone._reserved_media_destination_[1];
 }
 
 
@@ -65,6 +69,8 @@ media_destination::operator=(const media_destination& clone)
 {
 	port = clone.port;
 	id = clone.id;
+	_reserved_media_destination_[0] = clone._reserved_media_destination_[0];
+	_reserved_media_destination_[1] = clone._reserved_media_destination_[1];
 	return *this;
 }
 
@@ -74,6 +80,22 @@ media_destination::media_destination()
 	port(-1),
 	id(-1)
 {
+	_reserved_media_destination_[0] = 0;
+	_reserved_media_destination_[1] = 0;
+}
+
+
+team_id
+media_destination::Team() const
+{
+	return static_cast<team_id>(_reserved_media_destination_[0]);
+}
+
+
+void
+media_destination::SetTeam(team_id team)
+{
+	_reserved_media_destination_[0] = static_cast<uint32>(team);
 }
 
 
@@ -94,6 +116,8 @@ media_source::media_source(port_id port,
 	port(port),
 	id(id)
 {
+	_reserved_media_source_[0] = 0;
+	_reserved_media_source_[1] = 0;
 }
 
 
@@ -102,6 +126,8 @@ media_source::media_source(const media_source& clone)
 	port(clone.port),
 	id(clone.id)
 {
+	_reserved_media_source_[0] = clone._reserved_media_source_[0];
+	_reserved_media_source_[1] = clone._reserved_media_source_[1];
 }
 
 
@@ -110,6 +136,8 @@ media_source::operator=(const media_source& clone)
 {
 	port = clone.port;
 	id = clone.id;
+	_reserved_media_source_[0] = clone._reserved_media_source_[0];
+	_reserved_media_source_[1] = clone._reserved_media_source_[1];
 	return *this;
 }
 
@@ -119,6 +147,22 @@ media_source::media_source()
 	port(-1),
 	id(-1)
 {
+	_reserved_media_source_[0] = 0;
+	_reserved_media_source_[1] = 0;
+}
+
+
+team_id
+media_source::Team() const
+{
+	return static_cast<team_id>(_reserved_media_source_[0]);
+}
+
+
+void
+media_source::SetTeam(team_id team)
+{
+	_reserved_media_source_[0] = static_cast<uint32>(team);
 }
 
 
