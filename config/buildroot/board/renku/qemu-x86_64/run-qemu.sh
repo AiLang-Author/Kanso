@@ -4,6 +4,7 @@
 # usage: run-qemu.sh [--headless] [--tablet] [--usb]
 #                    [--ssh-port N] [--monitor SOCK] [--qmp SOCK]
 #                    [--rootfs FILE] [--extra-drive FILE] [--cdrom FILE]
+#                    [--cpu NAME] [--tcg] [--memory SIZE] [--smp N]
 #                    [images_dir]
 #   images_dir     default: $RENKU_BR_OUT/images or ~/renku-br/images
 #   --headless     no window; use serial + SSH (tests only)
@@ -23,6 +24,14 @@
 #   --audio WAV    exclusive ALSA capture to this wav. Adds intel-hda and
 #                  hda-duplex with a wav audiodev. Omitted, the machine has
 #                  no sound device and the host mixer is left alone.
+#   --cpu NAME     QEMU -cpu model. With KVM this is passed through.
+#   --tcg          software emulation, no KVM. Required for a CPU the
+#                  host cannot virtualize (the Phenom model needs SSE4a,
+#                  which this host's KVM CPU does not have).
+#   --memory SIZE  -m argument (default 2G)
+#   --smp N        -smp argument (default 4)
+# With none of --cpu, --tcg, --memory, or --smp, the command line matches
+# the shared guest: KVM and -cpu host when /dev/kvm is writable, 2G, 4 cpus.
 #
 # Serial console: this terminal (Ctrl-A X quits QEMU).
 # Graphics: the guest always has a bochs VGA, so /dev/fb0 exists.
@@ -47,6 +56,10 @@ EXTRA_DRIVES=""
 CDROM=""
 IMAGES=""
 AUDIO=""
+TCG=0
+CPU=""
+MEM=2G
+SMP=4
 while [ $# -gt 0 ]; do
 	case "$1" in
 		--headless) HEADLESS=1 ;;
@@ -60,6 +73,10 @@ while [ $# -gt 0 ]; do
 		--cdrom) CDROM=$2; shift ;;
 		--port) SSH_PORT=$2; shift ;;
 		--audio) AUDIO=$2; shift ;;
+		--cpu) CPU=$2; shift ;;
+		--tcg) TCG=1 ;;
+		--memory) MEM=$2; shift ;;
+		--smp) SMP=$2; shift ;;
 		*) IMAGES=$1 ;;
 	esac
 	shift
@@ -72,8 +89,18 @@ for f in "$KERNEL" "$ROOTFS"; do
 	[ -f "$f" ] || { echo "missing $f; build first: scripts/renku-buildroot.sh" >&2; exit 1; }
 done
 
-ACCEL=""
-[ -w /dev/kvm ] && ACCEL="-enable-kvm -cpu host"
+# Default (no --cpu, no --tcg) stays exactly the shared-guest line.
+if [ "$TCG" -eq 1 ]; then
+	ACCEL="-cpu ${CPU:-qemu64}"
+elif [ -n "$CPU" ] && [ -w /dev/kvm ]; then
+	ACCEL="-enable-kvm -cpu $CPU"
+elif [ -w /dev/kvm ]; then
+	ACCEL="-enable-kvm -cpu host"
+elif [ -n "$CPU" ]; then
+	ACCEL="-cpu $CPU"
+else
+	ACCEL=""
+fi
 
 if [ "$HEADLESS" -eq 1 ]; then
 	# No host window. The VGA stays so app_server can take /dev/fb0,
@@ -112,7 +139,7 @@ fi
 
 # shellcheck disable=SC2086
 exec qemu-system-x86_64 $ACCEL \
-	-m 2G -smp 4 \
+	-m "$MEM" -smp "$SMP" \
 	-kernel "$KERNEL" \
 	-drive file="$ROOTFS",format=raw,if=virtio \
 	$EXTRA_DRIVES \

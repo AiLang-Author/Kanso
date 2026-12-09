@@ -186,8 +186,10 @@ if(RENKU_BUILD_KITS)
     include(${CMAKE_SOURCE_DIR}/cmake/RenkuShared.cmake)
 endif()
 
-# Native builds compile renku-rc. A cross build must be given -DRENKU_RC.
-if(NOT CMAKE_CROSSCOMPILING AND NOT RENKU_RC AND TARGET renku)
+# Native builds compile renku-rc when the kits it links are part of this
+# build. Kits off has no interface or storage targets for it. A cross
+# build must be given -DRENKU_RC.
+if(NOT CMAKE_CROSSCOMPILING AND NOT RENKU_RC AND RENKU_BUILD_KITS AND TARGET renku)
     add_subdirectory(src/renku/tools/rc)
     set(RENKU_RC "$<TARGET_FILE:renku-rc>")
 endif()
@@ -238,6 +240,12 @@ endif()
 if(RENKU_BUILD_TESTS AND RENKU_BUILD_KITS AND NOT CMAKE_CROSSCOMPILING
 		AND TARGET renku_mail AND TARGET renku_be AND TARGET GTest::gtest_main)
 	add_subdirectory(src/renku/kits/mail/tests)
+endif()
+
+# Native job-cap check. The dev image is not a cross compile, and neither
+# is a host build. The Buildroot package build is, so it skips this.
+if(RENKU_BUILD_TESTS AND NOT CMAKE_CROSSCOMPILING)
+	add_subdirectory(tests/selfhost)
 endif()
 
 renku_attach_recorded_resources()

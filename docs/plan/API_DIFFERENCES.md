@@ -690,3 +690,35 @@ protocols are IMAP, POP3, and SMTP, as modules under
 at priority 55, `depends_on` `app_server`, `run_as` root, restart
 `always`. Deskbar does not publish a service socket, so the daemon
 waits for `BDeskbar::IsRunning` before it adds the replicant.
+
+## Native SDK
+
+The development image installs the flat Haiku headers at
+`/usr/include/renku`. They are not copied into `/usr/include`, so
+`<String.h>` does not shadow `<string.h>`. `find_package(Renku)`
+provides `Renku::be` (`/usr/lib/libbe.so`) and that include directory.
+`cmake -B build -S .` needs no extra `-I`, `-L`, or
+`CMAKE_SYSTEM_NAME`. The toolchain file leaves the build native.
+
+The native gcc is configured `--with-arch=x86-64 --with-tune=generic`.
+The toolchain file sets the same flags in `CMAKE_C_FLAGS_INIT` and
+`CMAKE_CXX_FLAGS_INIT`. The clang wrapper passes them on the command
+line. `rustc` and `cargo` set `RUSTFLAGS=-C target-cpu=x86-64` only
+when `RUSTFLAGS` is unset. The official 1.74.1 libLLVM is BOLTed, and
+its new `.text` is 0x5418 bytes off the executable `PT_LOAD`. Without
+the install-time copy in `fix-llvm-init.py`, `rustc` SIGSEGVs in
+`DT_INIT` before `main`. `-C target-cpu` does not affect that, because
+the fault is in the compiler's own library, not in the code it emits.
+
+`-lpthread`, `-lrt`, `-ldl`, `-lutil`, and `-lanl` resolve to 8-byte
+archives. The functions are in libc. A link that expects
+`libpthread.so` as a linker script will not find one.
+
+`pip` is installed with `no-index`, so it does not contact the network.
+A user who wants an index passes
+`pip install --no-no-index --index-url https://pypi.org/simple PKG`.
+
+Compile jobs default to one per 1.5 GiB of `MemTotal`, at least 1,
+never more than `nproc`. An 8 GB machine with 6 cores gets 5. A 4 GB
+guest gets 2. The make, cmake, and ninja wrappers apply that cap,
+because a non-interactive ssh shell does not read `/etc/profile`.
