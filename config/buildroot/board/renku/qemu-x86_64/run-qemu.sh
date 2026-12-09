@@ -25,9 +25,9 @@
 #                  no sound device and the host mixer is left alone.
 #
 # Serial console: this terminal (Ctrl-A X quits QEMU).
-# Graphics: the guest always has a bochs VGA, so /dev/fb0 exists.
-#   With a window, tty1 is that VGA. Headless keeps the device and a
-#   monitor socket (screendump).
+# Graphics: QEMU's std VGA. bochs is a module, so /dev/fb0 appears when
+#   Init coldplug loads it, before app_server. Headless keeps the device
+#   and a monitor socket (screendump).
 # SSH: ssh -p 2223 root@127.0.0.1   (2222 belonged to the old Haiku guest)
 #
 # PID 1 is /sbin/init (the AOS Init fork). There is no init= on the append
@@ -116,7 +116,7 @@ exec qemu-system-x86_64 $ACCEL \
 	-kernel "$KERNEL" \
 	-drive file="$ROOTFS",format=raw,if=virtio \
 	$EXTRA_DRIVES \
-	-append "root=/dev/vda rw console=tty0 console=ttyS0" \
+	-append "root=/dev/vda rw console=tty0 console=ttyS0 amdgpu.si_support=1 amdgpu.cik_support=1 radeon.si_support=0 radeon.cik_support=0" \
 	$DISPLAY_OPTS \
 	-device virtio-keyboard-pci $POINTER \
 	$CD_OPTS \
