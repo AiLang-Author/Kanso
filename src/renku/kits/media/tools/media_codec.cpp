@@ -76,7 +76,11 @@ decoder_open(Decoder* decoder, const char* path, int rate, int channels)
 		return B_ERROR;
 	}
 
+#if LIBAVCODEC_VERSION_MAJOR >= 59
 	const AVCodec* codec = nullptr;
+#else
+	AVCodec* codec = nullptr;
+#endif
 	decoder->stream = av_find_best_stream(decoder->fmt, AVMEDIA_TYPE_AUDIO,
 		-1, -1, &codec, 0);
 	if (decoder->stream < 0 || codec == nullptr) {
@@ -98,6 +102,7 @@ decoder_open(Decoder* decoder, const char* path, int rate, int channels)
 		fprintf(stderr, "decoder: %s\n", av_text(err));
 		return B_ERROR;
 	}
+#if LIBAVCODEC_VERSION_MAJOR >= 59
 	if (decoder->codec->ch_layout.nb_channels <= 0)
 		av_channel_layout_default(&decoder->codec->ch_layout, channels);
 
@@ -107,6 +112,18 @@ decoder_open(Decoder* decoder, const char* path, int rate, int channels)
 		rate, &decoder->codec->ch_layout, decoder->codec->sample_fmt,
 		decoder->codec->sample_rate, 0, nullptr);
 	av_channel_layout_uninit(&outLayout);
+#else
+	if (decoder->codec->channels <= 0) {
+		decoder->codec->channels = channels;
+		decoder->codec->channel_layout =
+			av_get_default_channel_layout(channels);
+	}
+	decoder->swr = swr_alloc_set_opts(nullptr,
+		av_get_default_channel_layout(channels), AV_SAMPLE_FMT_S16, rate,
+		decoder->codec->channel_layout, decoder->codec->sample_fmt,
+		decoder->codec->sample_rate, 0, nullptr);
+	err = decoder->swr == nullptr ? AVERROR(ENOMEM) : 0;
+#endif
 	if (err < 0 || decoder->swr == nullptr || swr_init(decoder->swr) < 0) {
 		fprintf(stderr, "resample: %s\n", err < 0 ? av_text(err) : "init");
 		return B_ERROR;
