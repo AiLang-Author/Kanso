@@ -102,7 +102,7 @@ BCertificate::IsSelfSigned() const
 BString
 BCertificate::Issuer() const
 {
-	X509_NAME* name = X509_get_issuer_name(fPrivate->fX509);
+	const X509_NAME* name = X509_get_issuer_name(fPrivate->fX509);
 	return decode_X509_NAME(name);
 }
 
@@ -110,7 +110,7 @@ BCertificate::Issuer() const
 BString
 BCertificate::Subject() const
 {
-	X509_NAME* name = X509_get_subject_name(fPrivate->fX509);
+	const X509_NAME* name = X509_get_subject_name(fPrivate->fX509);
 	return decode_X509_NAME(name);
 }
 
