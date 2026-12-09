@@ -435,3 +435,72 @@ volume has `B_FS_HAS_QUERY`, so the query returns
 `open <signature> <file>` is `GetAppList` plus `B_REFS_RECEIVED` and
 does not need a query. Loading an application replicant through
 `desklink` waits on APP-033.
+
+## Kernel team
+
+`B_SYSTEM_TEAM` is 2, Linux `kthreadd`. Haiku's kernel team is 1. On
+Linux pid 1 is `/sbin/init`, a user process, so the constant cannot
+stay 1. Every caller rebuilds against the header.
+
+A task is a kernel thread when `PF_KTHREAD` (`0x00200000`) is set in
+field 9 (`flags`) of `/proc/<pid>/stat`. `kthreadd` has the flag.
+An empty cmdline or a parent of 2 is not the test. `stat` priority and
+nice are signed. An unsigned parse stops at the minus and drops
+`starttime`.
+
+`get_next_team_info` returns team 2 once, then every pid that is not a
+kernel thread. `get_team_info(2)` reports `args` and `name`
+`kernel_team`, `argc` 1, `uid` and `gid` 0, `thread_count` equal to the
+number of `PF_KTHREAD` tasks, and `parent` -1. `kthreadd`'s parent is
+swapper (pid 0). That is not a team, and 0 would mean `B_CURRENT_TEAM`.
+
+`team_info` has no memory field. Kernel-thread `VmRSS` is 0, so the
+kernel memory is not a sum of those RSS values. The meaningful figure,
+which is not stored on the team, is `/proc/meminfo` `SUnreclaim` +
+`KernelStack` + `PageTables` + `VmallocUsed` + `Percpu`.
+ProcessController's memory bar reads areas, and `_get_next_area_info`
+rejects a team other than the caller, so the kernel row's memory bar
+stays empty.
+
+`get_team_info` of any other kernel pid is `B_BAD_TEAM_ID`. That thread
+belongs to team 2. `get_next_thread_info(B_SYSTEM_TEAM)` walks every
+kernel thread: `team` 2, the pid as the thread id, the name from
+`/proc/<pid>/comm`, state and priority from `stat`, and
+`user_time` / `kernel_time` from `utime` / `stime`. A comm longer than
+31 characters is cut to `thread_info.name` (`B_OS_NAME_LENGTH` includes
+the trailing NUL). `get_thread_info` of a kernel pid reports the same
+team. A negative `stat` priority is
+real-time. nice 0 is `B_NORMAL_PRIORITY`. nice -20 stays above idle, so
+a kworker is not drawn as an idle thread. State `I` (idle kworker) is
+`B_THREAD_ASLEEP`.
+
+`get_team_usage_info` of team 2 sums those threads (`utime`/`stime`, or
+`cutime`/`cstime` for `B_TEAM_USAGE_CHILDREN`). It does not use
+`kthreadd`'s `cutime`, which counts waited-for children rather than the
+live kernel threads. Usage of another kernel pid is `B_BAD_TEAM_ID`.
+
+A non-kernel process with an empty cmdline (a zombie, or a process that
+cleared argv) takes `args` from `/proc/<pid>/comm`. If that is empty
+too, `args` is `team`. `argc` is then 1. `comm` holds at most 15
+characters.
+
+`kill_team`, `send_signal`, `kill_thread`, and `set_thread_priority` of
+team 2 or of a kernel thread return `B_NOT_ALLOWED` and do not signal.
+`kill_team` checks before `pidfd_open` and again before
+`pidfd_send_signal`. `send_signal` is still `tgkill` inside this
+process. Haiku's `thread_check_permissions` refuses the same four
+operations on the kernel team with `B_NOT_ALLOWED`.
+
+The reply team stored when `MessageAdapter` converts a `KMessage` is a
+marker. `BMessage::SendReply` connects to the abstract socket
+`renku/<uid>/<team>/<port>`. `kthreadd` does not listen, so the connect
+fails and the reply is not delivered to pid 1. Shutdown keeps team 2 in
+the vital set (`TRoster::GetShutdownApps`). Other kernel threads are
+not teams, so the quit walk does not see them.
+
+ProcessController subtracts `get_thread_info(1 .. cpu_count)` from the
+kernel team's usage and treats that sum as idle time. On Haiku those
+ids are the per-CPU idle threads, and the CPU 0 idle thread is
+`B_SYSTEM_TEAM`. On Linux tid 1 is init's main thread and tid 2 is
+`kthreadd`. Their time is not idle time. The kernel row shows kernel
+time outside those low tids.

@@ -28,22 +28,22 @@ never raw `clone3`. Haiku threads start suspended and Linux threads don't:
 user function. thread_id = the kernel TID (`gettid`), kept in a TID → record
 registry with the pthread_t, gate and exit status.
 - [x] `spawn_thread` → `pthread_create` with a trampoline that blocks on the futex gate
-- [x] `kill_thread` → `tgkill(getpid(), tid, SIGKILL)` kills the whole process on Linux; use a cancel request plus `pthread_cancel` instead, and document the difference
+- [x] `kill_thread` → `tgkill(getpid(), tid, SIGKILL)` kills the whole process on Linux; use a cancel request plus `pthread_cancel` instead, and document the difference. A kernel thread (`PF_KTHREAD`, or pid 2) returns `B_NOT_ALLOWED` and is not cancelled.
 - [x] `resume_thread` → futex wake on the gate (first resume); later resumes wake a suspend
 - [x] `suspend_thread` → cooperative futex wait at safe points. There is no safe per-thread SIGSTOP; audit callers (TX-008). Tracker `TaskLoop` and `StatusWindow` no longer call it: those two sites wait on a cooperative pause (`RenkuInterruptableSleep` / `RenkuCooperativePause`). The symbol stays L2's.
 - [x] `rename_thread` → `pthread_setname_np` (15-char limit)
-- [x] `set_thread_priority` → `setpriority(PRIO_PROCESS, tid, nice)` from a Haiku priority → nice table; `SCHED_FIFO` only for real-time priorities
+- [x] `set_thread_priority` → `setpriority(PRIO_PROCESS, tid, nice)` from a Haiku priority → nice table; `SCHED_FIFO` only for real-time priorities. A kernel thread returns `B_NOT_ALLOWED` before `sched_setscheduler`.
 - [x] `exit_thread` → `pthread_exit` (stores status in the registry)
 - [x] `wait_for_thread` → `pthread_join`; registry returns the status
 - [x] `find_thread` → thread-local TID + name→TID registry
-- [x] `send_signal` → `tgkill`
+- [x] `send_signal` → `tgkill` of a thread in this process. A kernel thread id returns `B_NOT_ALLOWED` and is not signalled.
 
 ### Thread/team info (7) → `/proc` reads
-- [x] `_get_thread_info` → read `/proc/self/task/<tid>/stat`
-- [x] `_get_next_thread_info` → iterate `/proc/<pid>/task/`
-- [x] `_get_team_info` → read `/proc/<pid>/stat` + `/proc/<pid>/status`
-- [x] `_get_next_team_info` → iterate `/proc/`
-- [x] `kill_team` → `kill(pid, SIGKILL)`
+- [x] `_get_thread_info` → this process reads its thread table (`/proc/self/task/<tid>/stat`). Any other tid, including a kernel thread, is read from `/proc/<tid>/stat`. A kernel thread reports team 2.
+- [x] `_get_next_thread_info` → this team walks the thread table; another user team walks `/proc/<pid>/task/`; `B_SYSTEM_TEAM` walks every `PF_KTHREAD` task. Another kernel pid is `B_BAD_TEAM_ID`.
+- [x] `_get_team_info` → `/proc/<pid>/stat` + status + cmdline. An empty cmdline uses `/proc/<pid>/comm`. `B_SYSTEM_TEAM` is kthreadd: one row, args `kernel_team`, `thread_count` the number of kernel threads. Another kernel pid is `B_BAD_TEAM_ID`.
+- [x] `_get_next_team_info` → team 2 first, then user pids. Other `PF_KTHREAD` tasks are skipped.
+- [x] `kill_team` → `pidfd_send_signal`. The kernel team and any kernel thread return `B_NOT_ALLOWED` with no signal.
 - [x] `send_data` / `receive_data` / `has_data` → per-thread `eventfd` + ring buffer, or fold into IPC layer
 
 ### Semaphores (7) → `futex` (FUTEX_WAIT / FUTEX_WAKE / FUTEX_WAIT_BITSET)

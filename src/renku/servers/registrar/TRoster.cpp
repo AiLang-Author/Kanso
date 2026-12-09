@@ -1487,7 +1487,9 @@ TRoster::GetShutdownApps(AppInfoList& userApps, AppInfoList& systemApps,
 	// ourself
 	vitalSystemApps.Add(be_app->Team());
 
-	// kernel team
+	// Kernel team is kthreadd, pid 2. It stays in this set so shutdown
+	// does not quit or signal it. Other kernel threads are threads of
+	// that team, not teams of their own, so the quit walk never sees them.
 	team_info teamInfo;
 	if (get_team_info(B_SYSTEM_TEAM, &teamInfo) == B_OK)
 		vitalSystemApps.Add(teamInfo.team);

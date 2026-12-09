@@ -248,7 +248,7 @@ CommOf(const std::string& stat)
 }
 
 bool
-StatNumbers(const std::string& stat, std::vector<unsigned long long>* nums,
+StatNumbers(const std::string& stat, std::vector<long long>* nums,
 	std::string* state)
 {
 	auto close = stat.rfind(')');
@@ -257,7 +257,9 @@ StatNumbers(const std::string& stat, std::vector<unsigned long long>* nums,
 	std::istringstream in(stat.substr(close + 1));
 	in >> *state;
 	nums->clear();
-	unsigned long long value = 0;
+	// Signed: real-time priority and a negative nice are in this list.
+	// An unsigned extract stops at the minus and drops starttime.
+	long long value = 0;
 	while (nums->size() < 22 && (in >> value))
 		nums->push_back(value);
 	return !state->empty() && nums->size() >= 19;
@@ -270,6 +272,14 @@ TicksToMicros(unsigned long long ticks)
 	if (hz <= 0)
 		hz = 100;
 	return static_cast<bigtime_t>(ticks * 1000000ULL / static_cast<unsigned long long>(hz));
+}
+
+bigtime_t
+NonNegTicks(long long ticks)
+{
+	if (ticks <= 0)
+		return 0;
+	return TicksToMicros(static_cast<unsigned long long>(ticks));
 }
 
 void
@@ -518,11 +528,11 @@ FillThreadInfo(const ThreadRecord& rec, thread_info* info)
 
 	std::string stat;
 	std::string state;
-	std::vector<unsigned long long> nums;
+	std::vector<long long> nums;
 	if (ReadFile("/proc/self/task/" + std::to_string(rec.id) + "/stat", &stat)
 		&& StatNumbers(stat, &nums, &state) && nums.size() >= 12) {
-		info->user_time = TicksToMicros(nums[10]);
-		info->kernel_time = TicksToMicros(nums[11]);
+		info->user_time = NonNegTicks(nums[10]);
+		info->kernel_time = NonNegTicks(nums[11]);
 		info->state = MapState(rec, state);
 	} else {
 		info->state = MapState(rec, {});
@@ -834,11 +844,364 @@ WaitImage(const std::shared_ptr<LoadedImage>& image, status_t* out)
 	return B_OK;
 }
 
+// PF_KTHREAD from include/linux/sched.h. Field 9 of /proc/<pid>/stat
+// (flags). StatNumbers stores that field at index 5, after it has
+// consumed the state character.
+constexpr unsigned long long kPfKthread = 0x00200000ULL;
+constexpr size_t kStatFlags = 5;
+constexpr size_t kStatUtime = 10;
+constexpr size_t kStatStime = 11;
+constexpr size_t kStatCutime = 12;
+constexpr size_t kStatCstime = 13;
+constexpr size_t kStatPriority = 14;
+constexpr size_t kStatNice = 15;
+constexpr size_t kStatStart = 18;
+
 bool
 TeamExists(team_id team)
 {
 	std::string path = "/proc/" + std::to_string(team);
 	return access(path.c_str(), F_OK) == 0;
+}
+
+bool
+ReadStatNums(pid_t pid, std::string* stat, std::vector<long long>* nums,
+	std::string* state)
+{
+	if (!ReadFile("/proc/" + std::to_string(pid) + "/stat", stat))
+		return false;
+	return StatNumbers(*stat, nums, state);
+}
+
+bool
+KernelFlags(long long flags)
+{
+	return (static_cast<unsigned long long>(flags) & kPfKthread) != 0;
+}
+
+// A kernel thread, including kthreadd itself. pid 2 is the kernel team
+// even when its stat cannot be read, so a failed read still refuses it.
+bool
+TaskIsKernel(pid_t pid)
+{
+	if (pid <= 0)
+		return false;
+	std::string stat;
+	std::vector<long long> nums;
+	std::string state;
+	if (!ReadStatNums(pid, &stat, &nums, &state) || nums.size() <= kStatFlags)
+		return pid == B_SYSTEM_TEAM;
+	return KernelFlags(nums[kStatFlags]) || pid == B_SYSTEM_TEAM;
+}
+
+// User: flags were read and PF_KTHREAD is clear. Kernel: pid 2, the flag,
+// or a live task whose flags could not be read (do not signal it).
+// Missing: no /proc entry.
+enum class TaskKind {
+	User,
+	Kernel,
+	Missing
+};
+
+TaskKind
+ClassifyTask(pid_t pid)
+{
+	if (pid <= 0)
+		return TaskKind::Missing;
+	if (pid == B_SYSTEM_TEAM)
+		return TaskKind::Kernel;
+	std::string stat;
+	std::vector<long long> nums;
+	std::string state;
+	if (!ReadStatNums(pid, &stat, &nums, &state) || nums.size() <= kStatFlags) {
+		if (!TeamExists(pid))
+			return TaskKind::Missing;
+		return TaskKind::Kernel;
+	}
+	if (KernelFlags(nums[kStatFlags]))
+		return TaskKind::Kernel;
+	return TaskKind::User;
+}
+
+void
+TrimTrailingNewline(std::string* text)
+{
+	while (!text->empty()
+		&& (text->back() == '\n' || text->back() == '\r')) {
+		text->pop_back();
+	}
+}
+
+bool
+ReadComm(pid_t pid, std::string* comm)
+{
+	if (!ReadFile("/proc/" + std::to_string(pid) + "/comm", comm))
+		return false;
+	TrimTrailingNewline(comm);
+	return !comm->empty();
+}
+
+template<typename Fn>
+status_t
+ForEachProcPid(Fn&& fn)
+{
+	return ForEachDirName("/proc", [&](const char* name) {
+		if (name[0] < '0' || name[0] > '9')
+			return;
+		char* end = nullptr;
+		long pid = strtol(name, &end, 10);
+		if (end == name || *end != '\0' || pid <= 0 || pid > INT32_MAX)
+			return;
+		fn(static_cast<pid_t>(pid));
+	});
+}
+
+template<typename Pred>
+status_t
+NextProcPid(int32 floor, Pred pred, pid_t* out)
+{
+	pid_t next = INT32_MAX;
+	bool found = false;
+	status_t scan = ForEachProcPid([&](pid_t pid) {
+		if (pid <= floor || pid >= next)
+			return;
+		if (!pred(pid))
+			return;
+		next = pid;
+		found = true;
+	});
+	if (scan != B_OK)
+		return scan;
+	if (!found)
+		return B_BAD_VALUE;
+	*out = next;
+	return B_OK;
+}
+
+int32
+PriorityFromStat(long long statPriority, long long nice)
+{
+	// task_prio is negative for SCHED_FIFO/RR: -1 minus the rt priority.
+	if (statPriority < 0) {
+		int rt = static_cast<int>(-statPriority - 1);
+		if (rt < 1)
+			rt = 1;
+		if (rt > 99)
+			rt = 99;
+		int32 priority = B_FIRST_REAL_TIME_PRIORITY
+			+ (rt - 1) * (B_REAL_TIME_PRIORITY - B_FIRST_REAL_TIME_PRIORITY) / 98;
+		return ClampPriority(priority);
+	}
+	if (nice <= 0) {
+		int32 priority = B_NORMAL_PRIORITY
+			+ static_cast<int32>((-nice) * (99 - B_NORMAL_PRIORITY) / 20);
+		return ClampPriority(priority);
+	}
+	int32 priority = B_NORMAL_PRIORITY
+		- static_cast<int32>(nice * B_NORMAL_PRIORITY / 19);
+	if (priority < B_IDLE_PRIORITY)
+		priority = B_IDLE_PRIORITY;
+	return priority;
+}
+
+thread_state
+MapProcState(const std::string& procState)
+{
+	if (procState.empty())
+		return B_THREAD_RUNNING;
+	switch (procState[0]) {
+		case 'R':
+			return B_THREAD_RUNNING;
+		case 'D':
+			return B_THREAD_WAITING;
+		case 'T':
+		case 't':
+			return B_THREAD_SUSPENDED;
+		case 'Z':
+		case 'I':
+			return B_THREAD_ASLEEP;
+		case 'S':
+		default:
+			return B_THREAD_WAITING;
+	}
+}
+
+void
+FillStack(pid_t tid, thread_info* info)
+{
+	std::string maps;
+	if (!ReadFile("/proc/" + std::to_string(tid) + "/maps", &maps))
+		return;
+	std::istringstream lines(maps);
+	std::string line;
+	while (std::getline(lines, line)) {
+		if (line.find("[stack]") == std::string::npos)
+			continue;
+		unsigned long start = 0;
+		unsigned long end = 0;
+		if (sscanf(line.c_str(), "%lx-%lx", &start, &end) == 2) {
+			info->stack_base = reinterpret_cast<void*>(start);
+			info->stack_end = reinterpret_cast<void*>(end);
+		}
+		break;
+	}
+}
+
+status_t
+FillProcThread(pid_t tid, thread_info* info)
+{
+	std::string stat;
+	std::vector<long long> nums;
+	std::string state;
+	if (!ReadStatNums(tid, &stat, &nums, &state) || nums.size() <= kStatFlags)
+		return B_BAD_THREAD_ID;
+
+	const bool kernel = KernelFlags(nums[kStatFlags]) || tid == B_SYSTEM_TEAM;
+	team_id team = B_SYSTEM_TEAM;
+	if (!kernel) {
+		std::string status;
+		if (!ReadFile("/proc/" + std::to_string(tid) + "/status", &status))
+			return B_BAD_THREAD_ID;
+		auto field = status.find("Tgid:");
+		if (field == std::string::npos)
+			return B_BAD_THREAD_ID;
+		team = atoi(status.c_str() + field + strlen("Tgid:"));
+		if (team <= 0)
+			return B_BAD_THREAD_ID;
+	}
+
+	memset(info, 0, sizeof(*info));
+	info->thread = tid;
+	info->team = team;
+	info->sem = -1;
+	info->priority = B_NORMAL_PRIORITY;
+	info->state = MapProcState(state);
+	std::string comm;
+	if (ReadComm(tid, &comm))
+		snprintf(info->name, sizeof(info->name), "%s", comm.c_str());
+	else
+		snprintf(info->name, sizeof(info->name), "%s", CommOf(stat).c_str());
+	if (info->name[0] == '\0')
+		snprintf(info->name, sizeof(info->name), "thread");
+	if (nums.size() > kStatStime) {
+		info->user_time = NonNegTicks(nums[kStatUtime]);
+		info->kernel_time = NonNegTicks(nums[kStatStime]);
+	}
+	if (nums.size() > kStatNice)
+		info->priority = PriorityFromStat(nums[kStatPriority], nums[kStatNice]);
+	FillStack(tid, info);
+	return B_OK;
+}
+
+status_t
+KernelTeamUsage(int32 who, team_usage_info* info)
+{
+	const size_t userIndex = who == B_TEAM_USAGE_CHILDREN ? kStatCutime : kStatUtime;
+	const size_t kernelIndex = userIndex + 1;
+	long long user = 0;
+	long long kernel = 0;
+	status_t scan = ForEachProcPid([&](pid_t pid) {
+		std::string stat;
+		std::vector<long long> nums;
+		std::string state;
+		if (!ReadStatNums(pid, &stat, &nums, &state))
+			return;
+		if (nums.size() <= kernelIndex || nums.size() <= kStatFlags)
+			return;
+		if (!KernelFlags(nums[kStatFlags]) && pid != B_SYSTEM_TEAM)
+			return;
+		if (nums[userIndex] > 0)
+			user += nums[userIndex];
+		if (nums[kernelIndex] > 0)
+			kernel += nums[kernelIndex];
+	});
+	if (scan != B_OK)
+		return scan;
+	info->user_time = NonNegTicks(user);
+	info->kernel_time = NonNegTicks(kernel);
+	return B_OK;
+}
+
+status_t
+FillKernelTeam(team_info* info)
+{
+	if (!TeamExists(B_SYSTEM_TEAM))
+		return B_BAD_TEAM_ID;
+	std::string stat;
+	std::vector<long long> nums;
+	std::string state;
+	if (!ReadStatNums(B_SYSTEM_TEAM, &stat, &nums, &state)
+		|| nums.size() <= kStatStart) {
+		return B_BAD_TEAM_ID;
+	}
+
+	int32 threads = 0;
+	status_t scan = ForEachProcPid([&](pid_t pid) {
+		std::string one;
+		std::vector<long long> n;
+		std::string st;
+		if (!ReadStatNums(pid, &one, &n, &st) || n.size() <= kStatFlags)
+			return;
+		if (KernelFlags(n[kStatFlags]) || pid == B_SYSTEM_TEAM)
+			threads++;
+	});
+	if (scan != B_OK)
+		return scan;
+
+	memset(info, 0, sizeof(*info));
+	info->team = B_SYSTEM_TEAM;
+	info->thread_count = threads;
+	info->debugger_nub_thread = -1;
+	info->debugger_nub_port = -1;
+	info->argc = 1;
+	// Haiku's kernel team name. Not kthreadd: ProcessController labels
+	// the row from args.
+	snprintf(info->args, sizeof(info->args), "kernel_team");
+	snprintf(info->name, sizeof(info->name), "kernel_team");
+	info->uid = 0;
+	info->gid = 0;
+	info->real_uid = 0;
+	info->real_gid = 0;
+	// kthreadd's parent is swapper (pid 0), which is not a team.
+	// Haiku reports -1 when the kernel team has no parent.
+	info->parent = -1;
+	info->group_id = static_cast<pid_t>(nums[1]);
+	info->session_id = static_cast<pid_t>(nums[2]);
+	info->start_time = NonNegTicks(nums[kStatStart]);
+	// team_info has no memory field. Each kernel thread's VmRSS is 0.
+	// The meaningful kernel figure is /proc/meminfo SUnreclaim +
+	// KernelStack + PageTables + VmallocUsed + Percpu. It is not a sum
+	// of those threads, and nothing in team_info can carry it.
+	return B_OK;
+}
+
+// Smallest tid in /proc/<tgid>/task above floor. A missing task directory
+// is B_BAD_TEAM_ID. No further tid is B_BAD_VALUE, the end code
+// get_next_thread_info already returns.
+status_t
+NextTaskTid(pid_t tgid, int32 floor, pid_t* out)
+{
+	std::string path = "/proc/" + std::to_string(tgid) + "/task";
+	pid_t next = INT32_MAX;
+	bool found = false;
+	status_t scan = ForEachDirName(path.c_str(), [&](const char* name) {
+		if (name[0] < '0' || name[0] > '9')
+			return;
+		char* end = nullptr;
+		long tid = strtol(name, &end, 10);
+		if (end == name || *end != '\0' || tid <= floor || tid > INT32_MAX)
+			return;
+		if (tid < next) {
+			next = static_cast<pid_t>(tid);
+			found = true;
+		}
+	});
+	if (scan != B_OK)
+		return B_BAD_TEAM_ID;
+	if (!found)
+		return B_BAD_VALUE;
+	*out = next;
+	return B_OK;
 }
 
 }  // namespace thread_detail
@@ -916,6 +1279,11 @@ spawn_thread(thread_func func, const char* name, int32 priority, void* data)
 status_t
 kill_thread(thread_id thread)
 {
+	// Before pthread_cancel or pidfd_send_signal. A kernel tid is not in
+	// this process's table, so a lookup would return B_BAD_THREAD_ID.
+	if (ClassifyTask(thread) == TaskKind::Kernel)
+		return B_NOT_ALLOWED;
+
 	if (thread == gettid())
 		exit_thread(B_INTERRUPTED);
 
@@ -1031,6 +1399,11 @@ rename_thread(thread_id thread, const char* newName)
 status_t
 set_thread_priority(thread_id thread, int32 newPriority)
 {
+	// AdoptTid only reads /proc/self/task. A kernel tid must not reach
+	// sched_setscheduler, and B_BAD_THREAD_ID is the wrong refusal.
+	if (ClassifyTask(thread) == TaskKind::Kernel)
+		return B_NOT_ALLOWED;
+
 	auto rec = Threads().Lookup(thread);
 	if (!rec)
 		rec = AdoptTid(thread, thread == gettid());
@@ -1168,10 +1541,14 @@ _get_thread_info(thread_id id, thread_info* info, size_t size)
 	auto rec = Threads().Lookup(id);
 	if (!rec)
 		rec = AdoptTid(id, id == gettid());
-	if (!rec || rec->exited.load(std::memory_order_acquire))
-		return B_BAD_THREAD_ID;
-	FillThreadInfo(*rec, info);
-	return B_OK;
+	if (rec) {
+		if (rec->exited.load(std::memory_order_acquire))
+			return B_BAD_THREAD_ID;
+		FillThreadInfo(*rec, info);
+		return B_OK;
+	}
+	// Not a thread of this process. Kernel threads report team 2.
+	return FillProcThread(id, info);
 }
 
 status_t
@@ -1181,10 +1558,39 @@ _get_next_thread_info(team_id team, int32* cookie, thread_info* info, size_t siz
 		return B_BAD_VALUE;
 	if (team < 0)
 		return B_BAD_VALUE;
-	if (team != B_CURRENT_TEAM && team != getpid()) {
-		if (!TeamExists(team))
+
+	if (team == B_SYSTEM_TEAM) {
+		if (!TeamExists(B_SYSTEM_TEAM))
 			return B_BAD_TEAM_ID;
-		return B_BAD_VALUE;
+		for (;;) {
+			pid_t next = 0;
+			status_t error = NextProcPid(*cookie, TaskIsKernel, &next);
+			if (error == B_BAD_VALUE)
+				return B_BAD_VALUE;
+			if (error != B_OK)
+				return error;
+			*cookie = next;
+			error = FillProcThread(next, info);
+			if (error == B_OK)
+				return B_OK;
+		}
+	}
+
+	if (team != B_CURRENT_TEAM && team != getpid()) {
+		if (TaskIsKernel(team) || !TeamExists(team))
+			return B_BAD_TEAM_ID;
+		for (;;) {
+			pid_t next = 0;
+			status_t error = NextTaskTid(team, *cookie, &next);
+			if (error != B_OK)
+				return error;
+			*cookie = next;
+			error = FillProcThread(next, info);
+			if (error != B_OK)
+				continue;
+			info->team = team;
+			return B_OK;
+		}
 	}
 
 	AdoptAllTasks();
@@ -1308,6 +1714,12 @@ kill_team(team_id team)
 {
 	if (team <= 0)
 		return B_BAD_TEAM_ID;
+	// Before any pidfd. Team 2 is refused even when /proc/2 cannot be read.
+	TaskKind kind = ClassifyTask(team);
+	if (kind == TaskKind::Missing)
+		return B_BAD_TEAM_ID;
+	if (kind == TaskKind::Kernel)
+		return B_NOT_ALLOWED;
 	if (team == getpid()) {
 		int fd = static_cast<int>(syscall(SYS_pidfd_open, team, 0));
 		if (fd >= 0) {
@@ -1323,6 +1735,13 @@ kill_team(team_id team)
 		if (errno == ESRCH || errno == EINVAL)
 			return B_BAD_TEAM_ID;
 		return B_FROM_POSIX_ERROR(errno);
+	}
+	// The pidfd pins the task we opened. If that pid is a kernel thread
+	// now, do not signal the fd: it may be the reused pid, and a user
+	// pidfd whose /proc slot is now a kthread must not be guessed at.
+	if (ClassifyTask(team) == TaskKind::Kernel) {
+		close(fd);
+		return B_NOT_ALLOWED;
 	}
 	int rc = static_cast<int>(syscall(SYS_pidfd_send_signal, fd, SIGKILL,
 		nullptr, 0));
@@ -1345,7 +1764,9 @@ _get_team_usage_info(team_id team, int32 who, team_usage_info* info, size_t size
 		return B_BAD_VALUE;
 	if (team == B_CURRENT_TEAM)
 		team = getpid();
-	if (team <= 0 || !TeamExists(team))
+	if (team == B_SYSTEM_TEAM)
+		return KernelTeamUsage(who, info);
+	if (team <= 0 || TaskIsKernel(team) || !TeamExists(team))
 		return B_BAD_TEAM_ID;
 
 	std::string stat;
@@ -1353,15 +1774,15 @@ _get_team_usage_info(team_id team, int32 who, team_usage_info* info, size_t size
 		return B_BAD_TEAM_ID;
 
 	std::string state;
-	std::vector<unsigned long long> nums;
+	std::vector<long long> nums;
 	// utime/stime are nums[10]/[11]. cutime/cstime are [12]/[13].
 	if (!StatNumbers(stat, &nums, &state) || nums.size() < 14)
 		return B_BAD_TEAM_ID;
 
 	const size_t userIndex = who == B_TEAM_USAGE_CHILDREN ? 12 : 10;
 	const size_t kernelIndex = userIndex + 1;
-	info->user_time = TicksToMicros(nums[userIndex]);
-	info->kernel_time = TicksToMicros(nums[kernelIndex]);
+	info->user_time = NonNegTicks(nums[userIndex]);
+	info->kernel_time = NonNegTicks(nums[kernelIndex]);
 	return B_OK;
 }
 
@@ -1372,7 +1793,9 @@ _get_team_info(team_id id, team_info* info, size_t size)
 		return B_BAD_VALUE;
 	if (id == B_CURRENT_TEAM)
 		id = getpid();
-	if (id <= 0 || !TeamExists(id))
+	if (id == B_SYSTEM_TEAM)
+		return FillKernelTeam(info);
+	if (id <= 0 || TaskIsKernel(id) || !TeamExists(id))
 		return B_BAD_TEAM_ID;
 
 	std::string stat;
@@ -1384,7 +1807,7 @@ _get_team_info(team_id id, team_info* info, size_t size)
 	ReadFile("/proc/" + std::to_string(id) + "/cmdline", &cmdline);
 
 	std::string state;
-	std::vector<unsigned long long> nums;
+	std::vector<long long> nums;
 	if (!StatNumbers(stat, &nums, &state) || nums.size() < 19)
 		return B_BAD_TEAM_ID;
 
@@ -1395,7 +1818,7 @@ _get_team_info(team_id id, team_info* info, size_t size)
 	info->parent = static_cast<team_id>(nums[0]);
 	info->group_id = static_cast<pid_t>(nums[1]);
 	info->session_id = static_cast<pid_t>(nums[2]);
-	info->start_time = TicksToMicros(nums[18]);
+	info->start_time = NonNegTicks(nums[18]);
 	snprintf(info->name, sizeof(info->name), "%s", CommOf(stat).c_str());
 
 	info->argc = 0;
@@ -1410,6 +1833,19 @@ _get_team_info(team_id id, team_info* info, size_t size)
 		while (i < cmdline.size() && cmdline[i] != '\0')
 			args.push_back(cmdline[i++]);
 		info->argc++;
+	}
+	if (args.empty()) {
+		// Zombie, or a process that cleared argv. Kernel threads do not
+		// reach here. comm is 15 characters; that is still a name.
+		std::string comm;
+		if (!ReadComm(id, &comm)) {
+			if (info->name[0] != '\0')
+				comm = info->name;
+			else
+				comm = "team";
+		}
+		args = comm;
+		info->argc = 1;
 	}
 	snprintf(info->args, sizeof(info->args), "%s", args.c_str());
 
@@ -1458,23 +1894,27 @@ _get_next_team_info(int32* cookie, team_info* info, size_t size)
 	if (cookie == nullptr || info == nullptr || size != sizeof(team_info))
 		return B_BAD_VALUE;
 
-	team_id next = INT32_MAX;
-	bool found = false;
-	status_t scan = ForEachDirName("/proc", [&](const char* name) {
-		if (name[0] < '0' || name[0] > '9')
-			return;
-		long pid = strtol(name, nullptr, 10);
-		if (pid <= *cookie || pid > INT32_MAX)
-			return;
-		if (static_cast<team_id>(pid) < next) {
-			next = static_cast<team_id>(pid);
-			found = true;
+	// Cookie 0 returns the kernel team once and becomes -1, so the next
+	// call starts at pid 0 and the first user team is the lowest user
+	// pid. A positive cookie continues after that pid. Other PF_KTHREAD
+	// tasks are threads of team 2, not teams of their own. If kthreadd
+	// is missing, the walk is only user processes.
+	if (*cookie == 0) {
+		status_t error = _get_team_info(B_SYSTEM_TEAM, info, size);
+		if (error == B_OK) {
+			*cookie = -1;
+			return B_OK;
 		}
-	});
+	}
+
+	int32 floor = *cookie < 0 ? 0 : *cookie;
+	pid_t next = 0;
+	status_t scan = NextProcPid(floor,
+		[](pid_t pid) { return !TaskIsKernel(pid); }, &next);
+	if (scan == B_BAD_VALUE)
+		return B_BAD_TEAM_ID;
 	if (scan != B_OK)
 		return scan;
-	if (!found)
-		return B_BAD_TEAM_ID;
 	*cookie = next;
 	return _get_team_info(next, info, size);
 }
@@ -1484,6 +1924,10 @@ send_signal(thread_id threadID, unsigned int signal)
 {
 	if (threadID <= 0)
 		return B_BAD_THREAD_ID;
+	// tgkill only delivers inside this thread group. A kernel tid would
+	// come back ESRCH (B_BAD_THREAD_ID) and must not be signalled.
+	if (ClassifyTask(threadID) == TaskKind::Kernel)
+		return B_NOT_ALLOWED;
 	if (syscall(SYS_tgkill, getpid(), threadID, signal) < 0) {
 		if (errno == ESRCH)
 			return B_BAD_THREAD_ID;
