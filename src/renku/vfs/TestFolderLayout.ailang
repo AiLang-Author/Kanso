@@ -1,0 +1,199 @@
+// TestFolderLayout.ailang
+// Shared, per-user, and sandbox directory layout from Schema_SeedData.
+// Build from a directory where OS/ is this folder:
+//   ./ailang.x OS/TestFolderLayout.ailang -o test_folder.x
+
+LibraryImport.Arena
+LibraryImport.Socket
+LibraryImport.Hash
+LibraryImport.Arrays
+LibraryImport.StringUtils
+LibraryImport.PostgreSQL_Complete
+
+Import.OS.Schema
+Import.OS.FileTree
+
+FixedPool.TFL {
+    "fails": Initialize=0, CanChange=True
+}
+
+Function.TFL_Eq {
+    Input: a: Integer
+    Input: b: Integer
+    Output: Integer
+    Body: {
+        IfCondition EqualTo(a, 0) ThenBlock: { ReturnValue(0) }
+        IfCondition EqualTo(b, 0) ThenBlock: { ReturnValue(0) }
+        la = StringLength(a)
+        lb = StringLength(b)
+        IfCondition NotEqual(la, lb) ThenBlock: { ReturnValue(0) }
+        i = 0
+        WhileLoop LessThan(i, la) {
+            ca = RDMEM_8(a, i)
+            cb = RDMEM_8(b, i)
+            IfCondition NotEqual(ca, cb) ThenBlock: { ReturnValue(0) }
+            i = Add(i, 1)
+        }
+        ReturnValue(1)
+    }
+}
+
+Function.TFL_Check {
+    Input: ok: Integer
+    Input: name: Integer
+    Body: {
+        IfCondition EqualTo(ok, 1) ThenBlock: {
+            PrintMessage("[PASS] ")
+            PrintString(name)
+            PrintMessage("\n")
+        } ElseBlock: {
+            PrintMessage("[FAIL] ")
+            PrintString(name)
+            PrintMessage("\n")
+            TFL.fails = Add(TFL.fails, 1)
+        }
+    }
+}
+
+Function.TFL_ResolveOk {
+    Input: conn: Integer
+    Input: path: Integer
+    Input: label: Integer
+    Body: {
+        id = FileTree_Resolve(conn, path)
+        ok = GreaterThan(id, 0)
+        TFL_Check(ok, label)
+    }
+}
+
+// Drop a previous testuser / testbox tree. Names are constants.
+Function.TFL_Cleanup {
+    Input: conn: Integer
+    Body: {
+        kids = PG_Query(conn, "DELETE FROM files WHERE parent_id IN (SELECT id FROM files WHERE name IN ('testuser', 'testbox'))")
+        IfCondition NotEqual(kids, 0) ThenBlock: { PG_DestroyResult(kids) }
+        rows = PG_Query(conn, "DELETE FROM files WHERE name IN ('testuser', 'testbox')")
+        IfCondition NotEqual(rows, 0) ThenBlock: { PG_DestroyResult(rows) }
+        box = PG_Query(conn, "DELETE FROM sandboxes WHERE id='testbox'")
+        IfCondition NotEqual(box, 0) ThenBlock: { PG_DestroyResult(box) }
+    }
+}
+
+SubRoutine.Main {
+    Arena_Init()
+    PrintMessage("=== Folder Layout Test ===\n")
+    TFL.fails = 0
+
+    conn = PG_Connect("127.0.0.1", 5432, "ailang_system", "bob", "")
+    IfCondition EqualTo(conn, 0) ThenBlock: {
+        PrintMessage("[FAIL] Cannot connect to PostgreSQL\n")
+        HaltProgram
+    }
+    PrintMessage("[PASS] Connected to PostgreSQL\n")
+    Schema_Bootstrap(conn)
+    TFL_Cleanup(conn)
+
+    PrintMessage("\n[TEST 1] Seeded shared, users, sandboxes\n")
+    TFL_ResolveOk(conn, "/home", "/home kept")
+    TFL_ResolveOk(conn, "/shared", "/shared")
+    TFL_ResolveOk(conn, "/shared/Downloads", "/shared/Downloads")
+    TFL_ResolveOk(conn, "/shared/Documents", "/shared/Documents")
+    TFL_ResolveOk(conn, "/shared/Videos", "/shared/Videos")
+    TFL_ResolveOk(conn, "/shared/Music", "/shared/Music")
+    TFL_ResolveOk(conn, "/shared/Pictures", "/shared/Pictures")
+    TFL_ResolveOk(conn, "/users", "/users")
+    TFL_ResolveOk(conn, "/users/user", "/users/user")
+    TFL_ResolveOk(conn, "/users/user/Documents", "/users/user/Documents")
+    TFL_ResolveOk(conn, "/users/user/Downloads", "/users/user/Downloads")
+    TFL_ResolveOk(conn, "/users/user/Desktop", "/users/user/Desktop")
+    TFL_ResolveOk(conn, "/users/user/Projects", "/users/user/Projects")
+    TFL_ResolveOk(conn, "/sandboxes", "/sandboxes")
+    TFL_ResolveOk(conn, "/sandboxes/chrome/private", "/sandboxes/chrome/private")
+    TFL_ResolveOk(conn, "/sandboxes/chrome/shared", "/sandboxes/chrome/shared")
+    TFL_ResolveOk(conn, "/sandboxes/grok/private", "/sandboxes/grok/private")
+    TFL_ResolveOk(conn, "/sandboxes/grok/shared", "/sandboxes/grok/shared")
+
+    cparams = Array.Create(1)
+    Array.Push(cparams, "chrome")
+    chrome = PG_QueryParamsText(conn, "SELECT package, root_path FROM sandboxes WHERE id=$1", 1, cparams)
+    Array.Destroy(cparams)
+    chrome_ok = 0
+    IfCondition NotEqual(chrome, 0) ThenBlock: {
+        ccnt = Array.Size(chrome)
+        IfCondition GreaterThan(ccnt, 0) ThenBlock: {
+            crow = Array.Get(chrome, 0)
+            cpkg = Hash.Get(crow, "package")
+            cpath = Hash.Get(crow, "root_path")
+            pkg_ok = TFL_Eq(cpkg, "chrome")
+            path_ok = TFL_Eq(cpath, "/data/sandboxes/chrome")
+            chrome_ok = BitwiseAnd(pkg_ok, path_ok)
+        }
+        PG_DestroyResult(chrome)
+    }
+    TFL_Check(chrome_ok, "chrome sandbox catalog row")
+
+    PrintMessage("\n[TEST 2] Schema_CreateUser\n")
+    home_id = Schema_CreateUser(conn, "testuser")
+    home_ok = GreaterThan(home_id, 0)
+    TFL_Check(home_ok, "create testuser")
+    TFL_ResolveOk(conn, "/users/testuser", "/users/testuser")
+    TFL_ResolveOk(conn, "/users/testuser/Documents", "/users/testuser/Documents")
+    TFL_ResolveOk(conn, "/users/testuser/Downloads", "/users/testuser/Downloads")
+    TFL_ResolveOk(conn, "/users/testuser/Desktop", "/users/testuser/Desktop")
+    TFL_ResolveOk(conn, "/users/testuser/Projects", "/users/testuser/Projects")
+
+    home_id2 = Schema_CreateUser(conn, "testuser")
+    same_home = EqualTo(home_id, home_id2)
+    TFL_Check(same_home, "create testuser again keeps the same id")
+    listing = FileTree_ListDir(conn, home_id)
+    list_ok = 0
+    IfCondition NotEqual(listing, 0) ThenBlock: {
+        nchild = Array.Size(listing)
+        list_ok = EqualTo(nchild, 4)
+        PG_DestroyResult(listing)
+    }
+    TFL_Check(list_ok, "testuser has four subdirectories")
+
+    PrintMessage("\n[TEST 3] Schema_CreateSandbox\n")
+    box_rc = Schema_CreateSandbox(conn, "testbox", "testpkg")
+    box_ok = EqualTo(box_rc, 0)
+    TFL_Check(box_ok, "create testbox")
+    TFL_ResolveOk(conn, "/sandboxes/testbox/private", "/sandboxes/testbox/private")
+    TFL_ResolveOk(conn, "/sandboxes/testbox/shared", "/sandboxes/testbox/shared")
+
+    bparams = Array.Create(1)
+    Array.Push(bparams, "testbox")
+    box = PG_QueryParamsText(conn, "SELECT package, root_path FROM sandboxes WHERE id=$1", 1, bparams)
+    Array.Destroy(bparams)
+    box_row_ok = 0
+    IfCondition NotEqual(box, 0) ThenBlock: {
+        bcnt = Array.Size(box)
+        IfCondition GreaterThan(bcnt, 0) ThenBlock: {
+            brow = Array.Get(box, 0)
+            bpkg = Hash.Get(brow, "package")
+            bpath = Hash.Get(brow, "root_path")
+            bpkg_ok = TFL_Eq(bpkg, "testpkg")
+            bpath_ok = TFL_Eq(bpath, "/data/sandboxes/testbox")
+            box_row_ok = BitwiseAnd(bpkg_ok, bpath_ok)
+        }
+        PG_DestroyResult(box)
+    }
+    TFL_Check(box_row_ok, "testbox sandbox catalog row")
+
+    TFL_Cleanup(conn)
+    gone = FileTree_Resolve(conn, "/users/testuser")
+    gone_ok = EqualTo(gone, 0)
+    TFL_Check(gone_ok, "testuser removed")
+
+    PrintMessage("\n")
+    IfCondition GreaterThan(TFL.fails, 0) ThenBlock: {
+        PrintMessage("=== FAILURES: ")
+        fn = NumberToString(TFL.fails)
+        PrintString(fn)
+        PrintMessage(" ===\n")
+        SystemCall(60, 1)
+    }
+    PrintMessage("=== ALL PASSED ===\n")
+}
+
+RunTask(Main)

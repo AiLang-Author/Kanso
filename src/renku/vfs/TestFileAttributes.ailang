@@ -1,0 +1,348 @@
+// TestFileAttributes.ailang
+// file_attributes CRUD, CASCADE, and a FileTree parameterized-query sanity check.
+// Build from a directory where OS/ is this folder:
+//   ./ailang.x OS/TestFileAttributes.ailang -o test_fileattr.x
+
+LibraryImport.Arena
+LibraryImport.Socket
+LibraryImport.Hash
+LibraryImport.Arrays
+LibraryImport.StringUtils
+LibraryImport.PostgreSQL_Complete
+
+Import.OS.UUIDStore
+Import.OS.Schema
+Import.OS.FileTree
+
+FixedPool.TFA {
+    "fails": Initialize=0, CanChange=True
+}
+
+Function.TFA_Eq {
+    Input: a: Integer
+    Input: b: Integer
+    Output: Integer
+    Body: {
+        IfCondition EqualTo(a, 0) ThenBlock: { ReturnValue(0) }
+        IfCondition EqualTo(b, 0) ThenBlock: { ReturnValue(0) }
+        la = StringLength(a)
+        lb = StringLength(b)
+        IfCondition NotEqual(la, lb) ThenBlock: { ReturnValue(0) }
+        i = 0
+        WhileLoop LessThan(i, la) {
+            ca = RDMEM_8(a, i)
+            cb = RDMEM_8(b, i)
+            IfCondition NotEqual(ca, cb) ThenBlock: { ReturnValue(0) }
+            i = Add(i, 1)
+        }
+        ReturnValue(1)
+    }
+}
+
+Function.TFA_MemEq {
+    Input: a: Integer
+    Input: b: Integer
+    Input: n: Integer
+    Output: Integer
+    Body: {
+        i = 0
+        WhileLoop LessThan(i, n) {
+            ca = RDMEM_8(a, i)
+            cb = RDMEM_8(b, i)
+            IfCondition NotEqual(ca, cb) ThenBlock: { ReturnValue(0) }
+            i = Add(i, 1)
+        }
+        ReturnValue(1)
+    }
+}
+
+Function.TFA_Check {
+    Input: ok: Integer
+    Input: name: Integer
+    Body: {
+        IfCondition EqualTo(ok, 1) ThenBlock: {
+            PrintMessage("[PASS] ")
+            PrintString(name)
+            PrintMessage("\n")
+        } ElseBlock: {
+            PrintMessage("[FAIL] ")
+            PrintString(name)
+            PrintMessage("\n")
+            TFA.fails = Add(TFA.fails, 1)
+        }
+    }
+}
+
+SubRoutine.Main {
+    Arena_Init()
+    PrintMessage("=== File Attributes Test ===\n")
+    TFA.fails = 0
+
+    UUIDStore.base_path = "/tmp/blobs/"
+    UUID_Init()
+
+    conn = PG_Connect("127.0.0.1", 5432, "ailang_system", "bob", "")
+    IfCondition EqualTo(conn, 0) ThenBlock: {
+        PrintMessage("[FAIL] Cannot connect to PostgreSQL\n")
+        HaltProgram
+    }
+    PrintMessage("[PASS] Connected to PostgreSQL\n")
+    Schema_Bootstrap(conn)
+
+    // Drop leftovers from an earlier run. Constant SQL, no user values.
+    wipe = PG_Query(conn, "DELETE FROM files WHERE name LIKE 'attrtest%'")
+    IfCondition NotEqual(wipe, 0) ThenBlock: { PG_DestroyResult(wipe) }
+
+    // ─── FileTree sanity: resolve, mkdir, create, read ──────────────
+    PrintMessage("\n[TEST 1] FileTree parameterized queries\n")
+    home_id = FileTree_Resolve(conn, "/home")
+    home_ok = GreaterThan(home_id, 0)
+    TFA_Check(home_ok, "resolve /home")
+
+    dir_id = FileTree_CreateDir(conn, home_id, "attrtest-dir")
+    dir_ok = GreaterThan(dir_id, 0)
+    TFA_Check(dir_ok, "create attrtest-dir")
+
+    body = "hello attrs"
+    body_len = StringLength(body)
+    file_a = FileTree_CreateFile(conn, dir_id, "attrtest-a.txt", body, body_len)
+    a_ok = GreaterThan(file_a, 0)
+    TFA_Check(a_ok, "create attrtest-a.txt")
+
+    resolved = FileTree_Resolve(conn, "/home/attrtest-dir/attrtest-a.txt")
+    same = EqualTo(resolved, file_a)
+    TFA_Check(same, "resolve created file")
+
+    rbuf = Allocate(64)
+    MemorySet(rbuf, 0, 64)
+    nread = FileTree_ReadFile(conn, file_a, rbuf, 64)
+    read_ok = EqualTo(nread, body_len)
+    IfCondition EqualTo(read_ok, 1) ThenBlock: {
+        read_ok = TFA_MemEq(rbuf, body, body_len)
+    }
+    TFA_Check(read_ok, "read file bytes")
+    Deallocate(rbuf, 64)
+
+    listing = FileTree_ListDir(conn, dir_id)
+    list_ok = 0
+    IfCondition NotEqual(listing, 0) ThenBlock: {
+        lcount = Array.Size(listing)
+        list_ok = GreaterThan(lcount, 0)
+        PG_DestroyResult(listing)
+    }
+    TFA_Check(list_ok, "list directory")
+
+    // ─── String attribute ───────────────────────────────────────────
+    PrintMessage("\n[TEST 2] String attribute\n")
+    mime = "text/plain"
+    mime_len = StringLength(mime)
+    // B_MIME_STRING_TYPE = 'MIMS' = 1296649555
+    mime_type = 1296649555
+    set_rc = FileTree_SetAttr(conn, file_a, "BEOS:TYPE", mime_type, mime, mime_len)
+    set_ok = EqualTo(set_rc, 0)
+    TFA_Check(set_ok, "set BEOS:TYPE")
+
+    type_buf = Allocate(8)
+    WRMEM_64(type_buf, 0)
+    got = Allocate(64)
+    MemorySet(got, 0, 64)
+    gn = FileTree_GetAttr(conn, file_a, "BEOS:TYPE", got, 64, type_buf)
+    glen_ok = EqualTo(gn, mime_len)
+    gbytes_ok = 0
+    IfCondition EqualTo(glen_ok, 1) ThenBlock: {
+        gbytes_ok = TFA_MemEq(got, mime, mime_len)
+    }
+    gtype = RDMEM_64(type_buf)
+    gtype_ok = EqualTo(gtype, mime_type)
+    TFA_Check(glen_ok, "get BEOS:TYPE length")
+    TFA_Check(gbytes_ok, "get BEOS:TYPE bytes")
+    TFA_Check(gtype_ok, "get BEOS:TYPE code")
+
+    // ─── Binary attribute ───────────────────────────────────────────
+    PrintMessage("\n[TEST 3] Binary attribute\n")
+    raw = Allocate(4)
+    WRMEM_8(raw, 0, 0)
+    WRMEM_8(raw, 1, 39)
+    WRMEM_8(raw, 2, 255)
+    WRMEM_8(raw, 3, 65)
+    // B_RAW_TYPE = 'RAWT' = 1380013908
+    raw_type = 1380013908
+    raw_rc = FileTree_SetAttr(conn, file_a, "RAW:bytes", raw_type, raw, 4)
+    raw_ok = EqualTo(raw_rc, 0)
+    TFA_Check(raw_ok, "set RAW:bytes")
+
+    WRMEM_64(type_buf, 0)
+    MemorySet(got, 0, 64)
+    rn = FileTree_GetAttr(conn, file_a, "RAW:bytes", got, 64, type_buf)
+    rlen_ok = EqualTo(rn, 4)
+    rbytes_ok = 0
+    IfCondition EqualTo(rlen_ok, 1) ThenBlock: {
+        rbytes_ok = TFA_MemEq(got, raw, 4)
+    }
+    rtype = RDMEM_64(type_buf)
+    rtype_ok = EqualTo(rtype, raw_type)
+    TFA_Check(rlen_ok, "get RAW:bytes length")
+    TFA_Check(rbytes_ok, "get RAW:bytes bytes")
+    TFA_Check(rtype_ok, "get RAW:bytes code")
+
+    // ─── Stat ───────────────────────────────────────────────────────
+    PrintMessage("\n[TEST 4] StatAttr\n")
+    size_buf = Allocate(8)
+    WRMEM_64(type_buf, 0)
+    WRMEM_64(size_buf, 0)
+    st = FileTree_StatAttr(conn, file_a, "RAW:bytes", type_buf, size_buf)
+    st_ok = EqualTo(st, 0)
+    st_type = RDMEM_64(type_buf)
+    st_size = RDMEM_64(size_buf)
+    st_type_ok = EqualTo(st_type, raw_type)
+    st_size_ok = EqualTo(st_size, 4)
+    TFA_Check(st_ok, "stat returns 0")
+    TFA_Check(st_type_ok, "stat type code")
+    TFA_Check(st_size_ok, "stat size")
+
+    // ─── List ───────────────────────────────────────────────────────
+    PrintMessage("\n[TEST 5] ListAttrs\n")
+    attrs = FileTree_ListAttrs(conn, file_a)
+    saw_beos = 0
+    saw_raw = 0
+    IfCondition NotEqual(attrs, 0) ThenBlock: {
+        ac = Array.Size(attrs)
+        ai = 0
+        WhileLoop LessThan(ai, ac) {
+            arow = Array.Get(attrs, ai)
+            aname = Hash.Get(arow, "name")
+            beos_hit = TFA_Eq(aname, "BEOS:TYPE")
+            raw_hit = TFA_Eq(aname, "RAW:bytes")
+            IfCondition EqualTo(beos_hit, 1) ThenBlock: { saw_beos = 1 }
+            IfCondition EqualTo(raw_hit, 1) ThenBlock: { saw_raw = 1 }
+            ai = Add(ai, 1)
+        }
+        PG_DestroyResult(attrs)
+    }
+    both = 0
+    IfCondition EqualTo(saw_beos, 1) ThenBlock: {
+        IfCondition EqualTo(saw_raw, 1) ThenBlock: { both = 1 }
+    }
+    TFA_Check(both, "list has both attributes")
+
+    // ─── Copy, then remove, then cascade ────────────────────────────
+    PrintMessage("\n[TEST 6] Copy, remove, cascade\n")
+    file_b = FileTree_CreateFile(conn, dir_id, "attrtest-b.txt", body, body_len)
+    b_ok = GreaterThan(file_b, 0)
+    TFA_Check(b_ok, "create attrtest-b.txt")
+
+    copy_rc = FileTree_CopyAttrs(conn, file_a, file_b)
+    copy_ok = EqualTo(copy_rc, 0)
+    TFA_Check(copy_ok, "copy attrs")
+
+    WRMEM_64(type_buf, 0)
+    MemorySet(got, 0, 64)
+    bn = FileTree_GetAttr(conn, file_b, "BEOS:TYPE", got, 64, type_buf)
+    b_beos = EqualTo(bn, mime_len)
+    IfCondition EqualTo(b_beos, 1) ThenBlock: {
+        b_beos = TFA_MemEq(got, mime, mime_len)
+    }
+    MemorySet(got, 0, 64)
+    brn = FileTree_GetAttr(conn, file_b, "RAW:bytes", got, 64, type_buf)
+    b_raw = EqualTo(brn, 4)
+    IfCondition EqualTo(b_raw, 1) ThenBlock: {
+        b_raw = TFA_MemEq(got, raw, 4)
+    }
+    TFA_Check(b_beos, "copied BEOS:TYPE")
+    TFA_Check(b_raw, "copied RAW:bytes")
+
+    rm_rc = FileTree_RemoveAttr(conn, file_a, "RAW:bytes")
+    rm_ok = EqualTo(rm_rc, 0)
+    TFA_Check(rm_ok, "remove RAW:bytes")
+    gone = FileTree_GetAttr(conn, file_a, "RAW:bytes", got, 64, type_buf)
+    gone_ok = EqualTo(gone, -1)
+    TFA_Check(gone_ok, "removed attr is gone")
+    still = FileTree_GetAttr(conn, file_b, "RAW:bytes", got, 64, type_buf)
+    still_ok = EqualTo(still, 4)
+    TFA_Check(still_ok, "copy kept RAW:bytes")
+
+    del_rc = FileTree_Delete(conn, file_a)
+    del_ok = EqualTo(del_rc, 0)
+    TFA_Check(del_ok, "delete source file")
+    casc = FileTree_GetAttr(conn, file_a, "BEOS:TYPE", got, 64, type_buf)
+    casc_ok = EqualTo(casc, -1)
+    TFA_Check(casc_ok, "cascade removed source attrs")
+    kept = FileTree_GetAttr(conn, file_b, "BEOS:TYPE", got, 64, type_buf)
+    kept_ok = EqualTo(kept, mime_len)
+    TFA_Check(kept_ok, "dest attrs survived")
+
+    // ─── Quote in the attribute name ────────────────────────────────
+    PrintMessage("\n[TEST 7] Quote in attribute name\n")
+    qv = "yes"
+    qv_len = StringLength(qv)
+    q_rc = FileTree_SetAttr(conn, file_b, "it's-attr", 1, qv, qv_len)
+    q_ok = EqualTo(q_rc, 0)
+    TFA_Check(q_ok, "set name with quote")
+    MemorySet(got, 0, 64)
+    qn = FileTree_GetAttr(conn, file_b, "it's-attr", got, 64, type_buf)
+    qget = EqualTo(qn, qv_len)
+    IfCondition EqualTo(qget, 1) ThenBlock: {
+        qget = TFA_MemEq(got, qv, qv_len)
+    }
+    TFA_Check(qget, "get name with quote")
+
+    // ─── Larger than the xattr 4KB wall ─────────────────────────────
+    PrintMessage("\n[TEST 8] Attribute larger than 4KB\n")
+    big_n = 5000
+    big = Allocate(big_n)
+    bi = 0
+    WhileLoop LessThan(bi, big_n) {
+        bb = BitwiseAnd(bi, 255)
+        WRMEM_8(big, bi, bb)
+        bi = Add(bi, 1)
+    }
+    big_rc = FileTree_SetAttr(conn, file_b, "BIG:payload", 2, big, big_n)
+    big_ok = EqualTo(big_rc, 0)
+    TFA_Check(big_ok, "set 5000-byte attr")
+
+    WRMEM_64(type_buf, 0)
+    WRMEM_64(size_buf, 0)
+    big_st = FileTree_StatAttr(conn, file_b, "BIG:payload", type_buf, size_buf)
+    big_sz = RDMEM_64(size_buf)
+    big_st_ok = EqualTo(big_st, 0)
+    big_sz_ok = EqualTo(big_sz, big_n)
+    TFA_Check(big_st_ok, "stat large attr")
+    TFA_Check(big_sz_ok, "large attr size")
+
+    big_got = Allocate(big_n)
+    big_gn = FileTree_GetAttr(conn, file_b, "BIG:payload", big_got, big_n, type_buf)
+    big_len_ok = EqualTo(big_gn, big_n)
+    big_bytes_ok = 0
+    IfCondition EqualTo(big_len_ok, 1) ThenBlock: {
+        big_bytes_ok = TFA_MemEq(big_got, big, big_n)
+    }
+    TFA_Check(big_len_ok, "get large attr length")
+    TFA_Check(big_bytes_ok, "get large attr bytes")
+    Deallocate(big, big_n)
+    Deallocate(big_got, big_n)
+
+    // Cleanup the files we created.
+    IfCondition GreaterThan(file_b, 0) ThenBlock: {
+        FileTree_Delete(conn, file_b)
+    }
+    IfCondition GreaterThan(dir_id, 0) ThenBlock: {
+        FileTree_Delete(conn, dir_id)
+    }
+
+    Deallocate(type_buf, 8)
+    Deallocate(size_buf, 8)
+    Deallocate(got, 64)
+    Deallocate(raw, 4)
+
+    PrintMessage("\n")
+    IfCondition EqualTo(TFA.fails, 0) ThenBlock: {
+        PrintMessage("=== ALL PASSED ===\n")
+    } ElseBlock: {
+        PrintMessage("=== FAILURES: ")
+        PrintNumber(TFA.fails)
+        PrintMessage(" ===\n")
+        SystemCall(60, 1)
+    }
+}
+
+RunTask(Main)

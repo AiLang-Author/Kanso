@@ -1,0 +1,1634 @@
+// FileTree.ailang
+// PG-backed virtual filesystem. Maps paths like /home/bob/doc.txt
+// to rows in the files table + UUID blobs on disk.
+// Copyright © 2025 Sean Collins, 2 Paws Machine and Engineering. All rights reserved. SCSL.
+
+LibraryImport.Arena
+LibraryImport.Socket
+LibraryImport.Hash
+LibraryImport.Arrays
+LibraryImport.StringUtils
+LibraryImport.PostgreSQL_Complete
+
+Import.OS.UUIDStore
+
+// =============================================================================
+// SQL BUFFER HELPERS — reduce boilerplate for dynamic query building
+// All FT_Buf* functions operate on a shared 512-byte buffer.
+// =============================================================================
+FixedPool.FTBuf {
+    "ptr":  Initialize=0, CanChange=True
+    "off":  Initialize=0, CanChange=True
+}
+
+// Allocate and reset the SQL buffer
+Function.FT_BufInit {
+    Output: Integer
+    Body: {
+        buf = Allocate(512)
+        MemorySet(buf, 0, 512)
+        FTBuf.ptr = buf
+        FTBuf.off = 0
+        ReturnValue(buf)
+    }
+}
+
+// Append a string literal to the buffer
+Function.FT_BufStr {
+    Input: s: Integer
+    Body: {
+        slen = StringLength(s)
+        i = 0
+        WhileLoop LessThan(i, slen) {
+            _gb = RDMEM_8(s, i)
+            WRMEM_8(FTBuf.ptr, FTBuf.off, _gb)
+            FTBuf.off = Add(FTBuf.off, 1)
+            i = Add(i, 1)
+        }
+    }
+}
+
+// Append an integer (converted to string) to the buffer
+Function.FT_BufInt {
+    Input: n: Integer
+    Body: {
+        ns = NumberToString(n)
+        nslen = StringLength(ns)
+        i = 0
+        WhileLoop LessThan(i, nslen) {
+            _gb = RDMEM_8(ns, i)
+            WRMEM_8(FTBuf.ptr, FTBuf.off, _gb)
+            FTBuf.off = Add(FTBuf.off, 1)
+            i = Add(i, 1)
+        }
+    }
+}
+
+// Null-terminate the buffer and return pointer
+Function.FT_BufDone {
+    Output: Integer
+    Body: {
+        WRMEM_8(FTBuf.ptr, FTBuf.off, 0)
+        ReturnValue(FTBuf.ptr)
+    }
+}
+
+// Execute query, destroy result if non-null, deallocate buffer
+// Returns PG result (0 = error, non-zero = success handle)
+Function.FT_BufExec {
+    Input: conn: Integer
+    Output: Integer
+    Body: {
+        WRMEM_8(FTBuf.ptr, FTBuf.off, 0)
+        r = PG_Query(conn, FTBuf.ptr)
+        Deallocate(FTBuf.ptr, 512)
+        ReturnValue(r)
+    }
+}
+
+// Execute query that returns no data (INSERT/UPDATE/DELETE), clean up
+Function.FT_BufExecVoid {
+    Input: conn: Integer
+    Body: {
+        WRMEM_8(FTBuf.ptr, FTBuf.off, 0)
+        r = PG_Query(conn, FTBuf.ptr)
+        IfCondition NotEqual(r, 0) ThenBlock: { PG_DestroyResult(r) }
+        Deallocate(FTBuf.ptr, 512)
+    }
+}
+
+// Copy a string out of a PG result before PG_DestroyResult frees it.
+Function.FT_StrDup {
+    Input: s: Integer
+    Output: Integer
+    Body: {
+        IfCondition EqualTo(s, 0) ThenBlock: { ReturnValue(0) }
+        n = StringLength(s)
+        d = Allocate(Add(n, 1))
+        i = 0
+        WhileLoop LessThan(i, n) {
+            b = RDMEM_8(s, i)
+            WRMEM_8(d, i, b)
+            i = Add(i, 1)
+        }
+        WRMEM_8(d, n, 0)
+        ReturnValue(d)
+    }
+}
+
+Function.FT_FreeStr {
+    Input: s: Integer
+    Body: {
+        IfCondition EqualTo(s, 0) ThenBlock: { ReturnValue(0) }
+        n = StringLength(s)
+        Deallocate(s, Add(n, 1))
+    }
+}
+
+// Parameterized text queries. The caller owns the argument strings.
+Function.FT_Text1 {
+    Input: conn: Integer
+    Input: sql: Integer
+    Input: a: Integer
+    Output: Integer
+    Body: {
+        params = Array.Create(1)
+        Array.Push(params, a)
+        r = PG_QueryParamsText(conn, sql, 1, params)
+        Array.Destroy(params)
+        ReturnValue(r)
+    }
+}
+
+Function.FT_Text2 {
+    Input: conn: Integer
+    Input: sql: Integer
+    Input: a: Integer
+    Input: b: Integer
+    Output: Integer
+    Body: {
+        params = Array.Create(2)
+        Array.Push(params, a)
+        Array.Push(params, b)
+        r = PG_QueryParamsText(conn, sql, 2, params)
+        Array.Destroy(params)
+        ReturnValue(r)
+    }
+}
+
+Function.FT_Text3 {
+    Input: conn: Integer
+    Input: sql: Integer
+    Input: a: Integer
+    Input: b: Integer
+    Input: c: Integer
+    Output: Integer
+    Body: {
+        params = Array.Create(3)
+        Array.Push(params, a)
+        Array.Push(params, b)
+        Array.Push(params, c)
+        r = PG_QueryParamsText(conn, sql, 3, params)
+        Array.Destroy(params)
+        ReturnValue(r)
+    }
+}
+
+Function.FT_Text4 {
+    Input: conn: Integer
+    Input: sql: Integer
+    Input: a: Integer
+    Input: b: Integer
+    Input: c: Integer
+    Input: d: Integer
+    Output: Integer
+    Body: {
+        params = Array.Create(4)
+        Array.Push(params, a)
+        Array.Push(params, b)
+        Array.Push(params, c)
+        Array.Push(params, d)
+        r = PG_QueryParamsText(conn, sql, 4, params)
+        Array.Destroy(params)
+        ReturnValue(r)
+    }
+}
+
+// =============================================================================
+// RESOLVE PATH — walk path components from root to find file ID
+// Input: conn (PG connection), path (string like "/home/bob/doc.txt")
+// Returns: file ID (>0) or 0 if not found
+// =============================================================================
+Function.FileTree_Resolve {
+    Input: conn: Integer
+    Input: path: Integer
+    Output: Integer
+    Body: {
+        plen = StringLength(path)
+
+        // Empty path or not starting with /
+        IfCondition LessEqual(plen, 0) ThenBlock: { ReturnValue(0) }
+        path0 = RDMEM_8(path, 0)
+        IfCondition NotEqual(path0, 47) ThenBlock: { ReturnValue(0) }
+
+        // Path is just "/" — return root ID
+        IfCondition EqualTo(plen, 1) ThenBlock: {
+            // Query root: SELECT id FROM files WHERE name='/' AND parent_id IS NULL
+            r = PG_Query(conn, "SELECT id FROM files WHERE name='/' AND parent_id IS NULL")
+            IfCondition EqualTo(r, 0) ThenBlock: { ReturnValue(0) }
+            cnt = Array.Size(r)
+            IfCondition EqualTo(cnt, 0) ThenBlock: {
+                PG_DestroyResult(r)
+                ReturnValue(0)
+            }
+            row = Array.Get(r, 0)
+            id_str = Hash.Get(row, "id")
+            root_id = StringToNumber(id_str)
+            PG_DestroyResult(r)
+            ReturnValue(root_id)
+        }
+
+        // Get root ID first
+        r = PG_Query(conn, "SELECT id FROM files WHERE name='/' AND parent_id IS NULL")
+        IfCondition EqualTo(r, 0) ThenBlock: { ReturnValue(0) }
+        cnt = Array.Size(r)
+        IfCondition EqualTo(cnt, 0) ThenBlock: {
+            PG_DestroyResult(r)
+            ReturnValue(0)
+        }
+        row = Array.Get(r, 0)
+        id_str = Hash.Get(row, "id")
+        current_id = StringToNumber(id_str)
+        PG_DestroyResult(r)
+
+        // Walk path components: split by '/'
+        // Skip leading slash
+        pos = 1
+        comp_buf = Allocate(256)
+
+        WhileLoop LessThan(pos, plen) {
+            // Extract next component
+            clen = 0
+            WhileLoop LessThan(pos, plen) {
+                ch = RDMEM_8(path, pos)
+                IfCondition EqualTo(ch, 47) ThenBlock: {
+                    pos = Add(pos, 1)
+                    BreakLoop
+                }
+                WRMEM_8(comp_buf, clen, ch)
+                clen = Add(clen, 1)
+                pos = Add(pos, 1)
+            }
+
+            // Skip empty components (double slashes)
+            IfCondition EqualTo(clen, 0) ThenBlock: {
+                ContinueLoop
+            }
+            WRMEM_8(comp_buf, clen, 0)
+
+            // SELECT id FROM files WHERE parent_id=$1 AND name=$2
+            id_s = NumberToString(current_id)
+            r = FT_Text2(conn, "SELECT id FROM files WHERE parent_id=$1 AND name=$2", id_s, comp_buf)
+
+            IfCondition EqualTo(r, 0) ThenBlock: {
+                Deallocate(comp_buf, 256)
+                ReturnValue(0)
+            }
+            cnt = Array.Size(r)
+            IfCondition EqualTo(cnt, 0) ThenBlock: {
+                PG_DestroyResult(r)
+                Deallocate(comp_buf, 256)
+                ReturnValue(0)
+            }
+
+            row = Array.Get(r, 0)
+            id_str = Hash.Get(row, "id")
+            current_id = StringToNumber(id_str)
+            PG_DestroyResult(r)
+        }
+
+        Deallocate(comp_buf, 256)
+        ReturnValue(current_id)
+    }
+}
+
+// =============================================================================
+// LIST DIRECTORY — returns PG result set of children
+// Caller must PG_DestroyResult when done. Returns 0 on error.
+// =============================================================================
+Function.FileTree_ListDir {
+    Input: conn:   Integer
+    Input: dir_id: Integer
+    Output: Integer
+    Body: {
+        id_s = NumberToString(dir_id)
+        r = FT_Text1(conn, "SELECT id, name, type, blob_uuid, blob_size, owner, permissions FROM files WHERE parent_id=$1 ORDER BY type DESC, name ASC", id_s)
+        ReturnValue(r)
+    }
+}
+
+// =============================================================================
+// CREATE DIRECTORY — insert a dir row in files table
+// Returns new dir ID or 0 on error.
+// =============================================================================
+Function.FileTree_CreateDir {
+    Input: conn:      Integer
+    Input: parent_id: Integer
+    Input: name:      Integer
+    Output: Integer
+    Body: {
+        id_s = NumberToString(parent_id)
+        r = FT_Text2(conn, "INSERT INTO files (parent_id, name, type) VALUES ($1, $2, 'dir') RETURNING id", id_s, name)
+
+        IfCondition EqualTo(r, 0) ThenBlock: { ReturnValue(0) }
+        cnt = Array.Size(r)
+        IfCondition EqualTo(cnt, 0) ThenBlock: {
+            PG_DestroyResult(r)
+            ReturnValue(0)
+        }
+
+        row = Array.Get(r, 0)
+        id_str = Hash.Get(row, "id")
+        new_id = StringToNumber(id_str)
+        PG_DestroyResult(r)
+        ReturnValue(new_id)
+    }
+}
+
+// =============================================================================
+// CREATE FILE — generate UUID, write blob to disk, insert PG row
+// Returns new file ID or 0 on error.
+// =============================================================================
+Function.FileTree_CreateFile {
+    Input: conn:      Integer
+    Input: parent_id: Integer
+    Input: name:      Integer
+    Input: data:      Integer
+    Input: size:      Integer
+    Output: Integer
+    Body: {
+        // Generate UUID for blob storage
+        uuid = UUID_Generate()
+        IfCondition EqualTo(uuid, 0) ThenBlock: {
+            PrintMessage("[FT] ERROR: UUID generation failed\n")
+            ReturnValue(0)
+        }
+
+        // Write blob to disk
+        rc = UUID_Create(uuid, data, size)
+        IfCondition NotEqual(rc, 0) ThenBlock: {
+            PrintMessage("[FT] ERROR: blob write failed\n")
+            ReturnValue(0)
+        }
+
+        // Insert row in files table
+        id_s = NumberToString(parent_id)
+        sz_s = NumberToString(size)
+        r = FT_Text4(conn, "INSERT INTO files (parent_id, name, type, blob_uuid, blob_size) VALUES ($1, $2, 'file', $3, $4) RETURNING id", id_s, name, uuid, sz_s)
+
+        IfCondition EqualTo(r, 0) ThenBlock: {
+            // PG insert failed — clean up the blob
+            UUID_Delete(uuid)
+            PrintMessage("[FT] ERROR: file row insert failed\n")
+            ReturnValue(0)
+        }
+        cnt = Array.Size(r)
+        IfCondition EqualTo(cnt, 0) ThenBlock: {
+            PG_DestroyResult(r)
+            UUID_Delete(uuid)
+            ReturnValue(0)
+        }
+
+        row = Array.Get(r, 0)
+        id_str = Hash.Get(row, "id")
+        new_id = StringToNumber(id_str)
+        PG_DestroyResult(r)
+
+        ReturnValue(new_id)
+    }
+}
+
+// =============================================================================
+// READ FILE — look up blob_uuid from PG, read blob from disk
+// Returns bytes read (>= 0) or -1 on error.
+// =============================================================================
+Function.FileTree_ReadFile {
+    Input: conn:    Integer
+    Input: file_id: Integer
+    Input: buf:     Integer
+    Input: max:     Integer
+    Output: Integer
+    Body: {
+        // Get blob_uuid from files table
+        id_s = NumberToString(file_id)
+        r = FT_Text1(conn, "SELECT blob_uuid FROM files WHERE id=$1", id_s)
+
+        IfCondition EqualTo(r, 0) ThenBlock: { ReturnValue(-1) }
+        cnt = Array.Size(r)
+        IfCondition EqualTo(cnt, 0) ThenBlock: {
+            PG_DestroyResult(r)
+            ReturnValue(-1)
+        }
+
+        row = Array.Get(r, 0)
+        uuid_pg = Hash.Get(row, "blob_uuid")
+        uuid = FT_StrDup(uuid_pg)
+        PG_DestroyResult(r)
+
+        // Check for null/empty UUID (directory or broken entry)
+        IfCondition EqualTo(uuid, 0) ThenBlock: { ReturnValue(-1) }
+        ulen = StringLength(uuid)
+        IfCondition EqualTo(ulen, 0) ThenBlock: {
+            FT_FreeStr(uuid)
+            ReturnValue(-1)
+        }
+
+        // Read blob from disk
+        bytes = UUID_Read(uuid, buf, max)
+        FT_FreeStr(uuid)
+        ReturnValue(bytes)
+    }
+}
+
+// =============================================================================
+// GET FILE INFO — returns a PG result row with file metadata
+// Caller must PG_DestroyResult. Returns 0 on error.
+// =============================================================================
+Function.FileTree_GetInfo {
+    Input: conn:    Integer
+    Input: file_id: Integer
+    Output: Integer
+    Body: {
+        id_s = NumberToString(file_id)
+        r = FT_Text1(conn, "SELECT id, parent_id, name, type, blob_uuid, blob_size, owner, permissions FROM files WHERE id=$1", id_s)
+        ReturnValue(r)
+    }
+}
+
+// =============================================================================
+// DELETE FILE — remove PG row + delete blob from disk
+// Returns 0 on success, -1 on error.
+// =============================================================================
+Function.FileTree_Delete {
+    Input: conn:    Integer
+    Input: file_id: Integer
+    Output: Integer
+    Body: {
+        // First get the blob_uuid so we can delete the blob
+        id_s = NumberToString(file_id)
+        r = FT_Text1(conn, "SELECT blob_uuid, type FROM files WHERE id=$1", id_s)
+
+        IfCondition EqualTo(r, 0) ThenBlock: { ReturnValue(-1) }
+        cnt = Array.Size(r)
+        IfCondition EqualTo(cnt, 0) ThenBlock: {
+            PG_DestroyResult(r)
+            ReturnValue(-1)
+        }
+
+        row = Array.Get(r, 0)
+        uuid_pg = Hash.Get(row, "blob_uuid")
+        ftype_pg = Hash.Get(row, "type")
+        uuid = FT_StrDup(uuid_pg)
+        ftype = FT_StrDup(ftype_pg)
+        PG_DestroyResult(r)
+
+        // If it's a directory, check it's empty first
+        is_dir = 0
+        IfCondition NotEqual(ftype, 0) ThenBlock: {
+            flen = StringLength(ftype)
+            IfCondition EqualTo(flen, 3) ThenBlock: {
+                dir_hit = StringStartsWith(ftype, "dir")
+                IfCondition EqualTo(dir_hit, 1) ThenBlock: {
+                    is_dir = 1
+                }
+            }
+        }
+        IfCondition EqualTo(is_dir, 1) ThenBlock: {
+            cr = FT_Text1(conn, "SELECT COUNT(*) AS cnt FROM files WHERE parent_id=$1", id_s)
+            IfCondition NotEqual(cr, 0) ThenBlock: {
+                crow = Array.Get(cr, 0)
+                cnt_str = Hash.Get(crow, "cnt")
+                child_count = 0
+                IfCondition NotEqual(cnt_str, 0) ThenBlock: {
+                    child_count = StringToNumber(cnt_str)
+                }
+                PG_DestroyResult(cr)
+
+                IfCondition GreaterThan(child_count, 0) ThenBlock: {
+                    PrintMessage("[FT] ERROR: directory not empty\n")
+                    FT_FreeStr(uuid)
+                    FT_FreeStr(ftype)
+                    ReturnValue(-1)
+                }
+            }
+        }
+
+        // Delete the PG row. Attributes go with ON DELETE CASCADE.
+        dr = FT_Text1(conn, "DELETE FROM files WHERE id=$1", id_s)
+        IfCondition NotEqual(dr, 0) ThenBlock: { PG_DestroyResult(dr) }
+
+        // Delete the blob from disk (if it has one)
+        IfCondition NotEqual(uuid, 0) ThenBlock: {
+            ulen = StringLength(uuid)
+            IfCondition GreaterThan(ulen, 0) ThenBlock: {
+                UUID_Delete(uuid)
+            }
+        }
+        FT_FreeStr(uuid)
+        FT_FreeStr(ftype)
+
+        ReturnValue(0)
+    }
+}
+
+// =============================================================================
+// MOVE / RENAME — update parent_id and/or name in PG
+// Blob on disk doesn't move (like git).
+// Returns 0 on success, -1 on error.
+// =============================================================================
+Function.FileTree_Move {
+    Input: conn:       Integer
+    Input: file_id:    Integer
+    Input: new_parent: Integer
+    Input: new_name:   Integer
+    Output: Integer
+    Body: {
+        parent_s = NumberToString(new_parent)
+        id_s = NumberToString(file_id)
+        r = FT_Text3(conn, "UPDATE files SET parent_id=$1, name=$2 WHERE id=$3", parent_s, new_name, id_s)
+        IfCondition EqualTo(r, 0) ThenBlock: { ReturnValue(-1) }
+        PG_DestroyResult(r)
+        ReturnValue(0)
+    }
+}
+
+// =============================================================================
+// UPDATE FILE — overwrite file content with new data
+// Updates blob on disk + blob_size in PG.
+// Returns 0 on success, -1 on error.
+// =============================================================================
+Function.FileTree_UpdateFile {
+    Input: conn:    Integer
+    Input: file_id: Integer
+    Input: data:    Integer
+    Input: size:    Integer
+    Output: Integer
+    Body: {
+        // Get current blob_uuid
+        id_s = NumberToString(file_id)
+        r = FT_Text1(conn, "SELECT blob_uuid FROM files WHERE id=$1", id_s)
+
+        IfCondition EqualTo(r, 0) ThenBlock: { ReturnValue(-1) }
+        cnt = Array.Size(r)
+        IfCondition EqualTo(cnt, 0) ThenBlock: {
+            PG_DestroyResult(r)
+            ReturnValue(-1)
+        }
+
+        row = Array.Get(r, 0)
+        uuid_pg = Hash.Get(row, "blob_uuid")
+        uuid = FT_StrDup(uuid_pg)
+        PG_DestroyResult(r)
+
+        IfCondition EqualTo(uuid, 0) ThenBlock: { ReturnValue(-1) }
+        ulen = StringLength(uuid)
+        IfCondition EqualTo(ulen, 0) ThenBlock: {
+            FT_FreeStr(uuid)
+            ReturnValue(-1)
+        }
+
+        // Overwrite blob on disk
+        rc = UUID_Overwrite(uuid, data, size)
+        IfCondition NotEqual(rc, 0) ThenBlock: {
+            FT_FreeStr(uuid)
+            ReturnValue(-1)
+        }
+
+        // Update size in PG
+        sz_s = NumberToString(size)
+        ur = FT_Text2(conn, "UPDATE files SET blob_size=$1 WHERE id=$2", sz_s, id_s)
+        IfCondition NotEqual(ur, 0) ThenBlock: { PG_DestroyResult(ur) }
+        FT_FreeStr(uuid)
+
+        ReturnValue(0)
+    }
+}
+
+// =============================================================================
+// RESOLVE PARENT + NAME — resolve all but last component, return parent_id
+// and pointer to the filename component. Used for create-by-path operations.
+// Returns parent_id (>0) or 0 on error. Sets filename pointer via output.
+// =============================================================================
+Function.FileTree_ResolveMkdir {
+    Input: conn: Integer
+    Input: path: Integer
+    Output: Integer
+    Body: {
+        // Walk to the final component, creating directories as needed
+        plen = StringLength(path)
+        IfCondition LessEqual(plen, 1) ThenBlock: { ReturnValue(0) }
+
+        // Get root ID
+        root_id = FileTree_Resolve(conn, "/")
+        IfCondition EqualTo(root_id, 0) ThenBlock: { ReturnValue(0) }
+
+        current_id = root_id
+        pos = 1
+        comp_buf = Allocate(256)
+
+        WhileLoop LessThan(pos, plen) {
+            // Extract next component
+            clen = 0
+            WhileLoop LessThan(pos, plen) {
+                ch = RDMEM_8(path, pos)
+                IfCondition EqualTo(ch, 47) ThenBlock: {
+                    pos = Add(pos, 1)
+                    BreakLoop
+                }
+                WRMEM_8(comp_buf, clen, ch)
+                clen = Add(clen, 1)
+                pos = Add(pos, 1)
+            }
+
+            IfCondition EqualTo(clen, 0) ThenBlock: { ContinueLoop }
+            WRMEM_8(comp_buf, clen, 0)
+
+            // Try to resolve this component
+            id_s = NumberToString(current_id)
+            r = FT_Text2(conn, "SELECT id FROM files WHERE parent_id=$1 AND name=$2", id_s, comp_buf)
+
+            IfCondition EqualTo(r, 0) ThenBlock: {
+                // Query failed — create directory
+                new_id = FileTree_CreateDir(conn, current_id, comp_buf)
+                IfCondition EqualTo(new_id, 0) ThenBlock: {
+                    Deallocate(comp_buf, 256)
+                    ReturnValue(0)
+                }
+                current_id = new_id
+                ContinueLoop
+            }
+
+            cnt = Array.Size(r)
+            IfCondition EqualTo(cnt, 0) ThenBlock: {
+                PG_DestroyResult(r)
+                // Component doesn't exist — create directory
+                new_id = FileTree_CreateDir(conn, current_id, comp_buf)
+                IfCondition EqualTo(new_id, 0) ThenBlock: {
+                    Deallocate(comp_buf, 256)
+                    ReturnValue(0)
+                }
+                current_id = new_id
+                ContinueLoop
+            }
+
+            row = Array.Get(r, 0)
+            id_str = Hash.Get(row, "id")
+            current_id = StringToNumber(id_str)
+            PG_DestroyResult(r)
+        }
+
+        Deallocate(comp_buf, 256)
+        ReturnValue(current_id)
+    }
+}
+
+// One hex digit to 0..15, or -1 if it is not a hex digit.
+Function.FT_HexNibble {
+    Input: c: Integer
+    Output: Integer
+    Body: {
+        IfCondition GreaterEqual(c, 48) ThenBlock: {
+            IfCondition LessEqual(c, 57) ThenBlock: {
+                ReturnValue(Subtract(c, 48))
+            }
+        }
+        IfCondition GreaterEqual(c, 65) ThenBlock: {
+            IfCondition LessEqual(c, 70) ThenBlock: {
+                ReturnValue(Subtract(c, 55))
+            }
+        }
+        IfCondition GreaterEqual(c, 97) ThenBlock: {
+            IfCondition LessEqual(c, 102) ThenBlock: {
+                ReturnValue(Subtract(c, 87))
+            }
+        }
+        ReturnValue(-1)
+    }
+}
+
+// Decode PostgreSQL BYTEA hex text ("\xDEAD...") into raw bytes.
+// Writes at most max bytes to out_buf.
+// Returns the number of bytes written, or -1 on a bad digit, odd length, or overflow.
+Function.FT_HexDecode {
+    Input: hex_str: Integer
+    Input: out_buf: Integer
+    Input: max: Integer
+    Output: Integer
+    Body: {
+        IfCondition EqualTo(hex_str, 0) ThenBlock: { ReturnValue(-1) }
+        IfCondition EqualTo(out_buf, 0) ThenBlock: { ReturnValue(-1) }
+
+        slen = StringLength(hex_str)
+        off = 0
+        IfCondition GreaterEqual(slen, 2) ThenBlock: {
+            b0 = RDMEM_8(hex_str, 0)
+            b1 = RDMEM_8(hex_str, 1)
+            IfCondition EqualTo(b0, 92) ThenBlock: {
+                IfCondition EqualTo(b1, 120) ThenBlock: {
+                    off = 2
+                }
+                IfCondition EqualTo(b1, 88) ThenBlock: {
+                    off = 2
+                }
+            }
+        }
+
+        n = 0
+        WhileLoop LessThan(off, slen) {
+            IfCondition GreaterEqual(n, max) ThenBlock: {
+                ReturnValue(-1)
+            }
+            hi_b = RDMEM_8(hex_str, off)
+            hi = FT_HexNibble(hi_b)
+            IfCondition LessThan(hi, 0) ThenBlock: {
+                ReturnValue(-1)
+            }
+            off = Add(off, 1)
+            IfCondition GreaterEqual(off, slen) ThenBlock: {
+                ReturnValue(-1)
+            }
+            lo_b = RDMEM_8(hex_str, off)
+            lo = FT_HexNibble(lo_b)
+            IfCondition LessThan(lo, 0) ThenBlock: {
+                ReturnValue(-1)
+            }
+            off = Add(off, 1)
+            byte = LeftShift(hi, 4)
+            byte = Add(byte, lo)
+            WRMEM_8(out_buf, n, byte)
+            n = Add(n, 1)
+        }
+        ReturnValue(n)
+    }
+}
+
+// =============================================================================
+// ATTRIBUTES — one row per name in file_attributes. BYTEA payload.
+// SetAttr sends the value as a binary parameter. GetAttr decodes PG hex text.
+// =============================================================================
+
+// Upsert one attribute. value is raw bytes of length value_len (format=1).
+// Returns 0 on success, -1 on error.
+Function.FileTree_SetAttr {
+    Input: conn: Integer
+    Input: file_id: Integer
+    Input: name: Integer
+    Input: type_code: Integer
+    Input: value: Integer
+    Input: value_len: Integer
+    Output: Integer
+    Body: {
+        fid_s = NumberToString(file_id)
+        tc_s = NumberToString(type_code)
+        vals = Array.Create(4)
+        Array.Push(vals, fid_s)
+        Array.Push(vals, name)
+        Array.Push(vals, tc_s)
+        Array.Push(vals, value)
+        lens = Array.Create(4)
+        Array.Push(lens, 0)
+        Array.Push(lens, 0)
+        Array.Push(lens, 0)
+        Array.Push(lens, value_len)
+        fmts = Array.Create(4)
+        Array.Push(fmts, 0)
+        Array.Push(fmts, 0)
+        Array.Push(fmts, 0)
+        Array.Push(fmts, 1)
+        sql = "INSERT INTO file_attributes (file_id, name, type_code, value) VALUES ($1, $2, $3, $4) ON CONFLICT (file_id, name) DO UPDATE SET type_code = $3, value = $4"
+        r = PG_QueryParams(conn, sql, 4, vals, lens, fmts)
+        Array.Destroy(vals)
+        Array.Destroy(lens)
+        Array.Destroy(fmts)
+        IfCondition EqualTo(r, 0) ThenBlock: { ReturnValue(-1) }
+        PG_DestroyResult(r)
+        ReturnValue(0)
+    }
+}
+
+// Read one attribute into buf (at most max bytes). Writes the type code
+// through type_out when that pointer is not 0.
+// Returns bytes written, or -1 if the attribute is missing or will not fit.
+Function.FileTree_GetAttr {
+    Input: conn: Integer
+    Input: file_id: Integer
+    Input: name: Integer
+    Input: buf: Integer
+    Input: max: Integer
+    Input: type_out: Integer
+    Output: Integer
+    Body: {
+        fid_s = NumberToString(file_id)
+        r = FT_Text2(conn, "SELECT type_code, value FROM file_attributes WHERE file_id=$1 AND name=$2", fid_s, name)
+        IfCondition EqualTo(r, 0) ThenBlock: { ReturnValue(-1) }
+        cnt = Array.Size(r)
+        IfCondition EqualTo(cnt, 0) ThenBlock: {
+            PG_DestroyResult(r)
+            ReturnValue(-1)
+        }
+        row = Array.Get(r, 0)
+        tc_str = Hash.Get(row, "type_code")
+        hex = Hash.Get(row, "value")
+        tc_num = 0
+        IfCondition NotEqual(tc_str, 0) ThenBlock: {
+            tc_num = StringToNumber(tc_str)
+        }
+        n = -1
+        IfCondition NotEqual(hex, 0) ThenBlock: {
+            n = FT_HexDecode(hex, buf, max)
+        }
+        IfCondition NotEqual(type_out, 0) ThenBlock: {
+            WRMEM_64(type_out, tc_num)
+        }
+        PG_DestroyResult(r)
+        ReturnValue(n)
+    }
+}
+
+// Type code and payload size without fetching the bytes.
+// Returns 0 on success, -1 if the attribute does not exist.
+Function.FileTree_StatAttr {
+    Input: conn: Integer
+    Input: file_id: Integer
+    Input: name: Integer
+    Input: type_out: Integer
+    Input: size_out: Integer
+    Output: Integer
+    Body: {
+        fid_s = NumberToString(file_id)
+        r = FT_Text2(conn, "SELECT type_code, octet_length(value) AS vsize FROM file_attributes WHERE file_id=$1 AND name=$2", fid_s, name)
+        IfCondition EqualTo(r, 0) ThenBlock: { ReturnValue(-1) }
+        cnt = Array.Size(r)
+        IfCondition EqualTo(cnt, 0) ThenBlock: {
+            PG_DestroyResult(r)
+            ReturnValue(-1)
+        }
+        row = Array.Get(r, 0)
+        tc_str = Hash.Get(row, "type_code")
+        sz_str = Hash.Get(row, "vsize")
+        tc_num = 0
+        sz_num = 0
+        IfCondition NotEqual(tc_str, 0) ThenBlock: {
+            tc_num = StringToNumber(tc_str)
+        }
+        IfCondition NotEqual(sz_str, 0) ThenBlock: {
+            sz_num = StringToNumber(sz_str)
+        }
+        IfCondition NotEqual(type_out, 0) ThenBlock: {
+            WRMEM_64(type_out, tc_num)
+        }
+        IfCondition NotEqual(size_out, 0) ThenBlock: {
+            WRMEM_64(size_out, sz_num)
+        }
+        PG_DestroyResult(r)
+        ReturnValue(0)
+    }
+}
+
+// All attributes on a file: name, type_code, vsize. Caller frees with PG_DestroyResult.
+Function.FileTree_ListAttrs {
+    Input: conn: Integer
+    Input: file_id: Integer
+    Output: Integer
+    Body: {
+        fid_s = NumberToString(file_id)
+        r = FT_Text1(conn, "SELECT name, type_code, octet_length(value) AS vsize FROM file_attributes WHERE file_id=$1 ORDER BY name", fid_s)
+        ReturnValue(r)
+    }
+}
+
+// Delete one attribute. Returns 0 on success, including when it was already gone.
+// Returns -1 on a PG error.
+Function.FileTree_RemoveAttr {
+    Input: conn: Integer
+    Input: file_id: Integer
+    Input: name: Integer
+    Output: Integer
+    Body: {
+        fid_s = NumberToString(file_id)
+        r = FT_Text2(conn, "DELETE FROM file_attributes WHERE file_id=$1 AND name=$2", fid_s, name)
+        IfCondition EqualTo(r, 0) ThenBlock: { ReturnValue(-1) }
+        PG_DestroyResult(r)
+        ReturnValue(0)
+    }
+}
+
+// Copy every attribute from src to dst in one server-side statement.
+// Returns 0 on success, -1 on error.
+Function.FileTree_CopyAttrs {
+    Input: conn: Integer
+    Input: src_file_id: Integer
+    Input: dst_file_id: Integer
+    Output: Integer
+    Body: {
+        src_s = NumberToString(src_file_id)
+        dst_s = NumberToString(dst_file_id)
+        sql = "INSERT INTO file_attributes (file_id, name, type_code, value) SELECT $2, name, type_code, value FROM file_attributes WHERE file_id=$1 ON CONFLICT (file_id, name) DO UPDATE SET type_code = EXCLUDED.type_code, value = EXCLUDED.value"
+        r = FT_Text2(conn, sql, src_s, dst_s)
+        IfCondition EqualTo(r, 0) ThenBlock: { ReturnValue(-1) }
+        PG_DestroyResult(r)
+        ReturnValue(0)
+    }
+}
+
+// =============================================================================
+// ATTRIBUTE INDEXES AND QUERIES
+// Index DDL is built as text. Names cannot be query parameters.
+// The attribute name is escaped. Every other query stays parameterized.
+// =============================================================================
+
+Function.FT_Append {
+    Input: dst: Integer
+    Input: off: Integer
+    Input: src: Integer
+    Output: Integer
+    Body: {
+        n = StringLength(src)
+        i = 0
+        WhileLoop LessThan(i, n) {
+            b = RDMEM_8(src, i)
+            pos = Add(off, i)
+            WRMEM_8(dst, pos, b)
+            i = Add(i, 1)
+        }
+        ReturnValue(Add(off, n))
+    }
+}
+
+Function.FT_StrEq {
+    Input: a: Integer
+    Input: b: Integer
+    Output: Integer
+    Body: {
+        IfCondition EqualTo(a, 0) ThenBlock: { ReturnValue(0) }
+        IfCondition EqualTo(b, 0) ThenBlock: { ReturnValue(0) }
+        la = StringLength(a)
+        lb = StringLength(b)
+        IfCondition NotEqual(la, lb) ThenBlock: { ReturnValue(0) }
+        i = 0
+        WhileLoop LessThan(i, la) {
+            ca = RDMEM_8(a, i)
+            cb = RDMEM_8(b, i)
+            IfCondition NotEqual(ca, cb) ThenBlock: { ReturnValue(0) }
+            i = Add(i, 1)
+        }
+        ReturnValue(1)
+    }
+}
+
+// idx_fileattr_val_ + lowercase name, non-alphanumeric replaced by '_'.
+// Caller frees 80 bytes. The identifier is capped at 63 characters.
+Function.FT_IndexIdent {
+    Input: name: Integer
+    Output: Integer
+    Body: {
+        buf = Allocate(80)
+        MemorySet(buf, 0, 80)
+        off = FT_Append(buf, 0, "idx_fileattr_val_")
+        n = StringLength(name)
+        i = 0
+        WhileLoop LessThan(i, n) {
+            IfCondition GreaterEqual(off, 63) ThenBlock: { BreakLoop }
+            c = RDMEM_8(name, i)
+            outc = 95
+            ged = GreaterEqual(c, 48)
+            led = LessEqual(c, 57)
+            IfCondition EqualTo(ged, 1) ThenBlock: {
+                IfCondition EqualTo(led, 1) ThenBlock: { outc = c }
+            }
+            gea = GreaterEqual(c, 97)
+            lez = LessEqual(c, 122)
+            IfCondition EqualTo(gea, 1) ThenBlock: {
+                IfCondition EqualTo(lez, 1) ThenBlock: { outc = c }
+            }
+            geA = GreaterEqual(c, 65)
+            leZ = LessEqual(c, 90)
+            IfCondition EqualTo(geA, 1) ThenBlock: {
+                IfCondition EqualTo(leZ, 1) ThenBlock: { outc = Add(c, 32) }
+            }
+            WRMEM_8(buf, off, outc)
+            off = Add(off, 1)
+            i = Add(i, 1)
+        }
+        WRMEM_8(buf, off, 0)
+        ReturnValue(buf)
+    }
+}
+
+// Copy name with single quotes doubled. Caller frees 512 bytes.
+Function.FT_QuoteAttr {
+    Input: name: Integer
+    Output: Integer
+    Body: {
+        buf = Allocate(512)
+        MemorySet(buf, 0, 512)
+        n = StringLength(name)
+        i = 0
+        o = 0
+        WhileLoop LessThan(i, n) {
+            IfCondition GreaterEqual(o, 510) ThenBlock: { BreakLoop }
+            c = RDMEM_8(name, i)
+            IfCondition EqualTo(c, 39) ThenBlock: {
+                WRMEM_8(buf, o, 39)
+                o = Add(o, 1)
+            }
+            WRMEM_8(buf, o, c)
+            o = Add(o, 1)
+            i = Add(i, 1)
+        }
+        WRMEM_8(buf, o, 0)
+        ReturnValue(buf)
+    }
+}
+
+// Record the attribute and create the partial index idx_fileattr_val_<safe>.
+// Returns 0 on success, -1 on error.
+Function.FileTree_CreateIndex {
+    Input: conn: Integer
+    Input: attr_name: Integer
+    Input: type_code: Integer
+    Output: Integer
+    Body: {
+        IfCondition EqualTo(attr_name, 0) ThenBlock: { ReturnValue(-1) }
+        nlen = StringLength(attr_name)
+        IfCondition LessEqual(nlen, 0) ThenBlock: { ReturnValue(-1) }
+        IfCondition GreaterThan(nlen, 200) ThenBlock: { ReturnValue(-1) }
+        tc_s = NumberToString(type_code)
+        ins = "INSERT INTO attribute_indexes (name, type_code, created_at) VALUES ($1, $2::integer, EXTRACT(EPOCH FROM NOW())::bigint) ON CONFLICT DO NOTHING"
+        r = FT_Text2(conn, ins, attr_name, tc_s)
+        IfCondition EqualTo(r, 0) ThenBlock: { ReturnValue(-1) }
+        PG_DestroyResult(r)
+
+        ident = FT_IndexIdent(attr_name)
+        quoted = FT_QuoteAttr(attr_name)
+        ddl = Allocate(1024)
+        MemorySet(ddl, 0, 1024)
+        off = 0
+        off = FT_Append(ddl, off, "CREATE INDEX IF NOT EXISTS ")
+        off = FT_Append(ddl, off, ident)
+        off = FT_Append(ddl, off, " ON file_attributes (name, value) WHERE name = '")
+        off = FT_Append(ddl, off, quoted)
+        off = FT_Append(ddl, off, "'")
+        WRMEM_8(ddl, off, 0)
+        r = PG_Query(conn, ddl)
+        Deallocate(ident, 80)
+        Deallocate(quoted, 512)
+        Deallocate(ddl, 1024)
+        IfCondition EqualTo(r, 0) ThenBlock: { ReturnValue(-1) }
+        PG_DestroyResult(r)
+        ReturnValue(0)
+    }
+}
+
+// Drop the catalog row and the partial index. Returns 0 on success, -1 on error.
+Function.FileTree_RemoveIndex {
+    Input: conn: Integer
+    Input: attr_name: Integer
+    Output: Integer
+    Body: {
+        IfCondition EqualTo(attr_name, 0) ThenBlock: { ReturnValue(-1) }
+        r = FT_Text1(conn, "DELETE FROM attribute_indexes WHERE name=$1", attr_name)
+        IfCondition EqualTo(r, 0) ThenBlock: { ReturnValue(-1) }
+        PG_DestroyResult(r)
+
+        ident = FT_IndexIdent(attr_name)
+        ddl = Allocate(128)
+        MemorySet(ddl, 0, 128)
+        off = 0
+        off = FT_Append(ddl, off, "DROP INDEX IF EXISTS ")
+        off = FT_Append(ddl, off, ident)
+        WRMEM_8(ddl, off, 0)
+        r = PG_Query(conn, ddl)
+        Deallocate(ident, 80)
+        Deallocate(ddl, 128)
+        IfCondition EqualTo(r, 0) ThenBlock: { ReturnValue(-1) }
+        PG_DestroyResult(r)
+        ReturnValue(0)
+    }
+}
+
+// Returns the indexed type code, or -1 when the name is not indexed.
+Function.FileTree_StatIndex {
+    Input: conn: Integer
+    Input: attr_name: Integer
+    Output: Integer
+    Body: {
+        IfCondition EqualTo(attr_name, 0) ThenBlock: { ReturnValue(-1) }
+        r = FT_Text1(conn, "SELECT type_code, created_at FROM attribute_indexes WHERE name=$1", attr_name)
+        IfCondition EqualTo(r, 0) ThenBlock: { ReturnValue(-1) }
+        cnt = Array.Size(r)
+        IfCondition EqualTo(cnt, 0) ThenBlock: {
+            PG_DestroyResult(r)
+            ReturnValue(-1)
+        }
+        row = Array.Get(r, 0)
+        tc_str = Hash.Get(row, "type_code")
+        tc_num = -1
+        IfCondition NotEqual(tc_str, 0) ThenBlock: {
+            tc_num = StringToNumber(tc_str)
+        }
+        PG_DestroyResult(r)
+        ReturnValue(tc_num)
+    }
+}
+
+// Full statement: fixed head, a fixed predicate fragment, fixed subtree tail.
+// Caller frees with FT_FreeStr.
+Function.FT_QuerySQL {
+    Input: pred: Integer
+    Output: Integer
+    Body: {
+        head = "SELECT DISTINCT f.id, f.name, f.parent_id, f.type, f.blob_uuid, f.blob_size FROM files f JOIN file_attributes fa ON fa.file_id = f.id WHERE fa.name = $1 AND "
+        tail = " AND f.id IN (WITH RECURSIVE tree AS (SELECT id FROM files WHERE id = $3 UNION ALL SELECT c.id FROM files c JOIN tree t ON c.parent_id = t.id) SELECT id FROM tree)"
+        hlen = StringLength(head)
+        plen = StringLength(pred)
+        tlen = StringLength(tail)
+        total = Add(hlen, plen)
+        total = Add(total, tlen)
+        total = Add(total, 1)
+        buf = Allocate(total)
+        off = 0
+        off = FT_Append(buf, off, head)
+        off = FT_Append(buf, off, pred)
+        off = FT_Append(buf, off, tail)
+        WRMEM_8(buf, off, 0)
+        ReturnValue(buf)
+    }
+}
+
+// $2 is raw BYTEA (format=1). Returns the result set, or 0 on error.
+Function.FT_QueryExec {
+    Input: conn: Integer
+    Input: sql: Integer
+    Input: name: Integer
+    Input: value: Integer
+    Input: value_len: Integer
+    Input: parent_id: Integer
+    Output: Integer
+    Body: {
+        pid_s = NumberToString(parent_id)
+        vals = Array.Create(3)
+        Array.Push(vals, name)
+        Array.Push(vals, value)
+        Array.Push(vals, pid_s)
+        lens = Array.Create(3)
+        Array.Push(lens, 0)
+        Array.Push(lens, value_len)
+        Array.Push(lens, 0)
+        fmts = Array.Create(3)
+        Array.Push(fmts, 0)
+        Array.Push(fmts, 1)
+        Array.Push(fmts, 0)
+        r = PG_QueryParams(conn, sql, 3, vals, lens, fmts)
+        Array.Destroy(vals)
+        Array.Destroy(lens)
+        Array.Destroy(fmts)
+        ReturnValue(r)
+    }
+}
+
+// $2 is text. Used for LIKE, which has no bytea operator.
+Function.FT_QueryExecText {
+    Input: conn: Integer
+    Input: sql: Integer
+    Input: name: Integer
+    Input: value: Integer
+    Input: parent_id: Integer
+    Output: Integer
+    Body: {
+        pid_s = NumberToString(parent_id)
+        r = FT_Text3(conn, sql, name, value, pid_s)
+        ReturnValue(r)
+    }
+}
+
+// Equality query for one attribute, limited to parent_id and its descendants.
+// attr_value is a C string. Returns a PG result. Caller frees it.
+Function.FileTree_Query {
+    Input: conn: Integer
+    Input: attr_name: Integer
+    Input: attr_value: Integer
+    Input: parent_id: Integer
+    Output: Integer
+    Body: {
+        IfCondition EqualTo(attr_name, 0) ThenBlock: { ReturnValue(0) }
+        IfCondition EqualTo(attr_value, 0) ThenBlock: { ReturnValue(0) }
+        vlen = StringLength(attr_value)
+        sql = FT_QuerySQL("fa.value = $2")
+        r = FT_QueryExec(conn, sql, attr_name, attr_value, vlen, parent_id)
+        FT_FreeStr(sql)
+        ReturnValue(r)
+    }
+}
+
+// op is one of = != < > <= >= LIKE. LIKE matches the attribute as UTF-8 text.
+// Returns a PG result, or 0 when op is not in that set or the query fails.
+Function.FileTree_QueryPredicate {
+    Input: conn: Integer
+    Input: attr_name: Integer
+    Input: op: Integer
+    Input: value: Integer
+    Input: value_len: Integer
+    Input: parent_id: Integer
+    Output: Integer
+    Body: {
+        IfCondition EqualTo(attr_name, 0) ThenBlock: { ReturnValue(0) }
+        IfCondition EqualTo(value, 0) ThenBlock: { ReturnValue(0) }
+        pred = 0
+        is_eq = FT_StrEq(op, "=")
+        IfCondition EqualTo(is_eq, 1) ThenBlock: { pred = "fa.value = $2" }
+        is_ne = FT_StrEq(op, "!=")
+        IfCondition EqualTo(is_ne, 1) ThenBlock: { pred = "fa.value != $2" }
+        is_lt = FT_StrEq(op, "<")
+        IfCondition EqualTo(is_lt, 1) ThenBlock: { pred = "fa.value < $2" }
+        is_gt = FT_StrEq(op, ">")
+        IfCondition EqualTo(is_gt, 1) ThenBlock: { pred = "fa.value > $2" }
+        is_le = FT_StrEq(op, "<=")
+        IfCondition EqualTo(is_le, 1) ThenBlock: { pred = "fa.value <= $2" }
+        is_ge = FT_StrEq(op, ">=")
+        IfCondition EqualTo(is_ge, 1) ThenBlock: { pred = "fa.value >= $2" }
+        is_like = FT_StrEq(op, "LIKE")
+        IfCondition EqualTo(is_like, 1) ThenBlock: { pred = "convert_from(fa.value, 'UTF8') LIKE $2" }
+        IfCondition EqualTo(pred, 0) ThenBlock: { ReturnValue(0) }
+
+        sql = FT_QuerySQL(pred)
+        r = 0
+        IfCondition EqualTo(is_like, 1) ThenBlock: {
+            r = FT_QueryExecText(conn, sql, attr_name, value, parent_id)
+        }
+        IfCondition EqualTo(is_like, 0) ThenBlock: {
+            r = FT_QueryExec(conn, sql, attr_name, value, value_len, parent_id)
+        }
+        FT_FreeStr(sql)
+        ReturnValue(r)
+    }
+}
+
+// =============================================================================
+// TRANSACTIONS — general purpose. 0 on success, -1 on error.
+// =============================================================================
+
+Function.FileTree_BeginTransaction {
+    Input: conn: Integer
+    Output: Integer
+    Body: {
+        r = PG_Query(conn, "BEGIN")
+        IfCondition EqualTo(r, 0) ThenBlock: { ReturnValue(-1) }
+        PG_DestroyResult(r)
+        ReturnValue(0)
+    }
+}
+
+Function.FileTree_Commit {
+    Input: conn: Integer
+    Output: Integer
+    Body: {
+        r = PG_Query(conn, "COMMIT")
+        IfCondition EqualTo(r, 0) ThenBlock: { ReturnValue(-1) }
+        PG_DestroyResult(r)
+        ReturnValue(0)
+    }
+}
+
+Function.FileTree_Rollback {
+    Input: conn: Integer
+    Output: Integer
+    Body: {
+        r = PG_Query(conn, "ROLLBACK")
+        IfCondition EqualTo(r, 0) ThenBlock: { ReturnValue(-1) }
+        PG_DestroyResult(r)
+        ReturnValue(0)
+    }
+}
+
+// =============================================================================
+// PACKAGE ACTIVATION
+// file_entries is an array of Hash maps:
+//   path, type ("dir" or "file"), attr_name, attr_type_code, attr_value, attr_len
+// Directories are created with FileTree_ResolveMkdir (existing ones are reused).
+// Files are metadata rows with no blob. An existing file path is a conflict.
+// Every entry is recorded in package_files so deactivation can remove it.
+// =============================================================================
+
+Function.FT_LastSlash {
+    Input: path: Integer
+    Output: Integer
+    Body: {
+        n = StringLength(path)
+        i = Subtract(n, 1)
+        found = -1
+        WhileLoop GreaterEqual(i, 0) {
+            c = RDMEM_8(path, i)
+            IfCondition EqualTo(c, 47) ThenBlock: {
+                found = i
+                BreakLoop
+            }
+            i = Subtract(i, 1)
+        }
+        ReturnValue(found)
+    }
+}
+
+Function.FT_CopySlice {
+    Input: src: Integer
+    Input: start: Integer
+    Input: len: Integer
+    Output: Integer
+    Body: {
+        buf = Allocate(Add(len, 1))
+        i = 0
+        WhileLoop LessThan(i, len) {
+            pos = Add(start, i)
+            b = RDMEM_8(src, pos)
+            WRMEM_8(buf, i, b)
+            i = Add(i, 1)
+        }
+        WRMEM_8(buf, len, 0)
+        ReturnValue(buf)
+    }
+}
+
+// Parent directory path. "/" when the last slash is the root slash.
+Function.FT_PathParent {
+    Input: path: Integer
+    Output: Integer
+    Body: {
+        slash = FT_LastSlash(path)
+        IfCondition LessThan(slash, 0) ThenBlock: { ReturnValue(0) }
+        IfCondition EqualTo(slash, 0) ThenBlock: {
+            root = FT_CopySlice(path, 0, 1)
+            ReturnValue(root)
+        }
+        parent = FT_CopySlice(path, 0, slash)
+        ReturnValue(parent)
+    }
+}
+
+Function.FT_PathName {
+    Input: path: Integer
+    Output: Integer
+    Body: {
+        n = StringLength(path)
+        slash = FT_LastSlash(path)
+        IfCondition LessThan(slash, 0) ThenBlock: { ReturnValue(0) }
+        start = Add(slash, 1)
+        len = Subtract(n, start)
+        IfCondition LessEqual(len, 0) ThenBlock: { ReturnValue(0) }
+        name = FT_CopySlice(path, start, len)
+        ReturnValue(name)
+    }
+}
+
+Function.FT_UnixTime {
+    Output: Integer
+    Body: {
+        ts = Allocate(16)
+        MemorySet(ts, 0, 16)
+        SystemCall(228, 0, ts)
+        sec = RDMEM_64(ts)
+        Deallocate(ts, 16)
+        ReturnValue(sec)
+    }
+}
+
+// Child id under parent, 0 if absent, -1 on query error.
+Function.FT_ChildId {
+    Input: conn: Integer
+    Input: parent_id: Integer
+    Input: name: Integer
+    Output: Integer
+    Body: {
+        id_s = NumberToString(parent_id)
+        r = FT_Text2(conn, "SELECT id FROM files WHERE parent_id=$1 AND name=$2", id_s, name)
+        IfCondition EqualTo(r, 0) ThenBlock: { ReturnValue(-1) }
+        cnt = Array.Size(r)
+        IfCondition EqualTo(cnt, 0) ThenBlock: {
+            PG_DestroyResult(r)
+            ReturnValue(0)
+        }
+        row = Array.Get(r, 0)
+        id_str = Hash.Get(row, "id")
+        child = StringToNumber(id_str)
+        PG_DestroyResult(r)
+        ReturnValue(child)
+    }
+}
+
+// 1 if this package already owns file_id, 0 if not, -1 on error.
+Function.FT_PkgLinked {
+    Input: conn: Integer
+    Input: package_name: Integer
+    Input: file_id: Integer
+    Output: Integer
+    Body: {
+        fid_s = NumberToString(file_id)
+        r = FT_Text2(conn, "SELECT file_id FROM package_files WHERE package_name=$1 AND file_id=$2::bigint", package_name, fid_s)
+        IfCondition EqualTo(r, 0) ThenBlock: { ReturnValue(-1) }
+        cnt = Array.Size(r)
+        PG_DestroyResult(r)
+        IfCondition GreaterThan(cnt, 0) ThenBlock: { ReturnValue(1) }
+        ReturnValue(0)
+    }
+}
+
+// Create one entry and link it. Returns 0, or -1 on conflict or error.
+// Does not begin or end a transaction.
+Function.FT_ActivateEntry {
+    Input: conn: Integer
+    Input: package_name: Integer
+    Input: entry: Integer
+    Output: Integer
+    Body: {
+        path = Hash.Get(entry, "path")
+        kind = Hash.Get(entry, "type")
+        IfCondition EqualTo(path, 0) ThenBlock: { ReturnValue(-1) }
+        IfCondition EqualTo(kind, 0) ThenBlock: { ReturnValue(-1) }
+        is_dir = FT_StrEq(kind, "dir")
+        is_file = FT_StrEq(kind, "file")
+        kind_ok = BitwiseOr(is_dir, is_file)
+        IfCondition EqualTo(kind_ok, 0) ThenBlock: { ReturnValue(-1) }
+
+        file_id = 0
+        IfCondition EqualTo(is_dir, 1) ThenBlock: {
+            file_id = FileTree_ResolveMkdir(conn, path)
+        }
+        IfCondition EqualTo(is_file, 1) ThenBlock: {
+            parent = FT_PathParent(path)
+            name = FT_PathName(path)
+            IfCondition EqualTo(parent, 0) ThenBlock: {
+                IfCondition NotEqual(name, 0) ThenBlock: { FT_FreeStr(name) }
+                ReturnValue(-1)
+            }
+            IfCondition EqualTo(name, 0) ThenBlock: {
+                FT_FreeStr(parent)
+                ReturnValue(-1)
+            }
+            parent_id = FileTree_Resolve(conn, parent)
+            IfCondition EqualTo(parent_id, 0) ThenBlock: {
+                parent_id = FileTree_ResolveMkdir(conn, parent)
+            }
+            IfCondition EqualTo(parent_id, 0) ThenBlock: {
+                FT_FreeStr(parent)
+                FT_FreeStr(name)
+                ReturnValue(-1)
+            }
+            existing = FT_ChildId(conn, parent_id, name)
+            IfCondition NotEqual(existing, 0) ThenBlock: {
+                FT_FreeStr(parent)
+                FT_FreeStr(name)
+                ReturnValue(-1)
+            }
+            parent_s = NumberToString(parent_id)
+            ins = FT_Text2(conn, "INSERT INTO files (parent_id, name, type) VALUES ($1, $2, 'file') RETURNING id", parent_s, name)
+            FT_FreeStr(parent)
+            FT_FreeStr(name)
+            IfCondition EqualTo(ins, 0) ThenBlock: { ReturnValue(-1) }
+            icnt = Array.Size(ins)
+            IfCondition EqualTo(icnt, 0) ThenBlock: {
+                PG_DestroyResult(ins)
+                ReturnValue(-1)
+            }
+            irow = Array.Get(ins, 0)
+            id_str = Hash.Get(irow, "id")
+            file_id = StringToNumber(id_str)
+            PG_DestroyResult(ins)
+        }
+        IfCondition EqualTo(file_id, 0) ThenBlock: { ReturnValue(-1) }
+
+        aname = Hash.Get(entry, "attr_name")
+        IfCondition NotEqual(aname, 0) ThenBlock: {
+            anlen = StringLength(aname)
+            IfCondition GreaterThan(anlen, 0) ThenBlock: {
+                aval = Hash.Get(entry, "attr_value")
+                atc = Hash.Get(entry, "attr_type_code")
+                alen = Hash.Get(entry, "attr_len")
+                IfCondition EqualTo(aval, 0) ThenBlock: { ReturnValue(-1) }
+                arc = FileTree_SetAttr(conn, file_id, aname, atc, aval, alen)
+                IfCondition NotEqual(arc, 0) ThenBlock: { ReturnValue(-1) }
+            }
+        }
+
+        linked = FT_PkgLinked(conn, package_name, file_id)
+        IfCondition NotEqual(linked, 0) ThenBlock: { ReturnValue(-1) }
+        fid_s = NumberToString(file_id)
+        link_sql = "INSERT INTO package_files (package_name, file_id, file_path) VALUES ($1, $2::bigint, $3)"
+        lr = FT_Text3(conn, link_sql, package_name, fid_s, path)
+        IfCondition EqualTo(lr, 0) ThenBlock: { ReturnValue(-1) }
+        PG_DestroyResult(lr)
+        ReturnValue(0)
+    }
+}
+
+// Make every entry visible in one transaction. Returns 0, or -1 after ROLLBACK.
+Function.FileTree_ActivatePackage {
+    Input: conn: Integer
+    Input: package_name: Integer
+    Input: file_entries: Integer
+    Input: entry_count: Integer
+    Output: Integer
+    Body: {
+        IfCondition EqualTo(package_name, 0) ThenBlock: { ReturnValue(-1) }
+        IfCondition EqualTo(file_entries, 0) ThenBlock: { ReturnValue(-1) }
+        began = FileTree_BeginTransaction(conn)
+        IfCondition NotEqual(began, 0) ThenBlock: { ReturnValue(-1) }
+
+        i = 0
+        failed = 0
+        WhileLoop LessThan(i, entry_count) {
+            entry = Array.Get(file_entries, i)
+            erc = FT_ActivateEntry(conn, package_name, entry)
+            IfCondition NotEqual(erc, 0) ThenBlock: {
+                failed = 1
+                BreakLoop
+            }
+            i = Add(i, 1)
+        }
+        IfCondition EqualTo(failed, 1) ThenBlock: {
+            FileTree_Rollback(conn)
+            ReturnValue(-1)
+        }
+
+        count_s = NumberToString(entry_count)
+        now = FT_UnixTime()
+        now_s = NumberToString(now)
+        upd_sql = "UPDATE packages SET installed=true, file_count=$2::integer, activated_at=$3::bigint WHERE name=$1"
+        ur = FT_Text3(conn, upd_sql, package_name, count_s, now_s)
+        IfCondition EqualTo(ur, 0) ThenBlock: {
+            FileTree_Rollback(conn)
+            ReturnValue(-1)
+        }
+        PG_DestroyResult(ur)
+        committed = FileTree_Commit(conn)
+        IfCondition NotEqual(committed, 0) ThenBlock: {
+            FileTree_Rollback(conn)
+            ReturnValue(-1)
+        }
+        ReturnValue(0)
+    }
+}
+
+// Remove every file this package recorded. Returns 0, or -1 after ROLLBACK.
+Function.FileTree_DeactivatePackage {
+    Input: conn: Integer
+    Input: package_name: Integer
+    Output: Integer
+    Body: {
+        IfCondition EqualTo(package_name, 0) ThenBlock: { ReturnValue(-1) }
+        began = FileTree_BeginTransaction(conn)
+        IfCondition NotEqual(began, 0) ThenBlock: { ReturnValue(-1) }
+
+        r = FT_Text1(conn, "SELECT file_id FROM package_files WHERE package_name=$1", package_name)
+        IfCondition EqualTo(r, 0) ThenBlock: {
+            FileTree_Rollback(conn)
+            ReturnValue(-1)
+        }
+        n = Array.Size(r)
+        ids = Array.Create(8)
+        i = 0
+        WhileLoop LessThan(i, n) {
+            row = Array.Get(r, i)
+            id_str = Hash.Get(row, "file_id")
+            idn = 0
+            IfCondition NotEqual(id_str, 0) ThenBlock: {
+                idn = StringToNumber(id_str)
+            }
+            Array.Push(ids, idn)
+            i = Add(i, 1)
+        }
+        PG_DestroyResult(r)
+
+        i = 0
+        failed = 0
+        WhileLoop LessThan(i, n) {
+            idn = Array.Get(ids, i)
+            id_s = NumberToString(idn)
+            dr = FT_Text1(conn, "DELETE FROM files WHERE id=$1", id_s)
+            IfCondition EqualTo(dr, 0) ThenBlock: {
+                failed = 1
+                BreakLoop
+            }
+            PG_DestroyResult(dr)
+            i = Add(i, 1)
+        }
+        Array.Destroy(ids)
+        IfCondition EqualTo(failed, 1) ThenBlock: {
+            FileTree_Rollback(conn)
+            ReturnValue(-1)
+        }
+
+        ur = FT_Text1(conn, "UPDATE packages SET installed=false WHERE name=$1", package_name)
+        IfCondition EqualTo(ur, 0) ThenBlock: {
+            FileTree_Rollback(conn)
+            ReturnValue(-1)
+        }
+        PG_DestroyResult(ur)
+        committed = FileTree_Commit(conn)
+        IfCondition NotEqual(committed, 0) ThenBlock: {
+            FileTree_Rollback(conn)
+            ReturnValue(-1)
+        }
+        ReturnValue(0)
+    }
+}
+
+// Files owned by a package, ordered by path. Caller frees the result.
+Function.FileTree_PackageFiles {
+    Input: conn: Integer
+    Input: package_name: Integer
+    Output: Integer
+    Body: {
+        sql = "SELECT pf.file_id, pf.file_path, f.name, f.type FROM package_files pf JOIN files f ON f.id = pf.file_id WHERE pf.package_name = $1 ORDER BY pf.file_path"
+        r = FT_Text1(conn, sql, package_name)
+        ReturnValue(r)
+    }
+}

@@ -1,0 +1,401 @@
+// TestFileTreeQuery.ailang
+// Attribute indexes, subtree queries, and the file_attr_changed notification.
+// Build from a directory where OS/ is this folder:
+//   ./ailang.x OS/TestFileTreeQuery.ailang -o test_query.x
+
+LibraryImport.Arena
+LibraryImport.Socket
+LibraryImport.Hash
+LibraryImport.Arrays
+LibraryImport.StringUtils
+LibraryImport.PostgreSQL_Complete
+
+Import.OS.UUIDStore
+Import.OS.Schema
+Import.OS.FileTree
+
+FixedPool.TFQ {
+    "fails": Initialize=0, CanChange=True
+}
+
+Function.TFQ_Eq {
+    Input: a: Integer
+    Input: b: Integer
+    Output: Integer
+    Body: {
+        IfCondition EqualTo(a, 0) ThenBlock: { ReturnValue(0) }
+        IfCondition EqualTo(b, 0) ThenBlock: { ReturnValue(0) }
+        la = StringLength(a)
+        lb = StringLength(b)
+        IfCondition NotEqual(la, lb) ThenBlock: { ReturnValue(0) }
+        i = 0
+        WhileLoop LessThan(i, la) {
+            ca = RDMEM_8(a, i)
+            cb = RDMEM_8(b, i)
+            IfCondition NotEqual(ca, cb) ThenBlock: { ReturnValue(0) }
+            i = Add(i, 1)
+        }
+        ReturnValue(1)
+    }
+}
+
+Function.TFQ_Check {
+    Input: ok: Integer
+    Input: name: Integer
+    Body: {
+        IfCondition EqualTo(ok, 1) ThenBlock: {
+            PrintMessage("[PASS] ")
+            PrintString(name)
+            PrintMessage("\n")
+        } ElseBlock: {
+            PrintMessage("[FAIL] ")
+            PrintString(name)
+            PrintMessage("\n")
+            TFQ.fails = Add(TFQ.fails, 1)
+        }
+    }
+}
+
+Function.TFQ_Has {
+    Input: rows: Integer
+    Input: name: Integer
+    Output: Integer
+    Body: {
+        IfCondition EqualTo(rows, 0) ThenBlock: { ReturnValue(0) }
+        n = Array.Size(rows)
+        i = 0
+        found = 0
+        WhileLoop LessThan(i, n) {
+            row = Array.Get(rows, i)
+            nm = Hash.Get(row, "name")
+            eq = TFQ_Eq(nm, name)
+            IfCondition EqualTo(eq, 1) ThenBlock: { found = 1 }
+            i = Add(i, 1)
+        }
+        ReturnValue(found)
+    }
+}
+
+Function.TFQ_Make {
+    Input: conn: Integer
+    Input: parent: Integer
+    Input: name: Integer
+    Input: mime: Integer
+    Output: Integer
+    Body: {
+        body = "x"
+        blen = StringLength(body)
+        fid = FileTree_CreateFile(conn, parent, name, body, blen)
+        IfCondition EqualTo(fid, 0) ThenBlock: { ReturnValue(0) }
+        mlen = StringLength(mime)
+        rc = FileTree_SetAttr(conn, fid, "BEOS:TYPE", 1296649555, mime, mlen)
+        IfCondition NotEqual(rc, 0) ThenBlock: { ReturnValue(0) }
+        ReturnValue(fid)
+    }
+}
+
+// True when needle occurs in the first n bytes of buf.
+Function.TFQ_MemHas {
+    Input: buf: Integer
+    Input: n: Integer
+    Input: needle: Integer
+    Output: Integer
+    Body: {
+        nlen = StringLength(needle)
+        IfCondition LessEqual(nlen, 0) ThenBlock: { ReturnValue(0) }
+        last = Subtract(n, nlen)
+        IfCondition LessThan(last, 0) ThenBlock: { ReturnValue(0) }
+        i = 0
+        WhileLoop LessEqual(i, last) {
+            j = 0
+            ok = 1
+            WhileLoop LessThan(j, nlen) {
+                pos = Add(i, j)
+                cb = RDMEM_8(buf, pos)
+                cn = RDMEM_8(needle, j)
+                IfCondition NotEqual(cb, cn) ThenBlock: { ok = 0 }
+                j = Add(j, 1)
+            }
+            IfCondition EqualTo(ok, 1) ThenBlock: { ReturnValue(1) }
+            i = Add(i, 1)
+        }
+        ReturnValue(0)
+    }
+}
+
+// Read one NotificationResponse from a listening connection.
+// Returns 1 when the payload names this channel, attribute, and INSERT.
+Function.TFQ_ReadNote {
+    Input: conn: Integer
+    Output: Integer
+    Body: {
+        sock = RDMEM_64(conn)
+        Socket.SetRecvTimeout(sock, 2000)
+        tbuf = Allocate(1)
+        nr = Socket.Recv(sock, tbuf, 1)
+        mt = 0
+        IfCondition GreaterThan(nr, 0) ThenBlock: {
+            mt = RDMEM_8(tbuf, 0)
+        }
+        Deallocate(tbuf, 1)
+        IfCondition NotEqual(mt, 65) ThenBlock: {
+            Socket.SetRecvTimeout(sock, 0)
+            ReturnValue(0)
+        }
+        lbuf = Allocate(4)
+        nlen = Socket.RecvExact(sock, lbuf, 4)
+        IfCondition EqualTo(nlen, 0) ThenBlock: {
+            Deallocate(lbuf, 4)
+            Socket.SetRecvTimeout(sock, 0)
+            ReturnValue(0)
+        }
+        ml = PG_ReadInt32BE(lbuf, 0)
+        Deallocate(lbuf, 4)
+        pl = Subtract(ml, 4)
+        too_big = GreaterThan(pl, 4096)
+        too_small = LessThan(pl, 1)
+        bad = BitwiseOr(too_big, too_small)
+        IfCondition EqualTo(bad, 1) ThenBlock: {
+            Socket.SetRecvTimeout(sock, 0)
+            ReturnValue(0)
+        }
+        pay = Allocate(pl)
+        got = Socket.RecvExact(sock, pay, pl)
+        Socket.SetRecvTimeout(sock, 0)
+        IfCondition EqualTo(got, 0) ThenBlock: {
+            Deallocate(pay, pl)
+            ReturnValue(0)
+        }
+        has_chan = TFQ_MemHas(pay, pl, "file_attr_changed")
+        has_name = TFQ_MemHas(pay, pl, "NQ:probe")
+        has_op = TFQ_MemHas(pay, pl, "INSERT")
+        both = BitwiseAnd(has_chan, has_name)
+        ok = BitwiseAnd(both, has_op)
+        Deallocate(pay, pl)
+        ReturnValue(ok)
+    }
+}
+
+Function.TFQ_IndexExists {
+    Input: conn: Integer
+    Input: index_name: Integer
+    Output: Integer
+    Body: {
+        r = FT_Text1(conn, "SELECT indexname FROM pg_indexes WHERE indexname=$1", index_name)
+        IfCondition EqualTo(r, 0) ThenBlock: { ReturnValue(0) }
+        cnt = Array.Size(r)
+        PG_DestroyResult(r)
+        found = GreaterThan(cnt, 0)
+        ReturnValue(found)
+    }
+}
+
+Function.TFQ_Cleanup {
+    Input: conn: Integer
+    Body: {
+        wipe = PG_Query(conn, "DELETE FROM files WHERE id IN (WITH RECURSIVE t AS (SELECT id FROM files WHERE name='qrytest' AND parent_id IN (SELECT id FROM files WHERE parent_id=1 AND name='home') UNION ALL SELECT c.id FROM files c JOIN t ON c.parent_id = t.id) SELECT id FROM t)")
+        IfCondition NotEqual(wipe, 0) ThenBlock: { PG_DestroyResult(wipe) }
+        FileTree_RemoveIndex(conn, "it's-attr")
+        FileTree_CreateIndex(conn, "BEOS:TYPE", 1296649555)
+    }
+}
+
+SubRoutine.Main {
+    Arena_Init()
+    PrintMessage("=== FileTree Query Test ===\n")
+    TFQ.fails = 0
+
+    UUIDStore.base_path = "/tmp/blobs/"
+    UUID_Init()
+
+    conn = PG_Connect("127.0.0.1", 5432, "ailang_system", "bob", "")
+    IfCondition EqualTo(conn, 0) ThenBlock: {
+        PrintMessage("[FAIL] Cannot connect to PostgreSQL\n")
+        HaltProgram
+    }
+    PrintMessage("[PASS] Connected to PostgreSQL\n")
+    Schema_Bootstrap(conn)
+    TFQ_Cleanup(conn)
+
+    PrintMessage("\n[TEST 1] Default indexes\n")
+    tc_type = FileTree_StatIndex(conn, "BEOS:TYPE")
+    type_ok = EqualTo(tc_type, 1296649555)
+    TFQ_Check(type_ok, "BEOS:TYPE index")
+    tc_sig = FileTree_StatIndex(conn, "BEOS:APP_SIG")
+    sig_ok = EqualTo(tc_sig, 1296649555)
+    TFQ_Check(sig_ok, "BEOS:APP_SIG index")
+    tc_status = FileTree_StatIndex(conn, "MAIL:status")
+    status_ok = EqualTo(tc_status, 1129534546)
+    TFQ_Check(status_ok, "MAIL:status index")
+    tc_from = FileTree_StatIndex(conn, "MAIL:from")
+    from_ok = EqualTo(tc_from, 1129534546)
+    TFQ_Check(from_ok, "MAIL:from index")
+    tc_subj = FileTree_StatIndex(conn, "MAIL:subject")
+    subj_ok = EqualTo(tc_subj, 1129534546)
+    TFQ_Check(subj_ok, "MAIL:subject index")
+    tc_mail = FileTree_StatIndex(conn, "META:email")
+    mail_ok = EqualTo(tc_mail, 1129534546)
+    TFQ_Check(mail_ok, "META:email index")
+    beos_idx = TFQ_IndexExists(conn, "idx_fileattr_val_beos_type")
+    TFQ_Check(beos_idx, "partial index idx_fileattr_val_beos_type")
+
+    PrintMessage("\n[TEST 2] Files and equality queries\n")
+    home_id = FileTree_Resolve(conn, "/home")
+    dir_id = FileTree_CreateDir(conn, home_id, "qrytest")
+    dir_ok = GreaterThan(dir_id, 0)
+    TFQ_Check(dir_ok, "create qrytest")
+    sub_id = FileTree_CreateDir(conn, dir_id, "sub")
+    other_id = FileTree_CreateDir(conn, dir_id, "other")
+    a_id = TFQ_Make(conn, dir_id, "a-plain.txt", "text/plain")
+    b_id = TFQ_Make(conn, dir_id, "b-plain.txt", "text/plain")
+    c_id = TFQ_Make(conn, dir_id, "c-pdf.pdf", "application/pdf")
+    d_id = TFQ_Make(conn, sub_id, "d-plain.txt", "text/plain")
+    e_id = TFQ_Make(conn, sub_id, "e-pdf.pdf", "application/pdf")
+    f_id = TFQ_Make(conn, other_id, "f-plain.txt", "text/plain")
+    made = GreaterThan(a_id, 0)
+    made_b = GreaterThan(b_id, 0)
+    made = BitwiseAnd(made, made_b)
+    made_c = GreaterThan(c_id, 0)
+    made = BitwiseAnd(made, made_c)
+    made_d = GreaterThan(d_id, 0)
+    made = BitwiseAnd(made, made_d)
+    made_e = GreaterThan(e_id, 0)
+    made = BitwiseAnd(made, made_e)
+    made_f = GreaterThan(f_id, 0)
+    made = BitwiseAnd(made, made_f)
+    TFQ_Check(made, "create typed files")
+
+    ix = FileTree_CreateIndex(conn, "BEOS:TYPE", 1296649555)
+    ix_ok = EqualTo(ix, 0)
+    TFQ_Check(ix_ok, "create BEOS:TYPE index again")
+
+    plain = FileTree_Query(conn, "BEOS:TYPE", "text/plain", dir_id)
+    plain_n = 0
+    IfCondition NotEqual(plain, 0) ThenBlock: { plain_n = Array.Size(plain) }
+    plain_cnt = EqualTo(plain_n, 4)
+    has_a = TFQ_Has(plain, "a-plain.txt")
+    has_b = TFQ_Has(plain, "b-plain.txt")
+    has_d = TFQ_Has(plain, "d-plain.txt")
+    has_f = TFQ_Has(plain, "f-plain.txt")
+    has_c = TFQ_Has(plain, "c-pdf.pdf")
+    IfCondition NotEqual(plain, 0) ThenBlock: { PG_DestroyResult(plain) }
+    TFQ_Check(plain_cnt, "text/plain count")
+    TFQ_Check(has_a, "text/plain has a-plain.txt")
+    TFQ_Check(has_b, "text/plain has b-plain.txt")
+    TFQ_Check(has_d, "text/plain has d-plain.txt")
+    TFQ_Check(has_f, "text/plain has f-plain.txt")
+    no_c = EqualTo(has_c, 0)
+    TFQ_Check(no_c, "text/plain excludes pdf")
+
+    pdf = FileTree_Query(conn, "BEOS:TYPE", "application/pdf", dir_id)
+    pdf_n = 0
+    IfCondition NotEqual(pdf, 0) ThenBlock: { pdf_n = Array.Size(pdf) }
+    pdf_cnt = EqualTo(pdf_n, 2)
+    pdf_c = TFQ_Has(pdf, "c-pdf.pdf")
+    pdf_e = TFQ_Has(pdf, "e-pdf.pdf")
+    pdf_a = TFQ_Has(pdf, "a-plain.txt")
+    IfCondition NotEqual(pdf, 0) ThenBlock: { PG_DestroyResult(pdf) }
+    TFQ_Check(pdf_cnt, "application/pdf count")
+    TFQ_Check(pdf_c, "pdf has c-pdf.pdf")
+    TFQ_Check(pdf_e, "pdf has e-pdf.pdf")
+    no_a = EqualTo(pdf_a, 0)
+    TFQ_Check(no_a, "pdf excludes text/plain")
+
+    PrintMessage("\n[TEST 3] LIKE and subtree\n")
+    like_pat = "%plain%"
+    like_len = StringLength(like_pat)
+    liked = FileTree_QueryPredicate(conn, "BEOS:TYPE", "LIKE", like_pat, like_len, dir_id)
+    like_n = 0
+    IfCondition NotEqual(liked, 0) ThenBlock: { like_n = Array.Size(liked) }
+    like_cnt = EqualTo(like_n, 4)
+    like_a = TFQ_Has(liked, "a-plain.txt")
+    like_c = TFQ_Has(liked, "c-pdf.pdf")
+    IfCondition NotEqual(liked, 0) ThenBlock: { PG_DestroyResult(liked) }
+    TFQ_Check(like_cnt, "LIKE %plain% count")
+    TFQ_Check(like_a, "LIKE finds a-plain.txt")
+    like_no_c = EqualTo(like_c, 0)
+    TFQ_Check(like_no_c, "LIKE %plain% excludes pdf")
+
+    sub_plain = FileTree_Query(conn, "BEOS:TYPE", "text/plain", sub_id)
+    sub_n = 0
+    IfCondition NotEqual(sub_plain, 0) ThenBlock: { sub_n = Array.Size(sub_plain) }
+    sub_cnt = EqualTo(sub_n, 1)
+    sub_d = TFQ_Has(sub_plain, "d-plain.txt")
+    sub_a = TFQ_Has(sub_plain, "a-plain.txt")
+    sub_f = TFQ_Has(sub_plain, "f-plain.txt")
+    IfCondition NotEqual(sub_plain, 0) ThenBlock: { PG_DestroyResult(sub_plain) }
+    TFQ_Check(sub_cnt, "subtree text/plain count")
+    TFQ_Check(sub_d, "subtree has d-plain.txt")
+    sub_no_a = EqualTo(sub_a, 0)
+    sub_no_f = EqualTo(sub_f, 0)
+    TFQ_Check(sub_no_a, "subtree excludes parent file")
+    TFQ_Check(sub_no_f, "subtree excludes sibling directory")
+
+    PrintMessage("\n[TEST 4] Quoted index name\n")
+    qix = FileTree_CreateIndex(conn, "it's-attr", 1)
+    qix_ok = EqualTo(qix, 0)
+    TFQ_Check(qix_ok, "create index for quoted name")
+    qtc = FileTree_StatIndex(conn, "it's-attr")
+    qtc_ok = EqualTo(qtc, 1)
+    TFQ_Check(qtc_ok, "stat quoted index")
+    qname = TFQ_IndexExists(conn, "idx_fileattr_val_it_s_attr")
+    TFQ_Check(qname, "safe index name it_s_attr")
+    qrm = FileTree_RemoveIndex(conn, "it's-attr")
+    qrm_ok = EqualTo(qrm, 0)
+    TFQ_Check(qrm_ok, "remove quoted index")
+    qgone = FileTree_StatIndex(conn, "it's-attr")
+    qgone_ok = EqualTo(qgone, -1)
+    TFQ_Check(qgone_ok, "quoted index catalog row is gone")
+
+    PrintMessage("\n[TEST 5] LISTEN/NOTIFY\n")
+    listener = PG_Connect("127.0.0.1", 5432, "ailang_system", "bob", "")
+    listen_ok = GreaterThan(listener, 0)
+    TFQ_Check(listen_ok, "second connection")
+    IfCondition EqualTo(listen_ok, 1) ThenBlock: {
+        lr = PG_Query(listener, "LISTEN file_attr_changed")
+        listened = NotEqual(lr, 0)
+        IfCondition NotEqual(lr, 0) ThenBlock: { PG_DestroyResult(lr) }
+        TFQ_Check(listened, "LISTEN file_attr_changed")
+        probe = "ping"
+        probe_len = StringLength(probe)
+        src = FileTree_SetAttr(conn, a_id, "NQ:probe", 1, probe, probe_len)
+        set_ok = EqualTo(src, 0)
+        TFQ_Check(set_ok, "set NQ:probe")
+        note = TFQ_ReadNote(listener)
+        TFQ_Check(note, "notification carries NQ:probe INSERT")
+    }
+
+    PrintMessage("\n[TEST 6] Remove and restore BEOS:TYPE\n")
+    rm = FileTree_RemoveIndex(conn, "BEOS:TYPE")
+    rm_ok = EqualTo(rm, 0)
+    TFQ_Check(rm_ok, "remove BEOS:TYPE index")
+    gone_tc = FileTree_StatIndex(conn, "BEOS:TYPE")
+    gone_ok = EqualTo(gone_tc, -1)
+    TFQ_Check(gone_ok, "BEOS:TYPE catalog row is gone")
+    gone_idx = TFQ_IndexExists(conn, "idx_fileattr_val_beos_type")
+    no_idx = EqualTo(gone_idx, 0)
+    TFQ_Check(no_idx, "partial index dropped")
+    back = FileTree_CreateIndex(conn, "BEOS:TYPE", 1296649555)
+    back_ok = EqualTo(back, 0)
+    TFQ_Check(back_ok, "restore BEOS:TYPE index")
+    back_tc = FileTree_StatIndex(conn, "BEOS:TYPE")
+    back_type = EqualTo(back_tc, 1296649555)
+    TFQ_Check(back_type, "restored type code")
+
+    TFQ_Cleanup(conn)
+    left = FileTree_Resolve(conn, "/home/qrytest")
+    left_ok = EqualTo(left, 0)
+    TFQ_Check(left_ok, "qrytest removed")
+
+    PrintMessage("\n")
+    IfCondition GreaterThan(TFQ.fails, 0) ThenBlock: {
+        PrintMessage("=== FAILURES: ")
+        fn = NumberToString(TFQ.fails)
+        PrintString(fn)
+        PrintMessage(" ===\n")
+        SystemCall(60, 1)
+    }
+    PrintMessage("=== ALL PASSED ===\n")
+}
+
+RunTask(Main)

@@ -1,0 +1,453 @@
+// TestPackageActivation.ailang
+// Atomic package activate and deactivate. file_entries are built by hand.
+// Build from a directory where OS/ is this folder:
+//   ./ailang.x OS/TestPackageActivation.ailang -o test_pkg.x
+
+LibraryImport.Arena
+LibraryImport.Socket
+LibraryImport.Hash
+LibraryImport.Arrays
+LibraryImport.StringUtils
+LibraryImport.PostgreSQL_Complete
+
+Import.OS.Schema
+Import.OS.FileTree
+
+FixedPool.TPA {
+    "fails": Initialize=0, CanChange=True
+}
+
+Function.TPA_Eq {
+    Input: a: Integer
+    Input: b: Integer
+    Output: Integer
+    Body: {
+        IfCondition EqualTo(a, 0) ThenBlock: { ReturnValue(0) }
+        IfCondition EqualTo(b, 0) ThenBlock: { ReturnValue(0) }
+        la = StringLength(a)
+        lb = StringLength(b)
+        IfCondition NotEqual(la, lb) ThenBlock: { ReturnValue(0) }
+        i = 0
+        WhileLoop LessThan(i, la) {
+            ca = RDMEM_8(a, i)
+            cb = RDMEM_8(b, i)
+            IfCondition NotEqual(ca, cb) ThenBlock: { ReturnValue(0) }
+            i = Add(i, 1)
+        }
+        ReturnValue(1)
+    }
+}
+
+Function.TPA_Check {
+    Input: ok: Integer
+    Input: name: Integer
+    Body: {
+        IfCondition EqualTo(ok, 1) ThenBlock: {
+            PrintMessage("[PASS] ")
+            PrintString(name)
+            PrintMessage("\n")
+        } ElseBlock: {
+            PrintMessage("[FAIL] ")
+            PrintString(name)
+            PrintMessage("\n")
+            TPA.fails = Add(TPA.fails, 1)
+        }
+    }
+}
+
+Function.TPA_MemEq {
+    Input: a: Integer
+    Input: b: Integer
+    Input: n: Integer
+    Output: Integer
+    Body: {
+        i = 0
+        WhileLoop LessThan(i, n) {
+            ca = RDMEM_8(a, i)
+            cb = RDMEM_8(b, i)
+            IfCondition NotEqual(ca, cb) ThenBlock: { ReturnValue(0) }
+            i = Add(i, 1)
+        }
+        ReturnValue(1)
+    }
+}
+
+// One package entry. type is "dir" or "file". Attribute is BEOS:TYPE.
+Function.TPA_Entry {
+    Input: path: Integer
+    Input: kind: Integer
+    Input: mime: Integer
+    Output: Integer
+    Body: {
+        h = Hash.Create(8)
+        Hash.Set(h, "path", path)
+        Hash.Set(h, "type", kind)
+        Hash.Set(h, "attr_name", "BEOS:TYPE")
+        Hash.Set(h, "attr_type_code", 1296649555)
+        Hash.Set(h, "attr_value", mime)
+        mlen = StringLength(mime)
+        Hash.Set(h, "attr_len", mlen)
+        ReturnValue(h)
+    }
+}
+
+Function.TPA_HasPath {
+    Input: rows: Integer
+    Input: path: Integer
+    Output: Integer
+    Body: {
+        IfCondition EqualTo(rows, 0) ThenBlock: { ReturnValue(0) }
+        n = Array.Size(rows)
+        i = 0
+        found = 0
+        WhileLoop LessThan(i, n) {
+            row = Array.Get(rows, i)
+            fp = Hash.Get(row, "file_path")
+            eq = TPA_Eq(fp, path)
+            IfCondition EqualTo(eq, 1) ThenBlock: { found = 1 }
+            i = Add(i, 1)
+        }
+        ReturnValue(found)
+    }
+}
+
+Function.TPA_Bool {
+    Input: s: Integer
+    Input: want_true: Integer
+    Output: Integer
+    Body: {
+        IfCondition EqualTo(want_true, 1) ThenBlock: {
+            is_t = TPA_Eq(s, "t")
+            is_true = TPA_Eq(s, "true")
+            ok = BitwiseOr(is_t, is_true)
+            ReturnValue(ok)
+        }
+        is_f = TPA_Eq(s, "f")
+        is_false = TPA_Eq(s, "false")
+        ok = BitwiseOr(is_f, is_false)
+        ReturnValue(ok)
+    }
+}
+
+Function.TPA_PkgState {
+    Input: conn: Integer
+    Input: name: Integer
+    Input: installed_out: Integer
+    Input: count_out: Integer
+    Input: when_out: Integer
+    Output: Integer
+    Body: {
+        r = FT_Text1(conn, "SELECT installed, file_count, activated_at FROM packages WHERE name=$1", name)
+        IfCondition EqualTo(r, 0) ThenBlock: { ReturnValue(-1) }
+        cnt = Array.Size(r)
+        IfCondition EqualTo(cnt, 0) ThenBlock: {
+            PG_DestroyResult(r)
+            ReturnValue(-1)
+        }
+        row = Array.Get(r, 0)
+        inst = Hash.Get(row, "installed")
+        fc = Hash.Get(row, "file_count")
+        at = Hash.Get(row, "activated_at")
+        inst_n = 0
+        IfCondition NotEqual(inst, 0) ThenBlock: {
+            inst_n = TPA_Bool(inst, 1)
+        }
+        fc_n = 0
+        IfCondition NotEqual(fc, 0) ThenBlock: {
+            fc_n = StringToNumber(fc)
+        }
+        at_n = 0
+        IfCondition NotEqual(at, 0) ThenBlock: {
+            at_n = StringToNumber(at)
+        }
+        PG_DestroyResult(r)
+        IfCondition NotEqual(installed_out, 0) ThenBlock: { WRMEM_64(installed_out, inst_n) }
+        IfCondition NotEqual(count_out, 0) ThenBlock: { WRMEM_64(count_out, fc_n) }
+        IfCondition NotEqual(when_out, 0) ThenBlock: { WRMEM_64(when_out, at_n) }
+        ReturnValue(0)
+    }
+}
+
+Function.TPA_AttrOk {
+    Input: conn: Integer
+    Input: path: Integer
+    Input: mime: Integer
+    Output: Integer
+    Body: {
+        fid = FileTree_Resolve(conn, path)
+        IfCondition EqualTo(fid, 0) ThenBlock: { ReturnValue(0) }
+        buf = Allocate(64)
+        MemorySet(buf, 0, 64)
+        tc = Allocate(8)
+        WRMEM_64(tc, 0)
+        mlen = StringLength(mime)
+        n = FileTree_GetAttr(conn, fid, "BEOS:TYPE", buf, 64, tc)
+        len_ok = EqualTo(n, mlen)
+        bytes_ok = 0
+        IfCondition EqualTo(len_ok, 1) ThenBlock: {
+            bytes_ok = TPA_MemEq(buf, mime, mlen)
+        }
+        got_tc = RDMEM_64(tc)
+        tc_ok = EqualTo(got_tc, 1296649555)
+        Deallocate(buf, 64)
+        Deallocate(tc, 8)
+        ok = BitwiseAnd(bytes_ok, tc_ok)
+        ReturnValue(ok)
+    }
+}
+
+Function.TPA_EnsurePkg {
+    Input: conn: Integer
+    Input: name: Integer
+    Output: Integer
+    Body: {
+        sql = "INSERT INTO packages (name, display_name, installed, file_count, activated_at) VALUES ($1, $1, false, 0, 0) ON CONFLICT (name) DO UPDATE SET installed=false, file_count=0, activated_at=0"
+        r = FT_Text1(conn, sql, name)
+        IfCondition EqualTo(r, 0) ThenBlock: { ReturnValue(-1) }
+        PG_DestroyResult(r)
+        ReturnValue(0)
+    }
+}
+
+Function.TPA_Cleanup {
+    Input: conn: Integer
+    Body: {
+        wipe = PG_Query(conn, "DELETE FROM files WHERE id IN (WITH RECURSIVE t AS (SELECT id FROM files WHERE name IN ('pkgtest','pkgfail','pkgcascade') AND parent_id IN (SELECT id FROM files WHERE parent_id=1 AND name='home') UNION ALL SELECT c.id FROM files c JOIN t ON c.parent_id = t.id) SELECT id FROM t)")
+        IfCondition NotEqual(wipe, 0) ThenBlock: { PG_DestroyResult(wipe) }
+        pkgs = PG_Query(conn, "DELETE FROM packages WHERE name IN ('pkgtest','pkgfail','pkgcascade')")
+        IfCondition NotEqual(pkgs, 0) ThenBlock: { PG_DestroyResult(pkgs) }
+    }
+}
+
+SubRoutine.Main {
+    Arena_Init()
+    PrintMessage("=== Package Activation Test ===\n")
+    TPA.fails = 0
+
+    conn = PG_Connect("127.0.0.1", 5432, "ailang_system", "bob", "")
+    IfCondition EqualTo(conn, 0) ThenBlock: {
+        PrintMessage("[FAIL] Cannot connect to PostgreSQL\n")
+        HaltProgram
+    }
+    PrintMessage("[PASS] Connected to PostgreSQL\n")
+    Schema_Bootstrap(conn)
+    TPA_Cleanup(conn)
+
+    ensured = TPA_EnsurePkg(conn, "pkgtest")
+    ens_ok = EqualTo(ensured, 0)
+    TPA_Check(ens_ok, "insert pkgtest row")
+
+    PrintMessage("\n[TEST 1] BEGIN / ROLLBACK\n")
+    began = FileTree_BeginTransaction(conn)
+    began_ok = EqualTo(began, 0)
+    TPA_Check(began_ok, "begin")
+    mark = FT_Text1(conn, "UPDATE packages SET display_name='should-rollback' WHERE name=$1", "pkgtest")
+    IfCondition NotEqual(mark, 0) ThenBlock: { PG_DestroyResult(mark) }
+    rolled = FileTree_Rollback(conn)
+    roll_ok = EqualTo(rolled, 0)
+    TPA_Check(roll_ok, "rollback")
+    shown = FT_Text1(conn, "SELECT display_name FROM packages WHERE name=$1", "pkgtest")
+    name_ok = 0
+    IfCondition NotEqual(shown, 0) ThenBlock: {
+        scnt = Array.Size(shown)
+        IfCondition GreaterThan(scnt, 0) ThenBlock: {
+            srow = Array.Get(shown, 0)
+            dname = Hash.Get(srow, "display_name")
+            name_ok = TPA_Eq(dname, "pkgtest")
+        }
+        PG_DestroyResult(shown)
+    }
+    TPA_Check(name_ok, "rolled-back name kept")
+
+    PrintMessage("\n[TEST 2] Activate\n")
+    entries = Array.Create(8)
+    e1 = TPA_Entry("/home/pkgtest", "dir", "application/x-vnd.Be-directory")
+    e2 = TPA_Entry("/home/pkgtest/bin", "dir", "application/x-vnd.Be-directory")
+    e3 = TPA_Entry("/home/pkgtest/readme.txt", "file", "text/plain")
+    e4 = TPA_Entry("/home/pkgtest/bin/app", "file", "application/x-vnd.test-app")
+    e5 = TPA_Entry("/home/pkgtest/bin/helper", "file", "application/octet-stream")
+    Array.Push(entries, e1)
+    Array.Push(entries, e2)
+    Array.Push(entries, e3)
+    Array.Push(entries, e4)
+    Array.Push(entries, e5)
+    act = FileTree_ActivatePackage(conn, "pkgtest", entries, 5)
+    act_ok = EqualTo(act, 0)
+    TPA_Check(act_ok, "activate pkgtest")
+
+    inst_buf = Allocate(8)
+    cnt_buf = Allocate(8)
+    when_buf = Allocate(8)
+    st = TPA_PkgState(conn, "pkgtest", inst_buf, cnt_buf, when_buf)
+    st_ok = EqualTo(st, 0)
+    inst_v = RDMEM_64(inst_buf)
+    cnt_v = RDMEM_64(cnt_buf)
+    when_v = RDMEM_64(when_buf)
+    inst_ok = EqualTo(inst_v, 1)
+    cnt_ok = EqualTo(cnt_v, 5)
+    when_ok = GreaterThan(when_v, 0)
+    TPA_Check(st_ok, "read package row")
+    TPA_Check(inst_ok, "installed is true")
+    TPA_Check(cnt_ok, "file_count is 5")
+    TPA_Check(when_ok, "activated_at is set")
+
+    dir_ok = TPA_AttrOk(conn, "/home/pkgtest", "application/x-vnd.Be-directory")
+    bin_ok = TPA_AttrOk(conn, "/home/pkgtest/bin", "application/x-vnd.Be-directory")
+    read_ok = TPA_AttrOk(conn, "/home/pkgtest/readme.txt", "text/plain")
+    app_ok = TPA_AttrOk(conn, "/home/pkgtest/bin/app", "application/x-vnd.test-app")
+    help_ok = TPA_AttrOk(conn, "/home/pkgtest/bin/helper", "application/octet-stream")
+    TPA_Check(dir_ok, "attr /home/pkgtest")
+    TPA_Check(bin_ok, "attr /home/pkgtest/bin")
+    TPA_Check(read_ok, "attr readme.txt")
+    TPA_Check(app_ok, "attr bin/app")
+    TPA_Check(help_ok, "attr bin/helper")
+
+    listed = FileTree_PackageFiles(conn, "pkgtest")
+    list_n = 0
+    IfCondition NotEqual(listed, 0) ThenBlock: { list_n = Array.Size(listed) }
+    list_cnt = EqualTo(list_n, 5)
+    has_root = TPA_HasPath(listed, "/home/pkgtest")
+    has_bin = TPA_HasPath(listed, "/home/pkgtest/bin")
+    has_readme = TPA_HasPath(listed, "/home/pkgtest/readme.txt")
+    has_app = TPA_HasPath(listed, "/home/pkgtest/bin/app")
+    has_help = TPA_HasPath(listed, "/home/pkgtest/bin/helper")
+    IfCondition NotEqual(listed, 0) ThenBlock: { PG_DestroyResult(listed) }
+    TPA_Check(list_cnt, "package file list count")
+    TPA_Check(has_root, "list has /home/pkgtest")
+    TPA_Check(has_bin, "list has bin")
+    TPA_Check(has_readme, "list has readme.txt")
+    TPA_Check(has_app, "list has app")
+    TPA_Check(has_help, "list has helper")
+
+    PrintMessage("\n[TEST 3] Second activate conflicts and rolls back\n")
+    again = FileTree_ActivatePackage(conn, "pkgtest", entries, 5)
+    again_bad = EqualTo(again, -1)
+    TPA_Check(again_bad, "second activate returns -1")
+    st2 = TPA_PkgState(conn, "pkgtest", inst_buf, cnt_buf, when_buf)
+    still_in = RDMEM_64(inst_buf)
+    still_n = RDMEM_64(cnt_buf)
+    still_ok = EqualTo(still_in, 1)
+    still_cnt = EqualTo(still_n, 5)
+    TPA_Check(still_ok, "still installed after conflict")
+    TPA_Check(still_cnt, "file_count unchanged")
+    listed2 = FileTree_PackageFiles(conn, "pkgtest")
+    list2_n = 0
+    IfCondition NotEqual(listed2, 0) ThenBlock: { list2_n = Array.Size(listed2) }
+    IfCondition NotEqual(listed2, 0) ThenBlock: { PG_DestroyResult(listed2) }
+    list2_ok = EqualTo(list2_n, 5)
+    TPA_Check(list2_ok, "no extra package_files rows")
+
+    PrintMessage("\n[TEST 4] CASCADE from a file delete\n")
+    readme_id = FileTree_Resolve(conn, "/home/pkgtest/readme.txt")
+    del_rc = FileTree_Delete(conn, readme_id)
+    del_ok = EqualTo(del_rc, 0)
+    TPA_Check(del_ok, "delete readme.txt")
+    listed3 = FileTree_PackageFiles(conn, "pkgtest")
+    list3_n = 0
+    IfCondition NotEqual(listed3, 0) ThenBlock: { list3_n = Array.Size(listed3) }
+    still_readme = TPA_HasPath(listed3, "/home/pkgtest/readme.txt")
+    IfCondition NotEqual(listed3, 0) ThenBlock: { PG_DestroyResult(listed3) }
+    list3_ok = EqualTo(list3_n, 4)
+    readme_gone = EqualTo(still_readme, 0)
+    TPA_Check(list3_ok, "package_files lost the deleted file")
+    TPA_Check(readme_gone, "readme path is gone from the list")
+
+    PrintMessage("\n[TEST 5] Deactivate\n")
+    deact = FileTree_DeactivatePackage(conn, "pkgtest")
+    deact_ok = EqualTo(deact, 0)
+    TPA_Check(deact_ok, "deactivate pkgtest")
+    home_left = FileTree_Resolve(conn, "/home/pkgtest")
+    bin_left = FileTree_Resolve(conn, "/home/pkgtest/bin")
+    app_left = FileTree_Resolve(conn, "/home/pkgtest/bin/app")
+    help_left = FileTree_Resolve(conn, "/home/pkgtest/bin/helper")
+    tree_gone = EqualTo(home_left, 0)
+    bin_gone = EqualTo(bin_left, 0)
+    app_gone = EqualTo(app_left, 0)
+    help_gone = EqualTo(help_left, 0)
+    TPA_Check(tree_gone, "/home/pkgtest removed")
+    TPA_Check(bin_gone, "bin removed")
+    TPA_Check(app_gone, "app removed")
+    TPA_Check(help_gone, "helper removed")
+    listed4 = FileTree_PackageFiles(conn, "pkgtest")
+    list4_n = 0
+    IfCondition NotEqual(listed4, 0) ThenBlock: { list4_n = Array.Size(listed4) }
+    IfCondition NotEqual(listed4, 0) ThenBlock: { PG_DestroyResult(listed4) }
+    list4_ok = EqualTo(list4_n, 0)
+    TPA_Check(list4_ok, "package_files empty")
+    st3 = TPA_PkgState(conn, "pkgtest", inst_buf, cnt_buf, when_buf)
+    inst3 = RDMEM_64(inst_buf)
+    off_ok = EqualTo(inst3, 0)
+    TPA_Check(off_ok, "installed is false")
+
+    PrintMessage("\n[TEST 6] Duplicate path rolls back\n")
+    fail_pkg = TPA_EnsurePkg(conn, "pkgfail")
+    fail_row = EqualTo(fail_pkg, 0)
+    TPA_Check(fail_row, "insert pkgfail row")
+    bad_entries = Array.Create(4)
+    b1 = TPA_Entry("/home/pkgfail", "dir", "application/x-vnd.Be-directory")
+    b2 = TPA_Entry("/home/pkgfail/a.txt", "file", "text/plain")
+    b3 = TPA_Entry("/home/pkgfail/a.txt", "file", "text/plain")
+    Array.Push(bad_entries, b1)
+    Array.Push(bad_entries, b2)
+    Array.Push(bad_entries, b3)
+    bad = FileTree_ActivatePackage(conn, "pkgfail", bad_entries, 3)
+    bad_ok = EqualTo(bad, -1)
+    TPA_Check(bad_ok, "duplicate path returns -1")
+    fail_dir = FileTree_Resolve(conn, "/home/pkgfail")
+    fail_file = FileTree_Resolve(conn, "/home/pkgfail/a.txt")
+    no_dir = EqualTo(fail_dir, 0)
+    no_file = EqualTo(fail_file, 0)
+    TPA_Check(no_dir, "pkgfail directory was not committed")
+    TPA_Check(no_file, "pkgfail file was not committed")
+    st4 = TPA_PkgState(conn, "pkgfail", inst_buf, cnt_buf, when_buf)
+    inst4 = RDMEM_64(inst_buf)
+    cnt4 = RDMEM_64(cnt_buf)
+    fail_off = EqualTo(inst4, 0)
+    fail_zero = EqualTo(cnt4, 0)
+    TPA_Check(fail_off, "pkgfail stays uninstalled")
+    TPA_Check(fail_zero, "pkgfail file_count stays 0")
+    listed5 = FileTree_PackageFiles(conn, "pkgfail")
+    list5_n = 0
+    IfCondition NotEqual(listed5, 0) ThenBlock: { list5_n = Array.Size(listed5) }
+    IfCondition NotEqual(listed5, 0) ThenBlock: { PG_DestroyResult(listed5) }
+    list5_ok = EqualTo(list5_n, 0)
+    TPA_Check(list5_ok, "pkgfail has no package_files")
+
+    PrintMessage("\n[TEST 7] Deleting the package drops package_files\n")
+    casc = TPA_EnsurePkg(conn, "pkgcascade")
+    casc_ok = EqualTo(casc, 0)
+    TPA_Check(casc_ok, "insert pkgcascade row")
+    one = Array.Create(2)
+    c1 = TPA_Entry("/home/pkgcascade", "dir", "application/x-vnd.Be-directory")
+    c2 = TPA_Entry("/home/pkgcascade/note.txt", "file", "text/plain")
+    Array.Push(one, c1)
+    Array.Push(one, c2)
+    one_act = FileTree_ActivatePackage(conn, "pkgcascade", one, 2)
+    one_ok = EqualTo(one_act, 0)
+    TPA_Check(one_ok, "activate pkgcascade")
+    drop = FT_Text1(conn, "DELETE FROM packages WHERE name=$1", "pkgcascade")
+    IfCondition NotEqual(drop, 0) ThenBlock: { PG_DestroyResult(drop) }
+    listed6 = FileTree_PackageFiles(conn, "pkgcascade")
+    list6_n = 0
+    IfCondition NotEqual(listed6, 0) ThenBlock: { list6_n = Array.Size(listed6) }
+    IfCondition NotEqual(listed6, 0) ThenBlock: { PG_DestroyResult(listed6) }
+    list6_ok = EqualTo(list6_n, 0)
+    TPA_Check(list6_ok, "package delete cascaded package_files")
+
+    TPA_Cleanup(conn)
+    Deallocate(inst_buf, 8)
+    Deallocate(cnt_buf, 8)
+    Deallocate(when_buf, 8)
+
+    PrintMessage("\n")
+    IfCondition GreaterThan(TPA.fails, 0) ThenBlock: {
+        PrintMessage("=== FAILURES: ")
+        fn = NumberToString(TPA.fails)
+        PrintString(fn)
+        PrintMessage(" ===\n")
+        SystemCall(60, 1)
+    }
+    PrintMessage("=== ALL PASSED ===\n")
+}
+
+RunTask(Main)

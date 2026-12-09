@@ -1,0 +1,269 @@
+// TestPGParams.ailang
+// Extended-query parameters: text, integers, BYTEA, multi-param INSERT, errors.
+// Build from a directory where OS/ is this folder:
+//   ./ailang.x OS/TestPGParams.ailang -o test_pgparams.x
+
+LibraryImport.Arena
+LibraryImport.Socket
+LibraryImport.Hash
+LibraryImport.Arrays
+LibraryImport.StringUtils
+LibraryImport.PostgreSQL_Complete
+
+Import.OS.UUIDStore
+Import.OS.Schema
+Import.OS.FileTree
+
+FixedPool.TPP {
+    "fails": Initialize=0, CanChange=True
+}
+
+Function.TPP_Eq {
+    Input: a: Integer
+    Input: b: Integer
+    Output: Integer
+    Body: {
+        IfCondition EqualTo(a, 0) ThenBlock: { ReturnValue(0) }
+        IfCondition EqualTo(b, 0) ThenBlock: { ReturnValue(0) }
+        la = StringLength(a)
+        lb = StringLength(b)
+        IfCondition NotEqual(la, lb) ThenBlock: { ReturnValue(0) }
+        i = 0
+        WhileLoop LessThan(i, la) {
+            ca = RDMEM_8(a, i)
+            cb = RDMEM_8(b, i)
+            IfCondition NotEqual(ca, cb) ThenBlock: { ReturnValue(0) }
+            i = Add(i, 1)
+        }
+        ReturnValue(1)
+    }
+}
+
+Function.TPP_MemEq {
+    Input: a: Integer
+    Input: b: Integer
+    Input: n: Integer
+    Output: Integer
+    Body: {
+        i = 0
+        WhileLoop LessThan(i, n) {
+            ca = RDMEM_8(a, i)
+            cb = RDMEM_8(b, i)
+            IfCondition NotEqual(ca, cb) ThenBlock: { ReturnValue(0) }
+            i = Add(i, 1)
+        }
+        ReturnValue(1)
+    }
+}
+
+Function.TPP_Col {
+    Input: result: Integer
+    Input: col: Integer
+    Output: Integer
+    Body: {
+        IfCondition EqualTo(result, 0) ThenBlock: { ReturnValue(0) }
+        n = Array.Size(result)
+        IfCondition LessEqual(n, 0) ThenBlock: { ReturnValue(0) }
+        row = Array.Get(result, 0)
+        IfCondition EqualTo(row, 0) ThenBlock: { ReturnValue(0) }
+        v = Hash.Get(row, col)
+        ReturnValue(v)
+    }
+}
+
+Function.TPP_Check {
+    Input: ok: Integer
+    Input: name: Integer
+    Body: {
+        IfCondition EqualTo(ok, 1) ThenBlock: {
+            PrintMessage("[PASS] ")
+            PrintString(name)
+            PrintMessage("\n")
+        } ElseBlock: {
+            PrintMessage("[FAIL] ")
+            PrintString(name)
+            PrintMessage("\n")
+            TPP.fails = Add(TPP.fails, 1)
+        }
+    }
+}
+
+SubRoutine.Main {
+    Arena_Init()
+    PrintMessage("=== PG_QueryParams Test ===\n")
+    TPP.fails = 0
+
+    conn = PG_Connect("127.0.0.1", 5432, "ailang_system", "bob", "")
+    IfCondition EqualTo(conn, 0) ThenBlock: {
+        PrintMessage("[FAIL] Cannot connect to PostgreSQL\n")
+        HaltProgram
+    }
+    PrintMessage("[PASS] Connected to PostgreSQL\n")
+    Schema_Bootstrap(conn)
+
+    // Text parameter that contains a single quote.
+    PrintMessage("\n[TEST 1] Text param with a quote\n")
+    tparams = Array.Create(1)
+    Array.Push(tparams, "it's a quote")
+    tr = PG_QueryParamsText(conn, "SELECT $1::text AS val", 1, tparams)
+    tval = TPP_Col(tr, "val")
+    tok = TPP_Eq(tval, "it's a quote")
+    TPP_Check(tok, "text param keeps the quote")
+    IfCondition EqualTo(tok, 0) ThenBlock: {
+        PrintMessage("  got: ")
+        IfCondition NotEqual(tval, 0) ThenBlock: { PrintString(tval) }
+        PrintMessage("\n")
+    }
+    IfCondition NotEqual(tr, 0) ThenBlock: { PG_DestroyResult(tr) }
+    Array.Destroy(tparams)
+
+    // Integer parameters sent as text, cast by the server.
+    PrintMessage("\n[TEST 2] Integer params\n")
+    iparams = Array.Create(2)
+    Array.Push(iparams, "20")
+    Array.Push(iparams, "22")
+    ir = PG_QueryParamsText(conn, "SELECT $1::int + $2::int AS sum", 2, iparams)
+    ival = TPP_Col(ir, "sum")
+    iok = TPP_Eq(ival, "42")
+    TPP_Check(iok, "20 + 22 = 42")
+    IfCondition EqualTo(iok, 0) ThenBlock: {
+        PrintMessage("  got: ")
+        IfCondition NotEqual(ival, 0) ThenBlock: { PrintString(ival) }
+        PrintMessage("\n")
+    }
+    IfCondition NotEqual(ir, 0) ThenBlock: { PG_DestroyResult(ir) }
+    Array.Destroy(iparams)
+
+    // BYTEA: send raw bytes (including 0 and a quote), read hex, decode.
+    PrintMessage("\n[TEST 3] BYTEA round-trip\n")
+    raw = Allocate(4)
+    WRMEM_8(raw, 0, 0)
+    WRMEM_8(raw, 1, 39)
+    WRMEM_8(raw, 2, 255)
+    WRMEM_8(raw, 3, 65)
+    bvals = Array.Create(1)
+    Array.Push(bvals, raw)
+    blens = Array.Create(1)
+    Array.Push(blens, 4)
+    bfmts = Array.Create(1)
+    Array.Push(bfmts, 1)
+    br = PG_QueryParams(conn, "SELECT $1::bytea AS val", 1, bvals, blens, bfmts)
+    hex = TPP_Col(br, "val")
+    out = Allocate(8)
+    n = -1
+    IfCondition NotEqual(hex, 0) ThenBlock: {
+        n = FT_HexDecode(hex, out, 8)
+    }
+    bok = 0
+    IfCondition EqualTo(n, 4) ThenBlock: {
+        bok = TPP_MemEq(raw, out, 4)
+    }
+    TPP_Check(bok, "bytea round-trip")
+    IfCondition EqualTo(bok, 0) ThenBlock: {
+        PrintMessage("  hex: ")
+        IfCondition NotEqual(hex, 0) ThenBlock: { PrintString(hex) }
+        PrintMessage(" decoded=")
+        PrintNumber(n)
+        PrintMessage("\n")
+    }
+    IfCondition NotEqual(br, 0) ThenBlock: { PG_DestroyResult(br) }
+    Array.Destroy(bvals)
+    Array.Destroy(blens)
+    Array.Destroy(bfmts)
+    Deallocate(raw, 4)
+    Deallocate(out, 8)
+
+    // Multi-param INSERT into files, including a quote in the name.
+    PrintMessage("\n[TEST 4] Multi-param INSERT\n")
+    rr = PG_Query(conn, "SELECT id FROM files WHERE name='/' AND parent_id IS NULL")
+    id_str = TPP_Col(rr, "id")
+    root_id = 0
+    IfCondition NotEqual(id_str, 0) ThenBlock: {
+        root_id = StringToNumber(id_str)
+    }
+    IfCondition NotEqual(rr, 0) ThenBlock: { PG_DestroyResult(rr) }
+    root_ok = GreaterThan(root_id, 0)
+    TPP_Check(root_ok, "root id")
+
+    dparams = Array.Create(1)
+    Array.Push(dparams, "pgparams'quote")
+    dr = PG_QueryParamsText(conn, "DELETE FROM files WHERE name=$1", 1, dparams)
+    IfCondition NotEqual(dr, 0) ThenBlock: { PG_DestroyResult(dr) }
+
+    parent_s = NumberToString(root_id)
+    ip = Array.Create(5)
+    Array.Push(ip, parent_s)
+    Array.Push(ip, "pgparams'quote")
+    Array.Push(ip, "file")
+    Array.Push(ip, "pgparams-blob")
+    Array.Push(ip, "0")
+    ins_sql = "INSERT INTO files (parent_id, name, type, blob_uuid, blob_size) VALUES ($1, $2, $3, $4, $5) RETURNING id"
+    inr = PG_QueryParamsText(conn, ins_sql, 5, ip)
+    new_id = TPP_Col(inr, "id")
+    ins_ok = 0
+    IfCondition NotEqual(new_id, 0) ThenBlock: {
+        nid = StringToNumber(new_id)
+        ins_ok = GreaterThan(nid, 0)
+    }
+    TPP_Check(ins_ok, "insert returning id")
+    IfCondition NotEqual(inr, 0) ThenBlock: { PG_DestroyResult(inr) }
+
+    sp = Array.Create(2)
+    Array.Push(sp, parent_s)
+    Array.Push(sp, "pgparams'quote")
+    sr = PG_QueryParamsText(conn, "SELECT name FROM files WHERE parent_id=$1 AND name=$2", 2, sp)
+    sname = TPP_Col(sr, "name")
+    sok = TPP_Eq(sname, "pgparams'quote")
+    TPP_Check(sok, "select inserted name")
+    IfCondition EqualTo(sok, 0) ThenBlock: {
+        PrintMessage("  got: ")
+        IfCondition NotEqual(sname, 0) ThenBlock: { PrintString(sname) }
+        PrintMessage("\n")
+    }
+    IfCondition NotEqual(sr, 0) ThenBlock: { PG_DestroyResult(sr) }
+
+    dr2 = PG_QueryParamsText(conn, "DELETE FROM files WHERE name=$1", 1, dparams)
+    IfCondition NotEqual(dr2, 0) ThenBlock: { PG_DestroyResult(dr2) }
+    Array.Destroy(dparams)
+    Array.Destroy(ip)
+    Array.Destroy(sp)
+
+    // Bad SQL and a type mismatch must return 0 and leave the connection usable.
+    PrintMessage("\n[TEST 5] Error handling\n")
+    ep = Array.Create(1)
+    Array.Push(ep, "x")
+    er = PG_QueryParamsText(conn, "SELEC $1::text AS val", 1, ep)
+    bad_ok = EqualTo(er, 0)
+    TPP_Check(bad_ok, "bad SQL returns 0")
+    IfCondition NotEqual(er, 0) ThenBlock: { PG_DestroyResult(er) }
+    Array.Destroy(ep)
+
+    mp = Array.Create(1)
+    Array.Push(mp, "not-an-int")
+    mr = PG_QueryParamsText(conn, "SELECT $1::int AS val", 1, mp)
+    mis_ok = EqualTo(mr, 0)
+    TPP_Check(mis_ok, "type mismatch returns 0")
+    IfCondition NotEqual(mr, 0) ThenBlock: { PG_DestroyResult(mr) }
+    Array.Destroy(mp)
+
+    op = Array.Create(1)
+    Array.Push(op, "still-ok")
+    orr = PG_QueryParamsText(conn, "SELECT $1::text AS val", 1, op)
+    oval = TPP_Col(orr, "val")
+    ook = TPP_Eq(oval, "still-ok")
+    TPP_Check(ook, "connection still works after errors")
+    IfCondition NotEqual(orr, 0) ThenBlock: { PG_DestroyResult(orr) }
+    Array.Destroy(op)
+
+    PrintMessage("\n")
+    IfCondition EqualTo(TPP.fails, 0) ThenBlock: {
+        PrintMessage("=== ALL PASSED ===\n")
+    } ElseBlock: {
+        PrintMessage("=== FAILURES: ")
+        PrintNumber(TPP.fails)
+        PrintMessage(" ===\n")
+        SystemCall(60, 1)
+    }
+}
+
+RunTask(Main)
