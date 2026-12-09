@@ -16,13 +16,13 @@ are linked into an image yet.
 | red | Compile failed. The breakage cell is the first error. |
 | not started | Not attempted. |
 
-Counts: 70 green, 5 yellow, 30 red, 45 not started.
+Counts: 72 green, 5 yellow, 28 red, 45 not started.
 
-Triage of the 30 red rows. Leave a group alone until the missing piece exists.
+Triage of the 28 red rows. Leave a group alone until the missing piece exists.
 
 - Game kit, parked: babybe, bemines, bespider, bshisen, lightsoff, minesweeper, organizer, scoundrel, timebomb, wakeup.
 - Decorators, parked: hakidecors. The decorator add-on uses private app_server types.
-- Device publisher still to do: bong and joystickutilizer need `BJoystick` over evdev. cdplayer calls Linux CD ioctls on `/dev/sr*`. drive_encryption calls dm-crypt. tolmach includes `KernelExport.h` and does not call it; that include comes out with the tried-again pile.
+- Device publisher still to do: cdplayer calls Linux CD ioctls on `/dev/sr*`. drive_encryption calls dm-crypt. tolmach includes `KernelExport.h` and does not call it; that include comes out with the tried-again pile.
 - Tried again and still red: batchrename, betex, catkeyseditor, eventual, fontboy, functionplotter, jammin, mrpeeps, peek, querywatcher, stylededitplus, takenotes, taskmanager, thememanager. The note on the row is the first error.
 
 The not-started rows are media and network clients, screensavers, and the large applications, plus LnLauncher, which stays unported.
@@ -49,6 +49,7 @@ Depot: the green and yellow apps are the catalog. No package is published yet. T
 | beostilink | green | haiku-apps | 1000 | A port of GTKTILink for BeOS | Default arguments stay on the `MsgBox` declaration. Sources are in `src/renku/apps/beostilink`. |
 | bephonebook | green | haiku-apps | 1000 | A phone book manager | `be/kernel/fs_attr.h` is `<fs_attr.h>`. Column types stored in a `BList` are read back through `intptr_t`. Sources are in `src/renku/apps/bephonebook`. |
 | bevexed | green | haiku-games | 300 | A maddeningly-addictive puzzle game | `BObjectList` takes ownership as a template argument, `BObjectList<BString, true>`, not as a second constructor argument. Sources are in `src/renku/apps/bevexed`. |
+| bong | green | haiku-games | 1000 | BeOS version of Pong | `KernelKit.h` in this directory includes `OS.h` and `image.h`. The old `device/` and `media/` prefixes are the public headers. `BJoystick` reads evdev. Sources are in `src/renku/apps/bong`. |
 | bookmarkconverter | green | haiku-apps | 1000 | A tool to convert browser bookmarks | No source change. Sources are in `src/renku/apps/bookmarkconverter`, output name `bookmarkconverter`. |
 | bsnow | green | haiku-apps | 1000 | An app to make it snow | No source change. Sources are in `src/renku/apps/bsnow`. |
 | butterfly | green | haiku-apps | 1000 | A picture browser based on the translators | `B_BACKGROUND_ERASE_TEXT` is `B_BACKGROUND_TEXT_OUTLINE`. `oldPrefsView.cpp` is not in the makefile. Sources are in `src/renku/apps/butterfly`. |
@@ -67,6 +68,7 @@ Depot: the green and yellow apps are the catalog. No package is published yet. T
 | getconf | green | sys-apps | 1000 | Prints out values of POSIX configuration variables | No source change. Sources are in `src/renku/apps/getconf`, output name `getconf`. |
 | hdialog | green | haiku-apps | 1000 | Create GUI dialogs from shell scripts | No source change. Sources are in `src/renku/apps/hdialog`, output name `hdialog`. |
 | hexvexed | green | haiku-games | 1000 | A tile puzzle game for Haiku | No source change. Sources are in `src/renku/apps/hexvexed`. |
+| joystickutilizer | green | haiku-apps | 1000 | Converts joystick signals to keyboard events | The application and the input device compile. `BJoystick` reads evdev and names the sticks `joystick1` onward. Also provides an add-on. Sources are in `src/renku/apps/joystickutilizer`. |
 | keycursor | green | haiku-apps | 1000 | Control your mouse with the keyboard | The preflet and the add-on compile. The preflet is built with `I_AM_THE_PREFLET`. The old `add-ons/input_server` headers are the public input-server headers. Also provides an add-on. Sources are in `src/renku/apps/keycursor`. |
 | keymapswitcher | green | haiku-apps | 1000 | An easy to use Keymap Switcher | The preference and the filter compile. Sources are in `src/renku/apps/keymapswitcher`. |
 | lockworkstation | green | haiku-apps | 1000 | Lock your Haiku workstation | The application and the preflet compile. `KernelKit.h` in this directory includes `OS.h` and `image.h`. The preflet output name is `LockWorkstationPreflet`. Sources are in `src/renku/apps/lockworkstation`. |
@@ -112,7 +114,6 @@ Depot: the green and yellow apps are the catalog. No package is published yet. T
 | bemines | red | haiku-games | 1000 | More than a near-exact clone of the classic Windows game | `FileGameSound.h`. The game kit is not ported. `BObjectList` is also still constructed with the old `(count, owning)` arguments. |
 | bespider | red | haiku-games | 300 | A spider solitaire clone for Haiku | `FileGameSound.h`. The game kit is not ported. |
 | betex | red | haiku-apps | 1000 | A TeX source text graphical editor | `AboutWindow.cpp` includes `be/app/Roster.h`, which is not on the include path. |
-| bong | red | haiku-games | 1000 | BeOS version of Pong | `KernelKit.h`, the old BeOS umbrella header, is not in the tree. |
 | bshisen | red | haiku-apps | 1000 | BeOS tile matching game | `SimpleGameSound.h` and `FileGameSound.h`. The game kit is not ported. `map` does not name a type. |
 | catkeyseditor | red | haiku-apps | 300 | A tool to translate catkeys used to localize Haiku apps | `CatKeyStore.h` and the translation widgets live in a sibling `shared/` directory. The Pootle client is a second program. Not built. |
 | cdplayer | red | haiku-apps | 1000 | A 'remote control' for the CD-ROM drive | `CDAudioDevice.cpp` includes `scsi.h`, which is not in the tree. |
@@ -122,7 +123,6 @@ Depot: the green and yellow apps are the catalog. No package is published yet. T
 | functionplotter | red | haiku-apps | 1000 | Plots an abitrary number of functions in parameter form | `be/support/List.h`. The old `be/` prefix is not on the include path. `AppKit.h` and `InterfaceKit.h` are not in the flat headers either. |
 | hakidecors | red | haiku-misc | 1000 | Haki Decorators Pack for Haiku | `HakiDecorator.h` includes `DecorManager.h`, which is not in the tree. |
 | jammin | red | haiku-apps | 1000 | The Jamfile Administrator | `iostream.h`, the pre-standard header, is not in the tree. |
-| joystickutilizer | red | haiku-apps | 1000 | Converts joystick signals to keyboard events | `JoystickSettings.h` includes `Joystick.h`, which is not in the tree. Also provides an add-on. |
 | lightsoff | red | haiku-games | 1000 | A puzzle game based on the original handheld game Lights Out | `FileGameSound.h`. The game kit is not ported. |
 | minesweeper | red | haiku-games | 1000 | A Windows Minesweeper clone | `SimpleGameSound.h`. The game kit is not ported. |
 | mrpeeps | red | haiku-apps | 1000 | A simple, powerful contact manager | `Locale` does not name a type. |

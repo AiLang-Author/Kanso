@@ -13,7 +13,7 @@
 #   fs/      L5: _kern_* VFS, attributes, volumes, node monitoring
 #   port/    L6: ports and the IPC transport (docs/plan/IPC_TRANSPORT.md)
 
-set(RENKU_LANES core compat time thread sync image area fs port)
+set(RENKU_LANES core compat time thread sync image area fs port device)
 
 set(LIBRENKU_SOURCES)
 foreach(lane ${RENKU_LANES})

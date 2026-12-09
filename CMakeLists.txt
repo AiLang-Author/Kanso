@@ -110,11 +110,11 @@ if(RENKU_BUILD_KITS)
         2dphysicsdemo 2pow 8dock a_book aboutsystem activitymonitor aesaddon animator
         app2png autoraise backup bafx bamkeys bdhcalc bebattle belife beohms beostilink
         bephonebook bevexed
-        binaryclock bookmarkconverter bsnow butterfly charactermap clipup clock colors
+        binaryclock bong bookmarkconverter bsnow butterfly charactermap clipup clock colors
         commandtimer connect4 conway copynametoclipboard debugmonitor
         deeperpeople deskcalc desknotes diskprobe diskusage expander filwip
         flyingtroll foldershaper fontdemo getconf gradients haiku2048 hdialog
-        hexvexed icon-o-matic keycursor keymapswitcher launchbox lingua lockworkstation magnify mandelbrot
+        hexvexed icon-o-matic joystickutilizer keycursor keymapswitcher launchbox lingua lockworkstation magnify mandelbrot
         matching-columns memochip netpulse networkstatus openoriginpackage
         overlayimage pad pairs pecorename
         people ponpokodiff powerstatus ppviewer processcontroller pulse quicklaunch
