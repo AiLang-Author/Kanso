@@ -12,6 +12,8 @@
 #include "../../libs/hw/ConsoleGuard.h"
 #include "../../libs/hw/FBDevice.h"
 
+#include <stdint.h>
+
 
 class LinuxFBHWInterface : public HWInterface {
 public:
@@ -64,6 +66,7 @@ private:
 			void				AdoptBuffers();
 			color_space			FrontSpace() const;
 			void				FillMode();
+			void				MaybeRetarget();
 
 	// ConsoleGuard is after FBDevice so text mode is restored before unmap.
 			renku::FBDevice		fDevice;
@@ -73,6 +76,10 @@ private:
 			ExternalBuffer*		fBack;
 			display_mode		fMode;
 			status_t			fInitStatus;
+			char				fFbPath[64];
+			char				fFbName[64];
+			int					fFbScore;
+			int64_t				fLastPickNs;
 };
 
 

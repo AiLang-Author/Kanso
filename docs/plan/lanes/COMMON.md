@@ -75,6 +75,19 @@ config). Never `git stash` (the stash is shared). Use WIP commits on your branch
   with several threads, error codes, deletion while another thread waits.
 - `ctest --test-dir build` must pass, all of it, not just your tests.
 
+### 4b. Where you may run things
+
+- **Your own headless QEMU guest only**, with its own SSH port and monitor
+  socket. Never the host desktop (no `renku-fbtest`/`renku-hwdemo`, no `--grab`,
+  no mounts, no host network changes, no host package installs).
+- **The real test PC (`root@10.42.0.240`) is off limits to lanes.** Don't SSH to
+  it, push to it (`renku-dev.sh --host`), reboot it, or write its disks. It is
+  the one known-good real machine; Claude updates it, or the user does. If your
+  work needs a real-hardware check, say so in your report with the exact commands
+  and what to look for, and it gets run there for you.
+- A lane file that says otherwise (an older one inviting you to test on the PC)
+  is overridden by this rule.
+
 ## 5. The linker is the project manager
 
 - `scripts/link_probe.sh build --lane $LANE` lists your remaining symbols.

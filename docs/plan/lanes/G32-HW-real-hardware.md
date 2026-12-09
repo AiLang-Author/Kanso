@@ -22,7 +22,8 @@ G26 owns audio software; you only turn on the kernel sound drivers.
 
 ## The machine
 
-A desktop PC with an **AMD Radeon R9 290X**, a monitor, a USB keyboard and mouse,
+The image must boot any x86-64 PC (UEFI or legacy BIOS, any common NIC, disk
+controller and GPU). The first test machine is a desktop PC with an **AMD Radeon R9 290X**, a monitor, a USB keyboard and mouse,
 and wired Ethernet on the user's LAN. The exact board, CPU, NIC and storage are
 not known yet. The user boots it from a USB stick.
 
@@ -36,11 +37,20 @@ drivers, a root found by UUID, and SSH that is safe on a LAN.
 ## What to build
 
 1. **A bootable USB disk image**, `images/renku-usb.img`, built by genimage in the
-   post-image script:
-   - GPT, an EFI system partition (FAT) with **GRUB 2 for x86_64-EFI**, and a BIOS
-     boot partition with GRUB i386-pc so legacy-BIOS machines boot too
-     (`BR2_TARGET_GRUB2` with both targets). The machine's firmware mode is not
-     known; support both.
+   post-image script. **No visible bootloader** (the user's rule: nobody sees
+   GRUB):
+   - **UEFI: no bootloader at all**, the AOS way (`~/Ailang-OS/build_image.sh`):
+     the kernel's EFI stub is `EFI/BOOT/BOOTX64.EFI` on the ESP, with the
+     command line built in (`CONFIG_CMDLINE`) or in an EFI boot entry.
+   - **Legacy BIOS** (the first real machine, a Gigabyte GA-880GA-UD3H with a
+     2011 Award BIOS, has no UEFI): GRUB i386-pc `core.img` in the MBR gap with
+     an **embedded** config that loads the kernel directly: no menu, no
+     `grub.cfg`, no timeout, no text. BIOS logo straight to Renku.
+   - **A framebuffer under BIOS**: set a VESA mode before the kernel starts
+     (`gfxpayload`, with `vbe` in core.img) and build the kernel with
+     `CONFIG_SYSFB_SIMPLEFB=y` (and `FB_VESA`) so simpledrm gives app_server
+     `/dev/fb0` until amdgpu (G28) takes over. Without this the PC booted to
+     Init with no `/dev/fb0` and app_server had nothing to draw on.
    - The rootfs as the second partition, `root=PARTUUID=...` (from genimage, not
      `/dev/sdX`), `rw`, `rootwait` (USB enumerates late).
    - The kernel on the ESP or in `/boot` on the rootfs; say which and why.
@@ -52,11 +62,21 @@ drivers, a root found by UUID, and SSH that is safe on a LAN.
 2. **Drivers**, built into the kernel (`=y`, not modules: there is no udev, so
    nothing loads PCI modules by modalias). Report the kernel size change.
    - Storage: AHCI/SATA, NVMe, `usb-storage` and UAS, xHCI/EHCI/OHCI/UHCI.
-   - Ethernet: the usual desktop NICs, since the model isn't known yet: Intel
-     `e1000e` and `igb`, Realtek `r8169` (with its `rtl_nic/` firmware in
-     `CONFIG_EXTRA_FIRMWARE`), Qualcomm Atheros `alx` and `atl1c`, Broadcom `tg3`.
-     Once the machine has booted (step 5), keep its driver and list which others
-     could go.
+   - **Every wired network driver, built in** (the user's rule: a fresh box must
+     get on the network with nothing downloaded). Enable every option under
+     `drivers/net/ethernet`, `drivers/net/phy`, `drivers/net/mdio`,
+     `drivers/net/pcs` and `drivers/net/usb` (USB Ethernet adapters) as `=y`,
+     minus debug/test options, and put the NIC firmware in
+     `CONFIG_EXTRA_FIRMWARE` (`rtl_nic/` for r8169 and rtl815x, `bnx2/`, `bnx2x/`, `tigon/`, `e100/`).
+     The net-install stick already does this; copy its method from
+     `/tmp/.../scratchpad/net/build.sh` if it is still there, or redo it:
+     grep every `config` symbol in those Kconfig files and append `=y`
+     before `olddefconfig`. Same for all storage (`drivers/ata`, `drivers/nvme`,
+     USB host and storage, `drivers/mmc`). Report the kernel size.
+   - The first real machine is an **AMD Phenom II X6 1055T** (K10: SSE4a and
+     POPCNT, no SSSE3/SSE4.1/SSE4.2/AVX), Realtek RTL8168 (`r8169`), AMD SB8xx
+     and JMicron AHCI, NEC xHCI, legacy BIOS. Everything must stay at the plain
+     `x86-64` baseline; PID 1 died with SIGILL on `crc32` until `ailangc.sh`.
    - Input: USB HID (already there), PS/2 (`i8042`, `atkbd`, `psmouse`).
    - Display before amdgpu: `efifb`/`simpledrm` so there is a console from the
      start. app_server stays on `/dev/fb0` (from amdgpu's fbdev emulation once G28
@@ -129,7 +149,7 @@ drivers, a root found by UUID, and SSH that is safe on a LAN.
 - `renku-usb.img` boots to the desktop in QEMU under UEFI and BIOS from USB,
   SATA and NVMe, with networking and key-only SSH.
 - The user has the commands to write the stick and what to check on the PC:
-  GRUB menu, desktop on the monitor, keyboard and mouse, an IP on the console,
+  no bootloader text (BIOS logo straight to the desktop), keyboard and mouse, an IP on the console,
   SSH in, `/var/log/renku-hw.txt`.
 - ctest passes, `link_probe.sh` 0, `shim_audit.sh` 0 unregistered.
 - The 7-item report from COMMON.md, plus the image layout, the kernel size

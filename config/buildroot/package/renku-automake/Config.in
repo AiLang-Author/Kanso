@@ -1,0 +1,6 @@
+config BR2_PACKAGE_RENKU_AUTOMAKE
+	bool "automake (target)"
+	select BR2_PACKAGE_RENKU_AUTOCONF
+	help
+	  GNU automake for the Renku development image. Buildroot 2024.02
+	  ships automake as a host tool only.

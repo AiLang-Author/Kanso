@@ -107,12 +107,12 @@ if(RENKU_BUILD_KITS)
     # G17 tier-1 apps and preference panels. Each directory calls
     # renku_port_program().
     set(RENKU_TIER1_APPS
-        aboutsystem activitymonitor autoraise charactermap clock deskcalc
-        diskprobe diskusage expander fontdemo gradients icon-o-matic launchbox
-        magnify mandelbrot networkstatus overlayimage pairs people powerstatus
-        processcontroller pulse resedit screenshot serialconnect showimage
-        stylededit sudoku switcher text_search workspaces
-        devices musiccollection poorman mediaconverter mail)
+        aboutsystem activitymonitor autoraise beohms charactermap clock deskcalc
+        diskprobe diskusage expander fontdemo gradients haiku2048 icon-o-matic
+        launchbox magnify mandelbrot networkstatus overlayimage pairs people
+        powerstatus processcontroller pulse resedit screenshot serialconnect
+        showimage stylededit sudoku switcher text_search workspaces
+        devices musiccollection poorman mediaconverter mail iceweasel)
     foreach(app IN LISTS RENKU_TIER1_APPS)
         add_subdirectory(src/renku/apps/${app})
     endforeach()
@@ -238,6 +238,12 @@ endif()
 if(RENKU_BUILD_TESTS AND RENKU_BUILD_KITS AND NOT CMAKE_CROSSCOMPILING
 		AND TARGET renku_mail AND TARGET renku_be AND TARGET GTest::gtest_main)
 	add_subdirectory(src/renku/kits/mail/tests)
+endif()
+
+# Native job-cap check. The dev image is not a cross compile, and neither
+# is a host build. The Buildroot package build is, so it skips this.
+if(RENKU_BUILD_TESTS AND NOT CMAKE_CROSSCOMPILING)
+	add_subdirectory(tests/selfhost)
 endif()
 
 renku_attach_recorded_resources()

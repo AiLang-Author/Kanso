@@ -17,10 +17,12 @@
 // Copyright © 2025 Sean Collins, 2 Paws Machine and Engineering. All rights reserved. SCSL.
 //
 // Renku fork (INIT-001). Dropped from the AOS boot path: the AILang login
-// screen, the framebuffer UI, the AOS display server, wifi, sandboxes, the
-// blob store, and growroot. Renku's display is app_server. This process
-// still mounts filesystems, starts PostgreSQL, bootstraps the service
-// table, execs /usr/sbin/renku-svc, and reaps children.
+// screen, the framebuffer UI, the AOS display server, wifi, sandboxes, and
+// the blob store. The USB image grows its root from renku-boot.sh, not from
+// the old AOS growroot. Renku's display is app_server. This process
+// still mounts filesystems, coldplugs kernel modules (there is no udev),
+// starts PostgreSQL, bootstraps the service table, execs
+// /usr/sbin/renku-svc, and reaps children.
 //
 // Shutdown is the abstract socket \0renku/init/control (POWEROFF / REBOOT).
 // reboot() runs only when getpid()==1 and RENKU_INIT_TEST is unset. Test
@@ -216,6 +218,14 @@ Function.Init_FirstBin {
 // reported and skipped.
 Function.Init_Bringup {
     Body: {
+        // renku-boot.sh is on the image. Init tests run without it and
+        // keep the eth0 / dropbear / getty body below.
+        boot = "/usr/lib/renku/renku-boot.sh"
+        ok = Rk_Access(boot)
+        IfCondition EqualTo(ok, 1) ThenBlock: {
+            Init_Spawn(boot, 0, 0, 0, 0, 0)
+        }
+        IfCondition NotEqual(ok, 1) ThenBlock: {
         ip = Init_FirstBin("/sbin/ip", "/bin/ip", "/usr/sbin/ip")
         IfCondition EqualTo(ip, 0) ThenBlock: {
             PrintMessage("[INIT] missing ip\n")
@@ -256,6 +266,34 @@ Function.Init_Bringup {
             Init_Spawn(gt, "-L", "ttyS0", "115200", "vt100", 0)
             // Login on the graphics console too, so the QEMU window is usable.
             Init_Spawn(gt, "38400", "tty1", 0, 0, 0)
+        }
+        }
+    }
+}
+
+// Walk every device modalias and modprobe the modules that match. GPU
+// drivers are modules because their firmware is on the root filesystem.
+// The same step loads any other module-only device. A missing helper does
+// not stop the boot: the desktop still comes up on the framebuffer.
+Function.Init_Coldplug {
+    Body: {
+        path = "/usr/lib/renku/renku-coldplug"
+        ok = Rk_Access(path)
+        IfCondition EqualTo(ok, 0) ThenBlock: {
+            PrintMessage("[INIT] no renku-coldplug\n")
+        }
+        IfCondition EqualTo(ok, 1) ThenBlock: {
+            PrintMessage("[INIT] loading device modules\n")
+            argv = Allocate(16)
+            MemorySet(argv, 0, 16)
+            WRMEM_64(argv, 0, path)
+            envp = Allocate(16)
+            MemorySet(envp, 0, 16)
+            WRMEM_64(envp, 0, "PATH=/usr/sbin:/usr/bin:/sbin:/bin")
+            code = Init_Exec(path, argv, envp, -1, 0, 1800)
+            IfCondition NotEqual(code, 0) ThenBlock: {
+                PrintMessage("[INIT] coldplug failed\n")
+            }
         }
     }
 }
@@ -745,6 +783,7 @@ Function.Init_Boot {
         }
         IfCondition EqualTo(real_pid1, 1) ThenBlock: {
             Init_MountAll()
+            Init_Coldplug()
             Init_Hostname()
             Init_Bringup()
             Init_BootAttrs()

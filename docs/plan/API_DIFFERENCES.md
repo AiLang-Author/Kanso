@@ -690,3 +690,106 @@ protocols are IMAP, POP3, and SMTP, as modules under
 at priority 55, `depends_on` `app_server`, `run_as` root, restart
 `always`. Deskbar does not publish a service socket, so the daemon
 waits for `BDeskbar::IsRunning` before it adds the replicant.
+
+## Iceweasel
+
+Iceweasel ESR 153.5.1 is a Linux program (`OS_TARGET=Linux`, glibc, epoll,
+the Linux sandbox) whose widget toolkit is `haiku`. `XP_HAIKU` and
+`__HAIKU__` are not defined. Windows, views, clipboard, file panels, IME,
+cursors, and drag-and-drop are the Haiku widget in `widget/haiku`, linked
+against `libbe`. The fork's Haiku POSIX workarounds (libroot, missing
+syscalls, BSD sockets) are not applied. They are kept under
+`src/renku/apps/iceweasel/patches/dropped/`.
+
+`flat/dirent.h` is the Haiku `struct dirent`. Firefox compiles with
+`-I flat` and `-DMOZILLA_CLIENT`, and `system_wrappers/dirent.h` does
+`#include_next <dirent.h>`, so that layout was how `readdir` results were
+read. `d_name` is at a different offset than glibc's, directory names came
+back chopped, and `firefox.js` never loaded. The header now `include_next`s
+glibc when `MOZILLA_CLIENT` is set, and it does not define `_DIRENT_H` on
+that path. Tracker still sees `d_pdev` and `d_pino`.
+
+Audio is cubeb's ALSA backend and the image's libasound. The fork's
+`cubeb_haiku.cpp` is not built. WebGL uses EGL. `BGLView` is not in Renku,
+so the fork's BGL provider is not built. A second launch is a second
+process: the fork's single-instance code uses Haiku ports, and the Linux
+remoting code is the GTK one. The widget includes `<game/WindowScreen.h>`.
+That header is the existing `set_mouse_position()` declaration.
+`BWindowScreen` is not declared.
+
+Locales come from `setlocale`. The GTK locale backend is not linked.
+Text uses fontconfig and freetype. fontconfig is not in the sysroot; the
+build produces it and the stage step installs the shared library. FreeType
+gamma defaults to off (`-1`) and fontconfig keeps three generic
+substitutions, the same defaults the Linux GTK build uses. The content
+process receives hinting and subpixel order in `SystemFontOptions`. The
+parent fills that from `get_hinting_mode` and `get_subpixel_antialiasing`.
+
+The parent UI thread uses Chromium's `MessagePumpDefault`.
+`MessagePumpForUI` is the GTK glib loop and is not built. `BApplication`
+stays on its own thread. `nsAppShell` waits on a Haiku port, and the
+Gecko thread drains that port between tasks. Child processes use the
+Linux fork/exec launcher. `GTK_IM_MODULE` and `NO_AT_BRIDGE` are not set.
+Profile directories use the Linux XDG paths (`XDG_CONFIG_HOME`,
+`XDG_CACHE_HOME`, and the legacy `~/.mozilla` fallback). That code is
+the GTK build's basedir logic, compiled here without GTK.
+
+Gamepad and webserial stay the Linux backends. Both include glib, so the
+sysroot gets glib 2.80.5 (libffi and libpcre2-8 with it). GTK is not
+linked. Gamepad enumeration is libudev, loaded with `dlopen` of
+`libudev.so.0` or `libudev.so.1`. The image has no libudev and no udev
+daemon, so gamepads are not listed. Webserial scans `/dev` when that
+`dlopen` fails. Neckowifi is off: it needs DBus, and the image has none.
+`libxul` links `librenku` for the ports, semaphores, and threads the
+widget calls. `libbe` does not export those symbols. It also links glib
+for that gamepad and webserial code. Process and CPU time come from the
+Linux `/proc` reader. GPU time is not reported.
+
+WebGPU canvases present by readback. The DMA-BUF swapchain is the GTK
+widget's GBM path (`widget/gtk` dlopens `libgbm.so.1`). It is not built
+with the Haiku widget. The Linux wgpu entry points stay and report that
+no DMA-BUF texture exists.
+
+## OpenGL
+
+There is no software rasterizer. Mesa's Gallium drivers are radeonsi,
+r600, iris, crocus, nouveau, and virgl. softpipe, llvmpipe, and swrast
+are not in the image. Vulkan (RADV, ANV) is not built with them; each is
+a separate driver and not a free extra.
+
+GPU kernel drivers are modules (`amdgpu` with SI and CIK, `radeon`,
+`i915`, `nouveau`, `virtio-gpu`, `bochs`). Linux 6.6.18 has no Xe driver,
+so Intel uses i915. Firmware is read from `/lib/firmware` after the root
+filesystem is mounted. Init coldplugs modules from `/sys` modaliases
+before app_server, because there is no udev. GCN 1.0 and 1.1 bind to
+amdgpu (`si_support=1 cik_support=1`); radeon keeps older cards.
+
+With no usable GPU, app_server keeps drawing on the framebuffer
+(simpledrm's firmware fb, or the display driver's fbdev emulation once
+that module has bound). A GL context is not created. `BGLView` returns
+`B_ERROR` when EGL cannot initialize and `B_UNSUPPORTED` when the only
+renderer Mesa offers is llvmpipe, softpipe, or swrast.
+
+## Native SDK
+
+The development image installs the flat Haiku headers at
+`/usr/include/renku`. They are not copied into `/usr/include`, so
+`<String.h>` does not shadow `<string.h>`. `find_package(Renku)`
+provides `Renku::be` (`/usr/lib/libbe.so`) and that include directory.
+`cmake -B build -S .` needs no extra `-I`, `-L`, or
+`CMAKE_SYSTEM_NAME`. The toolchain file leaves the build native.
+
+The native gcc is configured `--with-arch=x86-64 --with-tune=generic`.
+The toolchain file sets the same flags in `CMAKE_C_FLAGS_INIT` and
+`CMAKE_CXX_FLAGS_INIT`. The clang wrapper passes them on the command
+line. `rustc` and `cargo` set `RUSTFLAGS=-C target-cpu=x86-64` only
+when `RUSTFLAGS` is unset.
+
+`pip` is installed with `no-index`, so it does not contact the network.
+A user who wants an index passes
+`pip install --no-no-index --index-url https://pypi.org/simple PKG`.
+
+Compile jobs default to one per 1.5 GiB of `MemTotal`, at least 1,
+never more than `nproc`. An 8 GB machine with 6 cores gets 5. A 4 GB
+guest gets 2. The make, cmake, and ninja wrappers apply that cap,
+because a non-interactive ssh shell does not read `/etc/profile`.

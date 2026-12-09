@@ -1,0 +1,545 @@
+{
+  "recipes": 3949,
+  "ports": 3560,
+  "buildroot_packages": 3175,
+  "depot_items": 9954,
+  "by_recipe": {
+    "haiku-native": 432,
+    "buildroot": 782,
+    "posix-port": 2735
+  },
+  "by_port": {
+    "haiku-native": 413,
+    "buildroot": 610,
+    "posix-port": 2537
+  },
+  "native_by_category": {
+    "haiku-apps": 262,
+    "haiku-misc": 30,
+    "haiku-games": 23,
+    "haiku-libs": 14,
+    "haiku-data": 13,
+    "www-client": 8,
+    "app-emulation": 7,
+    "media-libs": 5,
+    "media-sound": 4,
+    "media-video": 4,
+    "app-editors": 3,
+    "app-i18n": 3,
+    "dev-qt": 3,
+    "net-misc": 3,
+    "x11-libs": 3,
+    "app-text": 2,
+    "games-engines": 2,
+    "games-puzzle": 2,
+    "mail-client": 2,
+    "media-gfx": 2,
+    "net-im": 2,
+    "sys-libs": 2,
+    "dev-embedded": 1,
+    "dev-games": 1,
+    "dev-lang": 1,
+    "dev-util": 1,
+    "games-arcade": 1,
+    "games-board": 1,
+    "games-misc": 1,
+    "games-strategy": 1,
+    "kde-misc": 1,
+    "sci-electronics": 1,
+    "sci-physics": 1,
+    "sys-apps": 1,
+    "sys-fs": 1,
+    "www-servers": 1
+  },
+  "native_hybrid": 51,
+  "native_only_depot_signal": [
+    "mozc",
+    "jezziku"
+  ],
+  "helpers_any_recipe": {
+    "runConfigure": 1007,
+    "cmake": 1232,
+    "meson": 163,
+    "fixDevelopLibDirReferences": 28,
+    "prepareInstalledDevelLibs": 663,
+    "fixPkgconfig": 1046,
+    "fixCMake": 3,
+    "fixLibtoolArchives": 0,
+    "addResourcesToBinaries": 554,
+    "addAppDeskbarSymlink": 926,
+    "packageEntries": 1709,
+    "makefile_engine": 280
+  },
+  "helpers_native_recipe": {
+    "runConfigure": 10,
+    "cmake": 39,
+    "meson": 5,
+    "fixDevelopLibDirReferences": 2,
+    "prepareInstalledDevelLibs": 26,
+    "fixPkgconfig": 18,
+    "fixCMake": 0,
+    "fixLibtoolArchives": 0,
+    "addResourcesToBinaries": 38,
+    "addAppDeskbarSymlink": 278,
+    "packageEntries": 45,
+    "makefile_engine": 280
+  },
+  "hunks": {
+    "gui": 346,
+    "posix": 3274,
+    "both": 28,
+    "neither": 19921
+  },
+  "top50": [
+    {
+      "port": "2048",
+      "category": "haiku-games",
+      "prominence": "100",
+      "depot_native": 1,
+      "hybrid": "",
+      "signals": "recipe-marker;category:haiku-games;depot-native",
+      "summary": "The tile-matching game 2048"
+    },
+    {
+      "port": "8dock",
+      "category": "haiku-apps",
+      "prominence": "100",
+      "depot_native": 1,
+      "hybrid": "",
+      "signals": "recipe-marker;category:haiku-apps;depot-native",
+      "summary": "App and file launcher"
+    },
+    {
+      "port": "a_book",
+      "category": "haiku-apps",
+      "prominence": "100",
+      "depot_native": 1,
+      "hybrid": "",
+      "signals": "recipe-marker;category:haiku-apps;depot-native",
+      "summary": "A small calendar application with reminders"
+    },
+    {
+      "port": "aceofwands",
+      "category": "games-misc",
+      "prominence": "100",
+      "depot_native": 1,
+      "hybrid": "",
+      "signals": "recipe-marker;depot-native",
+      "summary": "A tarot card reading application"
+    },
+    {
+      "port": "alivejournal",
+      "category": "haiku-apps",
+      "prominence": "100",
+      "depot_native": 1,
+      "hybrid": "",
+      "signals": "recipe-marker;category:haiku-apps;depot-native",
+      "summary": "A client for the LiveJournal online journalling community"
+    },
+    {
+      "port": "armyknife",
+      "category": "haiku-apps",
+      "prominence": "100",
+      "depot_native": 1,
+      "hybrid": "",
+      "signals": "recipe-marker;category:haiku-apps;depot-native",
+      "summary": "The all-in-one metadata editor for audio and MPEG files"
+    },
+    {
+      "port": "artpaint",
+      "category": "haiku-apps",
+      "prominence": "100",
+      "depot_native": 1,
+      "hybrid": "",
+      "signals": "recipe-marker;category:haiku-apps;depot-native",
+      "summary": "A native painting and image editing program"
+    },
+    {
+      "port": "beam",
+      "category": "haiku-apps",
+      "prominence": "100",
+      "depot_native": 1,
+      "hybrid": "",
+      "signals": "category:haiku-apps;depot-native",
+      "summary": "A full-featured e-mail client"
+    },
+    {
+      "port": "becasso",
+      "category": "haiku-apps",
+      "prominence": "100",
+      "depot_native": 1,
+      "hybrid": "",
+      "signals": "category:haiku-apps;depot-native",
+      "summary": "A paint and imaging software"
+    },
+    {
+      "port": "beezer",
+      "category": "haiku-apps",
+      "prominence": "100",
+      "depot_native": 1,
+      "hybrid": "",
+      "signals": "category:haiku-apps;depot-native",
+      "summary": "Archive manager similar to WinZip"
+    },
+    {
+      "port": "bepdf",
+      "category": "haiku-apps",
+      "prominence": "100",
+      "depot_native": 1,
+      "hybrid": "",
+      "signals": "recipe-marker;category:haiku-apps;depot-native",
+      "summary": "The PDF viewer for Haiku"
+    },
+    {
+      "port": "bepodder",
+      "category": "haiku-apps",
+      "prominence": "100",
+      "depot_native": 1,
+      "hybrid": "",
+      "signals": "recipe-marker;category:haiku-apps;depot-native",
+      "summary": "A media aggregator (and more)"
+    },
+    {
+      "port": "beshare",
+      "category": "haiku-apps",
+      "prominence": "100",
+      "depot_native": 1,
+      "hybrid": "",
+      "signals": "category:haiku-apps;depot-native",
+      "summary": "A native file sharing and chat application"
+    },
+    {
+      "port": "beton",
+      "category": "haiku-apps",
+      "prominence": "100",
+      "depot_native": 1,
+      "hybrid": "",
+      "signals": "recipe-marker;category:haiku-apps;depot-native",
+      "summary": "A native music player and tag editor"
+    },
+    {
+      "port": "cantus",
+      "category": "media-sound",
+      "prominence": "100",
+      "depot_native": 1,
+      "hybrid": "",
+      "signals": "recipe-marker;depot-native",
+      "summary": "A simple synced-lyrics music player"
+    },
+    {
+      "port": "capitalbe",
+      "category": "haiku-apps",
+      "prominence": "100",
+      "depot_native": 1,
+      "hybrid": "",
+      "signals": "recipe-marker;category:haiku-apps;depot-native",
+      "summary": "A finance manager"
+    },
+    {
+      "port": "clipdinger",
+      "category": "haiku-apps",
+      "prominence": "100",
+      "depot_native": 1,
+      "hybrid": "",
+      "signals": "recipe-marker;category:haiku-apps;depot-native",
+      "summary": "A tool to manage a history of the system clipboard"
+    },
+    {
+      "port": "emailviews",
+      "category": "haiku-apps",
+      "prominence": "100",
+      "depot_native": 1,
+      "hybrid": "",
+      "signals": "recipe-marker;category:haiku-apps;depot-native",
+      "summary": "Native query-based email client"
+    },
+    {
+      "port": "feedgator",
+      "category": "haiku-apps",
+      "prominence": "100",
+      "depot_native": 1,
+      "hybrid": "",
+      "signals": "category:haiku-apps;depot-native",
+      "summary": "Feed the Gator"
+    },
+    {
+      "port": "genio",
+      "category": "haiku-apps",
+      "prominence": "100",
+      "depot_native": 1,
+      "hybrid": "",
+      "signals": "recipe-marker;category:haiku-apps;depot-native",
+      "summary": "The Haiku IDE"
+    },
+    {
+      "port": "globe",
+      "category": "haiku-apps",
+      "prominence": "100",
+      "depot_native": 1,
+      "hybrid": "",
+      "signals": "recipe-marker;category:haiku-apps;depot-native",
+      "summary": "A web editor"
+    },
+    {
+      "port": "haiqr",
+      "category": "haiku-apps",
+      "prominence": "100",
+      "depot_native": 1,
+      "hybrid": "",
+      "signals": "category:haiku-apps;depot-native",
+      "summary": "QR generator for Haiku"
+    },
+    {
+      "port": "jezziku",
+      "category": "games-puzzle",
+      "prominence": "100",
+      "depot_native": 1,
+      "hybrid": "",
+      "signals": "depot-native",
+      "summary": "Ball-and-wall puzzle game inspired by JezzBall"
+    },
+    {
+      "port": "koder",
+      "category": "haiku-apps",
+      "prominence": "100",
+      "depot_native": 1,
+      "hybrid": "",
+      "signals": "recipe-marker;category:haiku-apps;depot-native",
+      "summary": "A code editor"
+    },
+    {
+      "port": "medo",
+      "category": "haiku-apps",
+      "prominence": "100",
+      "depot_native": 1,
+      "hybrid": "",
+      "signals": "category:haiku-apps;depot-native",
+      "summary": "A media editor exclusively built for Haiku"
+    },
+    {
+      "port": "pe",
+      "category": "haiku-apps",
+      "prominence": "100",
+      "depot_native": 1,
+      "hybrid": "",
+      "signals": "category:haiku-apps;depot-native",
+      "summary": "A programmer's editor"
+    },
+    {
+      "port": "quicklaunch",
+      "category": "haiku-apps",
+      "prominence": "100",
+      "depot_native": 1,
+      "hybrid": "",
+      "signals": "recipe-marker;category:haiku-apps;depot-native",
+      "summary": "A tool to quickly start any installed application"
+    },
+    {
+      "port": "renga",
+      "category": "haiku-apps",
+      "prominence": "100",
+      "depot_native": 1,
+      "hybrid": "",
+      "signals": "category:haiku-apps;depot-native",
+      "summary": "XMPP client for Haiku"
+    },
+    {
+      "port": "sum_it",
+      "category": "haiku-apps",
+      "prominence": "100",
+      "depot_native": 1,
+      "hybrid": "",
+      "signals": "category:haiku-apps;depot-native",
+      "summary": "A native spreadsheet application"
+    },
+    {
+      "port": "tipster",
+      "category": "haiku-apps",
+      "prominence": "100",
+      "depot_native": 1,
+      "hybrid": "",
+      "signals": "recipe-marker;category:haiku-apps;depot-native",
+      "summary": "An application to display Haiku usage tips"
+    },
+    {
+      "port": "wonderbrush",
+      "category": "haiku-apps",
+      "prominence": "100",
+      "depot_native": 1,
+      "hybrid": "",
+      "signals": "category:haiku-apps;depot-native",
+      "summary": "A native editor for vector/bitmap graphics"
+    },
+    {
+      "port": "firefox",
+      "category": "www-client",
+      "prominence": "100",
+      "depot_native": 0,
+      "hybrid": "backend",
+      "signals": "recipe-marker;patch-gui",
+      "summary": "A fast, private and open-source web browser"
+    },
+    {
+      "port": "floorp",
+      "category": "www-client",
+      "prominence": "100",
+      "depot_native": 0,
+      "hybrid": "backend",
+      "signals": "recipe-marker;patch-gui",
+      "summary": "A new Firefox based browser from Japan with excellent privacy & flexibility"
+    },
+    {
+      "port": "minimizeall",
+      "category": "haiku-apps",
+      "prominence": "100",
+      "depot_native": 0,
+      "hybrid": "",
+      "signals": "category:haiku-apps",
+      "summary": "Minimize all your apps with the press of a button!"
+    },
+    {
+      "port": "vlc",
+      "category": "media-video",
+      "prominence": "100",
+      "depot_native": 0,
+      "hybrid": "buildroot:vlc",
+      "signals": "patch-gui",
+      "summary": "The popular cross-plattform media player"
+    },
+    {
+      "port": "ale",
+      "category": "haiku-libs",
+      "prominence": "100",
+      "depot_native": 0,
+      "hybrid": "",
+      "signals": "category:haiku-libs",
+      "summary": "A GUI editor to create and edit constraint-based layouts"
+    },
+    {
+      "port": "mplayer",
+      "category": "media-video",
+      "prominence": "100",
+      "depot_native": 0,
+      "hybrid": "backend",
+      "signals": "patch-gui",
+      "summary": "A movie player which runs on many systems"
+    },
+    {
+      "port": "2pow",
+      "category": "haiku-games",
+      "prominence": "300",
+      "depot_native": 1,
+      "hybrid": "",
+      "signals": "recipe-marker;category:haiku-games;depot-native",
+      "summary": "2048 game clone for Haiku"
+    },
+    {
+      "port": "album",
+      "category": "haiku-apps",
+      "prominence": "300",
+      "depot_native": 1,
+      "hybrid": "",
+      "signals": "recipe-marker;category:haiku-apps;depot-native",
+      "summary": "An image viewer/organiser designed for BeOS-compatible systems"
+    },
+    {
+      "port": "beae",
+      "category": "haiku-apps",
+      "prominence": "300",
+      "depot_native": 1,
+      "hybrid": "",
+      "signals": "recipe-marker;category:haiku-apps;depot-native",
+      "summary": "A well featured audio editor"
+    },
+    {
+      "port": "bespider",
+      "category": "haiku-games",
+      "prominence": "300",
+      "depot_native": 1,
+      "hybrid": "",
+      "signals": "recipe-marker;category:haiku-games;depot-native",
+      "summary": "A spider solitaire clone for Haiku"
+    },
+    {
+      "port": "bevexed",
+      "category": "haiku-games",
+      "prominence": "300",
+      "depot_native": 1,
+      "hybrid": "",
+      "signals": "recipe-marker;category:haiku-games;depot-native",
+      "summary": "A maddeningly-addictive puzzle game"
+    },
+    {
+      "port": "blogpositive",
+      "category": "haiku-apps",
+      "prominence": "300",
+      "depot_native": 1,
+      "hybrid": "",
+      "signals": "recipe-marker;category:haiku-apps;depot-native",
+      "summary": "An application for easy blogging"
+    },
+    {
+      "port": "catkeyseditor",
+      "category": "haiku-apps",
+      "prominence": "300",
+      "depot_native": 1,
+      "hybrid": "",
+      "signals": "recipe-marker;category:haiku-apps;depot-native",
+      "summary": "A tool to translate catkeys used to localize Haiku apps"
+    },
+    {
+      "port": "clockwerk",
+      "category": "haiku-apps",
+      "prominence": "300",
+      "depot_native": 1,
+      "hybrid": "",
+      "signals": "category:haiku-apps;depot-native",
+      "summary": "A multimedia compositing tool"
+    },
+    {
+      "port": "criticalmass",
+      "category": "haiku-games",
+      "prominence": "300",
+      "depot_native": 1,
+      "hybrid": "",
+      "signals": "category:haiku-games;depot-native",
+      "summary": "A game of chain reactions taking place in a nuclear reactor"
+    },
+    {
+      "port": "einsteinium",
+      "category": "haiku-apps",
+      "prominence": "300",
+      "depot_native": 1,
+      "hybrid": "",
+      "signals": "recipe-marker;category:haiku-apps;patch-gui;depot-native",
+      "summary": "Monitor applications and system services"
+    },
+    {
+      "port": "flyingtroll",
+      "category": "haiku-apps",
+      "prominence": "300",
+      "depot_native": 1,
+      "hybrid": "",
+      "signals": "recipe-marker;category:haiku-apps;depot-native",
+      "summary": "A simple app for browsing local documentation"
+    },
+    {
+      "port": "nightandday",
+      "category": "haiku-apps",
+      "prominence": "300",
+      "depot_native": 1,
+      "hybrid": "",
+      "signals": "category:haiku-apps;depot-native",
+      "summary": "Automatic desktop color changer"
+    },
+    {
+      "port": "remember",
+      "category": "haiku-apps",
+      "prominence": "300",
+      "depot_native": 1,
+      "hybrid": "",
+      "signals": "recipe-marker;category:haiku-apps;depot-native",
+      "summary": "A small app to remember scheduled events"
+    }
+  ]
+}

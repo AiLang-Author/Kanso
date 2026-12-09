@@ -86,7 +86,39 @@ fi
 for t in renku-fbtest renku-evtest renku-hwdemo; do
 	put "$BUILD/src/renku/tools/$t" "/usr/bin/$t"
 done
+put "$BUILD/src/renku/tools/renku-coldplug" /usr/lib/renku/renku-coldplug
 put "$BUILD/src/renku/kits/media/media_tone" /usr/bin/media_tone
+
+# Iceweasel ESR (G33). The engine is built outside cmake, into
+# ICEWEASEL_DIST or ~/renku-wt/BROWSER-obj/obj/dist. The Deskbar program
+# is the launcher /usr/bin/Iceweasel, staged with the other apps.
+IW=${ICEWEASEL_DIST:-$HOME/renku-wt/BROWSER-obj/obj/dist}
+if [ -x "$IW/bin/iceweasel" ]; then
+	mkdir -p "$DEST/usr/lib/iceweasel"
+	# dist/bin is a development tree. application.ini, dependentlibs.list,
+	# and the chrome and JS files are symlinks into the objdir and the
+	# Gecko source. Copy the targets. A preserved symlink does not exist
+	# on the image, and XPCOM exits before it opens libxul.
+	cp -aL "$IW/bin/." "$DEST/usr/lib/iceweasel/"
+	# policies.json next to the engine, where Firefox reads distribution/.
+	DATA_IW=$(cd "$(dirname "$0")/../src/renku/apps/iceweasel" && pwd)
+	if [ -f "$DATA_IW/distribution/policies.json" ]; then
+		mkdir -p "$DEST/usr/lib/iceweasel/distribution"
+		install -m 0644 "$DATA_IW/distribution/policies.json" \
+			"$DEST/usr/lib/iceweasel/distribution/policies.json"
+	fi
+fi
+DEPS_LIB=${ICEWEASEL_DEPS:-$HOME/renku-wt/BROWSER-obj/deps/lib}
+if [ -d "$DEPS_LIB" ]; then
+	for name in libfontconfig libffi libpcre2-8 \
+		libglib-2.0 libgobject-2.0 libgmodule-2.0 libgio-2.0
+	do
+		for so in "$DEPS_LIB"/${name}.so*; do
+			[ -e "$so" ] || continue
+			put "$so" "/usr/lib/${so##*/}"
+		done
+	done
+fi
 
 # Deskbar menu. Links are generated from the binaries just staged.
 DATA=$(cd "$(dirname "$0")/../src/renku/data" && pwd)
@@ -117,8 +149,21 @@ if [ "$need_bootattrs" -eq 1 ]; then
 	put "$(dirname "$0")/renku-bootattrs.sh" /usr/lib/renku/renku-bootattrs
 fi
 
+# Haiku's first_login scripts, run once per user by the first_login service.
+put "$(dirname "$0")/renku-first-login.sh" /usr/lib/renku/renku-first-login
+for f in "$(dirname "$0")"/../src/renku/data/first_login/*.sh; do
+	put "$f" "/usr/lib/renku/first_login/${f##*/}"
+done
+
 put "$BUILD/renku-init" /sbin/init
 put "$BUILD/renku-svc" /usr/sbin/renku-svc
+
+# USB bring-up and the hand installer. These are scripts, not build products.
+STAGE_BIN=$(cd "$(dirname "$0")" && pwd)
+for s in renku-boot.sh renku-first-nic.sh renku-showip.sh renku-growroot.sh renku-hwreport.sh renku-grub-embed.sh; do
+	install -D -m 0755 "$STAGE_BIN/$s" "$DEST/usr/lib/renku/$s"
+done
+install -D -m 0755 "$STAGE_BIN/renku-install.sh" "$DEST/usr/sbin/renku-install"
 
 if [ "$TESTS" -eq 1 ]; then
 	for t in \

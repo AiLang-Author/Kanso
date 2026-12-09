@@ -200,6 +200,12 @@ the build-libroot format from `fs_attr_xattr.h` and `fs_attr_untyped.cpp`
 - `_kern_rename_attr` copies the raw xattr then removes the source. It
   is not atomic. Renaming a name onto itself is `B_OK`.
 
+This format is the boot path. The 4 KiB ext4 budget, the 255-byte name,
+the missing index, and the copy and symlink holes are written up in
+`~/Ailang-OS/docs/aos/VFS.md`, with the UUID filesystem work that
+replaces them. This section stays the on-disk contract until that
+filesystem is finished.
+
 ## Creation time
 
 `_kern_read_stat` fills `st_crtime` (`struct stat.__glibc_reserved[0]`,

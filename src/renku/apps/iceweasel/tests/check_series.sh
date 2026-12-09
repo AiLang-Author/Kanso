@@ -1,0 +1,44 @@
+#!/bin/sh
+# The applied series is the UI shim. The Haiku OS workarounds stay on disk
+# and are not applied.
+set -eu
+ROOT=$(CDPATH= cd -- "$(dirname "$0")/.." && pwd)
+fail() { echo "FAIL: $*" >&2; exit 1; }
+
+grep -q '0001-haiku-widget.patch' "$ROOT/patches/series"
+grep -q '0002-linux-toolkit.patch' "$ROOT/patches/series"
+test -f "$ROOT/patches/0001-haiku-widget.patch"
+test -f "$ROOT/patches/0002-linux-toolkit.patch"
+test -f "$ROOT/patches/dropped/haiku-posix-workarounds.patch"
+
+if grep -q 'set_define("XP_HAIKU"' "$ROOT/patches/0001-haiku-widget.patch" \
+	"$ROOT/patches/0002-linux-toolkit.patch"; then
+	fail "applied series defines XP_HAIKU"
+fi
+if grep -q '"-lroot"' "$ROOT/patches/0001-haiku-widget.patch"; then
+	fail "widget still links libroot"
+fi
+if grep -q 'cubeb_haiku' "$ROOT/patches/0001-haiku-widget.patch"; then
+	fail "haiku audio backend is in the applied series"
+fi
+grep -q 'quinn-udp' "$ROOT/patches/dropped/haiku-posix-workarounds.patch"
+grep -q 'target_is_haiku' "$ROOT/patches/dropped/haiku-posix-workarounds.patch"
+grep -q 'cairo-haiku' "$ROOT/patches/0002-linux-toolkit.patch"
+grep -q 'OSPreferences_linux' "$ROOT/patches/0002-linux-toolkit.patch"
+grep -q 'toolkit_haiku' "$ROOT/patches/0002-linux-toolkit.patch"
+grep -q 'pkg_check_modules("GLIB"' "$ROOT/patches/0002-linux-toolkit.patch"
+grep -q 'MessagePumpDefault' "$ROOT/patches/0002-linux-toolkit.patch"
+grep -q 'gXdgTelemetry' "$ROOT/patches/0002-linux-toolkit.patch"
+grep -q -- '-lrenku' "$ROOT/patches/0002-linux-toolkit.patch"
+grep -q 'GLIB_LIBS' "$ROOT/patches/0002-linux-toolkit.patch"
+grep -q 'toolkit in ("gtk", "android", "haiku")' \
+	"$ROOT/patches/0002-linux-toolkit.patch"
+grep -q 'elif defined(MOZ_WIDGET_GTK) || defined(MOZ_WIDGET_HAIKU)' \
+	"$ROOT/patches/0002-linux-toolkit.patch"
+grep -q -- '-march=x86-64' "$ROOT/mozconfig"
+if grep -q 'native' "$ROOT/mozconfig"; then
+	fail "mozconfig names the host CPU"
+fi
+grep -q 'alsa' "$ROOT/mozconfig"
+grep -q '^applications Iceweasel$' "$ROOT/../../data/deskbar/categories"
+echo PASS
