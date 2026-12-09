@@ -7,7 +7,7 @@ The four decisions below are binding. The open choices are in
 dynamic linker" still describes the system linker and glibc.
 
 The recommendation, argued below: port the 413 Haiku-native ports and
-leave the other 3,147 alone; keep a `renkuports` fork and a small
+leave the other 3,147 alone; keep a RenkuLin-Ports fork and a small
 recipe driver instead of HaikuPorter; activate an hpkg by extracting
 it and recording a `packages` / `applets` row, with no packagefs;
 link the kits into each app and leave glibc, libstdc++, ICU and
@@ -177,9 +177,29 @@ this fifty because Depot ranks it at prominence 1000. G33 already
 owns that port. Beam and emailviews overlap G29. Medo, beton, cantus,
 beae and clockwerk wait on the media lane.
 
-### Proposed first ten, for Part B
+### Bring-in order
 
-Taken from this fifty, skipping hybrids and apps another lane owns:
+The first ports are the easiest Haiku-native recipes, not the top of
+the Depot list above. Easiest means a recipe whose `REQUIRES` is only
+`haiku`, that builds with `makefile_engine`, and whose patch set is
+empty because the upstream is already Haiku code. There are 152 of
+those. Media, network, and add-ons wait even when the recipe names no
+extra library. BeMines is the first of that kind: it includes
+`FileGameSound.h`, and the game kit is not ported. `BObjectList`'s
+two-argument constructor is also gone.
+
+BeOhms (public domain, two translation units) and Haiku2048 (MIT,
+four translation units; `WindowBoard.cpp` includes `NumberView.cpp`)
+compile against the current kit headers. The only source edit is
+`int main` in BeOhms. They live in `src/renku/apps/beohms` and
+`src/renku/apps/haiku2048`. They are not linked into an image yet.
+
+The Depot-value ten below stays the later batch, once the small ones
+have shaken out the recipe driver.
+
+### Proposed later ten
+
+Taken from the fifty above, skipping hybrids and apps another lane owns:
 
 | Port | Why this one |
 |---|---|
@@ -196,10 +216,14 @@ Taken from this fifty, skipping hybrids and apps another lane owns:
 
 ## 2. The fork and the converter
 
-**Where the fork lives** is an open pick. The recommendation is a
-repository `AiLang-Author/renkuports` with `haikuports` kept as a
-remote named `upstream`. The RenkuLin tree does not vendor the
-recipes. Upstream files stay untouched so a later fetch still merges.
+**Where the fork lives** is decided. It is
+`https://github.com/AiLang-Author/RenkuLin-Ports`, a full-history
+clone of HaikuPorts, checked out at `~/RenkuLin-Ports`. `origin` is
+that repository. `upstream` is haikuports/haikuports, with pushes
+disabled. The RenkuLin tree does not vendor the recipes. Upstream
+files stay untouched so a later fetch still merges. BeOhms and
+Haiku2048 are copied under `src/renku/apps` so they build with the
+kits before that checkout and the recipe driver exist.
 The converter writes a `renku/` overlay next to each port: a rewritten
 recipe and the patches it decided to keep.
 
@@ -643,30 +667,26 @@ namespace is built.
 
 ## Decisions to pick
 
-1. **Where `renkuports` lives.** GitHub `AiLang-Author/renkuports`
-   with an `upstream` remote, or a local repository only. The
-   recommendation is GitHub, so a fetch from HaikuPorts still works
-   from another machine.
-2. **Activation.** Extract plus catalog rows, as above, or a FUSE
+1. **Activation.** Extract plus catalog rows, as above, or a FUSE
    packagefs. Extract matches the AOS tables and needs no new
    filesystem. FUSE packagefs preserves Haiku's union mount and adds
    a boot daemon.
-3. **libstdc++.** Dynamic, so one runtime with ICU, or static
+2. **libstdc++.** Dynamic, so one runtime with ICU, or static
    together with ICU at about 41 MB per app. The recommendation is
    dynamic. Static kits are not in question.
-4. **Add-ons.** Translator and media-plugin programs plus a shared
+3. **Add-ons.** Translator and media-plugin programs plus a shared
    `libbe.so` for replicants, or keep `dlopen` and therefore keep
    shared kits for any app that loads an add-on. The second choice
    means those apps are not static.
-5. **The 2,537 posix-ports.** Leave them out, and add a Buildroot
+4. **The 2,537 posix-ports.** Leave them out, and add a Buildroot
    package only when someone names one, or import the Depot
    prominence-100 desktop ones (GIMP, Inkscape, Krita, and the rest
    of that 64) as Buildroot packages now.
-6. **Messenger policy.** `talk` granted inside the session from the
+5. **Messenger policy.** `talk` granted inside the session from the
    start, or prompted per app. Granting it matches Haiku software.
    Prompting it breaks apps that message each other until the user
    has clicked through.
-7. **Shell exception.** Tracker and Deskbar outside the jail, or the
+6. **Shell exception.** Tracker and Deskbar outside the jail, or the
    same jail with a standing grant on the whole home directory. The
    standing grant is shorter to explain and easier to escape.
 
