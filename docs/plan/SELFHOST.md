@@ -193,13 +193,33 @@ cmake --build build
 ctest --test-dir build
 ```
 
-Init is skipped when `AILANG_COMPILER` does not exist. The default cache
-path is `/home/bob/Ailang-Self-Hosting-/ailang.x`, which is not on the
-target. Building `Init.ailang` needs an AILang compiler that is itself
-an x86-64-baseline ELF (SSE2, no SSE4.2). A compiler built on the host
-with a higher `-march` will not run on the Phenom. Until that compiler
-is on the machine, point `-DAILANG_COMPILER` at it or leave Init out.
-The image's `/sbin/init` is still the one the host cross-built.
+Init is built when `AILANG_COMPILER` exists. The default path is
+`/home/bob/Ailang-Self-Hosting-/ailang.x`. `ailangc.sh` reads `Librarys`
+from the directory that contains that binary and replaces `Library.Hash`
+with `src/renku/init/ailang-lib/Library.Hash.ailang`, because the
+upstream hash uses the SSE4.2 `crc32` instruction. The compiler in
+`~/Ailang-Self-Hosting-` is a static ELF with no dynamic linker. Copy
+`ailang.x` and `Librarys` together. The `Librarys/Ecu` symlink points
+outside that tree and is not needed to compile Init.
+
+On the QEMU guest (`-cpu phenom`) `ailang.x --help` reports
+`ISA native level=0`. The same compiler compiled the stub in 4 s, the
+service daemon in 10 s, and `Init.ailang` in 10 s.
+`RENKU_INIT_TEST=1 RENKU_PG_EXTERNAL=1 RENKU_BOOTSTRAP_ONLY=1` ran the
+new `renku-init`, printed the schema bootstrap, and exited 0. A scan of
+that ELF found no `crc32`, `pcmpestri`, or `pshufb` bytes. The stub
+printed `start unnamed uid=0` and kept running. `/sbin/init` on the
+image is still the host-cross-built binary.
+
+`tests/run_init_tests.sh` is a bash script and calls `timeout`. The dev
+image has neither, and `initdb` refuses to run as root, so `init_lane`
+was not run on the guest. PostgreSQL 16.1 is already installed at
+`/usr/bin/postgres`, and the guest's own database is listening on
+`127.0.0.1:5432`. The bootstrap above talked to that database; the seed
+statements are `ON CONFLICT DO NOTHING` except Deskbar's `depends_on`,
+which is set to `app_server`. The Phenom at `10.42.0.240` did not answer
+ARP during this run (`enp6s0` had link), so the compiler was not copied
+there.
 
 ## Proof
 
