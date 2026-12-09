@@ -154,3 +154,123 @@ drivers, a root found by UUID, and SSH that is safe on a LAN.
 - ctest passes, `link_probe.sh` 0, `shim_audit.sh` 0 unregistered.
 - The 7-item report from COMMON.md, plus the image layout, the kernel size
   change, the driver list, and how SSH keys get in.
+
+---
+
+## Part 2: every display driver back to 2003 (BUILD-013)
+
+The user's decision: the image carries a display driver for every PC graphics
+chip from about 2003 on, plus the generic and virtual ones, so a machine shows a
+desktop without downloading anything. A few hundred MB of modules and firmware
+is acceptable. **3D (Mesa) is not part of this.** That is G28's, and the old
+chips' 3D is a separate decision (below).
+
+Work in a new worktree `~/renku-wt/HW` on branch `lane/HW` from current main
+(the first part is merged as `4f29de4`; the old branch is deleted). Task IDs
+BUILD-013 and up. Read COMMON.md 4b again: the real PC is off limits.
+
+### What Linux 6.6 has
+
+Checked in `~/renku-br/build/linux-6.6.18`. The legacy 3D DRM drivers
+(`DRM_R128`, `DRM_MGA`, `DRM_SAVAGE`, `DRM_SIS`, `DRM_TDFX`, `DRM_VIA`,
+`DRM_I810`) were removed in 6.3. Those chips still have framebuffer drivers,
+and a framebuffer is all app_server needs.
+
+- **KMS drivers** (already in: `amdgpu`, `radeon` from R100/2000 on, `i915`
+  from gen2/830 on, `nouveau` from NV04/1998 on, `virtio-gpu`, `bochs`). Add:
+  `DRM_MGAG200` (Matrox G200 family, mostly servers), `DRM_AST` (ASPEED
+  server BMCs), `DRM_GMA500` (Intel Poulsbo, Cedarview netbooks),
+  `DRM_CIRRUS_QEMU`, `DRM_QXL`, `DRM_VMWGFX` (VMware), `DRM_VBOXVIDEO`
+  (VirtualBox), `DRM_HYPERV` (Hyper-V), `DRM_UDL` and `DRM_GUD` (USB
+  displays).
+- **Framebuffer drivers for chips with no KMS driver**: `FB_MATROX` (+ `_G`,
+  `_MYSTIQUE`, `_MILLENIUM`: G400/G450/G550 and older), `FB_ATY128`
+  (Rage 128), `FB_ATY` (+ `_CT`, `_GX`: Mach64, Rage Pro, Rage XL),
+  `FB_SAVAGE` (S3 Savage), `FB_S3` (S3 Trio, Virge), `FB_SIS` (SiS
+  300/315), `FB_3DFX` (Voodoo 3/4/5), `FB_VIA` (VIA UniChrome, common in
+  2003-2010 boards), `FB_I810` (Intel i810/i815), `FB_I740`, `FB_NEOMAGIC`,
+  `FB_TRIDENT`, `FB_CIRRUS` (real Cirrus cards), `FB_VT8623`, `FB_ARK`,
+  `FB_PM2`/`FB_PM3` (Permedia), `FB_KYRO`, `FB_SM501`/`FB_SM712`.
+- **Duplicates of a KMS driver, not loaded when that driver matches**:
+  `FB_NVIDIA` and `FB_RIVA` (nouveau), `FB_RADEON` (radeon), `FB_INTEL`
+  (i915). Build them anyway only if the coldplug rule below keeps them off
+  cards that nouveau/radeon/i915 drive; otherwise leave them out and say so.
+- **Generic**: `simpledrm` + sysfb (`SYSFB_SIMPLEFB`), `FB_EFI` and `FB_VESA`
+  are in. Say whether `FB_UVESA` is worth it (it needs the `v86d` helper in
+  userspace and lets the desktop pick a VESA mode on BIOS machines without
+  GRUB's `gfxpayload`) and whether `FB_VGA16` (640x480, 16 colours, planar)
+  is something app_server can draw to at all. Do not add what app_server
+  cannot use.
+
+All of these are **modules** (`=m`), loaded by Init's coldplug from the PCI
+modalias, like the GPU drivers. Put the rows in a new fragment,
+`config/buildroot/board/renku/qemu-x86_64/linux-display.fragment`, listed in
+`BR2_LINUX_KERNEL_CONFIG_FRAGMENT_FILES` beside `linux-wired.fragment`, so this
+lane does not edit the lines G28 owns in `linux.fragment`.
+
+### One driver per card
+
+Two drivers must never bind the same card. Today coldplug
+(`src/renku/tools/renku-coldplug.c`) loads every module whose alias matches,
+and G28 relies on that for amdgpu/radeon on GCN. Add a rule there, tested:
+**when a KMS (`drm`) module matches a device, skip the framebuffer-only
+modules that also match it.** Decide how coldplug tells the two apart
+(module path under `kernel/drivers/gpu/drm/` vs `kernel/drivers/video/fbdev/`
+is the obvious one) and keep the amdgpu/radeon behaviour exactly as it is.
+`modprobe.d` blacklists are the fallback if a per-device rule is not possible;
+say which you chose and why. G28 may have uncommitted changes to coldplug in
+`~/renku-wt/GL`: rebase onto main, keep your change small and in its own
+function, and name it in your report so the merge is easy.
+
+### The desktop on a framebuffer-only card
+
+These drivers often start at 640x480 and 8 or 16 bits. app_server asks for
+32 bpp with `FBIOPUT_VSCREENINFO` and converts when refused (CLAUDE.md,
+"Display and input"); check that path works at 16 bpp and 8 bpp. Pick the
+resolution from the monitor where the driver can read it (`matroxfb`,
+`savagefb`, `atyfb`, `sisfb`, `viafb`, `i810fb` and others read EDID over
+DDC and fill a mode list) and fall back to 1024x768. Say per driver what you
+found. Put the mode choice where G37 (KMS) will not collide with it:
+`LinuxFBHWInterface` and `FramebufferPick` are the fbdev side; G37 adds new
+KMS files and leaves those alone.
+
+### Firmware
+
+`radeon/` (R100 to SI microcode), `amdgpu/`, `i915/` and `nvidia/` are on
+the image since `b4ece39`. Check whether any driver above needs firmware that
+is not there (`mgag200`, `ast`, `gma500`, `udl` and the fbdev drivers
+normally need none) and add it if so. Report the image-size change: modules
+and firmware separately.
+
+### 3D for the old chips: report only
+
+Mesa 22+ dropped its classic drivers: `r100`/`r200` (Radeon 7000-9250),
+`i915` classic (Intel gen2/3), `nouveau_vieux` (NV04-NV2x). Gallium still
+has `r300` (Radeon 9500 to X1950, 2002-2008), `nv30` (GeForce FX/6/7) and
+`i915` gallium. G28 has none of these enabled. Write down what enabling
+`r300`, `nv30` and gallium `i915` costs, and what Mesa Amber (21.3, the
+last with the classic drivers) would take. Do not add any of it; the user
+decides.
+
+### Tests
+
+- Host test for the coldplug rule on fixture `modules.alias` and modalias
+  files: a G200 (both `mgag200` and `matroxfb` match: only `mgag200`), a
+  GeForce 2 (`nouveau`, `nvidiafb`, `rivafb`: only `nouveau`), a Radeon
+  9200 (`radeon`, `radeonfb`: only `radeon`), a Rage 128 (`aty128fb` only),
+  a Hawaii R9 290X (`amdgpu` and `radeon`: both, as today).
+- QEMU (own guest, own ports): `-vga cirrus` (cirrus-qemu),
+  `-device ati-vga,model=rage128p` (aty128fb, framebuffer-only),
+  `-device ati-vga,model=rv100` (radeon KMS), `-vga vmware` (vmwgfx),
+  `-device qxl-vga`, plus the existing bochs and virtio. Each: the module
+  that loaded, the one that did not, `/dev/fb0`'s name, and a screendump of
+  the desktop.
+- The real PC (COMMON.md 4b): the commands to run there, and what to look
+  for (the R9 290X stays on amdgpu and nothing else binds it).
+
+### Done when
+
+- The fragment, the coldplug rule with its test, the QEMU screendumps, the
+  per-driver mode notes, the 3D cost note, the size numbers.
+- ctest passes, `link_probe.sh` 0, `shim_audit.sh` 0 unregistered.
+- The 7-item report.
