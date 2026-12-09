@@ -16,6 +16,7 @@ config BR2_PACKAGE_RENKU_DEV
 	select BR2_PACKAGE_FLEX
 	select BR2_PACKAGE_LIBTOOL
 	select BR2_PACKAGE_MAKE
+	select BR2_PACKAGE_BASH
 	select BR2_PACKAGE_PERL
 	select BR2_PACKAGE_PYTHON3
 	select BR2_PACKAGE_PYTHON_PIP
@@ -36,6 +37,6 @@ config BR2_PACKAGE_RENKU_DEV
 	select BR2_PACKAGE_ZLIB
 	help
 	  Native gcc/g++ (same major as the cross compiler), binutils, make,
-	  cmake, ninja, pkg-config, autotools, perl, python3, git, clang/LLVM,
+	  bash, cmake, ninja, pkg-config, autotools, perl, python3, git, clang/LLVM,
 	  Rust, and the Renku SDK. Turn this on only through the dev-image
 	  fragment. The normal image leaves it off.

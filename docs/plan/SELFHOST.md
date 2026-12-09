@@ -24,7 +24,7 @@ this host's RAM.
 
 `BR2_PACKAGE_RENKU_DEV` selects the pieces. Packages Buildroot already
 builds for the target are selected as-is: binutils (with the target
-binaries), cmake and ctest, pkgconf, flex's libfl, libtool, make, perl,
+binaries), bash 5.2.15 in `/bin/bash`, cmake and ctest, pkgconf, flex's libfl, libtool, make, perl,
 python3 and pip, git, patch, diffutils, tar, xz, zstd, gtest, clang
 (which selects LLVM 15), gmp, mpfr, mpc, zlib. Patch, diffutils, and
 tar also need `BR2_PACKAGE_BUSYBOX_SHOW_OTHERS`, which the dev package
@@ -212,7 +212,8 @@ printed `start unnamed uid=0` and kept running. `/sbin/init` on the
 image is still the host-cross-built binary.
 
 `tests/run_init_tests.sh` is a bash script and calls `timeout`. The dev
-image has neither, and `initdb` refuses to run as root, so `init_lane`
+image has bash and does not have `timeout`, and `initdb` refuses to run
+as root, so `init_lane`
 was not run on the guest. PostgreSQL 16.1 is already installed at
 `/usr/bin/postgres`, and the guest's own database is listening on
 `127.0.0.1:5432`. The bootstrap above talked to that database; the seed
