@@ -16,3 +16,20 @@ if(RENKU_BUILD_TESTS AND NOT CMAKE_CROSSCOMPILING)
 		COMMAND ${CMAKE_CURRENT_SOURCE_DIR}/coldplug_test.sh
 			$<TARGET_FILE:renku-coldplug>)
 endif()
+
+# Sound output choice until media_server exists (see the file's comment).
+find_package(PkgConfig QUIET)
+if(PkgConfig_FOUND)
+	pkg_check_modules(RENKU_ALSA alsa)
+endif()
+if(RENKU_ALSA_FOUND)
+	add_executable(renku-audio-route renku-audio-route.c)
+	target_compile_options(renku-audio-route PRIVATE -Wall -Wextra)
+	target_include_directories(renku-audio-route PRIVATE ${RENKU_ALSA_INCLUDE_DIRS})
+	target_link_libraries(renku-audio-route PRIVATE ${RENKU_ALSA_LIBRARIES})
+	if(RENKU_BUILD_TESTS AND NOT CMAKE_CROSSCOMPILING)
+		add_test(NAME audio_route
+			COMMAND ${CMAKE_CURRENT_SOURCE_DIR}/audio_route_test.sh
+				$<TARGET_FILE:renku-audio-route>)
+	endif()
+endif()
