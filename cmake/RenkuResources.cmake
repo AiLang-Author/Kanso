@@ -64,7 +64,7 @@ function(renku_add_resources target)
 
 	add_custom_command(
 		OUTPUT "${rsrc}"
-		COMMAND /bin/bash "${CMAKE_SOURCE_DIR}/cmake/renku-rc-compile.sh"
+		COMMAND /bin/sh "${CMAKE_SOURCE_DIR}/cmake/renku-rc-compile.sh"
 			"${CMAKE_C_COMPILER}"
 			"${rc_tool}"
 			"${rsrc}"

@@ -217,9 +217,16 @@ was not run on the guest. PostgreSQL 16.1 is already installed at
 `/usr/bin/postgres`, and the guest's own database is listening on
 `127.0.0.1:5432`. The bootstrap above talked to that database; the seed
 statements are `ON CONFLICT DO NOTHING` except Deskbar's `depends_on`,
-which is set to `app_server`. The Phenom at `10.42.0.240` did not answer
-ARP during this run (`enp6s0` had link), so the compiler was not copied
-there.
+which is set to `app_server`.
+
+The Phenom at `10.42.0.240` boots the lean 2G root. The dev toolchain
+lives on the 16G partition `sda3`. A chroot there sees `gcc -dM` define
+`__SSE__` and `__SSE2__` only. `ailangc.sh` passes `-march=sse2`, and
+rebuilding Init printed `[ISA] -march level=0`. The kits-on build with
+programs linked produced 109 apps under `renku-bin`, including Deskbar,
+plus `PoorMan.so` and `renku-rc`. The last resume, after the objects
+through the PoorMan link were already built, took 27 s. The lean root's
+`libc` was not replaced.
 
 ## Proof
 
