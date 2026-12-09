@@ -107,14 +107,17 @@ if(RENKU_BUILD_KITS)
     # G17 tier-1 apps and preference panels. Each directory calls
     # renku_port_program().
     set(RENKU_TIER1_APPS
-        2pow 8dock aboutsystem activitymonitor autoraise bdhcalc beohms bevexed
-        bsnow charactermap clock colors connect4 conway deskcalc desknotes
-        diskprobe diskusage expander flyingtroll fontdemo gradients haiku2048
-        hexvexed icon-o-matic launchbox magnify mandelbrot matching-columns
-        networkstatus overlayimage pad pairs people ponpokodiff powerstatus
-        processcontroller pulse quicklaunch randomizer remember resedit
-        runprogram screenshot serialconnect shredder showimage stylededit
-        sudoku switcher text_search tipster whereismymouse wordclock workspaces
+        2pow 8dock aboutsystem activitymonitor animator app2png autoraise backup
+        bamkeys bdhcalc beohms bevexed bookmarkconverter bsnow charactermap
+        clock colors commandtimer connect4 conway copynametoclipboard
+        debugmonitor deeperpeople deskcalc desknotes diskprobe diskusage
+        expander filwip flyingtroll foldershaper fontdemo gradients haiku2048
+        hdialog hexvexed icon-o-matic launchbox magnify mandelbrot
+        matching-columns networkstatus overlayimage pad pairs people ponpokodiff
+        powerstatus ppviewer processcontroller pulse quicklaunch randomizer
+        rawaes remember rename resedit runprogram screenshot serialconnect
+        shredder showimage simplebackup snapshot stylededit sudoku switcher
+        taresizer text_search tipster whereismymouse wordclock workspaces
         devices musiccollection poorman mediaconverter mail iceweasel)
     foreach(app IN LISTS RENKU_TIER1_APPS)
         add_subdirectory(src/renku/apps/${app})
