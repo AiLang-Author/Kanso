@@ -1,0 +1,25 @@
+From: Ailang-author <bob@pop-os.lan>
+Subject: simd/x86_64: do not keep the CPU flags per thread
+
+simd_support starts at ~0 ("everything") and only jsimd_can_*() calls
+init_simd(). The jsimd_* functions that do the work test the flags
+without initializing them. A caller that sets up a decompressor on one
+thread and runs it on another (Gecko's image decoder pool) reads ~0 on
+the second thread and runs the AVX2 path. On a CPU without AVX2 (AMD
+Phenom II, older Intel) that is SIGILL in jsimd_ycc_rgb_convert_avx2.
+The answer from CPUID is the same on every thread, so keep it in one
+place. init_simd() only ever stores that same value.
+
+--- a/simd/x86_64/jsimd.c	2026-12-09 18:19:04.424466959 -0500
++++ b/simd/x86_64/jsimd.c	2026-12-09 18:19:04.426466932 -0500
+@@ -31,8 +31,8 @@
+ #define IS_ALIGNED_SSE(ptr)  (IS_ALIGNED(ptr, 4)) /* 16 byte alignment */
+ #define IS_ALIGNED_AVX(ptr)  (IS_ALIGNED(ptr, 5)) /* 32 byte alignment */
+ 
+-static THREAD_LOCAL unsigned int simd_support = (unsigned int)(~0);
+-static THREAD_LOCAL unsigned int simd_huffman = 1;
++static unsigned int simd_support = (unsigned int)(~0);
++static unsigned int simd_huffman = 1;
+ 
+ /*
+  * Check what SIMD accelerations are supported.
