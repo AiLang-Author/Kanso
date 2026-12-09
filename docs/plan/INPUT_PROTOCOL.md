@@ -101,9 +101,17 @@ place the cursor at `where` and must not flip Y again.
 Button bits match `B_MOUSE_BUTTON`: bit 0 left (`B_PRIMARY_MOUSE_BUTTON`),
 bit 1 right, bit 2 middle.
 
-`wheel_y` is evdev `REL_WHEEL`: positive is one notch away from the user
-(scroll up). `wheel_x` is `REL_HWHEEL`: positive is right. One physical notch
-is usually ±1. They are floats because Haiku's message fields are floats.
+`wheel_y` is one Haiku notch, not the raw evdev count. Linux `REL_WHEEL` is
+positive for a turn away from the user; Haiku's mouse driver negates that
+(`wheel_ydelta = -wheel`) and widgets add `be:wheel_delta_y` to the scroll
+value, so wheel-up is negative and wheel-down is positive. `wheel_x` is
+`REL_HWHEEL` with the Linux sign kept: positive is right. Kernels 5.0+ also
+send `REL_WHEEL_HI_RES` / `REL_HWHEEL_HI_RES` at 120 units per notch, often in
+the same report as the low-resolution event and often alone for a step
+smaller than a notch. A frame that has the high-resolution axis uses that
+value divided by 120 and ignores the low-resolution value in that frame, so
+the two are not added. A device that only sends `REL_WHEEL` still yields a
+whole notch. The fields are floats so a step of 60/120 stays 0.5.
 
 ### Screen bounds (`rkis`)
 

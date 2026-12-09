@@ -29,8 +29,11 @@ struct InputEvent {
 	float absX;
 	float absY;
 	uint32_t buttons;
-	int32_t wheelX;
-	int32_t wheelY;
+	// Haiku wheel notches, not raw evdev counts. wheelY < 0 is a turn away
+	// from the user (scroll up); wheelX > 0 is a turn to the right. A
+	// high-resolution step is a fraction of one notch.
+	float wheelX;
+	float wheelY;
 };
 
 using InputCallback = void (*)(const InputEvent& event, void* user);

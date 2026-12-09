@@ -160,8 +160,16 @@ void EventAssembler::Commit() {
 	int dy = 0;
 	bool rel = false;
 	uint64_t relTime = 0;
-	int wx = 0;
-	int wy = 0;
+	// Low-resolution notches and the kernel's 120-units-per-notch axis are
+	// remembered apart. A frame that carries both describes one motion.
+	int lowX = 0;
+	int lowY = 0;
+	int hiX = 0;
+	int hiY = 0;
+	bool sawLowX = false;
+	bool sawLowY = false;
+	bool sawHiX = false;
+	bool sawHiY = false;
 	bool wheel = false;
 	uint64_t wheelTime = 0;
 	bool abs = false;
@@ -186,11 +194,23 @@ void EventAssembler::Commit() {
 				rel = true;
 				relTime = TimeOf(ev);
 			} else if (ev.code == REL_WHEEL) {
-				wy += ev.value;
+				lowY += ev.value;
+				sawLowY = true;
 				wheel = true;
 				wheelTime = TimeOf(ev);
 			} else if (ev.code == REL_HWHEEL) {
-				wx += ev.value;
+				lowX += ev.value;
+				sawLowX = true;
+				wheel = true;
+				wheelTime = TimeOf(ev);
+			} else if (ev.code == REL_WHEEL_HI_RES) {
+				hiY += ev.value;
+				sawHiY = true;
+				wheel = true;
+				wheelTime = TimeOf(ev);
+			} else if (ev.code == REL_HWHEEL_HI_RES) {
+				hiX += ev.value;
+				sawHiX = true;
 				wheel = true;
 				wheelTime = TimeOf(ev);
 			}
@@ -231,7 +251,24 @@ void EventAssembler::Commit() {
 		out.buttons = buttons_;
 		PushFrame(out);
 	}
-	if (wheel && (wx != 0 || wy != 0)) {
+	// Linux REL_WHEEL is positive for a turn away from the user. Haiku's
+	// mouse driver stores the opposite (wheel_ydelta = -wheel), and widgets
+	// add be:wheel_delta_y to the scroll value, so wheel-up has to be
+	// negative. Horizontal is not negated. When the high-resolution axis is
+	// in the frame it is the whole motion (120 units per notch); adding the
+	// low-resolution notch as well would scroll twice. A device that only
+	// sends REL_WHEEL still produces a notch.
+	float wx = 0.f;
+	float wy = 0.f;
+	if (sawHiX)
+		wx = (float)hiX / 120.f;
+	else if (sawLowX)
+		wx = (float)lowX;
+	if (sawHiY)
+		wy = -((float)hiY / 120.f);
+	else if (sawLowY)
+		wy = -((float)lowY);
+	if (wheel && (wx != 0.f || wy != 0.f)) {
 		InputEvent out;
 		memset(&out, 0, sizeof(out));
 		out.type = InputEvent::Wheel;

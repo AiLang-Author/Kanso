@@ -52,7 +52,7 @@ const char* TypeName(renku::InputEvent::Type type) {
 }
 
 void OnEvent(const renku::InputEvent& ev, void*) {
-	printf("%s t=%llu haiku=0x%04x mod=0x%08x dx=%d dy=%d abs=%.1f,%.1f btn=0x%x wheel=%d,%d\n",
+	printf("%s t=%llu haiku=0x%04x mod=0x%08x dx=%d dy=%d abs=%.1f,%.1f btn=0x%x wheel=%.3f,%.3f\n",
 		TypeName(ev.type),
 		(unsigned long long)ev.timeUs,
 		ev.haikuKey,

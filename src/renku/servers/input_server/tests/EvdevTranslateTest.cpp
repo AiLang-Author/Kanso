@@ -138,15 +138,24 @@ TEST(SRV_Evdev, MouseMoveButtonsAndWheel)
 	renku::InputEvent wheel = {};
 	wheel.type = renku::InputEvent::Wheel;
 	wheel.timeUs = 2000;
-	wheel.wheelX = 1;
-	wheel.wheelY = -1;
+	// Already Haiku's sign: wheel-up is negative. The translator must not
+	// flip it again, and a fraction must not become 0 on the wire.
+	wheel.wheelX = 0.25f;
+	wheel.wheelY = -0.5f;
 	count = translator.Translate(wheel, out, 2);
 	ASSERT_EQ(count, 1);
 	EXPECT_EQ(out[0].what, (uint32_t)B_MOUSE_WHEEL_CHANGED);
-	EXPECT_FLOAT_EQ(out[0].wheel_x, 1.f);
-	EXPECT_FLOAT_EQ(out[0].wheel_y, -1.f);
+	EXPECT_FLOAT_EQ(out[0].wheel_x, 0.25f);
+	EXPECT_FLOAT_EQ(out[0].wheel_y, -0.5f);
 	EXPECT_FLOAT_EQ(out[0].where_x, 10.f);
 	EXPECT_FLOAT_EQ(out[0].where_y, 20.f);
+
+	wheel.wheelX = 1.f;
+	wheel.wheelY = -1.f;
+	count = translator.Translate(wheel, out, 2);
+	ASSERT_EQ(count, 1);
+	EXPECT_FLOAT_EQ(out[0].wheel_x, 1.f);
+	EXPECT_FLOAT_EQ(out[0].wheel_y, -1.f);
 }
 
 

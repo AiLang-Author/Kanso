@@ -1,6 +1,7 @@
 #include "EventAssembler.h"
 
 #include <cstring>
+#include <initializer_list>
 
 #include <gtest/gtest.h>
 #include <linux/input.h>
@@ -94,17 +95,77 @@ TEST(EventAssembler, AbsScalesToScreen) {
 	EXPECT_FLOAT_EQ(asmblr.FrameAt(0).absY, 539.5f);
 }
 
+bool Report(renku::EventAssembler& asmblr, std::initializer_list<input_event> evs) {
+	for (const input_event& ev : evs) {
+		if (asmblr.Push(ev) != renku::EventAssembler::Pending)
+			return false;
+	}
+	return asmblr.Push(Ev(EV_SYN, SYN_REPORT, 0)) == renku::EventAssembler::Frame;
+}
+
 TEST(EventAssembler, WheelAndButton) {
 	renku::EventAssembler asmblr;
 	ASSERT_EQ(asmblr.Push(Ev(EV_KEY, BTN_LEFT, 1)), renku::EventAssembler::Pending);
+	// Linux -1 is a turn toward the user. Haiku stores that as +1.
 	ASSERT_EQ(asmblr.Push(Ev(EV_REL, REL_WHEEL, -1)), renku::EventAssembler::Pending);
 	ASSERT_EQ(asmblr.Push(Ev(EV_SYN, SYN_REPORT, 0)), renku::EventAssembler::Frame);
 	ASSERT_EQ(asmblr.FrameCount(), 2);
 	EXPECT_EQ(asmblr.FrameAt(0).type, renku::InputEvent::MouseButton);
 	EXPECT_EQ(asmblr.FrameAt(0).buttons, renku::kButtonLeft);
 	EXPECT_EQ(asmblr.FrameAt(1).type, renku::InputEvent::Wheel);
-	EXPECT_EQ(asmblr.FrameAt(1).wheelY, -1);
+	EXPECT_FLOAT_EQ(asmblr.FrameAt(1).wheelY, 1.f);
+	EXPECT_FLOAT_EQ(asmblr.FrameAt(1).wheelX, 0.f);
 	EXPECT_EQ(asmblr.FrameAt(1).buttons, renku::kButtonLeft);
+}
+
+TEST(EventAssembler, WheelUpIsNegative) {
+	renku::EventAssembler asmblr;
+	ASSERT_TRUE(Report(asmblr, {Ev(EV_REL, REL_WHEEL, 1)}));
+	ASSERT_EQ(asmblr.FrameCount(), 1);
+	EXPECT_FLOAT_EQ(asmblr.FrameAt(0).wheelY, -1.f);
+	EXPECT_FLOAT_EQ(asmblr.FrameAt(0).wheelX, 0.f);
+}
+
+TEST(EventAssembler, HorizontalWheelKeepsSign) {
+	renku::EventAssembler asmblr;
+	ASSERT_TRUE(Report(asmblr, {Ev(EV_REL, REL_HWHEEL, 1)}));
+	ASSERT_EQ(asmblr.FrameCount(), 1);
+	EXPECT_FLOAT_EQ(asmblr.FrameAt(0).wheelX, 1.f);
+	EXPECT_FLOAT_EQ(asmblr.FrameAt(0).wheelY, 0.f);
+}
+
+TEST(EventAssembler, HighResNotchIsNotDoubleCounted) {
+	renku::EventAssembler asmblr;
+	// One physical notch: the kernel emits the legacy notch and 120
+	// high-resolution units together. That is one Haiku notch, wheel-up.
+	ASSERT_TRUE(Report(asmblr, {Ev(EV_REL, REL_WHEEL, 1), Ev(EV_REL, REL_WHEEL_HI_RES, 120)}));
+	ASSERT_EQ(asmblr.FrameCount(), 1);
+	EXPECT_FLOAT_EQ(asmblr.FrameAt(0).wheelY, -1.f);
+}
+
+TEST(EventAssembler, HighResFractionIsNotTruncated) {
+	renku::EventAssembler asmblr;
+	// Half a notch, and no low-resolution event in the frame. Dropping
+	// this or storing it in an int both come out as no scroll.
+	ASSERT_TRUE(Report(asmblr, {Ev(EV_REL, REL_WHEEL_HI_RES, 60)}));
+	ASSERT_EQ(asmblr.FrameCount(), 1);
+	EXPECT_FLOAT_EQ(asmblr.FrameAt(0).wheelY, -0.5f);
+}
+
+TEST(EventAssembler, LowResWheelKeptWhenNoHighRes) {
+	renku::EventAssembler asmblr;
+	ASSERT_TRUE(Report(asmblr, {Ev(EV_REL, REL_WHEEL, -1), Ev(EV_REL, REL_HWHEEL, 1)}));
+	ASSERT_EQ(asmblr.FrameCount(), 1);
+	EXPECT_FLOAT_EQ(asmblr.FrameAt(0).wheelY, 1.f);
+	EXPECT_FLOAT_EQ(asmblr.FrameAt(0).wheelX, 1.f);
+}
+
+TEST(EventAssembler, HighResHorizontalNotch) {
+	renku::EventAssembler asmblr;
+	ASSERT_TRUE(Report(asmblr, {Ev(EV_REL, REL_HWHEEL, 1), Ev(EV_REL, REL_HWHEEL_HI_RES, 120)}));
+	ASSERT_EQ(asmblr.FrameCount(), 1);
+	EXPECT_FLOAT_EQ(asmblr.FrameAt(0).wheelX, 1.f);
+	EXPECT_FLOAT_EQ(asmblr.FrameAt(0).wheelY, 0.f);
 }
 
 TEST(EventAssembler, MtPositionUsedWhenNoAbsXY) {
