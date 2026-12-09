@@ -20,11 +20,14 @@ struct dirent;
 namespace renku {
 namespace fs {
 
+struct QueryCursor;
+
 enum class Kind {
 	File,
 	Dir,
 	Symlink,
-	AttrDir
+	AttrDir,
+	Query
 };
 
 struct Descriptor {
@@ -44,6 +47,9 @@ struct Descriptor {
 	bool listing_valid = false;
 	std::mutex attr_lock;
 
+	// Volume query (Kind::Query). The cursor walks on read.
+	std::shared_ptr<QueryCursor> query;
+
 	~Descriptor();
 };
 
@@ -55,6 +61,9 @@ int adopt_fd(Kind kind, int linux_fd, const std::string& path, dev_t dev, ino_t 
 int add_symlink(const std::string& path, dev_t dev, ino_t ino);
 
 int add_attr_dir(int file_fd, const std::string& path, dev_t dev, ino_t ino);
+
+int add_query(std::shared_ptr<QueryCursor> cursor, const std::string& path,
+	dev_t dev);
 
 status_t close_fd(int fd);
 

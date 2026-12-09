@@ -1,6 +1,6 @@
 #!/bin/bash
-# Indexes and queries are not implemented (FS-007). The tools must say so.
-# reindex still rewrites the attribute it was asked to refresh.
+# Queries walk the volume (or RENKU_QUERY_SCAN_ROOT). Creating, listing,
+# and removing indexes stays unsupported. reindex still rewrites the attribute.
 set -euo pipefail
 BIN=${1:?bin dir}
 d=$(mktemp -d /home/bob/renku-bin-query-XXXXXX)
@@ -12,12 +12,14 @@ echo data >"$file"
 
 qout=$d/query.out
 qerr=$d/query.err
-"$BIN/query" "name=$name" >"$qout" 2>"$qerr"
-grep -q 'not query-enabled' "$qerr"
-if grep -q "$name" "$qout"; then
-	echo "query listed $name on a volume that is not query-enabled" >&2
+# The scan is a walk of the volume. Keep this host test inside $d.
+RENKU_QUERY_SCAN_ROOT=$d "$BIN/query" "name=$name" >"$qout" 2>"$qerr"
+if grep -q 'not query-enabled' "$qerr"; then
+	echo "volume should accept queries" >&2
+	cat "$qerr" >&2
 	exit 1
 fi
+grep -q "$name" "$qout"
 
 mkerr=$d/mkindex.err
 "$BIN/mkindex" -t string BIN:round >"$d/mkindex.out" 2>"$mkerr"

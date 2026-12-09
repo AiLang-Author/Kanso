@@ -33,7 +33,7 @@ case "$attr" in
 	yes|no) ;;
 	*) echo "isvolume -attribute printed '$attr'" >&2; exit 1 ;;
 esac
-test "$("$BIN/isvolume" -query)" = no
+test "$("$BIN/isvolume" -query)" = yes
 set +e
 part=$("$BIN/isvolume" -readonly-partion 2>&1)
 pstatus=$?

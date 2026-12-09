@@ -94,6 +94,11 @@ if(RENKU_BUILD_KITS)
     # Tracker kit before the Tracker and Deskbar archives that link it.
     add_subdirectory(src/renku/kits/tracker)
 
+    # Mail kit, then the daemon that links it. The app and preference
+    # are tier-1 programs below.
+    add_subdirectory(src/renku/kits/mail)
+    add_subdirectory(src/renku/servers/mail)
+
     # --- Apps ---
     add_subdirectory(src/renku/apps/Tracker)
     add_subdirectory(src/renku/apps/Deskbar)
@@ -107,14 +112,14 @@ if(RENKU_BUILD_KITS)
         magnify mandelbrot networkstatus overlayimage pairs people powerstatus
         processcontroller pulse resedit screenshot serialconnect showimage
         stylededit sudoku switcher text_search workspaces
-        devices musiccollection poorman mediaconverter)
+        devices musiccollection poorman mediaconverter mail)
     foreach(app IN LISTS RENKU_TIER1_APPS)
         add_subdirectory(src/renku/apps/${app})
     endforeach()
     set(RENKU_TIER1_PREFS
         appearance backgrounds datatranslations deskbar filetypes input keymap
         locale network notifications screen shortcuts time tracker
-        virtualmemory)
+        virtualmemory mail)
     foreach(pref IN LISTS RENKU_TIER1_PREFS)
         add_subdirectory(src/renku/preferences/${pref})
     endforeach()
@@ -222,6 +227,17 @@ endif()
 # has no ffmpeg.
 if(RENKU_BUILD_KITS AND TARGET renku_be AND TARGET renku_media_plugin)
 	add_subdirectory(src/renku/add-ons/media/plugins)
+endif()
+
+# Mail protocol and filter add-ons. They link renku_be, so this stays
+# after RenkuShared.
+if(RENKU_BUILD_KITS AND TARGET renku_be AND TARGET renku_mail)
+	add_subdirectory(src/renku/add-ons/mail_daemon)
+endif()
+
+if(RENKU_BUILD_TESTS AND RENKU_BUILD_KITS AND NOT CMAKE_CROSSCOMPILING
+		AND TARGET renku_mail AND TARGET renku_be AND TARGET GTest::gtest_main)
+	add_subdirectory(src/renku/kits/mail/tests)
 endif()
 
 renku_attach_recorded_resources()

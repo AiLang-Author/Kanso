@@ -390,13 +390,17 @@ fill_info(const Mount& mount, struct fs_info* info)
 		flags |= B_FS_IS_PERSISTENT;
 	if (is_shared_fstype(mount.fstype))
 		flags |= B_FS_IS_SHARED;
-	if (has_user_xattr(mount.fstype))
+	if (has_user_xattr(mount.fstype)) {
 		flags |= B_FS_HAS_ATTR;
+		// Queries scan typed xattrs. There is no BFS index; fs_create_index
+		// stays B_UNSUPPORTED. KnowsQuery() is what Mail and Tracker check
+		// before they call _kern_open_query.
+		flags |= B_FS_HAS_QUERY;
+	}
 	if (supports_node_monitor(mount.fstype))
 		flags |= B_FS_SUPPORTS_NODE_MONITORING;
 	if (removable(mount.major, mount.minor))
 		flags |= B_FS_IS_REMOVABLE;
-	// B_FS_HAS_QUERY stays off. Queries are B_UNSUPPORTED until FS-007.
 	info->flags = flags;
 	copy_field(info->device_name, B_DEV_NAME_LENGTH, mount.source);
 	copy_field(info->volume_name, B_FILE_NAME_LENGTH,

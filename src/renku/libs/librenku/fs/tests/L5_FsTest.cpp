@@ -324,7 +324,9 @@ TEST_F(L5_Fs, VolumeAndBirthTime)
 	EXPECT_EQ(info.dev, device);
 	EXPECT_GT(info.block_size, 0);
 	EXPECT_NE(info.fsh_name[0], '\0');
-	EXPECT_EQ(info.flags & B_FS_HAS_QUERY, 0u);
+	// ext4 and tmpfs store user xattrs, so the volume can be queried.
+	// The query walks those xattrs. It does not build an index.
+	EXPECT_EQ(info.flags & B_FS_HAS_QUERY, static_cast<uint32>(B_FS_HAS_QUERY));
 
 	struct fs_info rootInfo;
 	ASSERT_EQ(fs_stat_dev(dev_for_path("/"), &rootInfo), 0);
@@ -346,7 +348,12 @@ TEST_F(L5_Fs, VolumeAndBirthTime)
 	EXPECT_EQ(_kern_write_fs_info(device, &info, FS_WRITE_FSINFO_NAME), B_NOT_SUPPORTED);
 	EXPECT_EQ(fs_create_index(device, "BEOS:TYPE", 0, 0), B_UNSUPPORTED);
 	EXPECT_EQ(fs_stat_index(device, "BEOS:TYPE", nullptr), B_UNSUPPORTED);
-	EXPECT_EQ(_kern_open_query(device, "name=*", 6, 0, -1, 0), B_UNSUPPORTED);
+	// Open succeeds. Do not read: the device is the host volume, and a
+	// read would walk it. QueryScanTest covers matches on a temp tree.
+	int queryFd = _kern_open_query(device, "name=*", 6, 0, -1, 0);
+	EXPECT_GT(queryFd, 0);
+	if (queryFd > 0)
+		EXPECT_EQ(_kern_close(queryFd), B_OK);
 
 	int fd = _kern_open(AT_FDCWD, (root_ + "/born").c_str(),
 		O_RDWR | O_CREAT | O_TRUNC, 0644);

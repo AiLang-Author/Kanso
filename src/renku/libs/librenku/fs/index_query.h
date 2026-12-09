@@ -1,5 +1,6 @@
-// Index and query backend. Ext4BFS (FS-007) slots in here. The default
-// backend returns B_UNSUPPORTED; nothing pretends a query ran.
+// Index and query backend. Ext4BFS (FS-007) can still replace the scan.
+// CreateIndex and StatIndex stay B_UNSUPPORTED. OpenQuery walks the
+// volume and matches typed xattrs. There is no on-disk index.
 #ifndef RENKU_FS_INDEX_QUERY_H
 #define RENKU_FS_INDEX_QUERY_H
 

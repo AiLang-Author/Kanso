@@ -3,9 +3,9 @@
 
 class BMenu;
 
-// Shown instead of an empty query result. fs_open_query returns
-// B_UNSUPPORTED until FS-007. An empty window would look like a real
-// "no matches" result, so query UI says this explicitly.
+// Shown when no volume can run a query. A Fetch that returns B_OK is a
+// real result, including an empty one. The scan backend sets
+// B_FS_HAS_QUERY on filesystems with user xattrs.
 extern const char* kRenkuQueriesUnsupported;
 
 void RenkuMarkQueriesUnsupported();

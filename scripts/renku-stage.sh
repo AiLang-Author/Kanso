@@ -68,6 +68,14 @@ if [ -d "$BUILD/renku-addons/media/helpers" ]; then
 		put "$t" "/usr/lib/renku/${t##*/}"
 	done
 fi
+# Mail protocol and filter add-ons. No suffix. The daemon looks these up
+# under find_directory(B_SYSTEM_ADDONS_DIRECTORY)/mail_daemon/<kind>/.
+if [ -d "$BUILD/renku-addons/mail_daemon" ]; then
+	find "$BUILD/renku-addons/mail_daemon" -type f | while read -r t; do
+		rel=${t#"$BUILD/renku-addons/mail_daemon/"}
+		put "$t" "/usr/lib/renku/add-ons/mail_daemon/$rel"
+	done
+fi
 
 for t in renku-fbtest renku-evtest renku-hwdemo; do
 	put "$BUILD/src/renku/tools/$t" "/usr/bin/$t"

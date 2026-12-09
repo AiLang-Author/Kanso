@@ -1,6 +1,7 @@
 #include "fs/descriptors.h"
 
 #include "fs/posix_status.h"
+#include "fs/query_scan.h"
 
 #include <errno.h>
 #include <fcntl.h>
@@ -86,6 +87,21 @@ add_symlink(const std::string& path, dev_t dev, ino_t ino)
 }
 
 int
+add_query(std::shared_ptr<QueryCursor> cursor, const std::string& path, dev_t dev)
+{
+	auto descriptor = std::make_shared<Descriptor>();
+	descriptor->kind = Kind::Query;
+	descriptor->path = path;
+	descriptor->dev = dev;
+	descriptor->query = std::move(cursor);
+	std::lock_guard<std::mutex> guard(gLock);
+	int id = alloc_virtual_locked();
+	descriptor->public_fd = id;
+	gTable[id] = descriptor;
+	return id;
+}
+
+int
 add_attr_dir(int file_fd, const std::string& path, dev_t dev, ino_t ino)
 {
 	auto descriptor = std::make_shared<Descriptor>();
@@ -126,7 +142,7 @@ dup_descriptor(int fd)
 	if (source->kind == Kind::Symlink)
 		return add_symlink(source->path, source->dev, source->ino);
 
-	if (source->kind == Kind::AttrDir)
+	if (source->kind == Kind::AttrDir || source->kind == Kind::Query)
 		return B_FILE_ERROR;
 
 	int cloned = -1;

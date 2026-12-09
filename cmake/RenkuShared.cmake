@@ -182,6 +182,12 @@ renku_whole_archive(mount_server renku_mount)
 target_link_libraries(mount_server PRIVATE
 	renku_be renku ${RENKU_BLKID_LIBRARIES} Threads::Threads)
 
+if(TARGET mail_daemon)
+	# The module, not the thin executable, owns the mail archives.
+	# renku_finish_ported_apps() links the kits and the stub exe.
+	renku_whole_archive(mail_daemon renku_mail_daemon renku_mail)
+endif()
+
 renku_program(Tracker)
 target_link_libraries(Tracker PRIVATE renku_tracker_so renku_be renku)
 
