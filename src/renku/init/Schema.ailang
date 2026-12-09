@@ -81,6 +81,10 @@ Function.Schema_Bootstrap {
         // service socket, so the dependency is app_server. Priority 55
         // starts it after Deskbar; InstallDeskbarIcon waits for the shelf.
         Schema_Exec(conn, "INSERT INTO services (name, display_name, binary_path, autostart, restart_policy, depends_on, run_as, priority, enabled, env_vars) VALUES ('mail_daemon', 'Mail daemon', '/usr/bin/mail_daemon', true, 'always', 'app_server', 'root', 55, true, '') ON CONFLICT (name) DO NOTHING")
+        // Haiku's first_login: Deskbar replicants (ProcessController,
+        // NetworkStatus, PowerStatus, volume) once per user. The script waits
+        // for Deskbar and records that it ran.
+        Schema_Exec(conn, "INSERT INTO services (name, display_name, binary_path, autostart, restart_policy, depends_on, run_as, priority, enabled, env_vars) VALUES ('first_login', 'First login', '/usr/lib/renku/renku-first-login', true, 'never', 'app_server', 'root', 60, true, '') ON CONFLICT (name) DO NOTHING")
 
         PrintMessage("[SCHEMA] services seeded\n")
         ReturnValue(1)

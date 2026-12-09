@@ -117,6 +117,12 @@ if [ "$need_bootattrs" -eq 1 ]; then
 	put "$(dirname "$0")/renku-bootattrs.sh" /usr/lib/renku/renku-bootattrs
 fi
 
+# Haiku's first_login scripts, run once per user by the first_login service.
+put "$(dirname "$0")/renku-first-login.sh" /usr/lib/renku/renku-first-login
+for f in "$(dirname "$0")"/../src/renku/data/first_login/*.sh; do
+	put "$f" "/usr/lib/renku/first_login/${f##*/}"
+done
+
 put "$BUILD/renku-init" /sbin/init
 put "$BUILD/renku-svc" /usr/sbin/renku-svc
 
