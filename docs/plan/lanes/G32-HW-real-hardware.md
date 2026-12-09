@@ -22,7 +22,8 @@ G26 owns audio software; you only turn on the kernel sound drivers.
 
 ## The machine
 
-A desktop PC with an **AMD Radeon R9 290X**, a monitor, a USB keyboard and mouse,
+The image must boot any x86-64 PC (UEFI or legacy BIOS, any common NIC, disk
+controller and GPU). The first test machine is a desktop PC with an **AMD Radeon R9 290X**, a monitor, a USB keyboard and mouse,
 and wired Ethernet on the user's LAN. The exact board, CPU, NIC and storage are
 not known yet. The user boots it from a USB stick.
 

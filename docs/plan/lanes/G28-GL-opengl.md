@@ -21,25 +21,34 @@ Mesa in the image.
 
 ## What to build
 
-1. **Real GPU acceleration, no software rasterizer.** The target machine has an
-   **AMD Radeon R9 290X** (Hawaii, GCN 1.1 / CIK / GFX7). No softpipe, no llvmpipe,
-   no swrast in the image. If no GPU driver loads, `BGLView` fails with an error;
-   it never falls back to software.
-   - **Kernel** (the linux fragment; kernel 6.6.18): `CONFIG_DRM_AMDGPU=y` with
-     `CONFIG_DRM_AMDGPU_CIK=y`, and boot with `amdgpu.cik_support=1
-     radeon.cik_support=0` (by default the old `radeon` driver claims CIK parts). Build
-     it in, not as a module: there is no udev, so nothing loads PCI modules by
-     modalias. Built in means its firmware must be in the kernel:
-     `CONFIG_EXTRA_FIRMWARE` with exactly the Hawaii blobs this kernel asks for
-     (read `MODULE_FIRMWARE` in `drivers/gpu/drm/amd/amdgpu/` for CIK: gfx, sdma,
-     smc, mc, uvd, vce; give the list), taken from buildroot's `linux-firmware`
-     package. Keep `CONFIG_DRM_FBDEV_EMULATION` so app_server's `/dev/fb0` still
-     works on amdgpu. Keep the QEMU drivers too; one kernel for both.
-   - **Mesa**: `BR2_PACKAGE_MESA3D` with the **radeonsi** gallium driver (it needs
-     `BR2_PACKAGE_MESA3D_LLVM` and an LLVM with the AMDGPU target; report the build
-     time and the image size delta), libdrm with amdgpu, EGL and GBM. No GLX. Add
-     the **virgl** gallium driver for the QEMU guest (below). RADV (Vulkan) is not
-     this lane; say if it comes nearly free.
+1. **Real GPU acceleration on every common GPU, no software rasterizer.** It has
+   to work on any PC, not one card. No softpipe, no llvmpipe, no swrast in the
+   image. With no usable GPU, `BGLView` fails with an error and the desktop still
+   runs on the framebuffer; it never falls back to software GL. The first real
+   test machine has an AMD R9 290X (Hawaii, GCN 1.1/CIK); it is one test case,
+   not the target.
+   - **Kernel drivers**, as **modules**: `amdgpu` (with `CONFIG_DRM_AMDGPU_SI=y`
+     and `CONFIG_DRM_AMDGPU_CIK=y` so GCN 1.0/1.1 cards use it), `radeon` (older
+     cards), `i915` and `xe` (Intel), `nouveau` (NVIDIA), and the QEMU ones
+     (`virtio-gpu`, `bochs`). Boot with `amdgpu.si_support=1 amdgpu.cik_support=1
+     radeon.si_support=0 radeon.cik_support=0` so GCN parts go to amdgpu.
+     Modules, not built in, because GPU firmware is large (amdgpu alone is tens
+     of MB) and has to come from `/lib/firmware` on the root filesystem, which a
+     built-in driver probes before it is mounted. Keep
+     `CONFIG_DRM_FBDEV_EMULATION` so `/dev/fb0` follows whichever driver binds.
+   - **Loading them with no udev**: a small coldplug step in Init before
+     app_server: walk `/sys/bus/pci/devices/*/modalias` (and the other buses that
+     have one) and `modprobe` each alias once; `modules.alias` does the matching.
+     Hotplugged devices come later through the uevent socket G31's mount_server
+     already reads; say if that loop should move to one shared place. This is
+     general (every module-only device benefits), not GPU-specific.
+   - **Firmware**: buildroot's `linux-firmware` with the `amdgpu`, `radeon`,
+     `i915` and `nouveau` sets in `/lib/firmware`. Report the size.
+   - **Mesa**: `BR2_PACKAGE_MESA3D` with gallium **radeonsi** (needs
+     `BR2_PACKAGE_MESA3D_LLVM` with the AMDGPU target), **r600** (older Radeon),
+     **iris** and **crocus** (Intel), **nouveau**, and **virgl** (QEMU). libdrm with
+     each backend, EGL and GBM. No GLX. Report build time and image size. RADV/ANV
+     (Vulkan) are not this lane; say if they come nearly free.
    - List every option; the image needs a rebuild.
 2. **`BGLView` on Renku.** Port the API from Mesa's Haiku front end (look in the
    buildroot Mesa tarball for `src/hgl` / `src/gallium/frontends/hgl`, or older Haiku
@@ -62,8 +71,8 @@ Mesa in the image.
      access today. Keep the indirect path and report it.
 3. **Apps.** Port GLTeapot and Haiku3D (`src/haiku-upstream/src/apps/`). Both draw
    and animate. Report GLTeapot's FPS in the virgl guest, and leave a one-line
-   command the user runs on the R9 290X machine to print the renderer string
-   (`GL_RENDERER` must name the AMD part, not llvmpipe) and the FPS.
+   command the user runs on real hardware to print the renderer string
+   (`GL_RENDERER` must name the GPU, not llvmpipe) and the FPS.
 4. **Install.** The GL kit library and its headers go where apps find them (match
    how libbe is staged). The add-on renderer model from Haiku (`GLRenderer`
    add-ons) is only needed if you keep that design. If you don't, say why.
@@ -83,13 +92,14 @@ Mesa in the image.
   if it doesn't, report it and don't install anything on the host.
   `scripts/renku-app-smoke.sh GLTeapot Haiku3D`, screendumps of both while
   animating, `GL_RENDERER` (must be virgl), and the FPS.
-- Real hardware (the R9 290X) is the user's test. Hand over the commands and what
+- Real hardware is the user's test (an R9 290X box first; Intel and NVIDIA
+  machines too when available). Hand over the commands and what
   to look for (`dmesg | grep amdgpu`, the firmware lines, `GL_RENDERER`, FPS).
 
 ## Done when
 - GLTeapot and Haiku3D render and animate on the GPU through `BGLView` (virgl in
-  QEMU), and the image has radeonsi, amdgpu and the Hawaii firmware for the
-  real machine.
+  QEMU), and the image has the drivers, firmware and coldplug to do the same
+  on AMD, Intel and NVIDIA hardware.
 - ctest passes, `link_probe.sh` 0, `shim_audit.sh` 0 unregistered.
 - The 7-item report from COMMON.md, plus the Mesa options, the image size change,
   the source of each ported GL kit file, the render path and FPS, and the
