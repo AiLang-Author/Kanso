@@ -14,7 +14,7 @@ if(EXISTS "${AILANG_COMPILER}")
 
     add_custom_command(
         OUTPUT "${RENKU_STUB_BIN}"
-        COMMAND "${AILANG_COMPILER}" tests/stub_service.ailang -o "${RENKU_STUB_BIN}"
+        COMMAND "${RENKU_INIT_DIR}/ailangc.sh" "${AILANG_COMPILER}" tests/stub_service.ailang -o "${RENKU_STUB_BIN}"
         WORKING_DIRECTORY "${RENKU_INIT_DIR}"
         DEPENDS
             tests/stub_service.ailang
@@ -25,7 +25,7 @@ if(EXISTS "${AILANG_COMPILER}")
     )
     add_custom_command(
         OUTPUT "${RENKU_SVC_BIN}"
-        COMMAND "${AILANG_COMPILER}" ServiceDaemonMain.ailang -o "${RENKU_SVC_BIN}"
+        COMMAND "${RENKU_INIT_DIR}/ailangc.sh" "${AILANG_COMPILER}" ServiceDaemonMain.ailang -o "${RENKU_SVC_BIN}"
         WORKING_DIRECTORY "${RENKU_INIT_DIR}"
         DEPENDS
             "${RENKU_STUB_BIN}"
@@ -38,7 +38,7 @@ if(EXISTS "${AILANG_COMPILER}")
     )
     add_custom_command(
         OUTPUT "${RENKU_INIT_BIN}"
-        COMMAND "${AILANG_COMPILER}" Init.ailang -o "${RENKU_INIT_BIN}"
+        COMMAND "${RENKU_INIT_DIR}/ailangc.sh" "${AILANG_COMPILER}" Init.ailang -o "${RENKU_INIT_BIN}"
         WORKING_DIRECTORY "${RENKU_INIT_DIR}"
         DEPENDS
             "${RENKU_SVC_BIN}"

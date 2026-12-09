@@ -52,11 +52,21 @@ drivers, a root found by UUID, and SSH that is safe on a LAN.
 2. **Drivers**, built into the kernel (`=y`, not modules: there is no udev, so
    nothing loads PCI modules by modalias). Report the kernel size change.
    - Storage: AHCI/SATA, NVMe, `usb-storage` and UAS, xHCI/EHCI/OHCI/UHCI.
-   - Ethernet: the usual desktop NICs, since the model isn't known yet: Intel
-     `e1000e` and `igb`, Realtek `r8169` (with its `rtl_nic/` firmware in
-     `CONFIG_EXTRA_FIRMWARE`), Qualcomm Atheros `alx` and `atl1c`, Broadcom `tg3`.
-     Once the machine has booted (step 5), keep its driver and list which others
-     could go.
+   - **Every wired network driver, built in** (the user's rule: a fresh box must
+     get on the network with nothing downloaded). Enable every option under
+     `drivers/net/ethernet`, `drivers/net/phy`, `drivers/net/mdio`,
+     `drivers/net/pcs` and `drivers/net/usb` (USB Ethernet adapters) as `=y`,
+     minus debug/test options, and put the NIC firmware in
+     `CONFIG_EXTRA_FIRMWARE` (`rtl_nic/`, `bnx2/`, `tigon/`, `e100/`).
+     The net-install stick already does this; copy its method from
+     `/tmp/.../scratchpad/net/build.sh` if it is still there, or redo it:
+     grep every `config` symbol in those Kconfig files and append `=y`
+     before `olddefconfig`. Same for all storage (`drivers/ata`, `drivers/nvme`,
+     USB host and storage, `drivers/mmc`). Report the kernel size.
+   - The first real machine is an **AMD Phenom II X6 1055T** (K10: SSE4a and
+     POPCNT, no SSSE3/SSE4.1/SSE4.2/AVX), Realtek RTL8168 (`r8169`), AMD SB8xx
+     and JMicron AHCI, NEC xHCI, legacy BIOS. Everything must stay at the plain
+     `x86-64` baseline; PID 1 died with SIGILL on `crc32` until `ailangc.sh`.
    - Input: USB HID (already there), PS/2 (`i8042`, `atkbd`, `psmouse`).
    - Display before amdgpu: `efifb`/`simpledrm` so there is a console from the
      start. app_server stays on `/dev/fb0` (from amdgpu's fbdev emulation once G28

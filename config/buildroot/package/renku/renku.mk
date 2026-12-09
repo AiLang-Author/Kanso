@@ -55,8 +55,8 @@ RENKU_AILANG ?= /home/bob/Ailang-Self-Hosting-/ailang.x
 
 define RENKU_BUILD_INIT
 	test -x $(RENKU_AILANG)
-	cd $(@D)/src/renku/init && $(RENKU_AILANG) Init.ailang -o $(@D)/renku-init
-	cd $(@D)/src/renku/init && $(RENKU_AILANG) ServiceDaemonMain.ailang -o $(@D)/renku-svc
+	cd $(@D)/src/renku/init && ./ailangc.sh $(RENKU_AILANG) Init.ailang -o $(@D)/renku-init
+	cd $(@D)/src/renku/init && ./ailangc.sh $(RENKU_AILANG) ServiceDaemonMain.ailang -o $(@D)/renku-svc
 endef
 RENKU_POST_BUILD_HOOKS += RENKU_BUILD_INIT
 
