@@ -8,6 +8,10 @@ CONFIG_DRM_FBDEV_EMULATION=y
 CONFIG_DRM_BOCHS=y
 CONFIG_DRM_VIRTIO_GPU=y
 CONFIG_DRM_SIMPLEDRM=y
+# Legacy BIOS: the bootloader sets a VESA mode; sysfb hands it to simpledrm
+# so app_server has /dev/fb0 on real PCs before a GPU driver loads.
+CONFIG_SYSFB_SIMPLEFB=y
+CONFIG_FB_VESA=y
 CONFIG_FB=y
 CONFIG_FB_DEVICE=y
 CONFIG_VT=y
