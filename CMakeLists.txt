@@ -108,11 +108,13 @@ if(RENKU_BUILD_KITS)
     # renku_port_program().
     set(RENKU_TIER1_APPS
         2pow 8dock aboutsystem activitymonitor autoraise bdhcalc beohms bevexed
-        charactermap clock deskcalc diskprobe diskusage expander flyingtroll
-        fontdemo gradients haiku2048 icon-o-matic launchbox magnify mandelbrot
-        networkstatus overlayimage pairs people powerstatus processcontroller
-        pulse quicklaunch remember resedit screenshot serialconnect shredder
-        showimage stylededit sudoku switcher text_search tipster workspaces
+        bsnow charactermap clock colors connect4 conway deskcalc desknotes
+        diskprobe diskusage expander flyingtroll fontdemo gradients haiku2048
+        hexvexed icon-o-matic launchbox magnify mandelbrot matching-columns
+        networkstatus overlayimage pad pairs people ponpokodiff powerstatus
+        processcontroller pulse quicklaunch randomizer remember resedit
+        runprogram screenshot serialconnect shredder showimage stylededit
+        sudoku switcher text_search tipster whereismymouse wordclock workspaces
         devices musiccollection poorman mediaconverter mail iceweasel)
     foreach(app IN LISTS RENKU_TIER1_APPS)
         add_subdirectory(src/renku/apps/${app})
