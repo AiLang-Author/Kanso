@@ -36,11 +36,20 @@ drivers, a root found by UUID, and SSH that is safe on a LAN.
 ## What to build
 
 1. **A bootable USB disk image**, `images/renku-usb.img`, built by genimage in the
-   post-image script:
-   - GPT, an EFI system partition (FAT) with **GRUB 2 for x86_64-EFI**, and a BIOS
-     boot partition with GRUB i386-pc so legacy-BIOS machines boot too
-     (`BR2_TARGET_GRUB2` with both targets). The machine's firmware mode is not
-     known; support both.
+   post-image script. **No visible bootloader** (the user's rule: nobody sees
+   GRUB):
+   - **UEFI: no bootloader at all**, the AOS way (`~/Ailang-OS/build_image.sh`):
+     the kernel's EFI stub is `EFI/BOOT/BOOTX64.EFI` on the ESP, with the
+     command line built in (`CONFIG_CMDLINE`) or in an EFI boot entry.
+   - **Legacy BIOS** (the first real machine, a Gigabyte GA-880GA-UD3H with a
+     2011 Award BIOS, has no UEFI): GRUB i386-pc `core.img` in the MBR gap with
+     an **embedded** config that loads the kernel directly: no menu, no
+     `grub.cfg`, no timeout, no text. BIOS logo straight to Renku.
+   - **A framebuffer under BIOS**: set a VESA mode before the kernel starts
+     (`gfxpayload`, with `vbe` in core.img) and build the kernel with
+     `CONFIG_SYSFB_SIMPLEFB=y` (and `FB_VESA`) so simpledrm gives app_server
+     `/dev/fb0` until amdgpu (G28) takes over. Without this the PC booted to
+     Init with no `/dev/fb0` and app_server had nothing to draw on.
    - The rootfs as the second partition, `root=PARTUUID=...` (from genimage, not
      `/dev/sdX`), `rw`, `rootwait` (USB enumerates late).
    - The kernel on the ESP or in `/boot` on the rootfs; say which and why.
