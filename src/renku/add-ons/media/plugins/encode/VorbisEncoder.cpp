@@ -4,6 +4,7 @@
 
 #include <EncoderPlugin.h>
 
+#include <libavutil/samplefmt.h>
 #include <new>
 #include <stdio.h>
 #include <string.h>
@@ -95,8 +96,10 @@ public:
 			return B_NO_MEMORY;
 		ctx->sample_rate = rate;
 		renku_set_ctx_channels(ctx, channels);
-		ctx->sample_fmt = codec->sample_fmts != NULL
-			? codec->sample_fmts[0] : AV_SAMPLE_FMT_FLTP;
+		ctx->sample_fmt = 
+		/* TODO: figure out why this is written this way.
+			(codec->sample_fmts != NULL) ?
+			codec->sample_fmts[0] :*/ AV_SAMPLE_FMT_FLTP;
 		ctx->bit_rate = quality_set
 			? static_cast<int>(64000 + quality * 192000) : 128000;
 		ctx->time_base.num = 1;
