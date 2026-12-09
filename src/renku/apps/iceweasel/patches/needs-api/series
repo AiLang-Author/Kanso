@@ -1,0 +1,3 @@
+# Not applied. WebGL uses EGL. Gamepad, camera, and screen capture
+# stay on the Linux backends.
+not-the-ui-shim.patch
