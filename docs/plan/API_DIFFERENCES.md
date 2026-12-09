@@ -769,3 +769,27 @@ With no usable GPU, app_server keeps drawing on the framebuffer
 that module has bound). A GL context is not created. `BGLView` returns
 `B_ERROR` when EGL cannot initialize and `B_UNSUPPORTED` when the only
 renderer Mesa offers is llvmpipe, softpipe, or swrast.
+
+## Native SDK
+
+The development image installs the flat Haiku headers at
+`/usr/include/renku`. They are not copied into `/usr/include`, so
+`<String.h>` does not shadow `<string.h>`. `find_package(Renku)`
+provides `Renku::be` (`/usr/lib/libbe.so`) and that include directory.
+`cmake -B build -S .` needs no extra `-I`, `-L`, or
+`CMAKE_SYSTEM_NAME`. The toolchain file leaves the build native.
+
+The native gcc is configured `--with-arch=x86-64 --with-tune=generic`.
+The toolchain file sets the same flags in `CMAKE_C_FLAGS_INIT` and
+`CMAKE_CXX_FLAGS_INIT`. The clang wrapper passes them on the command
+line. `rustc` and `cargo` set `RUSTFLAGS=-C target-cpu=x86-64` only
+when `RUSTFLAGS` is unset.
+
+`pip` is installed with `no-index`, so it does not contact the network.
+A user who wants an index passes
+`pip install --no-no-index --index-url https://pypi.org/simple PKG`.
+
+Compile jobs default to one per 1.5 GiB of `MemTotal`, at least 1,
+never more than `nproc`. An 8 GB machine with 6 cores gets 5. A 4 GB
+guest gets 2. The make, cmake, and ninja wrappers apply that cap,
+because a non-interactive ssh shell does not read `/etc/profile`.

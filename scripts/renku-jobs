@@ -1,0 +1,9 @@
+#!/bin/sh
+# One compile job per 1.5 GiB of RAM, at least 1, never more than nproc.
+# 1572864 KiB = 1.5 GiB. The 8 GB Phenom II (6 cores) gets 5.
+mem_kib=$(awk '/MemTotal/ {print $2; exit}' /proc/meminfo)
+ncpu=$(nproc)
+jobs=$((mem_kib / 1572864))
+[ "$jobs" -lt 1 ] && jobs=1
+[ "$jobs" -gt "$ncpu" ] && jobs=$ncpu
+echo "$jobs"

@@ -1,0 +1,13 @@
+#!/bin/sh
+jobs=$(/usr/lib/renku/renku-jobs)
+export CMAKE_BUILD_PARALLEL_LEVEL="${CMAKE_BUILD_PARALLEL_LEVEL:-$jobs}"
+want_tc=1
+for a in "$@"; do
+	case "$a" in
+		*CMAKE_TOOLCHAIN_FILE*|--toolchain|--toolchain=*) want_tc=0 ;;
+	esac
+done
+if [ "$want_tc" -eq 1 ] && [ -z "$CMAKE_TOOLCHAIN_FILE" ]; then
+	export CMAKE_TOOLCHAIN_FILE=/usr/share/renku/renku-sdk.cmake
+fi
+exec /usr/bin/cmake.renku "$@"

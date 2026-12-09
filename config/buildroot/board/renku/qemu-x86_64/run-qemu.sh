@@ -5,6 +5,7 @@
 #                    [--ssh-port N] [--monitor SOCK] [--qmp SOCK]
 #                    [--rootfs FILE] [--extra-drive FILE] [--cdrom FILE]
 #                    [--audio WAV]  (--port N is an alias of --ssh-port)
+#                    [--cpu NAME] [--tcg] [--memory SIZE] [--smp N]
 #                    [images_dir]
 #   images_dir     default: $RENKU_BR_OUT/images or ~/renku-br/images
 #   --headless     no window; use serial + SSH (tests only)
@@ -20,6 +21,14 @@
 #   --audio WAV    exclusive ALSA capture to this wav. Adds intel-hda and
 #                  hda-duplex with a wav audiodev. Omitted, the machine has
 #                  no sound device and the host mixer is left alone.
+#   --cpu NAME     QEMU -cpu model. With KVM this is passed through.
+#   --tcg          software emulation, no KVM. Required for a CPU the
+#                  host cannot virtualize (the Phenom model needs SSE4a,
+#                  which this host's KVM CPU does not have).
+#   --memory SIZE  -m argument (default 2G)
+#   --smp N        -smp argument (default 4)
+# With none of --cpu, --tcg, --memory, or --smp, the command line matches
+# the shared guest: KVM and -cpu host when /dev/kvm is writable, 2G, 4 cpus.
 #
 # With none of the test-disk flags, the command line is the shared guest:
 # root on vda, SSH on 2223, and the headless monitor at the path above.
@@ -67,6 +76,9 @@ EXTRA_DISK=""
 CPU=""
 VARS_FILE=""
 VARS_KEEP=0
+TCG=0
+MEM=2G
+SMP=4
 while [ $# -gt 0 ]; do
 	case "$1" in
 		--headless) HEADLESS=1 ;;
@@ -89,6 +101,9 @@ while [ $# -gt 0 ]; do
 		--cpu) CPU=$2; shift ;;
 		--vars) VARS_FILE=$2; shift ;;
 		--vars-keep) VARS_KEEP=1 ;;
+		--tcg) TCG=1 ;;
+		--memory) MEM=$2; shift ;;
+		--smp) SMP=$2; shift ;;
 		*) IMAGES=$1 ;;
 	esac
 	shift
@@ -102,12 +117,17 @@ if [ "$PC" -eq 1 ] && [ "$MON_SET" -eq 0 ]; then
 	MONITOR=/tmp/renku-hw-monitor.sock
 fi
 
-ACCEL=""
-if [ -n "$CPU" ]; then
-	ACCEL="-cpu $CPU"
-	[ -w /dev/kvm ] && ACCEL="-enable-kvm -cpu $CPU"
+# --tcg: software emulation, for a CPU the host's KVM can't present.
+if [ "$TCG" -eq 1 ]; then
+	ACCEL="-cpu ${CPU:-qemu64}"
+elif [ -n "$CPU" ] && [ -w /dev/kvm ]; then
+	ACCEL="-enable-kvm -cpu $CPU"
 elif [ -w /dev/kvm ]; then
 	ACCEL="-enable-kvm -cpu host"
+elif [ -n "$CPU" ]; then
+	ACCEL="-cpu $CPU"
+else
+	ACCEL=""
 fi
 
 if [ "$PC" -eq 1 ]; then
@@ -226,7 +246,7 @@ fi
 
 # shellcheck disable=SC2086
 exec qemu-system-x86_64 $ACCEL \
-	-m 2G -smp 4 \
+	-m "$MEM" -smp "$SMP" \
 	-kernel "$KERNEL" \
 	-drive file="$ROOTFS",format=raw,if=virtio \
 	$EXTRA_DRIVES \

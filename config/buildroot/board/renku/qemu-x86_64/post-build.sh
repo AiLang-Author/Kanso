@@ -35,3 +35,108 @@ if [ -n "${BINARIES_DIR:-}" ] && [ -f "$usb_key" ]; then
 	cp "$usb_key" "$BINARIES_DIR/renku-usb.pub"
 	chmod 0644 "$BINARIES_DIR/renku-usb.pub"
 fi
+
+# The lean image has no native gcc, so this block does not run there.
+# target-finalize has already deleted headers, *.a, and *.cmake.
+if [ -e "$TARGET_DIR/usr/bin/gcc" ]; then
+	OUT=$(CDPATH= cd -- "$TARGET_DIR/.." && pwd)
+	HERE=$(CDPATH= cd -- "$(dirname "$0")" && pwd)
+	ROOT=$(CDPATH= cd -- "$HERE/../../../../.." && pwd)
+	STAGING=""
+	for d in "$OUT"/host/*/sysroot; do
+		if [ -d "$d/usr/include" ]; then
+			STAGING=$d
+			break
+		fi
+	done
+	if [ -z "$STAGING" ]; then
+		echo "post-build: staging sysroot missing; cannot restore the SDK" >&2
+		exit 1
+	fi
+
+	mkdir -p "$TARGET_DIR/usr/include/c++" "$TARGET_DIR/usr/include/renku" \
+		"$TARGET_DIR/usr/lib/cmake/Renku" "$TARGET_DIR/usr/lib/pkgconfig" \
+		"$TARGET_DIR/usr/share/aclocal" "$TARGET_DIR/usr/share/renku"
+	cp -a "$STAGING/usr/include/." "$TARGET_DIR/usr/include/"
+	rsync -a --copy-links \
+		"$ROOT/src/renku/libs/include/flat/" \
+		"$TARGET_DIR/usr/include/renku/"
+	for d in "$OUT"/host/*/include/c++; do
+		if [ -d "$d" ]; then
+			cp -a "$d/." "$TARGET_DIR/usr/include/c++/"
+			break
+		fi
+	done
+	for d in "$OUT"/host/lib/gcc/*/*; do
+		if [ -f "$d/libgcc.a" ]; then
+			triple=$(basename "$(dirname "$d")")
+			mkdir -p "$TARGET_DIR/usr/lib/gcc/$triple"
+			cp -a "$d" "$TARGET_DIR/usr/lib/gcc/$triple/"
+			break
+		fi
+	done
+	for f in "$STAGING"/usr/lib/*_nonshared.a; do
+		if [ -f "$f" ]; then
+			cp -a "$f" "$TARGET_DIR/usr/lib/"
+		fi
+	done
+	for f in "$STAGING"/usr/lib/libgtest*.a "$STAGING"/usr/lib/libgmock*.a; do
+		if [ -f "$f" ]; then
+			cp -a "$f" "$TARGET_DIR/usr/lib/"
+		fi
+	done
+	if [ -d "$STAGING/usr/lib/cmake" ]; then
+		cp -a "$STAGING/usr/lib/cmake/." "$TARGET_DIR/usr/lib/cmake/"
+	fi
+	if [ -d "$STAGING/usr/lib/pkgconfig" ]; then
+		cp -a "$STAGING/usr/lib/pkgconfig/." "$TARGET_DIR/usr/lib/pkgconfig/"
+	fi
+	if [ -d "$STAGING/usr/share/aclocal" ]; then
+		cp -a "$STAGING/usr/share/aclocal/." "$TARGET_DIR/usr/share/aclocal/"
+	fi
+	if [ ! -e "$TARGET_DIR/usr/lib/libstdc++.so" ]; then
+		ln -s libstdc++.so.6 "$TARGET_DIR/usr/lib/libstdc++.so"
+	fi
+	install -m 0644 "$ROOT/config/buildroot/package/renku-sdk/RenkuConfig.cmake" \
+		"$TARGET_DIR/usr/lib/cmake/Renku/RenkuConfig.cmake"
+	install -m 0644 "$ROOT/config/buildroot/package/renku-sdk/renku-sdk.cmake" \
+		"$TARGET_DIR/usr/share/renku/renku-sdk.cmake"
+	install -m 0755 "$ROOT/scripts/renku-jobs" \
+		"$TARGET_DIR/usr/lib/renku/renku-jobs"
+
+	cmake_src=""
+	for d in "$OUT"/build/cmake-*; do
+		if [ -f "$d/cmake_install.cmake" ]; then
+			cmake_src=$d
+			break
+		fi
+	done
+	if [ -z "$cmake_src" ] || [ ! -x /usr/bin/cmake ]; then
+		echo "post-build: cannot replay cmake_install.cmake" >&2
+		exit 1
+	fi
+	(
+		cd "$cmake_src" && DESTDIR="$TARGET_DIR" /usr/bin/cmake -P cmake_install.cmake
+	)
+	rm -rf "$TARGET_DIR"/usr/share/cmake-*/completions \
+		"$TARGET_DIR"/usr/share/cmake-*/editors \
+		"$TARGET_DIR"/usr/share/cmake-*/Help
+	if [ -e "$TARGET_DIR/usr/bin/cmake" ] && [ ! -e "$TARGET_DIR/usr/bin/cmake.renku" ]; then
+		mv "$TARGET_DIR/usr/bin/cmake" "$TARGET_DIR/usr/bin/cmake.renku"
+	fi
+	if [ -e "$TARGET_DIR/usr/bin/cmake.renku" ]; then
+		install -m 0755 "$ROOT/config/buildroot/package/renku-sdk/wrap-cmake" \
+			"$TARGET_DIR/usr/bin/cmake"
+	fi
+
+	for f in "$TARGET_DIR"/usr/bin/auto* "$TARGET_DIR"/usr/bin/aclocal \
+		"$TARGET_DIR"/usr/bin/automake "$TARGET_DIR"/usr/bin/libtool \
+		"$TARGET_DIR"/usr/share/autoconf/autom4te.cfg; do
+		if [ -f "$f" ]; then
+			sed -i \
+				-e 's|^#!/.*/perl|#!/usr/bin/perl|' \
+				-e 's|^#!/.*/m4|#!/usr/bin/m4|' \
+				"$f"
+		fi
+	done
+fi
