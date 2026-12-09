@@ -14,7 +14,6 @@ renku_port_program(PoorMan
         HAVE_WAITPID=1
         HAVE_VSNPRINTF=1
         HAVE_SETSID=1
-        HAVE_SIGSET=1
         HAVE_ATOLL=1
         HAVE_UNISTD_H=1
         HAVE_GETPAGESIZE=1
