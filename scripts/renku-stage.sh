@@ -33,6 +33,12 @@ for t in "$BUILD"/renku-bin/*; do
 	[ "$name" = "repl_probe" ] && continue
 	put "$t" "/usr/bin/$name"
 done
+# spam_filter and Mail launch spamdbm through
+# find_directory(B_SYSTEM_BIN_DIRECTORY), which is /usr/lib/renku/bin.
+if [ -f "$DEST/usr/bin/spamdbm" ]; then
+	mkdir -p "$DEST/usr/lib/renku/bin"
+	ln -sfn /usr/bin/spamdbm "$DEST/usr/lib/renku/bin/spamdbm"
+fi
 
 # App modules named by each thin executable's DT_NEEDED and RUNPATH.
 # repl_probe.so is the host test module and is not installed.
