@@ -17,6 +17,9 @@ while [ $i -lt 60 ]; do
 	sleep 1
 	i=$((i + 1))
 done
+# No Deskbar (no display came up): leave the marker unset so the next boot
+# tries again.
+desklink --list >/dev/null 2>&1 || exit 1
 
 for s in "$DIR"/*.sh; do
 	[ -f "$s" ] && sh "$s"

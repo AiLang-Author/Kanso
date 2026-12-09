@@ -140,3 +140,17 @@ if [ -e "$TARGET_DIR/usr/bin/gcc" ]; then
 		fi
 	done
 fi
+
+# Buildroot does not reinstall a package when its options change. A
+# linux-firmware built before the GPU options were on leaves no GPU firmware,
+# and amdgpu then fails and takes the firmware framebuffer with it (no
+# desktop). Fail the build instead.
+for fw in AMDGPU:amdgpu RADEON:radeon I915:i915; do
+	opt=${fw%%:*}; dir=${fw#*:}
+	if grep -q "^BR2_PACKAGE_LINUX_FIRMWARE_$opt=y" "${BR2_CONFIG:?}" &&
+		[ ! -d "$TARGET_DIR/lib/firmware/$dir" ]; then
+		echo "post-build: GPU firmware $dir is enabled but missing;" \
+			"run linux-firmware-reinstall" >&2
+		exit 1
+	fi
+done
