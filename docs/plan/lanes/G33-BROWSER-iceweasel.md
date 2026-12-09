@@ -63,9 +63,9 @@ against Renku's `libbe` and kits.
 
 - Stage it in the image (install rows in `renku-stage.sh`, Deskbar entry under
   Haiku's category for WebPositive).
-- Test in your own headless QEMU guest first (own SSH port and monitor socket).
-  Then the real PC: `ssh root@10.42.0.240`, push with `scripts/renku-dev.sh` if it
-  has a `--host` option by then, or `scp`. Never touch the host desktop.
+- Test in your own headless QEMU guest (own SSH port and monitor socket). The
+  real PC is off limits to lanes (COMMON.md 4b): put the commands for a
+  real-hardware check in your report. Never touch the host desktop.
 
 ## Done when
 

@@ -57,13 +57,14 @@ builds will run, but the result must work on any x86-64 Renku install.
   e.g. `-cpu phenom` under TCG, to prove the baseline): on the guest, build a
   hello-world C and C++ program, a small autotools project, a CMake Haiku app
   using `BApplication`/`BWindow` that opens a window, and RenkuLin's `librenku`
-  plus its tests. Then the same on the real PC over SSH.
+  plus its tests. For the real PC, list the commands in your report (COMMON.md
+  4b: lanes do not touch it); they get run there for you.
 - Report build times on the guest and the PC.
 
 ## Done when
 
 - The toolchain, the SDK and an in-situ build of a Haiku app and of `librenku`
-  work in QEMU and on the PC.
+  work in QEMU, with the commands for the PC check in the report.
 - `SELFHOST.md`: what is on the image, the dev-image variant, sizes, defaults, and
   what Rust/LLVM need.
 - ctest passes, `link_probe.sh` 0, `shim_audit.sh` 0 unregistered.
