@@ -112,6 +112,35 @@ int main(int argc, char **argv)
 	endif()
 endfunction()
 
+# An input_server add-on. The server dlopens a module whose path contains
+# input_server/<kind> and calls instantiate_input_*. KIND is devices,
+# filters, or methods. This archive is the syntax check. Nothing is installed.
+function(renku_port_addon target)
+	cmake_parse_arguments(ADDON "" "KIND" "SOURCES;INCLUDES" ${ARGN})
+	if(NOT ADDON_SOURCES)
+		message(FATAL_ERROR "renku_port_addon(${target}): no sources")
+	endif()
+	set(archive "renku_port_${target}")
+	add_library(${archive} STATIC ${ADDON_SOURCES})
+	target_include_directories(${archive} PRIVATE
+		${RENKU_SOURCE_DIR}/libs/include/flat
+		${CMAKE_CURRENT_SOURCE_DIR}
+		${RENKU_SOURCE_DIR}/kits/support
+		${RENKU_SOURCE_DIR}/kits/app
+		${RENKU_SOURCE_DIR}/kits/interface
+		${RENKU_SOURCE_DIR}/kits/storage
+		${RENKU_SOURCE_DIR}/kits/locale
+		${RENKU_SOURCE_DIR}/kits/textencoding
+		${RENKU_SOURCE_DIR}/kits/shared
+		${RENKU_SOURCE_DIR}/kits/translation
+		${RENKU_SOURCE_DIR}/kits/tracker
+		${RENKU_SOURCE_DIR}/kits/network
+		${RENKU_SOURCE_DIR}/kits/media
+		${RENKU_SOURCE_DIR}/libs/librenku
+		${ADDON_INCLUDES})
+	set_target_properties(${archive} PROPERTIES RENKU_INPUT_KIND "${ADDON_KIND}")
+endfunction()
+
 function(renku_finish_ported_apps)
 	get_property(apps GLOBAL PROPERTY RENKU_PORTED_APPS)
 	if(NOT apps)

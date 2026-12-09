@@ -16,13 +16,13 @@ are linked into an image yet.
 | red | Compile failed. The breakage cell is the first error. |
 | not started | Not attempted. |
 
-Counts: 63 green, 6 yellow, 36 red, 45 not started.
+Counts: 70 green, 5 yellow, 30 red, 45 not started.
 
-Triage of the 36 red rows. Leave a group alone until the missing piece exists.
+Triage of the 30 red rows. Leave a group alone until the missing piece exists.
 
-- Game kit: babybe, bemines, bespider, bshisen, lightsoff, minesweeper, organizer, scoundrel, timebomb, wakeup.
-- Input server: clipup, joystickutilizer, keycursor, keymapswitcher, screenkeyboard, unicode_input_method, universalscroller.
-- Kernel or devices: bong, cdplayer, drive_encryption, hakidecors, tolmach.
+- Game kit, parked: babybe, bemines, bespider, bshisen, lightsoff, minesweeper, organizer, scoundrel, timebomb, wakeup.
+- Decorators, parked: hakidecors. The decorator add-on uses private app_server types.
+- Device publisher still to do: bong and joystickutilizer need `BJoystick` over evdev. cdplayer calls Linux CD ioctls on `/dev/sr*`. drive_encryption calls dm-crypt. tolmach includes `KernelExport.h` and does not call it; that include comes out with the tried-again pile.
 - Tried again and still red: batchrename, betex, catkeyseditor, eventual, fontboy, functionplotter, jammin, mrpeeps, peek, querywatcher, stylededitplus, takenotes, taskmanager, thememanager. The note on the row is the first error.
 
 The not-started rows are media and network clients, screensavers, and the large applications, plus LnLauncher, which stays unported.
@@ -42,6 +42,7 @@ Depot: the green and yellow apps are the catalog. No package is published yet. T
 | app2png | green | dev-util | 1000 | Turn legacy BeOS application icons into PNGs | No source change. Sources are in `src/renku/apps/app2png`, output name `app2png`. |
 | backup | green | haiku-apps | 1000 | A backup application for Haiku | No source change. Sources are in `src/renku/apps/backup`. |
 | bafx | green | haiku-apps | 1000 | A file manager for Haiku | `kernel/fs_attr.h` is the flat `<fs_attr.h>`. `struct tm` needs `<ctime>`. A missing file reports `B_ENTRY_NOT_FOUND`. Sources are in `src/renku/apps/bafx`. |
+| bamkeys | green | haiku-apps | 1000 | Spatially map your display to navigate windows with the keyboard | The preflet and the input-server filter compile. `add-ons/input_server/InputServerFilter.h` is `<InputServerFilter.h>`. Also provides an add-on. Sources are in `src/renku/apps/bamkeys`. |
 | bebattle | green | haiku-games | 1000 | A fun strategy board game | No source change. Sources are in `src/renku/apps/bebattle`. |
 | belife | green | haiku-apps | 1000 | Conway's Game of Life | `map.h` is `<map>`. The debug print uses `std::cout`. Sources are in `src/renku/apps/belife`. |
 | beohms | green | haiku-apps | 1000 | Ohm's Law calculator | `main()` had no return type. It is `int main` now. Sources are in `src/renku/apps/beohms`. |
@@ -51,6 +52,7 @@ Depot: the green and yellow apps are the catalog. No package is published yet. T
 | bookmarkconverter | green | haiku-apps | 1000 | A tool to convert browser bookmarks | No source change. Sources are in `src/renku/apps/bookmarkconverter`, output name `bookmarkconverter`. |
 | bsnow | green | haiku-apps | 1000 | An app to make it snow | No source change. Sources are in `src/renku/apps/bsnow`. |
 | butterfly | green | haiku-apps | 1000 | A picture browser based on the translators | `B_BACKGROUND_ERASE_TEXT` is `B_BACKGROUND_TEXT_OUTLINE`. `oldPrefsView.cpp` is not in the makefile. Sources are in `src/renku/apps/butterfly`. |
+| clipup | green | haiku-apps | 1000 | A tool to manage multiple clipboards | The application, both filters, and the device compile. `string` and `vector` are `std::string` and `std::vector`. The watcher thread returns `int32`. Sources are in `src/renku/apps/clipup`. |
 | colors | green | haiku-apps | 1000 | A color picker like that in Adobe Photoshop | The cursor hotspot is `0xFF`. An `unsigned char` cannot hold `-1`. Sources are in `src/renku/apps/colors`. |
 | commandtimer | green | haiku-apps | 1000 | Execute or repeat commands after a countdown | No source change. Sources are in `src/renku/apps/commandtimer`. |
 | connect4 | green | haiku-games | 1000 | The well known board game Connect Four | No source change. Sources are in `src/renku/apps/connect4`. |
@@ -65,6 +67,8 @@ Depot: the green and yellow apps are the catalog. No package is published yet. T
 | getconf | green | sys-apps | 1000 | Prints out values of POSIX configuration variables | No source change. Sources are in `src/renku/apps/getconf`, output name `getconf`. |
 | hdialog | green | haiku-apps | 1000 | Create GUI dialogs from shell scripts | No source change. Sources are in `src/renku/apps/hdialog`, output name `hdialog`. |
 | hexvexed | green | haiku-games | 1000 | A tile puzzle game for Haiku | No source change. Sources are in `src/renku/apps/hexvexed`. |
+| keycursor | green | haiku-apps | 1000 | Control your mouse with the keyboard | The preflet and the add-on compile. The preflet is built with `I_AM_THE_PREFLET`. The old `add-ons/input_server` headers are the public input-server headers. Also provides an add-on. Sources are in `src/renku/apps/keycursor`. |
+| keymapswitcher | green | haiku-apps | 1000 | An easy to use Keymap Switcher | The preference and the filter compile. Sources are in `src/renku/apps/keymapswitcher`. |
 | lockworkstation | green | haiku-apps | 1000 | Lock your Haiku workstation | The application and the preflet compile. `KernelKit.h` in this directory includes `OS.h` and `image.h`. The preflet output name is `LockWorkstationPreflet`. Sources are in `src/renku/apps/lockworkstation`. |
 | matching-columns | green | haiku-games | 1000 | A matching game | High-score names are copied with `memcpy`, because a `char` array cannot be assigned. The `Display` default argument stays on the declaration. Sources are in `src/renku/apps/matching-columns`, output name `matching-columns`. |
 | memochip | green | haiku-apps | 1000 | A simple desktop memo tool | `__declspec(dllexport)` was removed from `MCMiniIcon`. Sources are in `src/renku/apps/memochip`. |
@@ -80,6 +84,7 @@ Depot: the green and yellow apps are the catalog. No package is published yet. T
 | rename | green | haiku-apps | 1000 | A Tracker add-on to rename multiple files at once | The `be/` include prefix is dropped. The binary name is `ReName`. Sources are in `src/renku/apps/rename`. |
 | resourceedit | green | haiku-apps | 1000 | Graphical RSRC resource editor | The separator row uses `~0u` so the size is a `uint32`. `AboutWindow.cpp` is a vendored copy of the kit class and is not in the build. Sources are in `src/renku/apps/resourceedit`. |
 | runprogram | green | haiku-apps | 1000 | A simple program for running a quick terminal command | `BObjectList` takes ownership as a template argument, `BObjectList<entry_ref, true>`. Sources are in `src/renku/apps/runprogram`. |
+| screenkeyboard | green | haiku-misc | 1000 | An onscreen virtual keyboard | The input device add-on compiles. The makefile output name is `screen_keyboard`. Sources are in `src/renku/apps/screenkeyboard`. |
 | serviceswatcher | green | haiku-apps | 1000 | Monitor the status of the system servers, Deskbar and Tracker | The `DrawItem` default argument stays on the declaration. Sources are in `src/renku/apps/serviceswatcher`. |
 | simplebackup | green | haiku-apps | 1000 | Graphical interface to run the zip command | `time()` needs `<ctime>`. Default arguments stay on the declarations. `CURRENT_S` is the select-directory message. `BackupQueue.cpp` is a second program, `SimpleBackupQueue`. Sources are in `src/renku/apps/simplebackup`. |
 | slayer | green | haiku-apps | 1000 | A tool to manage teams and threads | `private/shared/StringForSize.h` is `<StringForSize.h>`. `KernelKit.h` in this directory includes `OS.h` and `image.h`. Sources are in `src/renku/apps/slayer`. |
@@ -89,13 +94,14 @@ Depot: the green and yellow apps are the catalog. No package is published yet. T
 | timetracker | green | haiku-apps | 1000 | Keeps track of the time you spend on your various projects | `KernelKit.h` in this directory includes `OS.h` and `image.h`. Sources are in `src/renku/apps/timetracker`. |
 | tipster | green | haiku-apps | 100 | An application to display Haiku usage tips | Same AboutWindow include as 2Pow. Sources are in `src/renku/apps/tipster`. |
 | transplus | green | haiku-apps | 1000 | Extension to the data-stream translation kit | `__declspec(dllexport)` was removed from `TranslatorWP`. `TransWP.cp` is built as `TransWP.cpp`. The output name is `libtransplus`. Sources are in `src/renku/apps/transplus`. |
+| unicode_input_method | green | haiku-misc | 1000 | Unicode input method for Haiku | The input method compiles. Sources are in `src/renku/apps/unicode_input_method`. |
+| universalscroller | green | haiku-misc | 1000 | Enhanced input methods for BeOS and Haiku | The preferences application and the filter compile. `be/support/TypeConstants.h` is `<TypeConstants.h>`. Sources are in `src/renku/apps/universalscroller`. |
 | vcardpeople | green | haiku-misc | 1000 | Utilities to convert between VCard and BeOS 'Person' files | Two programs, `people2vcard` and `vcard2people`. Sources are in `src/renku/apps/vcardpeople`. |
 | webwatch | green | haiku-apps | 1000 | A time utility that runs inside the Deskbar | No source change. Sources are in `src/renku/apps/webwatch`. |
 | whereismymouse | green | haiku-apps | 1000 | Find your mouse pointer with animated concentric circles | No source change. Sources are in `src/renku/apps/whereismymouse`. |
 | wordclock | green | haiku-apps | 1000 | An imprecise clock | No source change. Sources are in `src/renku/apps/wordclock`. |
 | workspacenumber | green | haiku-apps | 1000 | A Deskbar replicant to display the current workspace number | `BPrivate::perceptual_brightness` is not in the headers, so the view keeps a local helper. Sources are in `src/renku/apps/workspacenumber`. |
 | zookeeper | green | haiku-apps | 1000 | Execute commands on multiple files | No source change. Sources are in `src/renku/apps/zookeeper`. |
-| bamkeys | yellow | haiku-apps | 1000 | Spatially map your display to navigate windows with the keyboard | The preflet compiles. The input-server filter includes `InputServerFilter.h` and is not in the build. Also provides an add-on. Sources are in `src/renku/apps/bamkeys`. |
 | bdhcalc | yellow | haiku-apps | 1000 | Fully functional 64bit calculator | Translates. The icon is a binary `Ressources/bdh.rsrc`, not an rdef, so nothing attaches it. Sources are in `src/renku/apps/bdhcalc`. |
 | binaryclock | yellow | haiku-apps | 1000 | A binary clock application and screensaver | The application compiles. The `SetTwentyFour` default argument stays on the declaration. The screensaver includes `ScreenSaver.h` and is not in the build. Also provides an add-on. Sources are in `src/renku/apps/binaryclock`. |
 | lingua | yellow | haiku-apps | 1000 | A multiple language translation utility | The application compiles. `NetworkKit.h` is `NetEndpoint.h` and `NetBuffer.h`. The resources are a binary `Lingua.rsrc`, not an rdef. Sources are in `src/renku/apps/lingua`. |
@@ -110,7 +116,6 @@ Depot: the green and yellow apps are the catalog. No package is published yet. T
 | bshisen | red | haiku-apps | 1000 | BeOS tile matching game | `SimpleGameSound.h` and `FileGameSound.h`. The game kit is not ported. `map` does not name a type. |
 | catkeyseditor | red | haiku-apps | 300 | A tool to translate catkeys used to localize Haiku apps | `CatKeyStore.h` and the translation widgets live in a sibling `shared/` directory. The Pootle client is a second program. Not built. |
 | cdplayer | red | haiku-apps | 1000 | A 'remote control' for the CD-ROM drive | `CDAudioDevice.cpp` includes `scsi.h`, which is not in the tree. |
-| clipup | red | haiku-apps | 1000 | A tool to manage multiple clipboards | The input-server pieces include `InputServerDevice.h` and `InputServerFilter.h`, which are not ported. The application uses `string` and `vector` without the standard headers. |
 | drive_encryption | red | haiku-apps | 1000 | A tool to encrypt devices and file images | `DriveEncryption.cpp` includes `KernelExport.h`, which is not in the tree. Also provides an add-on. |
 | eventual | red | haiku-apps | 1000 | A time management system | `ostream.h` is not in the tree. The archive builds four programs. |
 | fontboy | red | haiku-apps | 1000 | A small application to show your installed fonts | `ColorPreview` does not name a type. `alien/FFont` includes `os/support/ByteOrder.h`. A SplitPane demo is a second program. |
@@ -118,8 +123,6 @@ Depot: the green and yellow apps are the catalog. No package is published yet. T
 | hakidecors | red | haiku-misc | 1000 | Haki Decorators Pack for Haiku | `HakiDecorator.h` includes `DecorManager.h`, which is not in the tree. |
 | jammin | red | haiku-apps | 1000 | The Jamfile Administrator | `iostream.h`, the pre-standard header, is not in the tree. |
 | joystickutilizer | red | haiku-apps | 1000 | Converts joystick signals to keyboard events | `JoystickSettings.h` includes `Joystick.h`, which is not in the tree. Also provides an add-on. |
-| keycursor | red | haiku-apps | 1000 | Control your mouse with the keyboard | `InputServerFilter.h` is included from the preflet and from the application. Also provides an add-on. |
-| keymapswitcher | red | haiku-apps | 1000 | An easy to use Keymap Switcher | `DeskView.cpp` includes `InputServerDevice.h` and `SwitchFilter.cpp` includes `InputServerFilter.h`. `KeymapSwitcher.cpp` includes `DeskView.h`, so these are the application's translation units. |
 | lightsoff | red | haiku-games | 1000 | A puzzle game based on the original handheld game Lights Out | `FileGameSound.h`. The game kit is not ported. |
 | minesweeper | red | haiku-games | 1000 | A Windows Minesweeper clone | `SimpleGameSound.h`. The game kit is not ported. |
 | mrpeeps | red | haiku-apps | 1000 | A simple, powerful contact manager | `Locale` does not name a type. |
@@ -127,15 +130,12 @@ Depot: the green and yellow apps are the catalog. No package is published yet. T
 | peek | red | haiku-apps | 1000 | Free image browser and viewer | `time` is used without `<ctime>`. `ViewImage` does not name a type. |
 | querywatcher | red | haiku-apps | 1000 | An application that monitors Tracker queries | `be/kernel/fs_info.h` is not on the include path. `Preference.h` and `CLVListItem.h` are missing too. |
 | scoundrel | red | games-board | 1000 | A rogue-like card game | `FileGameSound.h` and `SimpleGameSound.h`. The game kit is not ported. `BObjectList` is also still constructed with the old `(count, owning)` arguments. |
-| screenkeyboard | red | haiku-misc | 1000 | An onscreen virtual keyboard | `InputServerDevice.h` is not in the tree. |
 | stylededitplus | red | haiku-apps | 1000 | An improved version of StyledEdit | `main.cpp` includes `App.h`, which is not in the archive. |
 | takenotes | red | haiku-apps | 1000 | A note taking application | `kernel/fs_index.h` is missing, and `SettingsWindow.h` is not in the source archive. |
 | taskmanager | red | haiku-apps | 1000 | Cool NT-like system and process monitor | `NetPositive.h` is not in the tree. |
 | thememanager | red | haiku-apps | 1000 | A tool to manage Haiku themes | `make_color` is redefined in `UITheme.h`. The kit already has that function. |
 | timebomb | red | haiku-apps | 1000 | A loud digital alarm clock | `SimpleGameSound.h`. The game kit is not ported. `cd.h` also includes `scsi.h`, which is not in the tree. |
 | tolmach | red | haiku-apps | 1000 | A dictionary for Haiku | `KernelExport.h` is not in the tree. |
-| unicode_input_method | red | haiku-misc | 1000 | Unicode input method for Haiku | `UnicodeInputServerMethod.cpp` includes `InputServerMethod.h`, which is not in the tree. |
-| universalscroller | red | haiku-misc | 1000 | Enhanced input methods for BeOS and Haiku | `UniversalScroller.h` includes `InputServerFilter.h`, which is not in the tree. |
 | wakeup | red | haiku-apps | 1000 | An application that plays a sound after a given time | `FileGameSound.h`. The game kit is not ported. |
 | alivejournal | not started | haiku-apps | 100 | A client for the LiveJournal online journalling community |  |
 | amc | not started | media-sound | 1000 | A'dam Music Composer |  |
