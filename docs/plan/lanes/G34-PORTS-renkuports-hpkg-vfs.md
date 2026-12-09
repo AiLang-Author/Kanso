@@ -5,8 +5,8 @@ Directories: new `docs/plan/PORTS_DESIGN.md`, new `src/renku/tools/ports/` (the
 recipe converter and builder), the package kit and `package` tool under
 `src/renku/kits/package/` and `src/renku/bin/package/`, the install-location and
 capability parts of `src/renku/init/` (new files where possible), their tests and
-`docs/plan/API_DIFFERENCES.md`. The ports tree itself is a separate repository
-(below).
+`docs/plan/API_DIFFERENCES.md`. The ports tree itself is the separate
+RenkuLin-Ports repository (below).
 Task IDs: PKG-001 and up.
 Work in `~/renku-wt/PORTS` on branch `lane/PORTS`, from current main.
 Read `COMMON.md`, CLAUDE.md, and the AOS documents named below. Commit to
@@ -42,9 +42,11 @@ pointless: buildroot already builds the real Linux versions against glibc.
 
 ### 2. The fork and the converter
 
-- Fork: `haikuports` to a `renkuports` repository (ask the user where it lives:
-  GitHub under the same account or local only). Keep upstream as a remote so
-  fixes can flow back.
+- Fork: **https://github.com/AiLang-Author/RenkuLin-Ports**, a full-history clone of
+  HaikuPorts (`master`), checked out at `~/RenkuLin-Ports`. Remotes: `origin` is
+  RenkuLin-Ports, `upstream` is haikuports/haikuports with pushes disabled. Pull
+  upstream fixes with `git fetch upstream && git merge upstream/master`. Work
+  there on `master` in small commits; no extra branches on GitHub.
 - A converter in `src/renku/tools/ports/` that rewrites a recipe for Renku:
   drop `$portPackageLinksDir`/`haiku_devel` assumptions, map `REQUIRES`/
   `BUILD_REQUIRES` names to buildroot packages or RenkuPorts packages, strip
