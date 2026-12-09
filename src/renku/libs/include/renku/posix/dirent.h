@@ -1,7 +1,18 @@
 /*
  * Copyright 2002-2012 Haiku, Inc. All Rights Reserved.
  * Distributed under the terms of the MIT License.
+ *
+ * Firefox compiles with -I flat and -DMOZILLA_CLIENT. Its
+ * system_wrappers/dirent.h does #include_next <dirent.h>, which lands
+ * here before the sysroot header. The Haiku layout puts d_name at a
+ * different offset than glibc, so readdir names come back chopped.
+ * Do not define _DIRENT_H on that path: glibc skips its own header
+ * when the guard is already set. Tracker still needs d_pdev and d_pino,
+ * so the Haiku struct stays for every other build.
  */
+#ifdef MOZILLA_CLIENT
+#include_next <dirent.h>
+#else
 #ifndef _DIRENT_H
 #define _DIRENT_H
 
@@ -59,3 +70,4 @@ int				scandir(const char* dir, struct dirent*** _entryArray,
 #endif
 
 #endif	/* _DIRENT_H */
+#endif	/* !MOZILLA_CLIENT */

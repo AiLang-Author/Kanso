@@ -112,7 +112,7 @@ if(RENKU_BUILD_KITS)
         magnify mandelbrot networkstatus overlayimage pairs people powerstatus
         processcontroller pulse resedit screenshot serialconnect showimage
         stylededit sudoku switcher text_search workspaces
-        devices musiccollection poorman mediaconverter mail)
+        devices musiccollection poorman mediaconverter mail iceweasel)
     foreach(app IN LISTS RENKU_TIER1_APPS)
         add_subdirectory(src/renku/apps/${app})
     endforeach()

@@ -1,0 +1,449 @@
+diff --git a/intl/locale/linux/OSPreferences_linux.cpp b/intl/locale/linux/OSPreferences_linux.cpp
+new file mode 100644
+--- /dev/null
++++ b/intl/locale/linux/OSPreferences_linux.cpp
+@@ -0,0 +1,54 @@
++/* This Source Code Form is subject to the terms of the Mozilla Public
++ * License, v. 2.0. If a copy of the MPL was not distributed with this
++ * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
++
++#include <locale.h>
++
++#include "mozilla/LookAndFeel.h"
++#include "mozilla/intl/Locale.h"
++#include "OSPreferences.h"
++
++using namespace mozilla;
++using namespace mozilla::intl;
++
++// Linux locales via setlocale. The GTK backend reads the same POSIX
++// calls and then asks glib for the hour cycle. This build has no GTK.
++
++OSPreferences::OSPreferences() = default;
++
++bool OSPreferences::ReadSystemLocales(nsTArray<nsCString>& aLocaleList) {
++  MOZ_ASSERT(aLocaleList.IsEmpty());
++  nsAutoCString defaultLang(Locale::GetDefaultLocale());
++  if (CanonicalizeLanguageTag(defaultLang)) {
++    aLocaleList.AppendElement(defaultLang);
++    return true;
++  }
++  return false;
++}
++
++bool OSPreferences::ReadRegionalPrefsLocales(nsTArray<nsCString>& aLocaleList) {
++  MOZ_ASSERT(aLocaleList.IsEmpty());
++  nsAutoCString localeStr(setlocale(LC_TIME, nullptr));
++  if (CanonicalizeLanguageTag(localeStr)) {
++    aLocaleList.AppendElement(localeStr);
++    return true;
++  }
++  return false;
++}
++
++bool OSPreferences::ReadDateTimePattern(DateTimeFormatStyle aDateStyle,
++                                        DateTimeFormatStyle aTimeStyle,
++                                        const nsACString& aLocale,
++                                        nsACString& aRetVal) {
++  nsAutoCString skeleton;
++  if (!GetDateTimeSkeletonForStyle(aDateStyle, aTimeStyle, aLocale, skeleton)) {
++    return false;
++  }
++  int hourCycle = LookAndFeel::GetInt(LookAndFeel::IntID::HourCycle);
++  if (hourCycle == 12 || hourCycle == 24) {
++    OverrideSkeletonHourCycle(hourCycle == 24, skeleton);
++  }
++  return GetPatternForSkeleton(skeleton, aLocale, aRetVal);
++}
++
++void OSPreferences::RemoveObservers() {}
+diff --git a/intl/locale/linux/moz.build b/intl/locale/linux/moz.build
+new file mode 100644
+--- /dev/null
++++ b/intl/locale/linux/moz.build
+@@ -0,0 +1,9 @@
++# This Source Code Form is subject to the terms of the Mozilla Public
++# License, v. 2.0. If a copy of the MPL was not distributed with this
++# file, You can obtain one at http://mozilla.org/MPL/2.0/.
++
++SOURCES += ["OSPreferences_linux.cpp"]
++FINAL_LIBRARY = "xul"
++LOCAL_INCLUDES += [
++    "..",
++]
+diff --git a/intl/locale/moz.build b/intl/locale/moz.build
+--- a/intl/locale/moz.build	2026-12-08 21:56:05.231731934 -0500
++++ b/intl/locale/moz.build	2026-12-08 21:56:05.265084421 -0500
+@@ -16,6 +16,8 @@
+     DIRS += ["mac"]
+ elif toolkit == "gtk":
+     DIRS += ["gtk"]
++elif toolkit == "haiku":
++    DIRS += ["linux"]
+ elif toolkit == "android":
+     DIRS += ["android"]
+ 
+diff --git a/toolkit/moz.configure b/toolkit/moz.configure
+--- a/toolkit/moz.configure	2026-12-08 21:55:30.209165564 -0500
++++ b/toolkit/moz.configure	2026-12-08 21:55:30.245086419 -0500
+@@ -533,12 +533,14 @@
+         # cairo-gtk3 - X11 backend with optional Wayland backend (auto detected)
+         # cairo-gtk3-wayland - Wayland backend with optional X11 backend (auto detected)
+         # cairo-gtk3-x11-wayland - builds explicitly with X11 & Wayland backends
++        # cairo-haiku - Haiku widget (BWindow/BView) on a Linux OS_TARGET
+         return (
+             "cairo-gtk3",
+             "cairo-gtk3-wayland",
+             "cairo-gtk3-x11-wayland",
+             "cairo-gtk3-wayland-only",
+             "cairo-gtk3-x11-only",
++            "cairo-haiku",
+         )
+ 
+ 
+@@ -729,7 +731,7 @@
+ # ==============================================================
+ @depends(toolkit)
+ def pdf_printing(toolkit):
+-    if toolkit in ("windows", "gtk", "android"):
++    if toolkit in ("windows", "gtk", "android", "haiku"):
+         return True
+ 
+ 
+@@ -743,7 +745,7 @@
+ 
+ @depends("USE_FC_FREETYPE", toolkit)
+ def fc_freetype(value, toolkit):
+-    if value or (toolkit == "gtk" and value.origin == "default"):
++    if value or (toolkit in ("gtk", "haiku") and value.origin == "default"):
+         return True
+ 
+ 
+@@ -3525,6 +3527,15 @@
+ 
+     set_define("MOZ_ACCESSIBILITY_ATK", True, when=accessibility)
+ 
++# Linux gamepad and webserial include glib.h. Those stay the Linux
++# backends when the widget toolkit is haiku. GTK is not linked.
++@depends(toolkit)
++def toolkit_haiku(toolkit):
++    return toolkit == "haiku"
++
++with only_when(toolkit_haiku):
++    pkg_check_modules("GLIB", "glib-2.0 >= 2.42 gobject-2.0")
++
+ # DBus
+ # ==============================================================
+ with only_when(toolkit_gtk):
+diff --git a/dom/webgpu/moz.build b/dom/webgpu/moz.build
+--- a/dom/webgpu/moz.build
++++ b/dom/webgpu/moz.build
+@@ -84,7 +84,9 @@
+         "SharedTextureD3D11.cpp",
+     ]
+ 
+-if CONFIG["OS_TARGET"] == "Linux":
++# DMA-BUF swapchain textures are implemented by widget/gtk (GBM).
++# The haiku toolkit keeps the Linux readback present path.
++if CONFIG["MOZ_WIDGET_TOOLKIT"] == "gtk":
+     EXPORTS.mozilla.webgpu += [
+         "SharedTextureDMABuf.h",
+     ]
+diff --git a/dom/webgpu/SharedTexture.cpp b/dom/webgpu/SharedTexture.cpp
+--- a/dom/webgpu/SharedTexture.cpp
++++ b/dom/webgpu/SharedTexture.cpp
+@@ -10,7 +10,7 @@
+ #  include "mozilla/webgpu/SharedTextureD3D11.h"
+ #endif
+ 
+-#if defined(XP_LINUX) && !defined(MOZ_WIDGET_ANDROID)
++#if defined(MOZ_WIDGET_GTK)
+ #  include "mozilla/webgpu/SharedTextureDMABuf.h"
+ #endif
+ 
+@@ -32,7 +32,7 @@
+ #ifdef XP_WIN
+   texture = SharedTextureD3D11::Create(aParent, aDeviceId, aWidth, aHeight,
+                                        aFormat, aUsage);
+-#elif defined(XP_LINUX) && !defined(MOZ_WIDGET_ANDROID)
++#elif defined(MOZ_WIDGET_GTK)
+   texture = SharedTextureDMABuf::Create(aParent, aDeviceId, aWidth, aHeight,
+                                         aFormat, aUsage);
+ #elif defined(XP_MACOSX)
+diff --git a/dom/webgpu/ipc/WebGPUParent.cpp b/dom/webgpu/ipc/WebGPUParent.cpp
+--- a/dom/webgpu/ipc/WebGPUParent.cpp
++++ b/dom/webgpu/ipc/WebGPUParent.cpp
+@@ -26,7 +26,7 @@
+ #  include "mozilla/webgpu/SharedTextureD3D11.h"
+ #endif
+ 
+-#if defined(XP_LINUX) && !defined(MOZ_WIDGET_ANDROID)
++#if defined(MOZ_WIDGET_GTK)
+ #  include "mozilla/webgpu/SharedTextureDMABuf.h"
+ #endif
+ 
+@@ -108,6 +108,7 @@
+ #if defined(XP_LINUX) && !defined(MOZ_WIDGET_ANDROID)
+ extern int32_t wgpu_server_get_dma_buf_fd(WGPUWebGPUParentPtr aParent,
+                                           WGPUTextureId aId) {
++#if defined(MOZ_WIDGET_GTK)
+   auto* parent = static_cast<WebGPUParent*>(aParent);
+ 
+   auto texture = parent->GetSharedTexture(aId);
+@@ -124,12 +125,19 @@
+   auto fd = textureDMABuf->CloneDmaBufFd();
+   // fd should be closed by the caller.
+   return fd.release();
++#else
++  // The DMA-BUF texture lives in widget/gtk. This build has no such texture.
++  (void)aParent;
++  (void)aId;
++  return -1;
++#endif
+ }
+ #endif
+ 
+ #if defined(XP_LINUX) && !defined(MOZ_WIDGET_ANDROID)
+ extern const WGPUVkImageHandle* wgpu_server_get_vk_image_handle(
+     WGPUWebGPUParentPtr aParent, WGPUTextureId aId) {
++#if defined(MOZ_WIDGET_GTK)
+   auto* parent = static_cast<WebGPUParent*>(aParent);
+ 
+   auto texture = parent->GetSharedTexture(aId);
+@@ -143,6 +151,11 @@
+     return nullptr;
+   }
+   return textureDMABuf->GetHandle();
++#else
++  (void)aParent;
++  (void)aId;
++  return nullptr;
++#endif
+ }
+ #endif
+ 
+diff --git a/modules/libpref/init/StaticPrefList.yaml b/modules/libpref/init/StaticPrefList.yaml
+--- a/modules/libpref/init/StaticPrefList.yaml
++++ b/modules/libpref/init/StaticPrefList.yaml
+@@ -7768,7 +7768,7 @@
+   value: false
+   mirror: always
+ 
+-#if defined(MOZ_WIDGET_GTK) || defined(MOZ_WIDGET_ANDROID)
++#if defined(MOZ_WIDGET_GTK) || defined(MOZ_WIDGET_ANDROID) || defined(MOZ_WIDGET_HAIKU)
+   # -1 = disabled (no preblend, original behavior)
+   #  0 = sRGB transfer
+   # >0 = value/100.0 exponent
+@@ -7793,7 +7793,7 @@
+     mirror: always
+ #endif
+ 
+-#ifdef MOZ_WIDGET_GTK
++#if defined(MOZ_WIDGET_GTK) || defined(MOZ_WIDGET_HAIKU)
+ -   name: gfx.font_rendering.fontconfig.max_generic_substitutions
+     type: RelaxedAtomicUint32
+     value: 3
+diff --git a/dom/ipc/PContent.ipdl b/dom/ipc/PContent.ipdl
+--- a/dom/ipc/PContent.ipdl
++++ b/dom/ipc/PContent.ipdl
+@@ -233,7 +233,7 @@
+ };
+ #endif
+ 
+-#ifdef MOZ_WIDGET_GTK
++#if defined(MOZ_WIDGET_GTK) || defined(MOZ_WIDGET_HAIKU)
+ struct SystemFontOptions {
+     int32_t antialias; // cairo_antialias_t
+     int32_t subpixelOrder; // cairo_subpixel_order_t
+@@ -244,7 +244,7 @@
+ 
+ struct SystemFontList {
+     SystemFontListEntry[] entries;
+-#ifdef MOZ_WIDGET_GTK
++#if defined(MOZ_WIDGET_GTK) || defined(MOZ_WIDGET_HAIKU)
+     SystemFontOptions options;
+ #endif
+ };
+
+diff --git a/ipc/chromium/src/base/message_loop.cc b/ipc/chromium/src/base/message_loop.cc
+--- a/ipc/chromium/src/base/message_loop.cc
++++ b/ipc/chromium/src/base/message_loop.cc
+@@ -277,6 +277,10 @@
+   if (type_ == TYPE_UI) {
+ #  if defined(XP_DARWIN)
+     pump_ = base::MessagePumpMac::Create();
++#  elif defined(MOZ_WIDGET_HAIKU)
++    // Haiku UI events live on a port drained by nsAppShell. This thread
++    // runs the plain Linux pump. MessagePumpForUI is the GTK glib loop.
++    pump_ = new base::MessagePumpDefault();
+ #  elif defined(XP_LINUX) || defined(__DragonFly__) || defined(XP_FREEBSD) || \
+       defined(XP_NETBSD) || defined(XP_OPENBSD)
+     pump_ = new base::MessagePumpForUI();
+diff --git a/ipc/glue/GeckoChildProcessHost.cpp b/ipc/glue/GeckoChildProcessHost.cpp
+--- a/ipc/glue/GeckoChildProcessHost.cpp
++++ b/ipc/glue/GeckoChildProcessHost.cpp
+@@ -329,7 +329,7 @@
+ // orthogonal IPC machinery there. Conversely, there are tier-3 non-Linux
+ // platforms (BSD and Solaris) where we want the "linux" IPC machinery. So
+ // we use MOZ_WIDGET_* to choose the platform backend.
+-#  elif defined(MOZ_WIDGET_GTK)
++#  elif defined(MOZ_WIDGET_GTK) || defined(MOZ_WIDGET_HAIKU)
+ class LinuxProcessLauncher : public PosixProcessLauncher {
+  public:
+   LinuxProcessLauncher(GeckoChildProcessHost* aHost,
+@@ -1164,13 +1164,14 @@
+   }
+ }
+ 
+-#if defined(MOZ_WIDGET_GTK)
++#if defined(MOZ_WIDGET_GTK) || defined(MOZ_WIDGET_HAIKU)
+ Result<Ok, LaunchError> LinuxProcessLauncher::DoSetup() {
+   Result<Ok, LaunchError> aError = PosixProcessLauncher::DoSetup();
+   if (aError.isErr()) {
+     return aError;
+   }
+ 
++#if defined(MOZ_WIDGET_GTK)
+   if (mProcessType == GeckoProcessType_Content) {
+     // disable IM module to avoid sandbox violation
+     mLaunchOptions->env_map["GTK_IM_MODULE"] = "gtk-im-context-simple";
+@@ -1180,10 +1181,11 @@
+     // anyway.
+     mLaunchOptions->env_map["NO_AT_BRIDGE"] = "1";
+   }
++#endif
+ 
+   return Ok();
+ }
+-#endif  // MOZ_WIDGET_GTK
++#endif  // MOZ_WIDGET_GTK || MOZ_WIDGET_HAIKU
+ 
+ #ifdef XP_UNIX
+ Result<Ok, LaunchError> PosixProcessLauncher::DoSetup() {
+
+diff --git a/toolkit/xre/nsXREDirProvider.h b/toolkit/xre/nsXREDirProvider.h
+--- a/toolkit/xre/nsXREDirProvider.h
++++ b/toolkit/xre/nsXREDirProvider.h
+@@ -68,7 +68,7 @@
+ 
+   static nsresult GetUserDataDirectory(nsIFile** aFile, bool aLocal);
+ 
+-#if defined(MOZ_WIDGET_GTK)
++#if defined(MOZ_WIDGET_GTK) || defined(MOZ_WIDGET_HAIKU)
+   static nsresult GetLegacyOrXDGEnvValue(const char* aHomeDir,
+                                          const char* aEnvName,
+                                          nsCString aSubdir, nsIFile** aFile,
+@@ -93,7 +93,7 @@
+     xdgDefault,
+     xdgConfigHome
+   };
+-#endif  // defined(MOZ_WIDGET_GTK)
++#endif  // defined(MOZ_WIDGET_GTK) || defined(MOZ_WIDGET_HAIKU)
+ 
+   /* make sure you clone it, if you need to do stuff to it */
+   nsIFile* GetGREDir() { return mGREDir; }
+diff --git a/toolkit/xre/nsXREDirProvider.cpp b/toolkit/xre/nsXREDirProvider.cpp
+--- a/toolkit/xre/nsXREDirProvider.cpp
++++ b/toolkit/xre/nsXREDirProvider.cpp
+@@ -101,10 +101,10 @@
+ constinit nsCOMPtr<nsIFile> gDataDirProfileLocal{};
+ constinit nsCOMPtr<nsIFile> gDataDirProfile{};
+ 
+-#if defined(MOZ_WIDGET_GTK)
++#if defined(MOZ_WIDGET_GTK) || defined(MOZ_WIDGET_HAIKU)
+ nsXREDirProvider::legacyOrXDGHomeTelemetry gXdgTelemetry =
+     nsXREDirProvider::legacyOrXDGHomeTelemetry::empty;
+-#endif  // defined(MOZ_WIDGET_GTK)
++#endif  // defined(MOZ_WIDGET_GTK) || defined(MOZ_WIDGET_HAIKU)
+ 
+ // These are required to allow nsXREDirProvider to be usable in xpcshell tests.
+ // where gAppData is null.
+@@ -251,7 +251,7 @@
+       rv = tmp;
+     }
+ 
+-#if defined(MOZ_WIDGET_GTK)
++#if defined(MOZ_WIDGET_GTK) || defined(MOZ_WIDGET_HAIKU)
+     switch (gXdgTelemetry) {
+       case legacyOrXDGHomeTelemetry::legacyExists:
+         mozilla::glean::profiles::creation_place.Get("legacy_existing"_ns)
+@@ -277,7 +277,7 @@
+         }
+       } break;
+     }
+-#endif  // defined(MOZ_WIDGET_GTK)
++#endif  // defined(MOZ_WIDGET_GTK) || defined(MOZ_WIDGET_HAIKU)
+   }
+   file.swap(*aResult);
+   return rv;
+@@ -1306,7 +1306,7 @@
+   return NS_OK;
+ }
+ 
+-#if defined(MOZ_WIDGET_GTK)
++#if defined(MOZ_WIDGET_GTK) || defined(MOZ_WIDGET_HAIKU)
+ /*
+  * Return whether MOZ_LEGACY_HOME == 1, via environment or at build time
+  */
+@@ -1536,7 +1536,7 @@
+ 
+   return NS_OK;
+ }
+-#endif  // defined(MOZ_WIDGET_GTK)
++#endif  // defined(MOZ_WIDGET_GTK) || defined(MOZ_WIDGET_HAIKU)
+ 
+ nsresult nsXREDirProvider::AppendProfilePath(nsIFile* aFile, bool aLocal) {
+   NS_ASSERTION(aFile, "Null pointer!");
+
+diff --git a/toolkit/xre/nsXREDirProvider.cpp b/toolkit/xre/nsXREDirProvider.cpp
+--- a/toolkit/xre/nsXREDirProvider.cpp
++++ b/toolkit/xre/nsXREDirProvider.cpp
+@@ -1598,7 +1598,7 @@
+   // Make it hidden (by starting with "."), except when local (the
+   // profile is already under ~/.cache or XDG_CACHE_HOME).
+   if (!aLocal
+-#  if defined(MOZ_WIDGET_GTK)
++#  if defined(MOZ_WIDGET_GTK) || defined(MOZ_WIDGET_HAIKU)
+       && (IsForceLegacyHome() || LegacyHomeExists(nullptr))
+ #  endif
+   ) {
+
+diff --git a/widget/haiku/moz.build b/widget/haiku/moz.build
+--- a/widget/haiku/moz.build
++++ b/widget/haiku/moz.build
+@@ -56,6 +56,10 @@
+     "-lbe",
+     "-ltranslation",
+     "-ltracker",
++    # Ports, semaphores, and threads are in librenku. libbe does not
++    # re-export them, and the dynamic loader does not search NEEDED
++    # libraries for libxul's own references.
++    "-lrenku",
+ ]
+ 
+ SOURCES["HaikuView.cpp"].flags += ["-frtti"]
+diff --git a/toolkit/library/moz.build b/toolkit/library/moz.build
+--- a/toolkit/library/moz.build
++++ b/toolkit/library/moz.build
+@@ -191,6 +191,9 @@
+         "freetype",
+     ]
+ 
++if CONFIG["MOZ_WIDGET_TOOLKIT"] == "haiku":
++    # Linux gamepad and webserial call glib. GTK is not linked.
++    OS_LIBS += CONFIG["GLIB_LIBS"]
+ 
+ if CONFIG["MOZ_WEBRTC"]:
+     if CONFIG["OS_TARGET"] == "WINNT":
+diff --git a/toolkit/components/processtools/moz.build b/toolkit/components/processtools/moz.build
+--- a/toolkit/components/processtools/moz.build
++++ b/toolkit/components/processtools/moz.build
+@@ -36,7 +36,7 @@
+ 
+ # Platform-specific implementations of `ProcInfo`.
+ toolkit = CONFIG["MOZ_WIDGET_TOOLKIT"]
+-if toolkit == "gtk" or toolkit == "android":
++if toolkit in ("gtk", "android", "haiku"):
+     if CONFIG["OS_TARGET"] in ("FreeBSD", "OpenBSD"):
+         UNIFIED_SOURCES += ["ProcInfo_bsd.cpp"]
+     elif CONFIG["OS_TARGET"] == "SunOS":
