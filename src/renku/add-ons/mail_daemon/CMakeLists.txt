@@ -1,5 +1,5 @@
 # Mail daemon add-ons. Same shape as the translators: MODULE, no suffix,
-# -z defs. spam_filter is not built; it needs the spamdbm server.
+# -z defs. spam_filter scripts the spamdbm server; it does not link it.
 set(RENKU_MAIL_ADDONS "${CMAKE_BINARY_DIR}/renku-addons/mail_daemon")
 
 function(renku_mail_addon target output_name subdir)
@@ -30,6 +30,7 @@ function(renku_mail_addon target output_name subdir)
 		${CMAKE_CURRENT_SOURCE_DIR}/outbound_protocols/smtp
 		${CMAKE_CURRENT_SOURCE_DIR}/inbound_filters/match_header
 		${CMAKE_CURRENT_SOURCE_DIR}/inbound_filters/notifier
+		${CMAKE_CURRENT_SOURCE_DIR}/inbound_filters/spam_filter
 		${CMAKE_CURRENT_SOURCE_DIR}/outbound_filters/fortune)
 	# The archive path, not the CMake target. The target's private edges
 	# are the static kits, and those .o files carry LIBBE_BASE .symver
@@ -82,6 +83,12 @@ renku_mail_addon(mail_notifier NewMailNotification inbound_filters
 		inbound_filters/notifier/NotifierConfigView.cpp
 		inbound_filters/notifier/NotifierFilter.cpp
 	RESOURCES inbound_filters/notifier/NotifierFilter.rdef)
+
+renku_mail_addon(mail_spam_filter SpamFilter inbound_filters
+	SOURCES
+		inbound_filters/spam_filter/SpamFilter.cpp
+		inbound_filters/spam_filter/SpamFilterConfig.cpp
+	RESOURCES inbound_filters/spam_filter/SpamFilter.rdef)
 
 renku_mail_addon(mail_fortune Fortune outbound_filters
 	SOURCES

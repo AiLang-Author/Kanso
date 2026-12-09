@@ -669,11 +669,23 @@ file. It is not a KDF and it is not an OS keystore.
 guest test trusts a local CA by installing it on that path. No package
 was added to the default image for a mail server.
 
-`spam_filter` is not built. It needs `spamdbm`, a separate Bayesian
-server of about 7800 lines, and that does not port cleanly. The inbound
-filters that are built are `MatchHeader` and `NewMailNotification`.
-`Fortune` is built as a small outbound filter. The protocols are IMAP,
-POP3, and SMTP, as modules under
+`spamdbm` is the Bayesian server (`application/x-vnd.agmsmith.spamdbm`).
+The inbound `spam_filter` add-on does not link it. It scripts
+`SpamString`, `GenuineString`, and `EvaluateString`, and launches the
+binary from `B_SYSTEM_BIN_DIRECTORY` (`/usr/lib/renku/bin/spamdbm`, a
+symlink to `/usr/bin/spamdbm`). Command-line mode trains and scores,
+then quits. A launch with no arguments is the long-running server and
+opens the database window. `InstallThings` asks `fs_stat_index` before it creates anything.
+Renku returns `B_UNSUPPORTED`, not `B_ENTRY_NOT_FOUND`, so the command
+does not call `fs_create_index` and still returns success. The indexes
+are not created. The same command registers the `MAIL:classification`
+and `MAIL:ratio_spam` descriptions with the MIME database. Queries
+find those attributes by scanning. `InstallThings` walks `next_dev`
+until `(dev_t)-1`. That comparison has to be an inequality: `dev_t` is
+unsigned on glibc, and `>= 0` never ends. The inbound
+filters that are built are `MatchHeader`, `NewMailNotification`, and
+`SpamFilter`. `Fortune` is built as a small outbound filter. The
+protocols are IMAP, POP3, and SMTP, as modules under
 `/usr/lib/renku/add-ons/mail_daemon/`. `mail_daemon` is an Init service
 at priority 55, `depends_on` `app_server`, `run_as` root, restart
 `always`. Deskbar does not publish a service socket, so the daemon

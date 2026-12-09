@@ -102,6 +102,13 @@ renku_cli_tool(alert)
 renku_cli_tool(notify LIBS renku_translation_so RDEFS notify/notify.rdef)
 renku_cli_tool(clipboard)
 renku_cli_tool(filepanel LIBS renku_tracker_so)
+# Bayesian spam server. The inbound spam_filter add-on scripts this
+# program; it is not linked into the add-on. Link the mail archive by
+# path so its static kit edges are not pulled in beside libbe.
+renku_cli_tool(spamdbm
+	LIBS $<TARGET_FILE:renku_mail> renku_tracker_so renku_translation_so
+	RDEFS spamdbm/spamdbm.rdef)
+add_dependencies(spamdbm renku_mail)
 renku_cli_tool(trash)
 renku_cli_tool(draggers)
 renku_cli_tool(setdecor)
