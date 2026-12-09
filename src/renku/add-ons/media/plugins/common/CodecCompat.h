@@ -41,3 +41,23 @@ inline void renku_set_ctx_channels(AVCodecContext* ctx, int channels)
 	ctx->channel_layout = av_get_default_channel_layout(channels);
 }
 #endif
+
+/* The sample format the encoder takes first. FFmpeg 7.1 (libavcodec
+ * 61.13) deprecates AVCodec::sample_fmts for avcodec_get_supported_config.
+ */
+inline AVSampleFormat renku_encoder_sample_fmt(const AVCodecContext* ctx,
+	RenkuCodec* codec, AVSampleFormat fallback)
+{
+#if LIBAVCODEC_VERSION_INT >= AV_VERSION_INT(61, 13, 100)
+	const void* fmts = NULL;
+	int n = 0;
+	if (avcodec_get_supported_config(ctx, codec,
+			AV_CODEC_CONFIG_SAMPLE_FORMAT, 0, &fmts, &n) >= 0
+		&& fmts != NULL && n > 0)
+		return static_cast<const AVSampleFormat*>(fmts)[0];
+	return fallback;
+#else
+	(void)ctx;
+	return codec->sample_fmts != NULL ? codec->sample_fmts[0] : fallback;
+#endif
+}

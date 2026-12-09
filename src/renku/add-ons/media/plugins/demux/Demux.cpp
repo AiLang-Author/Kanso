@@ -1,7 +1,5 @@
 #include "../common/ChunkFlag.h"
-//#include "../common/CodecCompat.h"
 #include "../common/CodecMap.h"
-#include <cstdio>
 
 extern "C" {
 #include <libavformat/avformat.h>
@@ -73,7 +71,14 @@ int read_packet(void* opaque, uint8_t* buf, int size)
 	return static_cast<int>(got);
 }
 
-int write_packet(void* opaque, const uint8_t* buf, int size)
+// FFmpeg 7 (libavformat 61) made the write callback's buffer const.
+#if LIBAVFORMAT_VERSION_MAJOR >= 61
+typedef const uint8_t RenkuIoByte;
+#else
+typedef uint8_t RenkuIoByte;
+#endif
+
+int write_packet(void* opaque, RenkuIoByte* buf, int size)
 {
 	BPositionIO* io = static_cast<BPositionIO*>(opaque);
 	int left = size;
@@ -113,7 +118,7 @@ AVIOContext* make_io(BPositionIO* io, int write_flag)
 	uint8_t* buffer = static_cast<uint8_t*>(av_malloc(alloc_size));
 	if (buffer == NULL)
 		return NULL;
-	AVIOContext* ctx = avio_alloc_context(buffer, 
+	AVIOContext* ctx = avio_alloc_context(buffer,
 		static_cast<int>(alloc_size), write_flag, io,
 		write_flag ? NULL : read_packet,
 		write_flag ? write_packet : NULL,
