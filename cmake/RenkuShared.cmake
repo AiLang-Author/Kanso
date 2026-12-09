@@ -23,6 +23,8 @@ find_package(PkgConfig REQUIRED)
 pkg_check_modules(RENKU_ICU REQUIRED icu-uc icu-i18n)
 pkg_check_modules(RENKU_SSL REQUIRED openssl)
 pkg_check_modules(RENKU_FT REQUIRED freetype2)
+pkg_check_modules(RENKU_BLKID REQUIRED blkid)
+find_package(Threads REQUIRED)
 
 function(renku_shared_library target soname)
 	add_library(${target} SHARED "${CMAKE_SOURCE_DIR}/cmake/renku_shared_anchor.cpp")
@@ -173,6 +175,12 @@ renku_program(net_server)
 renku_adopt_build(net_server renku_net_server)
 renku_whole_archive(net_server renku_net_server)
 target_link_libraries(net_server PRIVATE renku_bnetapi renku_be renku)
+
+renku_program(mount_server)
+renku_adopt_build(mount_server renku_mount)
+renku_whole_archive(mount_server renku_mount)
+target_link_libraries(mount_server PRIVATE
+	renku_be renku ${RENKU_BLKID_LIBRARIES} Threads::Threads)
 
 renku_program(Tracker)
 target_link_libraries(Tracker PRIVATE renku_tracker_so renku_be renku)

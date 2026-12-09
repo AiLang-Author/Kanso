@@ -64,7 +64,7 @@ bash "$ROOT/scripts/symbol_versions.sh" "$ROOT/src/renku" >"$VERSCRIPT"
 
 # Third-party libraries the kits link (not Renku work): ICU, zlib, zstd,
 # OpenSSL, FreeType. app_server's font engine calls FT_*.
-EXTRA_LIBS="$(pkg-config --libs icu-uc icu-i18n openssl freetype2 2>/dev/null || true) -lz -lzstd -lm -lcrypt"
+EXTRA_LIBS="$(pkg-config --libs icu-uc icu-i18n openssl freetype2 blkid 2>/dev/null || true) -lz -lzstd -lm -lcrypt"
 
 set +e
 # shellcheck disable=SC2086

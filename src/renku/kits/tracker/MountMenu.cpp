@@ -52,8 +52,13 @@ All rights reserved.
 
 #include <fs_info.h>
 #include <Bitmap.h>
+#include <Message.h>
 #include <Path.h>
 #include <String.h>
+
+#include <string.h>
+
+#include <vector>
 
 #include "Commands.h"
 #include "IconMenuItem.h"
@@ -77,6 +82,47 @@ MountMenu::MountMenu(const char* name)
 }
 
 
+static bool
+DeviceListed(const std::vector<BString>& listed, const char* device)
+{
+	if (device == NULL || device[0] == '\0')
+		return false;
+	for (uint32 i = 0; i < listed.size(); i++) {
+		if (listed[i] == device)
+			return true;
+	}
+	return false;
+}
+
+
+static void
+AddMountItem(BMenu* menu, const char* label, const char* device,
+	bool mounted, bool haveId, int32 deviceId, bool boot)
+{
+	BBitmap* icon = new BBitmap(BRect(0, 0, 15, 15), B_CMAP8);
+	if (device == NULL || get_device_icon(device, icon, B_MINI_ICON) != B_OK) {
+		delete icon;
+		icon = NULL;
+	}
+
+	BMessage* message = new BMessage(mounted ? kUnmountVolume : kMountVolume);
+	if (device != NULL && device[0] != '\0')
+		message->AddString("device", device);
+	if (haveId)
+		message->AddInt32("device_id", deviceId);
+
+	BMenuItem* item;
+	if (icon != NULL)
+		item = new IconMenuItem(label, message, icon);
+	else
+		item = new BMenuItem(label, message);
+	item->SetMarked(mounted);
+	if (boot)
+		item->SetEnabled(false);
+	menu->AddItem(item);
+}
+
+
 bool
 MountMenu::AddDynamicItem(add_state)
 {
@@ -88,15 +134,59 @@ MountMenu::AddDynamicItem(add_state)
 		delete item;
 	}
 
-	// Mounted volumes only. Unmounted partitions need the disk device kit,
-	// which is not ported. Do not invent mount entries for them.
+	// Unmounted partitions come from mount_server. There is no disk-device
+	// kit and this menu does not scan sysfs itself. The volume roster only
+	// supplies a mounted desktop volume the server did not already list.
 	BVolumeRoster volumeRoster;
-	BVolume volume;
 	BVolume bootVolume;
 	volumeRoster.GetBootVolume(&bootVolume);
+	dev_t bootDev = dev_for_path("/");
+	fs_info bootInfo = {};
+	const char* bootPath = "";
+	if (bootDev != static_cast<dev_t>(-1) && fs_stat_dev(bootDev, &bootInfo) == 0)
+		bootPath = bootInfo.device_name;
+
+	std::vector<BString> listed;
+	BMessenger server(kMountServerSignature);
+	bool haveMountServer = server.IsValid();
+	if (haveMountServer) {
+		BMessage request(kGetMountablePartitions);
+		BMessage reply;
+		if (server.SendMessage(&request, &reply, 2000000, 2000000) == B_OK) {
+			BMessage part;
+			for (int32 i = 0; reply.FindMessage("partition", i, &part) == B_OK; i++) {
+				const char* device = NULL;
+				const char* label = NULL;
+				bool mounted = false;
+				int32 deviceId = 0;
+				part.FindString("device", &device);
+				part.FindString("label", &label);
+				part.FindBool("mounted", &mounted);
+				bool haveId = part.FindInt32("device_id", &deviceId) == B_OK;
+				if (device == NULL || device[0] == '\0')
+					continue;
+				const char* name = (label != NULL && label[0] != '\0')
+					? label : device;
+				bool boot = strcmp(device, bootPath) == 0;
+				if (!boot && haveId && bootDev != static_cast<dev_t>(-1)) {
+					boot = static_cast<dev_t>(static_cast<uint32>(deviceId)) == bootDev;
+				}
+				AddMountItem(this, name, device, mounted, haveId, deviceId, boot);
+				listed.push_back(device);
+				// The kernel calls the root device "/dev/root". The server
+				// lists the real block node. One menu row is enough.
+				if (boot && bootPath[0] != '\0')
+					listed.push_back(bootPath);
+			}
+		}
+	}
+
+	BVolume volume;
 	while (volumeRoster.GetNextVolume(&volume) == B_OK) {
 		fs_info info = {};
 		if (fs_stat_dev(volume.Device(), &info) != 0)
+			continue;
+		if (DeviceListed(listed, info.device_name))
 			continue;
 
 		BDirectory root;
@@ -116,23 +206,10 @@ MountMenu::AddDynamicItem(add_state)
 		else
 			volumeName = path.Path();
 
-		BBitmap* icon = new BBitmap(BRect(0, 0, 15, 15), B_CMAP8);
-		if (get_device_icon(info.device_name, icon, B_MINI_ICON) != B_OK) {
-			delete icon;
-			icon = NULL;
-		}
-
-		BMessage* message = new BMessage(kUnmountVolume);
-		message->AddInt32("device_id", volume.Device());
-		BMenuItem* item;
-		if (icon != NULL)
-			item = new IconMenuItem(volumeName.String(), message, icon);
-		else
-			item = new BMenuItem(volumeName.String(), message);
-		item->SetMarked(true);
-		if (bootVolume.InitCheck() == B_OK && volume == bootVolume)
-			item->SetEnabled(false);
-		AddItem(item);
+		bool boot = bootVolume.InitCheck() == B_OK && volume == bootVolume;
+		int32 deviceId = static_cast<int32>(static_cast<uint32>(volume.Device()));
+		AddMountItem(this, volumeName.String(), info.device_name, true, true,
+			deviceId, boot);
 	}
 
 	AddSeparatorItem();
@@ -145,10 +222,8 @@ MountMenu::AddDynamicItem(add_state)
 		new BMessage(kRunAutomounterSettings));
 	AddItem(mountSettings);
 
-	// Both items are mount_server's job, and Renku has no mount_server yet:
-	// the settings panel would only report that it can't be contacted. They
-	// enable themselves once a mount_server is running.
-	bool haveMountServer = BMessenger(kMountServerSignature).IsValid();
+	// Mount all and the settings panel talk to mount_server. Without it
+	// they would only report that it cannot be contacted.
 	mountAll->SetEnabled(haveMountServer);
 	mountSettings->SetEnabled(haveMountServer);
 

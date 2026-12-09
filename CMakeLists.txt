@@ -89,6 +89,7 @@ if(RENKU_BUILD_KITS)
     add_subdirectory(src/renku/servers/registrar)
     add_subdirectory(src/renku/servers/input_server)
     add_subdirectory(src/renku/servers/net_server)
+    add_subdirectory(src/renku/servers/mount)
 
     # Tracker kit before the Tracker and Deskbar archives that link it.
     add_subdirectory(src/renku/kits/tracker)
@@ -199,6 +200,12 @@ endif()
 if(RENKU_BUILD_TESTS AND RENKU_BUILD_KITS AND NOT CMAKE_CROSSCOMPILING
 		AND TARGET renku_be AND TARGET renku_registrar_bin AND TARGET renku-rc)
 	add_subdirectory(src/renku/servers/registrar/tests)
+endif()
+
+# Host-only. The tests probe files and a fake sysfs tree. They do not mount.
+if(RENKU_BUILD_TESTS AND RENKU_BUILD_KITS AND NOT CMAKE_CROSSCOMPILING
+		AND TARGET renku_be AND TARGET renku_mount)
+	add_subdirectory(src/renku/servers/mount/tests)
 endif()
 
 # Translators (APP-032). Own block: the apps lane adds programs above.

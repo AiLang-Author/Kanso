@@ -35,6 +35,9 @@ All rights reserved.
 #include "Tracker.h"
 #include "RenkuNodeWire.h"
 
+#include <MountServer.h>
+#include <Messenger.h>
+
 #include <errno.h>
 #include <fs_attr.h>
 #include <fs_info.h>
@@ -470,6 +473,30 @@ ShowVolumeAlert(const char* text)
 }
 
 
+// The mount server is the one that mounts and unmounts. This returns false
+// when it is not running, and the caller keeps the old local fallback.
+static bool
+ForwardMountRequest(BMessage* message)
+{
+	BMessenger server(kMountServerSignature);
+	if (!server.IsValid())
+		return false;
+
+	BMessage reply;
+	status_t sent = server.SendMessage(message, &reply, 8000000, 8000000);
+	if (sent != B_OK) {
+		ShowVolumeAlert(B_TRANSLATE("The mount server could not be contacted."));
+		return true;
+	}
+	const char* error = NULL;
+	if (reply.FindString("error", &error) == B_OK && error != NULL
+			&& error[0] != '\0') {
+		ShowVolumeAlert(error);
+	}
+	return true;
+}
+
+
 // umount(2) on the volume's mount point; a failure shows strerror. No
 // MNT_DETACH. The pose is removed by the mount watch, not here.
 static void
@@ -483,14 +510,18 @@ UnmountDesktopVolume(dev_t device)
 	}
 
 	BVolume volume(device);
-	BDirectory root;
-	BEntry entry;
 	BPath path;
-	if (volume.InitCheck() != B_OK || volume.GetRootDirectory(&root) != B_OK
-		|| root.GetEntry(&entry) != B_OK || entry.GetPath(&path) != B_OK
-		|| path.Path() == NULL || path.Path()[0] == '\0') {
-		ShowVolumeAlert(B_TRANSLATE("Could not unmount the volume."));
-		return;
+	{
+		// Drop the directory before umount. An open fd on the mount makes
+		// Linux return EBUSY.
+		BDirectory root;
+		BEntry entry;
+		if (volume.InitCheck() != B_OK || volume.GetRootDirectory(&root) != B_OK
+			|| root.GetEntry(&entry) != B_OK || entry.GetPath(&path) != B_OK
+			|| path.Path() == NULL || path.Path()[0] == '\0') {
+			ShowVolumeAlert(B_TRANSLATE("Could not unmount the volume."));
+			return;
+		}
 	}
 
 	if (umount(path.Path()) != 0) {
@@ -577,11 +608,35 @@ TTracker::MessageReceived(BMessage* message)
 		}
 #endif
 
+		case kMountNotice:
+		{
+			const char* text = NULL;
+			if (message->FindString("text", &text) == B_OK && text != NULL
+					&& text[0] != '\0') {
+				ShowVolumeAlert(text);
+			}
+			break;
+		}
+
 		case kUnmountVolume:
 		{
-			// Save pose locations, then umount(2). The mount server is
-			// not built. Do not report success when nothing was unmounted.
-			SaveAllPoseLocations();
+			// The desktop menu is still tracking on the window thread, and
+			// that tracking keeps the volume directory open. Linux then
+			// returns EBUSY. Post the real unmount and return so the menu
+			// can drop the directory before umount(2).
+			bool deferred = false;
+			if (message->FindBool("renku_deferred", &deferred) != B_OK
+					|| !deferred) {
+				SaveAllPoseLocations();
+				BMessage copy(*message);
+				copy.AddBool("renku_deferred", true);
+				PostMessage(&copy);
+				break;
+			}
+			// Save pose locations, then ask the mount server. umount(2)
+			// here is only the fallback when that server is not running.
+			if (ForwardMountRequest(message))
+				break;
 			int32 wire = 0;
 			if (message->FindInt32("device_id", &wire) != B_OK) {
 				ShowVolumeAlert(B_TRANSLATE("Could not unmount the volume."));
@@ -592,8 +647,8 @@ TTracker::MessageReceived(BMessage* message)
 		}
 		case kMountVolume:
 		case kMountAllNow:
-			// Mounting a device from this menu is not available. Do not
-			// scan partitions and do not pretend the mount happened.
+			if (ForwardMountRequest(message))
+				break;
 			ShowVolumeAlert(B_TRANSLATE(
 				"Mounting a device from this menu is not available."));
 			break;

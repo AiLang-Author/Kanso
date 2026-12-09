@@ -15,6 +15,14 @@ const uint32 kGetAutomounterParams 	= 'gpms';
 const uint32 kVolumeMounted			= 'vmtd';
 const uint32 kUnmountVolume			= 'umnt';
 
+// Renku. There is no disk-device kit, so Tracker cannot list a partition
+// that is not mounted. The reply carries one "partition" message per
+// block device: "device", "label", "fs_type", "size", "mounted", and
+// "device_id" (int32) when it is mounted. Nothing sends kVolumeMounted.
+const uint32 kGetMountablePartitions	= 'gmpt';
+// Renku. Field "text". Tracker shows it when a mount fails with no reply.
+const uint32 kMountNotice		= 'mntx';
+
 #define kMountServerSignature "application/x-vnd.Haiku-mount_server"
 
 
