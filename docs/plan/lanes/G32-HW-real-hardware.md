@@ -67,7 +67,7 @@ drivers, a root found by UUID, and SSH that is safe on a LAN.
      `drivers/net/ethernet`, `drivers/net/phy`, `drivers/net/mdio`,
      `drivers/net/pcs` and `drivers/net/usb` (USB Ethernet adapters) as `=y`,
      minus debug/test options, and put the NIC firmware in
-     `CONFIG_EXTRA_FIRMWARE` (`rtl_nic/`, `bnx2/`, `tigon/`, `e100/`).
+     `CONFIG_EXTRA_FIRMWARE` (`rtl_nic/` for r8169 and rtl815x, `bnx2/`, `bnx2x/`, `tigon/`, `e100/`).
      The net-install stick already does this; copy its method from
      `/tmp/.../scratchpad/net/build.sh` if it is still there, or redo it:
      grep every `config` symbol in those Kconfig files and append `=y`
@@ -149,7 +149,7 @@ drivers, a root found by UUID, and SSH that is safe on a LAN.
 - `renku-usb.img` boots to the desktop in QEMU under UEFI and BIOS from USB,
   SATA and NVMe, with networking and key-only SSH.
 - The user has the commands to write the stick and what to check on the PC:
-  GRUB menu, desktop on the monitor, keyboard and mouse, an IP on the console,
+  no bootloader text (BIOS logo straight to the desktop), keyboard and mouse, an IP on the console,
   SSH in, `/var/log/renku-hw.txt`.
 - ctest passes, `link_probe.sh` 0, `shim_audit.sh` 0 unregistered.
 - The 7-item report from COMMON.md, plus the image layout, the kernel size

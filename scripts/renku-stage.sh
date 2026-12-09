@@ -158,6 +158,13 @@ done
 put "$BUILD/renku-init" /sbin/init
 put "$BUILD/renku-svc" /usr/sbin/renku-svc
 
+# USB bring-up and the hand installer. These are scripts, not build products.
+STAGE_BIN=$(cd "$(dirname "$0")" && pwd)
+for s in renku-boot.sh renku-first-nic.sh renku-showip.sh renku-growroot.sh renku-hwreport.sh renku-grub-embed.sh; do
+	install -D -m 0755 "$STAGE_BIN/$s" "$DEST/usr/lib/renku/$s"
+done
+install -D -m 0755 "$STAGE_BIN/renku-install.sh" "$DEST/usr/sbin/renku-install"
+
 if [ "$TESTS" -eq 1 ]; then
 	for t in \
 		src/renku/libs/librenku/librenku_tests \

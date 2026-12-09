@@ -27,3 +27,11 @@ if [ -n "$keys" ]; then
 else
 	echo "post-build: no ~/.ssh/*.pub found; SSH into the guest won't work" >&2
 fi
+
+# The USB post-image reads this one file. It is not the QEMU authorized_keys
+# (those stay every key above) and it is never committed.
+usb_key=${RENKU_SSH_PUBKEY:-$HOME/.ssh/id_ed25519.pub}
+if [ -n "${BINARIES_DIR:-}" ] && [ -f "$usb_key" ]; then
+	cp "$usb_key" "$BINARIES_DIR/renku-usb.pub"
+	chmod 0644 "$BINARIES_DIR/renku-usb.pub"
+fi

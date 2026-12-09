@@ -3,9 +3,13 @@
 #
 # usage: scripts/renku-buildroot.sh [make targets...]
 #   no args               configure (first time) and build everything
+#   usb                   merge the defconfig into the existing out .config,
+#                         rebuild GRUB, and build images/renku-usb.img
 #   renku-rebuild all     rebuild Renku from the checkout and refresh the image
 #   menuconfig            change options (then savedefconfig to write them back)
 #   savedefconfig         write the config back to config/buildroot/configs/
+# RENKU_OVERRIDE_SRCDIR, when set, is written to the out local.mk so the
+# image builds that checkout. The script does not otherwise touch local.mk.
 # Env: BUILDROOT_DIR (default ~/buildroot), RENKU_BR_OUT (default ~/renku-br)
 set -e
 
@@ -24,6 +28,28 @@ run() {
 
 if [ ! -f "$OUT/.config" ]; then
 	run "$DEFCONFIG"
+fi
+
+if [ -n "${RENKU_OVERRIDE_SRCDIR:-}" ]; then
+	printf 'RENKU_OVERRIDE_SRCDIR = %s\n' "$RENKU_OVERRIDE_SRCDIR" >"$OUT/local.mk"
+fi
+
+if [ "${1:-}" = usb ]; then
+	# Merge onto the existing out .config. Do not run the defconfig target:
+	# that would drop options that are only in the out tree.
+	CONFIG_=BR2_ KCONFIG_CONFIG="$OUT/.config" \
+		"$BR/support/kconfig/merge_config.sh" -m -O "$OUT" \
+		"$OUT/.config" "$ROOT/config/buildroot/configs/$DEFCONFIG"
+	run olddefconfig
+	# i386-pc is a second configure directory. grub2-rebuild does not
+	# create it. util-linux selects sfdisk at configure time.
+	# renku-reconfigure drops the rsync stamp, so the worktree sources
+	# (new boot script, framebuffer picker) replace the Dec 7 tree.
+	run grub2-reconfigure
+	run util-linux-reconfigure
+	run renku-reconfigure
+	run
+	exit 0
 fi
 
 if [ "$#" -eq 0 ]; then

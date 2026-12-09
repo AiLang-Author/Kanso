@@ -17,8 +17,9 @@
 // Copyright © 2025 Sean Collins, 2 Paws Machine and Engineering. All rights reserved. SCSL.
 //
 // Renku fork (INIT-001). Dropped from the AOS boot path: the AILang login
-// screen, the framebuffer UI, the AOS display server, wifi, sandboxes, the
-// blob store, and growroot. Renku's display is app_server. This process
+// screen, the framebuffer UI, the AOS display server, wifi, sandboxes, and
+// the blob store. The USB image grows its root from renku-boot.sh, not from
+// the old AOS growroot. Renku's display is app_server. This process
 // still mounts filesystems, coldplugs kernel modules (there is no udev),
 // starts PostgreSQL, bootstraps the service table, execs
 // /usr/sbin/renku-svc, and reaps children.
@@ -217,6 +218,14 @@ Function.Init_FirstBin {
 // reported and skipped.
 Function.Init_Bringup {
     Body: {
+        // renku-boot.sh is on the image. Init tests run without it and
+        // keep the eth0 / dropbear / getty body below.
+        boot = "/usr/lib/renku/renku-boot.sh"
+        ok = Rk_Access(boot)
+        IfCondition EqualTo(ok, 1) ThenBlock: {
+            Init_Spawn(boot, 0, 0, 0, 0, 0)
+        }
+        IfCondition NotEqual(ok, 1) ThenBlock: {
         ip = Init_FirstBin("/sbin/ip", "/bin/ip", "/usr/sbin/ip")
         IfCondition EqualTo(ip, 0) ThenBlock: {
             PrintMessage("[INIT] missing ip\n")
@@ -257,6 +266,7 @@ Function.Init_Bringup {
             Init_Spawn(gt, "-L", "ttyS0", "115200", "vt100", 0)
             // Login on the graphics console too, so the QEMU window is usable.
             Init_Spawn(gt, "38400", "tty1", 0, 0, 0)
+        }
         }
     }
 }

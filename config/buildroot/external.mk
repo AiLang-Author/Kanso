@@ -7,3 +7,4 @@ include $(sort $(wildcard $(BR2_EXTERNAL_RENKU_PATH)/package/*/*.mk))
 ifeq ($(BR2_PACKAGE_LINUX_FIRMWARE_AMDGPU),y)
 LINUX_FIRMWARE_DIRS += nvidia
 endif
+include $(BR2_EXTERNAL_RENKU_PATH)/board/renku/pc-x86_64/extra-firmware.mk
