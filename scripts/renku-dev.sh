@@ -15,7 +15,9 @@
 #             restarts them (restart_policy 'always'). /sbin/init needs a reboot.
 # options:
 #   --src DIR     source checkout (default: this one; e.g. ~/renku-wt/LINK)
-#   --port N      guest SSH port on 127.0.0.1 (default 2223)
+#   --port N      guest SSH port (default 2223 on 127.0.0.1, 22 with --host)
+#   --host H      a real Renku machine instead of the QEMU guest, e.g.
+#                 --host 10.42.0.240 (root SSH, port 22 unless --port)
 #   --all         push everything, not just changes (after an image rebuild)
 #   --no-tests    don't build or push the test binaries
 #   --no-init     skip the AILang build of /sbin/init and renku-svc
@@ -23,7 +25,8 @@ set -e
 
 ROOT=$(cd "$(dirname "$0")/.." && pwd)
 SRC=$ROOT
-PORT=2223
+HOST=127.0.0.1
+PORT=""
 ALL=0
 TESTS=1
 INIT=1
@@ -32,26 +35,30 @@ while [ $# -gt 0 ]; do
 	case "$1" in
 		--src) SRC=$(cd "$2" && pwd); shift ;;
 		--port) PORT=$2; shift ;;
+		--host) HOST=$2; shift ;;
 		--all) ALL=1 ;;
 		--no-tests) TESTS=0 ;;
 		--no-init) INIT=0 ;;
 		build|push|restart) CMDS="$CMDS $1" ;;
-		*) sed -n '2,24p' "$0" >&2; exit 2 ;;
+		*) sed -n '2,22p' "$0" >&2; exit 2 ;;
 	esac
 	shift
 done
 [ -n "$CMDS" ] || CMDS="build push restart"
+if [ -z "$PORT" ]; then
+	if [ "$HOST" = 127.0.0.1 ]; then PORT=2223; else PORT=22; fi
+fi
 
 BR_OUT=${RENKU_BR_OUT:-$HOME/renku-br}
 TOOLCHAIN=$BR_OUT/host/share/buildroot/toolchainfile.cmake
 AILANG=${RENKU_AILANG:-/home/bob/Ailang-Self-Hosting-/ailang.x}
 BUILD=$SRC/build-guest
 STAGE=$BUILD/stage
-PUSHED=$BUILD/pushed-$PORT   # mirror of what this guest last received
-CHANGED=$BUILD/changed-$PORT
+PUSHED=$BUILD/pushed-$HOST-$PORT   # mirror of what this target last received
+CHANGED=$BUILD/changed-$HOST-$PORT
 
 SSH="ssh -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null \
-	-o LogLevel=ERROR -o ConnectTimeout=5 -p $PORT root@127.0.0.1"
+	-o LogLevel=ERROR -o ConnectTimeout=5 -p $PORT root@$HOST"
 
 do_build() {
 	[ -f "$TOOLCHAIN" ] || {
@@ -92,8 +99,8 @@ do_build() {
 		# Quiet unless it fails.
 		log=$BUILD/ailang.log
 		(cd "$SRC/src/renku/init" &&
-			"$AILANG" Init.ailang -o "$BUILD/renku-init" &&
-			"$AILANG" ServiceDaemonMain.ailang -o "$BUILD/renku-svc") \
+			./ailangc.sh "$AILANG" Init.ailang -o "$BUILD/renku-init" &&
+			./ailangc.sh "$AILANG" ServiceDaemonMain.ailang -o "$BUILD/renku-svc") \
 			>"$log" 2>&1 || { cat "$log" >&2; exit 1; }
 	fi
 	rm -rf "$STAGE"
