@@ -299,6 +299,32 @@ QueryPort(team_id team, port_id requestPort, int32 msgCode,
 }
 
 
+status_t
+QueryPort(team_id team, port_id requestPort, int32 msgCode,
+	request_data* request, size_t requestSize, reply_data* reply,
+	size_t replySize, int areaFd)
+{
+	if (areaFd < 0 || team <= 0 || team == BPrivate::current_team()) {
+		return QueryPort(team, requestPort, msgCode, request, requestSize,
+			reply, replySize);
+	}
+
+	status_t status = renku::ipc::SendToPort(team, requestPort, msgCode,
+		request, requestSize, B_RELATIVE_TIMEOUT, TIMEOUT, &areaFd, 1);
+	if (status != B_OK)
+		return status;
+
+	int32 code;
+	status = read_port_etc(request->reply_port, &code, reply, replySize,
+		B_RELATIVE_TIMEOUT, TIMEOUT);
+	if (status < B_OK) {
+		ERROR("QueryPort: read_port failed, msgcode 0x%" B_PRIx32 ", port %"
+			B_PRId32 ": %s\n", msgCode, request->reply_port, strerror(status));
+	}
+	return status < B_OK ? status : reply->result;
+}
+
+
 }	// dataexchange
 }	// media
 }	// BPrivate

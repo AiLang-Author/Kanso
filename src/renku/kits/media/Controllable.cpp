@@ -264,6 +264,10 @@ BControllable::HandleMessage(int32 message, const void* data, size_t size)
 			}
 
 			if (status == B_OK && fWeb != NULL) {
+				// The web is built in the node constructor, before the
+				// roster assigns the node id. Stamp the live node so the
+				// client's GetValue/SetValue can address this port.
+				fWeb->fNode = Node();
 				if (fWeb->FlattenedSize() > request.max_size) {
 					// parameter web too large
 					reply.code = 0;
