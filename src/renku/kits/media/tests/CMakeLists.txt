@@ -3,11 +3,13 @@ add_executable(media_ring_tests
 	MixPeriodTest.cpp
 	DeviceClockTest.cpp
 	AudioRouteTest.cpp
+	VideoPresentTest.cpp
 	../ConnectionRing.cpp
 	../MixPeriod.cpp
 	../WavPcm.cpp
 	../DeviceClock.cpp
 	../AudioRoute.cpp
+	../VideoPresent.cpp
 )
 target_include_directories(media_ring_tests PRIVATE
 	${CMAKE_CURRENT_SOURCE_DIR}/..
