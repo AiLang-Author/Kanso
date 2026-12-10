@@ -12,6 +12,7 @@
 #include <atomic>
 #include <chrono>
 #include <cstdio>
+#include <cstdlib>
 #include <cstring>
 #include <string>
 #include <thread>
@@ -518,4 +519,104 @@ TEST(L2_Thread, WaitRacesReaper)
 		EXPECT_EQ(status, 1);
 		EXPECT_EQ(ProcState(image), 0);
 	}
+}
+
+namespace {
+
+struct ForkHammer {
+	std::atomic<int> go{1};
+	std::atomic<int> hits{0};
+};
+
+struct StopHammer {
+	ForkHammer* hammer;
+	std::vector<thread_id>* ids;
+	~StopHammer()
+	{
+		hammer->go.store(0, std::memory_order_release);
+		for (thread_id id : *ids) {
+			status_t status = -1;
+			wait_for_thread(id, &status);
+		}
+	}
+};
+
+status_t
+HammerRename(void* data)
+{
+	auto* hammer = static_cast<ForkHammer*>(data);
+	hammer->hits.fetch_add(1, std::memory_order_relaxed);
+	while (hammer->go.load(std::memory_order_acquire) != 0) {
+		status_t status = rename_thread(find_thread(nullptr), "fork-exit-name");
+		if (status != B_OK)
+			return status;
+	}
+	return B_OK;
+}
+
+}  // namespace
+
+// fork() while threads are renaming, then exit() in the child while its
+// own threads are still inside rename_thread. exit() runs static
+// destructors. A signaled child is the SetKernelName fault: the thread
+// table was destroyed under the thread that was naming itself, or the
+// child kept the parent's locked table.
+TEST(L2_Thread, ForkExitWhileThreadsStart)
+{
+	Alarm alarm(60);
+	ForkHammer hammer;
+	std::vector<thread_id> ids;
+	StopHammer stop{&hammer, &ids};
+	for (int i = 0; i < 4; i++) {
+		thread_id id = spawn_thread(HammerRename, "fork-parent",
+			B_NORMAL_PRIORITY, &hammer);
+		ASSERT_GT(id, 0);
+		ASSERT_EQ(resume_thread(id), B_OK);
+		ids.push_back(id);
+	}
+	for (int i = 0; i < 2000 && hammer.hits.load() < 4; i++)
+		std::this_thread::sleep_for(std::chrono::milliseconds(1));
+	ASSERT_GE(hammer.hits.load(), 4);
+
+	for (int n = 0; n < 8; n++) {
+		pid_t child = fork();
+		ASSERT_GE(child, 0);
+		if (child == 0) {
+			int before = hammer.hits.load(std::memory_order_relaxed);
+			for (int i = 0; i < 4; i++) {
+				thread_id id = spawn_thread(HammerRename, "fork-child",
+					B_NORMAL_PRIORITY, &hammer);
+				if (id < 0)
+					_exit(2);
+				if (rename_thread(id, "fork-child-worker") != B_OK)
+					_exit(3);
+				if (resume_thread(id) != B_OK)
+					_exit(4);
+			}
+			for (int i = 0; i < 2000
+				&& hammer.hits.load(std::memory_order_relaxed) < before + 4;
+				i++)
+				usleep(1000);
+			if (hammer.hits.load(std::memory_order_relaxed) < before + 4)
+				_exit(5);
+			if (rename_thread(find_thread(nullptr), "fork-child-main") != B_OK)
+				_exit(6);
+			// Still renaming. Destructors run; _exit would hide the bug.
+			exit(0);
+		}
+		int wstatus = 0;
+		ASSERT_EQ(waitpid(child, &wstatus, 0), child) << n;
+		EXPECT_FALSE(WIFSIGNALED(wstatus))
+			<< n << " signal " << WTERMSIG(wstatus);
+		EXPECT_TRUE(WIFEXITED(wstatus)) << n;
+		EXPECT_EQ(WEXITSTATUS(wstatus), 0) << n;
+	}
+
+	hammer.go.store(0, std::memory_order_release);
+	for (thread_id id : ids) {
+		status_t status = -1;
+		EXPECT_EQ(wait_for_thread(id, &status), B_OK);
+		EXPECT_EQ(status, B_OK);
+	}
+	ids.clear();
 }

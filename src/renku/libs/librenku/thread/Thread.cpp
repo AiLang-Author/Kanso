@@ -118,22 +118,16 @@ struct LoadedImage {
 	}
 };
 
-renku::IdTable<ThreadRecord>&
-Threads()
-{
-	static renku::IdTable<ThreadRecord> table;
-	return table;
-}
-
-renku::IdTable<LoadedImage>&
-Images()
-{
-	static renku::IdTable<LoadedImage> table;
-	return table;
-}
+// Defined with ProcessLifetime, below. These are not function-local
+// statics: exit() would destroy those while another thread is still in
+// SetKernelName.
+renku::IdTable<ThreadRecord>& Threads();
+renku::IdTable<LoadedImage>& Images();
+std::mutex& TrimMu();
+std::mutex& CollectedMu();
+std::deque<std::shared_ptr<LoadedImage>>& Collected();
 
 std::atomic<uint64_t> gExitSeq{0};
-std::mutex gTrimMu;
 
 void FinishThread(ThreadRecord* rec, status_t status);
 
@@ -285,7 +279,7 @@ NonNegTicks(long long ticks)
 void
 TrimZombies()
 {
-	std::lock_guard<std::mutex> trimLock(gTrimMu);
+	std::lock_guard<std::mutex> trimLock(TrimMu());
 	struct Item {
 		uint64_t seq;
 		thread_id id;
@@ -613,18 +607,17 @@ Trampoline(void* arg)
 
 // Collected images kept for a late wait_for_thread. Oldest go first.
 constexpr size_t kKeepCollected = 256;
-std::mutex gCollectedMu;
-std::deque<std::shared_ptr<LoadedImage>> gCollected;
 
 void
 NoteCollected(const std::shared_ptr<LoadedImage>& image)
 {
-	std::lock_guard<std::mutex> lock(gCollectedMu);
-	gCollected.push_back(image);
-	while (gCollected.size() > kKeepCollected) {
-		const std::shared_ptr<LoadedImage>& old = gCollected.front();
+	std::lock_guard<std::mutex> lock(CollectedMu());
+	auto& collected = Collected();
+	collected.push_back(image);
+	while (collected.size() > kKeepCollected) {
+		const std::shared_ptr<LoadedImage>& old = collected.front();
 		Images().RemoveIf(old->pid, old.get());
-		gCollected.pop_front();
+		collected.pop_front();
 	}
 }
 
@@ -718,11 +711,116 @@ struct ImageReaper {
 	std::map<pid_t, std::shared_ptr<LoadedImage>> watched;
 };
 
+// exit() runs static destructors on one thread while another thread can
+// still be in the spawn trampoline or rename_thread, both of which call
+// SetKernelName. That builds "/proc/self/task/" + tid + "/comm". Destroying
+// the table under it (a record's mutex, or the std::string it is naming)
+// corrupts the heap, and the next append stores through a non-canonical
+// pointer: general protection fault, error 0.
+//
+// fork() copies the tables, including mutexes locked by threads that do
+// not exist in the child. The child installs empty tables and does not
+// delete the inherited ones: destroying a locked mutex is undefined. The
+// duplicated epoll fd is closed so the child does not see the parent's
+// image exits. The watched map is left alone; fork can catch it mid-update.
+struct ProcessLifetime {
+	renku::IdTable<ThreadRecord> threads;
+	renku::IdTable<LoadedImage> images;
+	std::mutex trimMu;
+	std::mutex collectedMu;
+	std::deque<std::shared_ptr<LoadedImage>> collected;
+	ImageReaper reaper;
+};
+
+namespace {
+
+std::atomic<ProcessLifetime*> gLifetime{nullptr};
+
+void
+AbandonLifetimeInChild()
+{
+	// Single-threaded: the other threads did not survive fork.
+	ProcessLifetime* inherited = gLifetime.load(std::memory_order_relaxed);
+	gLifetime.store(new ProcessLifetime(), std::memory_order_release);
+	if (inherited != nullptr && inherited->reaper.epfd >= 0) {
+		close(inherited->reaper.epfd);
+		inherited->reaper.epfd = -1;
+	}
+	// The forking thread's key still points at a record in the abandoned
+	// table. Drop it without running the key destructor, which would lock
+	// that record. The next lookup adopts this thread into the new table.
+	pthread_setspecific(ThreadKey(), nullptr);
+}
+
+void
+InitLifetime()
+{
+	// glibc registers its malloc handler first. Child handlers run in
+	// registration order, so this one may allocate.
+	pthread_atfork(nullptr, nullptr, AbandonLifetimeInChild);
+	gLifetime.store(new ProcessLifetime(), std::memory_order_release);
+}
+
+void
+EnsureLifetime()
+{
+	if (gLifetime.load(std::memory_order_acquire) != nullptr)
+		return;
+	// Unlocked once published. exit() does not destroy it, and the child
+	// replaces the pointer before any later call.
+	static std::mutex initMu;
+	std::lock_guard<std::mutex> lock(initMu);
+	if (gLifetime.load(std::memory_order_relaxed) == nullptr)
+		InitLifetime();
+}
+
+struct LifetimeEarly {
+	LifetimeEarly() { EnsureLifetime(); }
+} gLifetimeEarly;
+
+}  // namespace
+
+ProcessLifetime&
+Lifetime()
+{
+	EnsureLifetime();
+	return *gLifetime.load(std::memory_order_acquire);
+}
+
+renku::IdTable<ThreadRecord>&
+Threads()
+{
+	return Lifetime().threads;
+}
+
+renku::IdTable<LoadedImage>&
+Images()
+{
+	return Lifetime().images;
+}
+
+std::mutex&
+TrimMu()
+{
+	return Lifetime().trimMu;
+}
+
+std::mutex&
+CollectedMu()
+{
+	return Lifetime().collectedMu;
+}
+
+std::deque<std::shared_ptr<LoadedImage>>&
+Collected()
+{
+	return Lifetime().collected;
+}
+
 ImageReaper&
 Reaper()
 {
-	static ImageReaper reaper;
-	return reaper;
+	return Lifetime().reaper;
 }
 
 void*
