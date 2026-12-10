@@ -1,0 +1,86 @@
+# Practical display drivers. Merged after linux.fragment and
+# linux-wired.fragment. Every row is a module coldplug loads from the PCI
+# or USB modalias. A card with no module here is a machine with no picture.
+#
+# Already built by linux.fragment, not repeated here: amdgpu (SI/CIK/DC),
+# radeon, i915, nouveau, virtio-gpu, bochs, simpledrm, sysfb, FB_VESA,
+# FB_EFI. Storage, NIC, USB, HID, PS/2, and HDA are already built in.
+#
+# Left out on purpose:
+#   FB_I810  depends on X86_32. This image is x86_64, and i810/i815 do not
+#            boot it. olddefconfig would drop the symbol.
+#   FB_INTEL depends on !DRM_I915 and EXPERT. i915 already drives those
+#            chips, so the two cannot be built together.
+#   FB_UVESA needs the v86d userspace helper. FB_VESA plus simpledrm already
+#            cover a firmware framebuffer.
+#   FB_VGA16 is planar 4-bit. app_server cannot draw it (BytesPerPixel 0).
+#   FB_SIMPLE conflicts with DRM_SIMPLEDRM, which is built in.
+#   Legacy 3D DRM (R128, MGA, SAVAGE, SIS, TDFX, VIA, I810) left in Linux 6.3.
+#   FIRMWARE_EDID stays off. It can hang boot on some Matrox boards. The
+#   fbdev drivers below turn on their own DDC instead.
+#
+# Coldplug loads a video/fbdev module only when that device has no sysfs
+# driver link. A KMS modprobe that exits 0 without claiming the card does
+# not count: amdgpu and nouveau aliases match every ATI and NVIDIA VGA.
+# nvidiafb, rivafb, radeonfb, matroxfb, and udlfb are the picture when
+# nouveau, radeon, mgag200, or udl do not claim the card.
+
+# KMS for chips and VMs the base fragment does not build.
+CONFIG_DRM_MGAG200=m
+CONFIG_DRM_AST=m
+CONFIG_DRM_GMA500=m
+CONFIG_DRM_CIRRUS_QEMU=m
+CONFIG_DRM_QXL=m
+CONFIG_DRM_VMWGFX=m
+CONFIG_DRM_VBOXVIDEO=m
+CONFIG_HYPERV=m
+CONFIG_DRM_HYPERV=m
+CONFIG_DRM_UDL=m
+CONFIG_DRM_GUD=m
+CONFIG_DRM_GM12U320=m
+
+# Framebuffer for chips with no KMS driver in 6.6.
+CONFIG_FB_CIRRUS=m
+CONFIG_FB_PM2=m
+CONFIG_FB_PM3=m
+CONFIG_FB_NVIDIA=m
+CONFIG_FB_NVIDIA_I2C=y
+CONFIG_FB_RIVA=m
+CONFIG_FB_RIVA_I2C=y
+CONFIG_FB_I740=m
+CONFIG_FB_LE80578=m
+CONFIG_FB_CARILLO_RANCH=m
+CONFIG_FB_MATROX=m
+CONFIG_FB_MATROX_MILLENIUM=y
+CONFIG_FB_MATROX_MYSTIQUE=y
+CONFIG_FB_MATROX_G=y
+CONFIG_FB_MATROX_I2C=m
+CONFIG_FB_RADEON=m
+CONFIG_FB_RADEON_I2C=y
+CONFIG_FB_ATY128=m
+CONFIG_FB_ATY=m
+CONFIG_FB_ATY_CT=y
+CONFIG_FB_ATY_GENERIC_LCD=y
+CONFIG_FB_ATY_GX=y
+CONFIG_FB_S3=m
+CONFIG_FB_S3_DDC=y
+CONFIG_FB_SAVAGE=m
+CONFIG_FB_SAVAGE_I2C=y
+CONFIG_FB_SIS=m
+CONFIG_FB_SIS_300=y
+CONFIG_FB_SIS_315=y
+CONFIG_GPIOLIB=y
+CONFIG_FB_VIA=m
+CONFIG_FB_NEOMAGIC=m
+CONFIG_FB_KYRO=m
+CONFIG_FB_3DFX=m
+CONFIG_FB_3DFX_I2C=y
+CONFIG_FB_VT8623=m
+CONFIG_FB_TRIDENT=m
+CONFIG_FB_ARK=m
+CONFIG_MFD_SM501=m
+CONFIG_FB_SM501=m
+CONFIG_FB_SM712=m
+CONFIG_FB_UDL=m
+CONFIG_FB_SMSCUFX=m
+CONFIG_FB_HYPERV=m

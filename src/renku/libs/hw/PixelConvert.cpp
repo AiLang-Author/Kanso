@@ -54,8 +54,10 @@ int BytesPerPixel(const NativePixelFormat& fmt) {
 		return 4;
 	if (fmt.bitsPerPixel == 24)
 		return 3;
-	if (fmt.bitsPerPixel == 16)
+	if (fmt.bitsPerPixel == 16 || fmt.bitsPerPixel == 15)
 		return 2;
+	if (fmt.bitsPerPixel == 8)
+		return 1;
 	return 0;
 }
 

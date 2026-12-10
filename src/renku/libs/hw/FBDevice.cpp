@@ -1,6 +1,9 @@
 #include "FBDevice.h"
+#include "FramebufferPick.h"
 
 #include <cerrno>
+#include <cstdint>
+#include <cstdio>
 #include <cstdlib>
 #include <cstring>
 
@@ -12,6 +15,163 @@
 
 namespace renku {
 namespace {
+
+void Paint32(fb_var_screeninfo* v) {
+	v->bits_per_pixel = 32;
+	v->red.offset = 16;
+	v->red.length = 8;
+	v->red.msb_right = 0;
+	v->green.offset = 8;
+	v->green.length = 8;
+	v->green.msb_right = 0;
+	v->blue.offset = 0;
+	v->blue.length = 8;
+	v->blue.msb_right = 0;
+	v->transp.offset = 24;
+	v->transp.length = 8;
+	v->transp.msb_right = 0;
+	v->activate = FB_ACTIVATE_NOW;
+}
+
+void Paint16(fb_var_screeninfo* v) {
+	v->bits_per_pixel = 16;
+	v->red.offset = 11;
+	v->red.length = 5;
+	v->red.msb_right = 0;
+	v->green.offset = 5;
+	v->green.length = 6;
+	v->green.msb_right = 0;
+	v->blue.offset = 0;
+	v->blue.length = 5;
+	v->blue.msb_right = 0;
+	v->transp.offset = 0;
+	v->transp.length = 0;
+	v->transp.msb_right = 0;
+	v->activate = FB_ACTIVATE_NOW;
+}
+
+void SetSize(fb_var_screeninfo* v, int width, int height) {
+	v->xres = (uint32_t)width;
+	v->yres = (uint32_t)height;
+	v->xres_virtual = (uint32_t)width;
+	v->yres_virtual = (uint32_t)height;
+	v->activate = FB_ACTIVATE_NOW;
+}
+
+int CommitMode(int fd, fb_var_screeninfo* want, fb_var_screeninfo* got,
+	fb_fix_screeninfo* fix) {
+	if (ioctl(fd, FBIOPUT_VSCREENINFO, want) != 0)
+		return -1;
+	if (ioctl(fd, FBIOGET_VSCREENINFO, got) != 0)
+		return -1;
+	if (ioctl(fd, FBIOGET_FSCREENINFO, fix) != 0)
+		return -1;
+	return 0;
+}
+
+int FbIndex(const char* path, unsigned* index) {
+	static const char prefix[] = "/dev/fb";
+	if (path == nullptr || std::strncmp(path, prefix, sizeof(prefix) - 1) != 0)
+		return -1;
+	const char* p = path + sizeof(prefix) - 1;
+	if (*p < '0' || *p > '9')
+		return -1;
+	unsigned value = 0;
+	for (; *p >= '0' && *p <= '9'; p++) {
+		value = value * 10u + (unsigned)(*p - '0');
+	}
+	if (*p != '\0')
+		return -1;
+	*index = value;
+	return 0;
+}
+
+int ReadGraphicsEdid(const char* fbPath, unsigned char* buf, size_t cap) {
+	unsigned index = 0;
+	if (FbIndex(fbPath, &index) != 0)
+		return 0;
+	static const char* fmts[] = {
+		"/sys/class/graphics/fb%u/device/edid",
+		"/sys/class/graphics/fb%u/edid",
+		nullptr
+	};
+	char path[128];
+	for (int i = 0; fmts[i] != nullptr; i++) {
+		std::snprintf(path, sizeof(path), fmts[i], index);
+		int fd = ::open(path, O_RDONLY | O_CLOEXEC);
+		if (fd < 0)
+			continue;
+		ssize_t n = ::read(fd, buf, cap);
+		::close(fd);
+		if (n > 0)
+			return (int)n;
+	}
+	return 0;
+}
+
+int ChannelsEmpty(const fb_var_screeninfo& v) {
+	return v.red.length == 0 && v.green.length == 0 && v.blue.length == 0;
+}
+
+void AdoptRgb332(fb_var_screeninfo* v) {
+	v->red.offset = 5;
+	v->red.length = 3;
+	v->red.msb_right = 0;
+	v->green.offset = 2;
+	v->green.length = 3;
+	v->green.msb_right = 0;
+	v->blue.offset = 0;
+	v->blue.length = 2;
+	v->blue.msb_right = 0;
+	v->transp.offset = 0;
+	v->transp.length = 0;
+	v->transp.msb_right = 0;
+}
+
+int Program332(int fd) {
+	uint16_t red[256];
+	uint16_t green[256];
+	uint16_t blue[256];
+	for (int i = 0; i < 256; i++) {
+		red[i] = (uint16_t)((((i >> 5) & 7) * 65535) / 7);
+		green[i] = (uint16_t)((((i >> 2) & 7) * 65535) / 7);
+		blue[i] = (uint16_t)(((i & 3) * 65535) / 3);
+	}
+	fb_cmap cmap;
+	std::memset(&cmap, 0, sizeof(cmap));
+	cmap.start = 0;
+	cmap.len = 256;
+	cmap.red = red;
+	cmap.green = green;
+	cmap.blue = blue;
+	if (ioctl(fd, FBIOPUTCMAP, &cmap) != 0)
+		return -1;
+	return 0;
+}
+
+bool TryModes(int fd, const fb_var_screeninfo& original, const fb_var_screeninfo& raised,
+	bool didRaise, fb_var_screeninfo* got, fb_fix_screeninfo* fix) {
+	fb_var_screeninfo want;
+	if (didRaise) {
+		want = raised;
+		Paint32(&want);
+		if (CommitMode(fd, &want, got, fix) == 0)
+			return true;
+		want = raised;
+		Paint16(&want);
+		if (CommitMode(fd, &want, got, fix) == 0)
+			return true;
+	}
+	want = original;
+	Paint32(&want);
+	if (CommitMode(fd, &want, got, fix) == 0)
+		return true;
+	want = original;
+	Paint16(&want);
+	if (CommitMode(fd, &want, got, fix) == 0)
+		return true;
+	return false;
+}
 
 void FillFormat(NativePixelFormat* fmt, const fb_var_screeninfo& var) {
 	fmt->bitsPerPixel = (int)var.bits_per_pixel;
@@ -149,33 +309,30 @@ int FBDevice::Open(const char* path) {
 	}
 	memcpy(savedVar_, &var, sizeof(var));
 
-	fb_var_screeninfo want = var;
-	want.bits_per_pixel = 32;
-	want.red.offset = 16;
-	want.red.length = 8;
-	want.red.msb_right = 0;
-	want.green.offset = 8;
-	want.green.length = 8;
-	want.green.msb_right = 0;
-	want.blue.offset = 0;
-	want.blue.length = 8;
-	want.blue.msb_right = 0;
-	want.transp.offset = 24;
-	want.transp.length = 8;
-	want.transp.msb_right = 0;
-	want.activate = FB_ACTIVATE_NOW;
-	if (ioctl(fd_, FBIOPUT_VSCREENINFO, &want) == 0) {
+	fb_var_screeninfo raised = var;
+	bool didRaise = false;
+	if (FramebufferModeIsFallback((int)var.xres, (int)var.yres)) {
+		unsigned char edid[512];
+		int n = ReadGraphicsEdid(path, edid, sizeof(edid));
+		FramebufferMode mode;
+		FramebufferPreferredMode(n > 0 ? edid : nullptr, (size_t)(n > 0 ? n : 0),
+			&mode);
+		if (mode.width != (int)var.xres || mode.height != (int)var.yres) {
+			SetSize(&raised, mode.width, mode.height);
+			didRaise = true;
+		}
+	}
+	if (!TryModes(fd_, var, raised, didRaise, &var, &fix)) {
 		if (ioctl(fd_, FBIOGET_VSCREENINFO, &var) < 0
 			|| ioctl(fd_, FBIOGET_FSCREENINFO, &fix) < 0) {
 			int err = -errno;
 			Close();
 			return err;
 		}
-	} else if (ioctl(fd_, FBIOGET_VSCREENINFO, &var) < 0
-		|| ioctl(fd_, FBIOGET_FSCREENINFO, &fix) < 0) {
-		int err = -errno;
-		Close();
-		return err;
+	}
+	if (var.bits_per_pixel == 8 && ChannelsEmpty(var)) {
+		if (Program332(fd_) == 0)
+			AdoptRgb332(&var);
 	}
 
 	modeChanged_ = memcmp(savedVar_, &var, sizeof(var)) != 0;
@@ -191,6 +348,10 @@ int FBDevice::Open(const char* path) {
 		|| lineLength_ <= 0 || fix.smem_len == 0) {
 		Close();
 		return -EINVAL;
+	}
+	if (bytesPerPixel_ == 0) {
+		Close();
+		return -EOPNOTSUPP;
 	}
 
 	mapLen_ = fix.smem_len;
