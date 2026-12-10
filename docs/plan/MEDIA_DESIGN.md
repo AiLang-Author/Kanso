@@ -1022,7 +1022,10 @@ window and the Deskbar volume window show a slider for each one, beside
 the system Master. The card's Master control stays at least as high as
 the loudest output on that card. Channel counts above two are named on
 the output (`(N ports)`) and listed as `port` lines the catalog reader
-ignores. The image does not install WirePlumber.
+ignores. The image does not install WirePlumber. PipeWire 0.3.81 makes libudev
+required whenever spa-alsa is on, and this image has no udev. A patch
+drops that requirement and leaves out the udev card factory. The static
+node list loads `api.alsa.pcm.sink`, which does not use it.
 
 Host package sizes are not a Renku measurement. The guest measurement
 of the installed PipeWire tree and of idle CPU is recorded with the
