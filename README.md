@@ -16,7 +16,7 @@ Kanso does not carry the distro middleware pile above Linux. It has no systemd, 
 
 - **Application expansion is under way.** Multiple ports underway at all time until the backlog is cleared.
 
-- **Many Linux applications already run on Kanso**  while others are being ported through HaikuPorts or replaced and pruned when redundant.
+- **Many Linux applications already run on Kanso**  while others are being ported through HaikuPorts forked to KansoPorts now or replaced and pruned when redundant.
 
 - **Mail Hound is planned as the native mail** application, as a  Thunderbird port deleting the broken and unreliable Mail daemon. 
 
