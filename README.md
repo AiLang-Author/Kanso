@@ -18,7 +18,7 @@ Kanso does not carry the distro middleware pile above Linux. It has no systemd, 
 
 - **Many Linux applications already run on Kanso**  while others are being ported through HaikuPorts forked to KansoPorts now or replaced and pruned when redundant.
 
-- **MailHound is planned as the native mail** application, as a  Thunderbird port deleting the broken and unreliable Mail daemon. the native Haiklu mail application is a big maintenance burden , and it is not modern or capable of working with many services and cannot support protocls like Oauth etc. 
+- **MailHound is planned as the native mail** application, as a  Thunderbird port deleting the broken and unreliable Mail daemon. the native Haiklu mail application is a big maintenance burden , and it is not modern or capable of working with many services and does not support protocols like Oauth etc. 
 
 - **Base Package install aims to be under 2gb, full driver load with firmware** no having to sudo for wifi, video audio drivers etc and includes a minimal set of useful applications with more growing through the repo rapidly over time. 
 
