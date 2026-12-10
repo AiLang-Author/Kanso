@@ -1,73 +1,88 @@
+<p align="center">
+  <img src="docs/assets/kanso_os_icon.svg" alt="Kanso OS katana-Ø logo" width="220">
+</p>
+
 # Kanso OS
 
-Kanso is a Linux-native operating system. It keeps the Haiku application kits and stays out of the way. The kernel is unmodified Linux, libc is glibc, and applications are standard x86-64 ELF binaries.
+**No bullshit. No filler. All OS.**
 
-Kanso is based on Haiku, but it is not the official distribution from the Haiku Project. https://haiku-os.org
+**Kanso OS** (簡素 — simplicity by eliminating everything unnecessary) is a Linux-native operating system that keeps Haiku's application kits and stays out of the way. The unmodified Linux kernel is the hardware abstraction layer; everything above the syscall boundary is clean-room Kanso. Linux provides drivers, scheduling, and memory management so Kanso can spend no time rebuilding those parts.
 
-## Project status
+Kanso does not carry the distro middleware pile above Linux. It has no systemd, no udev, no D-Bus system bus, no X11, no Wayland compositor, and no `/etc` config sprawl. Native C++17 kits retain the desktop behavior and application model of Haiku, while Linux mechanisms replace the primitives underneath.
 
-**Kanso boots.** Development is moving quickly, and the repository is an evolving snapshot of the implementation rather than a complete description of everything in progress.
+## Current Status
 
-Current work focuses on media integration: connecting ALSA and PipeWire with Haiku's Media Kit using direct, maintainable mappings. The goal is to keep abstractions minimal and avoid unnecessary code and maintenance burden. More work is landing in the tree soon.
+- Boots on real bare-metal hardware: AMD Phenom II plain x86-64 with a Radeon R9 290X.
+- Post-POST boot completes in roughly 10 seconds.
+- DRM/KMS owns desktop scanout; `fbdev` remains the bring-up fallback.
+- `input_server` reads `evdev` directly; `app_server` owns the display glass.
+- PipeWire and ALSA provide HDMI and jack-sense audio through `media_server`.
+- PostgreSQL-backed VFS handles transactional metadata, attributes, and indexes.
+- Native Iceweasel runs Gecko with Haiku-native widget integration and streams HD YouTube over multiple processes.
+- The live desktop footprint stays under 1 GB RAM: `app_server` is roughly 65 MB and the entire base OS plus desktop is roughly 250 MB.
 
-## Architecture
+## Architecture at a Glance
 
-- **Kernel:** unmodified Linux
-- **Libc:** glibc
-- **Binary format:** native ELF
-- **Target:** x86-64 (ARM64 deferred)
-- **Build system:** CMake
-
-Kanso maps those kernel-level primitives to Linux mechanisms rather than recreating the Haiku kernel API:
-
-| Haiku primitive | Kanso mechanism |
+| Haiku primitive | Kanso/Linux mechanism |
 |---|---|
-| Ports (IPC) | `io_uring` or `eventfd` + `epoll` |
-| Semaphores | Linux futexes |
-| Areas (shared memory) | `memfd_create` + `mmap` |
-| Threads | glibc `pthread_create`, with Linux syscalls around thread management |
-| Teams (processes) | `posix_spawn`/`fork` and pidfds |
-| Object waiting | `epoll` + `eventfd` |
-| Node monitoring | `inotify` |
-| Filesystem attributes | extended attributes (`xattr`) |
-| Display and input bring-up | fbdev and evdev, owned by `app_server` and `input_server` |
+| Ports (IPC) | `io_uring` submission/completion rings or `eventfd` + `epoll` |
+| Semaphores | `futex` wait/wake and timed wait-bitset operations |
+| Areas (shared memory) | `memfd_create` + `mmap`; `process_vm_*` where cross-process access is required |
+| Threads | glibc `pthread_create` with futex start gates, `gettid`, `tgkill`, and `prctl(PR_SET_NAME)`; glibc—not `clone3`—creates threads |
+| Teams / processes | `posix_spawn` or `fork` + `pidfd_open`, `pidfd_send_signal`, `waitid(P_PIDFD)` |
+| `wait_for_objects` | `epoll_create1` + `eventfd` |
+| Node monitoring | `inotify_init1` + `inotify_add_watch` |
+| Filesystem attributes | `fsetxattr` / `fgetxattr` / `flistxattr`, heading toward PostgreSQL-backed VFS |
+| Display / input | DRM/KMS + `libdrm`, `fbdev` fallback; direct `evdev` |
+| Init / supervision | AOS Init: AILang PID 1 plus ServiceDaemon |
+| Native desktop apps | Tracker, Deskbar, Terminal, `media_server`, and native Iceweasel |
 
-Linux syscalls are used directly where they provide the best fit for the performance-critical substrate. glibc is used for general-purpose file I/O, networking, and standard library operations. Threads are created through glibc, not raw `clone3`.
+Linux syscalls provide the performance-critical substrate. glibc handles normal file I/O, networking, strings, math, and threads. The goal is mapping Haiku primitives to the Linux mechanism that fits, not recreating Haiku's kernel API.
 
-## Repository layout
+## The Zero-Parts Rule
 
-```
+Kanso deliberately does not ship:
+
+- systemd or another legacy service supervisor
+- udev or a userspace node-manager sprawl
+- D-Bus as a system bus
+- X11 or a Wayland compositor
+- out-of-tree kernel modules or DKMS shims
+- `libroot` or other compatibility shims around a non-native libc
+- musl or Haiku kernel ABI emulation
+
+## Repository Layout & Docs
+
+```text
 src/
-  haiku-upstream/   # Read-only Haiku source reference submodule
-  linux-upstream/   # Read-only Linux kernel headers reference submodule
-  renku/            # All new and ported Renku code
-    kits/           # Ported Haiku kits
-    servers/        # System servers
-    apps/           # Applications
-    libs/           # Shared libraries and compatibility headers
-    init/           # AOS Init and ServiceDaemon
+  haiku-upstream/   # Read-only Haiku source reference
+  linux-upstream/   # Read-only Linux kernel-header reference
+  renku/            # New and ported Kanso code (rename in progress)
+    kits/           # Ported Haiku kits: app, interface, storage, support
+    servers/        # app_server, registrar, input_server
+    apps/           # Tracker, Deskbar, Terminal
+    libs/           # librenku and compatibility headers
+    init/           # AOS Init: AILang PID 1 and ServiceDaemon
     tools/          # Build tools and test harnesses
 docs/
-  plan/             # Master plan, task graph, manifests, and agent plans
-  analysis/         # Haiku dependency analysis reports
-  bridge-archive/   # Historical documentation from the prototype phase
+  plan/             # Master plan, task graph, agent JSONs, manifests
+  analysis/         # Haiku dependency analysis
+  bridge-archive/   # Historical prototype documentation
+  assets/           # Kanso branding assets
 scripts/            # Build automation and CI helpers
-config/             # Buildroot, CMake, and toolchain configuration
+config/             # Buildroot defconfig and CMake toolchain files
 ```
 
-The upstream submodules are read-only references. New and ported code belongs in `src/renku/`.
-
-## Planning and migration documentation
-
-The `docs/` tree contains the project's planning and migration material, including dependency analysis and implementation task tracking:
+The two upstream directories are read-only submodules. All implementation work goes under `src/renku/` during the ongoing Renku → Kanso rename; public branding is Kanso OS.
 
 - [Master plan](docs/plan/MASTER_PLAN.md)
-- [Stub audit and Linux mappings](docs/plan/STUB_AUDIT.md)
-- [Planning manifests](docs/plan/)
+- [Stub audit and Linux mapping](docs/plan/STUB_AUDIT.md)
+- [Planning documents](docs/plan/)
 - [Haiku dependency analysis](docs/analysis/)
 - [Historical bridge archive](docs/bridge-archive/)
+- [Official Haiku Project](https://haiku-os.org)
 
-Because implementation is moving quickly, check the source tree and these documents together for the latest project state.
+Kanso is based on Haiku and is not the official Haiku distribution. Copyright lines naming Haiku, Inc. remain; app signatures, `__HAIKU__`, `libbe`, and `user.haiku.*` compatibility prefixes remain part of the implementation contract.
 
 ## License
 
