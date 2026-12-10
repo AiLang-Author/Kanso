@@ -1,6 +1,6 @@
 # Grok 1: Bucket 0, then L1 (time, sleep, system info, misc runtime)
 
-Lanes: `B0` then `L1`. Directories: `librenku/compat/` and `librenku/time/`.
+Lanes: `B0` then `L1`. Directories: `libkanso/compat/` and `libkanso/time/`.
 Task IDs: RT-001, RT-005, RT-007, RT-008. Read `COMMON.md` first.
 
 ## Part 1: Bucket 0 first (no new code; establishes the real baseline)
@@ -9,12 +9,12 @@ Wait until the "skipped pieces" work (textencoding, libshared, storage
 mime + sniffer, libnetapi) is on `origin/main`: check `git log origin/main`
 for those commits. Then:
 
-1. **One runtime library.** Haiku's libroot userland code that we keep
-   (`src/renku/libs/libroot/`: driver_settings, parsedate, Architecture,
-   KMessage, ...) must end up in `librenku.so`, not in a separate static lib.
-   `git mv` those sources into `librenku/compat/` (headers into
-   `librenku/compat/include/`, added as a PRIVATE include dir in librenku's
-   CMakeLists; this is the one librenku CMake edit you may make). **Delete `stack_protector.cpp`** instead of moving it
+1. **One runtime library.** Kanso's libroot userland code that we keep
+   (`src/kanso/libs/libroot/`: driver_settings, parsedate, Architecture,
+   KMessage, ...) must end up in `libkanso.so`, not in a separate static lib.
+   `git mv` those sources into `libkanso/compat/` (headers into
+   `libkanso/compat/include/`, added as a PRIVATE include dir in libkanso's
+   CMakeLists; this is the one libkanso CMake edit you may make). **Delete `stack_protector.cpp`** instead of moving it
    (register row S-14: it would override glibc's stack protection). Then delete the
    `libs/libroot` target and its `add_subdirectory`. agg, icon and libshared stay
    separate static libs (they're part of libbe, not the runtime).
@@ -27,11 +27,11 @@ for those commits. Then:
    as it's green.
 
 4. **libshared's deferred `ExpressionParser.cpp`** needs MAPM
-   (`<m_apm.h>`), which Haiku vendors as plain C in `src/haiku-upstream/src/libs/mapm`
-   (38 files). Build it as a static lib `src/renku/libs/mapm/` from upstream
+   (`<m_apm.h>`), which Kanso vendors as plain C in `src/haiku-upstream/src/libs/mapm`
+   (38 files). Build it as a static lib `src/kanso/libs/mapm/` from upstream
    source, un-defer `ExpressionParser.cpp`, and update STUB_AUDIT's libshared section.
 
-## Part 2: L1 time and misc runtime (`librenku/time/`)
+## Part 2: L1 time and misc runtime (`libkanso/time/`)
 
 Port from upstream where it exists: `src/system/libroot/os/time.cpp`,
 `system_info.cpp`, `scheduler.c`, `debug.c`, `safemode_settings.cpp`,
@@ -41,21 +41,21 @@ Port from upstream where it exists: `src/system/libroot/os/time.cpp`,
 
 ### Time: preserve monotonic vs wall-clock semantics
 - `system_time()` = CLOCK_MONOTONIC in µs; `system_time_nsecs()` in ns. Use
-  `renku::MonotonicMicros()` from `core/Timeout.h` so every lane shares one clock.
+  `kanso::MonotonicMicros()` from `core/Timeout.h` so every lane shares one clock.
 - `real_time_clock()` (s) / `real_time_clock_usecs()` (µs) = CLOCK_REALTIME.
 - `set_real_time_clock()` → `clock_settime`; EPERM → `B_PERMISSION_DENIED`.
 - Never mix the clocks: a relative timeout is never computed from wall time.
 
 ### Sleep: timeout units and interrupted-sleep behavior
 - `snooze`, `snooze_etc(amount, timeBase, flags)`, `snooze_until(time, timeBase)`.
-  Build the deadline with `renku::MakeDeadline` and sleep with
+  Build the deadline with `kanso::MakeDeadline` and sleep with
   `clock_nanosleep(clock, TIMER_ABSTIME, ...)` on the deadline's clock, so an
   interrupted sleep resumes toward the **same** deadline and never stretches.
 - Signal handling exactly as upstream: read `snooze_etc` in the kernel. With
   `B_CAN_INTERRUPT`, EINTR returns `B_INTERRUPTED`; without it, keep sleeping to
   the deadline. Check which flags the public `snooze()` passes upstream and match.
 - Return codes as upstream (completed sleep returns `B_OK`, not B_TIMED_OUT, if
-  that's what Haiku does; verify). Zero/negative amounts return at once.
+  that's what Kanso does; verify). Zero/negative amounts return at once.
 - `snooze_until` with `B_SYSTEM_TIMEBASE` is absolute on system_time().
 
 ### System info, debugger, misc
@@ -67,30 +67,30 @@ Port from upstream where it exists: `src/system/libroot/os/time.cpp`,
   `prctl(PR_SET_DUMPABLE)`; document.
 - `__init_once(int32* control, status_t (*init)(void*), void* data)`: port
   upstream `init_once.cpp` onto a futex on `*control` (not pthread_once: the
-  control word is Haiku's int32 and init takes data). Test concurrent first calls.
+  control word is Kanso's int32 and init takes data). Test concurrent first calls.
 - `__gUmask`: a `mode_t` variable initialized at load (read-and-restore umask in
   an init_array function). Document that later umask() changes aren't reflected.
-- `__get_safemode_boolean(param, &value)`: Renku has no safemode settings yet;
+- `__get_safemode_boolean(param, &value)`: Kanso has no safemode settings yet;
   return the upstream "not set" result (`B_ENTRY_NOT_FOUND`), not B_OK.
 - `estimate_max_scheduling_latency`, `suggest_thread_priority`: port upstream
   `scheduler.c` logic.
 - `__swap_float`, `__swap_double`: port upstream.
-- **strerror for status codes** (STUB_AUDIT "Error codes" follow-up): Haiku code
-  calls `strerror(status_t)`. librenku is the libc-level runtime, so it provides
-  `strerror` itself, as Haiku's libroot does: positive errno and `-errno` codes
-  → glibc's text (via `strerror_r`/`strerror_l`; must stay thread-safe), Haiku-only
+- **strerror for status codes** (STUB_AUDIT "Error codes" follow-up): Kanso code
+  calls `strerror(status_t)`. libkanso is the libc-level runtime, so it provides
+  `strerror` itself, as Kanso's libroot does: positive errno and `-errno` codes
+  → glibc's text (via `strerror_r`/`strerror_l`; must stay thread-safe), Kanso-only
   codes → upstream `strerror.c`'s table, unknown → "Unknown error %d".
   Test that `strerror(B_ENTRY_NOT_FOUND)` and `strerror(ENOENT)` both read
   "No such file or directory".
 
 
 ## Shims you own (docs/plan/SHIM_REGISTER.md)
-- **S-08** `kernel/OS.h`: make `debug_printf` a real librenku function (stderr,
+- **S-08** `kernel/OS.h`: make `debug_printf` a real libkanso function (stderr,
   printf-format checked) instead of a macro; keep `B_PAGE_SIZE`/`PAGESIZE` but
   check it against `sysconf(_SC_PAGESIZE)` at load and abort with a clear
   message if they differ.
 - Platform guards in `libs/libroot/driver_settings.cpp` and `KMessage.cpp`
-  (moving into `librenku/compat/`): keep one path each, delete the guards.
+  (moving into `libkanso/compat/`): keep one path each, delete the guards.
 
 
 ## Server-side additions (SYSCALL_AUDIT section 3; component lanes G7–G10 will need them)
@@ -98,7 +98,7 @@ Port from upstream where it exists: `src/system/libroot/os/time.cpp`,
 - `debug_printf` as a real function (S-08) has 130+ server call sites; make it
   thread-safe and line-buffered.
 - Do **not** implement `_kern_set_timezone`/`_kern_set_real_time_clock_is_gmt`
-  (approved decision: privileged helper, not librenku).
+  (approved decision: privileged helper, not libkanso).
 
 ## Acceptance
 - Probe: B0 = 0, L1 = 0 (or each leftover explained).

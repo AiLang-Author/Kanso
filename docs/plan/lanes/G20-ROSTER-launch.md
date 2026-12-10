@@ -1,17 +1,17 @@
 # Grok 20: BRoster::Launch starts apps (lane ROSTER)
 
-Lane: `ROSTER`. Directories: `src/renku/kits/app/Roster.cpp`,
-`src/renku/kits/app/Application.cpp` (registration only),
-`src/renku/servers/registrar/TRoster.*` and `TeamWatch.*`, the Deskbar launch path in
-`src/renku/apps/Deskbar/BarApp.cpp`, their tests, `docs/plan/IPC_TRANSPORT.md` and
+Lane: `ROSTER`. Directories: `src/kanso/kits/app/Roster.cpp`,
+`src/kanso/kits/app/Application.cpp` (registration only),
+`src/kanso/servers/registrar/TRoster.*` and `TeamWatch.*`, the Deskbar launch path in
+`src/kanso/apps/Deskbar/BarApp.cpp`, their tests, `docs/plan/IPC_TRANSPORT.md` and
 `docs/plan/API_DIFFERENCES.md`. Task ID: APP-031.
-Work in `~/renku-wt/ROSTER` on branch `lane/ROSTER`, from current main.
+Work in `~/kanso-wt/ROSTER` on branch `lane/ROSTER`, from current main.
 Read `COMMON.md`, CLAUDE.md ("No shoehorning", dev loop), `docs/plan/IPC_TRANSPORT.md`
 (the port table: "no cross-team transfer"), and commit `a7b4c79` (APP-030, which
 went around this bug in Deskbar).
-G18 (desktop disks, `~/renku-wt/VOL`) and G17 (apps, `~/renku-wt/APPS`) are running.
-**Don't touch** `VolumeRoster.cpp`, `librenku/fs/volume.cpp`, `PoseView.cpp`,
-`RenkuVolumes.cpp`, NodeMonitor/node-monitor delivery (G18), or any app other than
+G18 (desktop disks, `~/kanso-wt/VOL`) and G17 (apps, `~/kanso-wt/APPS`) are running.
+**Don't touch** `VolumeRoster.cpp`, `libkanso/fs/volume.cpp`, `PoseView.cpp`,
+`KansoVolumes.cpp`, NodeMonitor/node-monitor delivery (G18), or any app other than
 Deskbar's launch code (G17). If the tracker kit needs a change, keep it to
 `FSUtils.cpp`'s launch call and say so in the report.
 
@@ -30,8 +30,8 @@ Check each step in the source:
 - `TRoster::HandleSetThreadAndTeam` (`TRoster.cpp`, about line 556) creates a port
   `rAppLooperPort` **in the registrar** and calls `set_port_owner(port, team)` to
   give it to the new team.
-- `set_port_owner` (`librenku/port/port.cpp`, about line 1499) returns
-  `B_NOT_SUPPORTED` for any other team. That is the design: a Renku port is
+- `set_port_owner` (`libkanso/port/port.cpp`, about line 1499) returns
+  `B_NOT_SUPPORTED` for any other team. That is the design: a Kanso port is
   owned by the process that created it and dies with that process, so it can't
   be handed to another team. **Don't change that contract.**
 - `BApplication::_InitData` (`Application.cpp`, about line 434): a pre-registered
@@ -40,7 +40,7 @@ Check each step in the source:
   `TRoster::HandleCompleteRegistration` stores whatever port it is given.
 - `_LaunchApp` then calls `_SendToRunning`, which looks up `info.port` with
   `GetRunningAppInfo` and sends `B_ARGV_RECEIVED`, `B_REFS_RECEIVED` and the
-  launch message list. On Haiku the roster-created port already existed, so
+  launch message list. On Kanso the roster-created port already existed, so
   these messages waited in its queue until the app's looper ran.
 
 app_server ran into the same problem and fixed it by keeping the port where it
@@ -110,7 +110,7 @@ The registrar already watches teams through `TeamWatch` (pidfd).
   the host desktop). Show each step with a screendump:
   1. an app started from Deskbar's leaf menu through `BRoster::Launch`;
   2. an app started by double-clicking it in a Tracker window of
-     `/usr/share/renku/apps`;
+     `/usr/share/kanso/apps`;
   3. `Terminal` opening a second window (Terminal's "new window" path uses
      `Launch`);
   4. the Deskbar team list showing each launched app once.

@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Link probe: links every kit archive (--whole-archive, so every object is
-# included) plus librenku.so into one shared object with -z defs, and counts
+# included) plus libkanso.so into one shared object with -z defs, and counts
 # the symbols nobody defines. That count is the project's progress measure.
 #
 # usage: scripts/link_probe.sh [build_dir] [--update-baseline] [--lane LANE]
@@ -32,39 +32,39 @@ OUT="$BUILD/link_probe"
 mkdir -p "$OUT"
 
 if [ ! -f "$BUILD/CMakeCache.txt" ]; then
-	cmake -S "$ROOT" -B "$BUILD" -DRENKU_BUILD_KITS=ON >/dev/null
+	cmake -S "$ROOT" -B "$BUILD" -DKANSO_BUILD_KITS=ON >/dev/null
 fi
 cmake --build "$BUILD" -j"$(nproc)" >"$OUT/build.log" 2>&1 || {
 	echo "build failed; see $OUT/build.log" >&2
 	exit 2
 }
 
-# Every static library the Haiku userland is built from (kits, libs/libroot,
-# agg, icon, servers, app_server). renku_hw is not whole-archived with them,
+# Every static library the Kanso userland is built from (kits, libs/libroot,
+# agg, icon, servers, app_server). kanso_hw is not whole-archived with them,
 # but input_server and app_server call it, so it is linked afterwards and
 # its definitions count. Third-party test deps live under _deps/.
-mapfile -t ARCHIVES < <(find "$BUILD/src/renku" -name '*.a' -not -path '*/libs/hw/*' | sort)
-HW_ARCHIVE=$(find "$BUILD/src/renku/libs/hw" -name 'librenku_hw.a' -print -quit)
-LIBRENKU="$BUILD/src/renku/libs/librenku/librenku.so"
-# Plugin bases moved out of renku_media.a. The probe whole-archives that
+mapfile -t ARCHIVES < <(find "$BUILD/src/kanso" -name '*.a' -not -path '*/libs/hw/*' | sort)
+HW_ARCHIVE=$(find "$BUILD/src/kanso/libs/hw" -name 'libkanso_hw.a' -print -quit)
+LIBKANSO="$BUILD/src/kanso/libs/libkanso/libkanso.so"
+# Plugin bases moved out of kanso_media.a. The probe whole-archives that
 # archive, so the shared typeinfo library has to be on the link line.
 PLUGIN_SO=""
-if [ -f "$BUILD/renku-lib/librenku_media_plugin.so" ]; then
-	PLUGIN_SO="$BUILD/renku-lib/librenku_media_plugin.so"
+if [ -f "$BUILD/kanso-lib/libkanso_media_plugin.so" ]; then
+	PLUGIN_SO="$BUILD/kanso-lib/libkanso_media_plugin.so"
 fi
-if [ ${#ARCHIVES[@]} -eq 0 ] || [ ! -f "$LIBRENKU" ]; then
-	echo "no kit archives or librenku.so under $BUILD" >&2
+if [ ${#ARCHIVES[@]} -eq 0 ] || [ ! -f "$LIBKANSO" ]; then
+	echo "no kit archives or libkanso.so under $BUILD" >&2
 	exit 2
 fi
 
-# Haiku pins some symbols to ABI version nodes (B_DEFINE_SYMBOL_VERSION);
+# Kanso pins some symbols to ABI version nodes (B_DEFINE_SYMBOL_VERSION);
 # the linker needs those nodes declared. The shared kits use this same script.
 VERSCRIPT="$OUT/versions.ver"
-bash "$ROOT/scripts/symbol_versions.sh" "$ROOT/src/renku" >"$VERSCRIPT"
+bash "$ROOT/scripts/symbol_versions.sh" "$ROOT/src/kanso" >"$VERSCRIPT"
 
-# Third-party libraries the kits link (not Renku work): ICU, zlib, zstd,
+# Third-party libraries the kits link (not Kanso work): ICU, zlib, zstd,
 # OpenSSL, FreeType, libdrm. app_server's font engine calls FT_*.
-# renku_hw calls drmMode* for scanout. libdrm is the only DRM library.
+# kanso_hw calls drmMode* for scanout. libdrm is the only DRM library.
 EXTRA_LIBS="$(pkg-config --libs icu-uc icu-i18n openssl freetype2 blkid libdrm alsa 2>/dev/null || true) -lz -lzstd -lm -lcrypt"
 
 set +e
@@ -74,7 +74,7 @@ g++ -shared -o "$OUT/probe.so" \
 	-Wl,--whole-archive "${ARCHIVES[@]}" -Wl,--no-whole-archive \
 	${HW_ARCHIVE:+"$HW_ARCHIVE"} \
 	${PLUGIN_SO:+"$PLUGIN_SO"} \
-	"$LIBRENKU" $EXTRA_LIBS >"$OUT/link.log" 2>&1
+	"$LIBKANSO" $EXTRA_LIBS >"$OUT/link.log" 2>&1
 set -e
 
 # grep exits 1 when the link is clean. That is the zero-symbol case.
@@ -125,7 +125,7 @@ fi
 if [ "$UPDATE" -eq 1 ]; then
 	{
 		echo "$total"
-		echo "# Undefined symbols when linking all kits + librenku with -z defs."
+		echo "# Undefined symbols when linking all kits + libkanso with -z defs."
 		echo "# Updated by scripts/link_probe.sh --update-baseline on $(date -u +%Y-%m-%d) at $(git -C "$ROOT" rev-parse --short HEAD)."
 		cut -f1 "$OUT/by_lane.txt" | sort | uniq -c | awk '{print "# " $2 ": " $1}'
 	} >"$BASELINE"

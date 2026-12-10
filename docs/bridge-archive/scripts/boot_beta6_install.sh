@@ -1,12 +1,12 @@
 #!/usr/bin/env bash
-# Boot Haiku R1/beta6 anyboot ISO to install onto the 20G qcow2.
+# Boot Kanso R1/beta6 anyboot ISO to install onto the 20G qcow2.
 # Old beta5 disk is attached as second IDE so /boot/home can be copied.
 # License: Public Domain / CC0 1.0 Universal
 set -euo pipefail
 BASE="$(cd "$(dirname "$0")/.." && pwd)"
-ISO="$BASE/downloads/haiku-r1beta6-x86_64-anyboot.iso"
-NEW="$BASE/haiku_qemu_disk.qcow2"
-OLD="$BASE/haiku_qemu_disk.beta5.qcow2"
+ISO="$BASE/downloads/kanso-r1beta6-x86_64-anyboot.iso"
+NEW="$BASE/kanso_qemu_disk.qcow2"
+OLD="$BASE/kanso_qemu_disk.beta5.qcow2"
 export DISPLAY="${DISPLAY:-:0}"
 exec qemu-system-x86_64 -enable-kvm -cpu host -vga std -m 6144M -smp 4 \
   -monitor unix:"$BASE/qemu_monitor.sock",server,nowait \
@@ -18,4 +18,4 @@ exec qemu-system-x86_64 -enable-kvm -cpu host -vga std -m 6144M -smp 4 \
   -drive file="$OLD",format=qcow2,if=ide \
   -cdrom "$ISO" \
   -boot order=d,menu=off \
-  -serial file:"$BASE/haiku_serial.log"
+  -serial file:"$BASE/kanso_serial.log"

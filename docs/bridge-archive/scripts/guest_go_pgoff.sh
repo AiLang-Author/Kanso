@@ -1,5 +1,5 @@
 #!/bin/sh
-# Diagnostic: disable fsync on Haiku BFS and retry DDL.
+# Diagnostic: disable fsync on Kanso BFS and retry DDL.
 # Do not redirect the whole script — keep Terminal visible.
 # License: Public Domain / CC0 1.0 Universal
 set -x
@@ -28,7 +28,7 @@ if grep -q '^fsync = off' "$PGDATA/postgresql.conf" 2>/dev/null; then
 	echo ALREADY_OFF
 else
 	printf '%s\n' \
-		'# Haiku BFS: HaikuPorts maps fdatasync->fsync; fsync appears to stall DDL' \
+		'# Kanso BFS: HaikuPorts maps fdatasync->fsync; fsync appears to stall DDL' \
 		'fsync = off' \
 		'synchronous_commit = off' \
 		'full_page_writes = off' \

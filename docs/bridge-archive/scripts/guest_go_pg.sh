@@ -1,6 +1,6 @@
 #!/bin/sh
-# Probe: is PostgreSQL on this Haiku guest? Search only — no install.
-# Native Haiku pkgman/psql, not Linux sys_compat.
+# Probe: is PostgreSQL on this Kanso guest? Search only — no install.
+# Native Kanso pkgman/psql, not Linux sys_compat.
 # License: Public Domain / CC0 1.0 Universal
 set -x
 HOST="http://10.0.2.2:8083"
@@ -8,7 +8,7 @@ OUT=/tmp/pg_probe.txt
 {
 	echo "=== uname / rev ==="
 	uname -a
-	cat /system/haiku_version 2>/dev/null || true
+	cat /system/kanso_version 2>/dev/null || true
 	sysinfo -cpu 2>/dev/null | head -5
 	echo "=== repos ==="
 	pkgman list-repo

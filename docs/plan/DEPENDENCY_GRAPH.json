@@ -1,7 +1,7 @@
 {
   "version": "1.0",
   "generated": "2026-12-05",
-  "project": "renku-linux-migration",
+  "project": "kanso-linux-migration",
   "node_count": 95,
   "edge_count": 116,
   "nodes": [
@@ -31,7 +31,7 @@
       "agent": "runtime-libc",
       "milestone": "M1",
       "effort_days": 3,
-      "title": "Create Renku compat headers"
+      "title": "Create Kanso compat headers"
     },
     {
       "id": "RT-005",
@@ -101,7 +101,7 @@
       "agent": "source-transform",
       "milestone": "M1",
       "effort_days": 3,
-      "title": "Create renku/compat headers with type mappings"
+      "title": "Create kanso/compat headers with type mappings"
     },
     {
       "id": "TX-002",
@@ -213,7 +213,7 @@
       "agent": "source-transform",
       "milestone": "M8",
       "effort_days": 10,
-      "title": "Private _kern_ syscall replacement (Haiku-specific calls)"
+      "title": "Private _kern_ syscall replacement (Kanso-specific calls)"
     },
     {
       "id": "TX-018",
@@ -332,7 +332,7 @@
       "agent": "graphics-input",
       "milestone": "M6",
       "effort_days": 3,
-      "title": "renku_hw fbdev bring-up (/dev/fb0)"
+      "title": "kanso_hw fbdev bring-up (/dev/fb0)"
     },
     {
       "id": "GFX-002",
@@ -360,7 +360,7 @@
       "agent": "graphics-input",
       "milestone": "M5",
       "effort_days": 2,
-      "title": "Strip Haiku app framework from AppServer main()"
+      "title": "Strip Kanso app framework from AppServer main()"
     },
     {
       "id": "GFX-006",
@@ -374,7 +374,7 @@
       "agent": "graphics-input",
       "milestone": "M2",
       "effort_days": 1,
-      "title": "Port MultiLocker from Haiku semaphores to pthreads"
+      "title": "Port MultiLocker from Kanso semaphores to pthreads"
     },
     {
       "id": "GFX-008",
@@ -402,7 +402,7 @@
       "agent": "graphics-input",
       "milestone": "M6",
       "effort_days": 1,
-      "title": "Delete AccelerantHWInterface and Haiku-specific backends"
+      "title": "Delete AccelerantHWInterface and Kanso-specific backends"
     },
     {
       "id": "GFX-012",
@@ -416,7 +416,7 @@
       "agent": "graphics-input",
       "milestone": "M6",
       "effort_days": 1,
-      "title": "Delete Overlay support (Haiku video overlay)"
+      "title": "Delete Overlay support (Kanso video overlay)"
     },
     {
       "id": "GFX-014",
@@ -430,7 +430,7 @@
       "agent": "init-services",
       "milestone": "M9",
       "effort_days": 1,
-      "title": "Fork AOS init sources for Renku"
+      "title": "Fork AOS init sources for Kanso"
     },
     {
       "id": "INIT-002",
@@ -486,7 +486,7 @@
       "agent": "init-services",
       "milestone": "M9",
       "effort_days": 1,
-      "title": "Populate Renku services table with system service definitions"
+      "title": "Populate Kanso services table with system service definitions"
     },
     {
       "id": "INIT-010",
@@ -507,7 +507,7 @@
       "agent": "init-services",
       "milestone": "M9",
       "effort_days": 0.5,
-      "title": "Delete Haiku launch_daemon from Renku source tree"
+      "title": "Delete Kanso launch_daemon from Kanso source tree"
     },
     {
       "id": "INIT-013",
@@ -577,14 +577,14 @@
       "agent": "filesystem-storage",
       "milestone": "M8",
       "effort_days": 2,
-      "title": "Delete Haiku package filesystem infrastructure"
+      "title": "Delete Kanso package filesystem infrastructure"
     },
     {
       "id": "BUILD-001",
       "agent": "build-deployment",
       "milestone": "M0",
       "effort_days": 1,
-      "title": "Establish Renku source tree and directory structure"
+      "title": "Establish Kanso source tree and directory structure"
     },
     {
       "id": "BUILD-002",
@@ -598,28 +598,28 @@
       "agent": "build-deployment",
       "milestone": "M1",
       "effort_days": 2,
-      "title": "Create Renku compat header set"
+      "title": "Create Kanso compat header set"
     },
     {
       "id": "BUILD-004",
       "agent": "build-deployment",
       "milestone": "M1",
       "effort_days": 2,
-      "title": "First native Renku executable linked against glibc"
+      "title": "First native Kanso executable linked against glibc"
     },
     {
       "id": "BUILD-005",
       "agent": "build-deployment",
       "milestone": "M9",
       "effort_days": 2,
-      "title": "Adapt build_image.sh for Renku"
+      "title": "Adapt build_image.sh for Kanso"
     },
     {
       "id": "BUILD-006",
       "agent": "build-deployment",
       "milestone": "M0",
       "effort_days": 1,
-      "title": "Buildroot defconfig for Renku x86-64"
+      "title": "Buildroot defconfig for Kanso x86-64"
     },
     {
       "id": "BUILD-007",
@@ -640,14 +640,14 @@
       "agent": "build-deployment",
       "milestone": "M9",
       "effort_days": 2,
-      "title": "CI/CD pipeline for Renku builds"
+      "title": "CI/CD pipeline for Kanso builds"
     },
     {
       "id": "BUILD-010",
       "agent": "build-deployment",
       "milestone": "M0",
       "effort_days": 0.5,
-      "title": "Delete Haiku-only build infrastructure from Renku tree"
+      "title": "Delete Kanso-only build infrastructure from Kanso tree"
     },
     {
       "id": "RT-014",

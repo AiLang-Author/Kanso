@@ -2,21 +2,21 @@
 
 **Created**: 2026-12-09
 **Related**: `VFS-SHORTCOMINGS.md` (this directory), `~/Ailang-OS/docs/aos/SANDBOX_JAIL.md`, `~/Ailang-OS/docs/aos/phase1-rls-pgcrypto-login.md`
-**Source**: `src/renku/vfs/` — FileTree.ailang, UUIDStore.ailang, Schema.ailang, Library.PostgreSQL_Complete.ailang
-**Canonical PG library**: changes to `src/renku/vfs/Library.PostgreSQL_Complete.ailang` propagate back to `~/Ailang-Self-Hosting-/Librarys/`
+**Source**: `src/kanso/vfs/` — FileTree.ailang, UUIDStore.ailang, Schema.ailang, Library.PostgreSQL_Complete.ailang
+**Canonical PG library**: changes to `src/kanso/vfs/Library.PostgreSQL_Complete.ailang` propagate back to `~/Ailang-Self-Hosting-/Librarys/`
 
 ---
 
 ## Goal
 
-Finish the UUID filesystem so it replaces the broken xattr boot path for file metadata. Deliver a working multi-user VFS with shared folders, private folders, and sandboxed foreign ELF access. No FUSE. No new kernel config. The interface is the AILang FileTree API, published via LinkagePool for C callers. librenku (Renku) integrates at the BFile/BNode/BQuery level by talking to PG directly — that is a Renku-side task, not part of this plan.
+Finish the UUID filesystem so it replaces the broken xattr boot path for file metadata. Deliver a working multi-user VFS with shared folders, private folders, and sandboxed foreign ELF access. No FUSE. No new kernel config. The interface is the AILang FileTree API, published via LinkagePool for C callers. libkanso (Kanso) integrates at the BFile/BNode/BQuery level by talking to PG directly — that is a Kanso-side task, not part of this plan.
 
 ## Architecture (no FUSE)
 
 FUSE was in the original VFS doc because static binaries call `open()`. But:
 
 - Auckland/AILang apps call FileTree (PG + blobs) directly. No kernel mount.
-- Ported Haiku apps call BFile/BNode/BQuery through librenku. librenku is the interception point — it can route to PG instead of syscalls. No kernel mount.
+- Ported Kanso apps call BFile/BNode/BQuery through libkanso. libkanso is the interception point — it can route to PG instead of syscalls. No kernel mount.
 - Foreign ELFs (Chrome, grok) are sandboxed at `/data/sandboxes/`. They never see user documents. No kernel mount.
 
 No caller in this architecture requires a kernel-mounted filesystem to access user documents. FUSE is omitted. If a caller appears that needs it, FUSE can be added later without changing the schema or the API.
@@ -55,8 +55,8 @@ A and C can start immediately in parallel. B needs A (parameterized queries). D 
 
 ## What stays unchanged
 
-- **RenkuPorts plan** (`G34-PORTS-renkuports-hpkg-vfs.md`) — not amended here
-- **xattr boot path** — stays in place until Phase 1 is complete and tested. Apps being ported continue to use xattrs until the VFS backend is wired into librenku
+- **KansoPorts plan** (`G34-PORTS-kansoports-hpkg-vfs.md`) — not amended here
+- **xattr boot path** — stays in place until Phase 1 is complete and tested. Apps being ported continue to use xattrs until the VFS backend is wired into libkanso
 - **Sandbox jail** — v0 (convention, not confinement) stays. v1 (mount namespace) and v2 (the now-removed FUSE projection) are deferred to Phase 2
 - **Kernel config** — no rebuild needed. `CONFIG_FUSE_FS`, `CONFIG_USER_NS`, `CONFIG_OVERLAY_FS` stay unset
 

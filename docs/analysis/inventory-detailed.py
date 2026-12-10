@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Haiku kernel dependency inventory for Renku transformation feasibility."""
+"""Kanso kernel dependency inventory for Kanso transformation feasibility."""
 
 import os
 import re
@@ -8,11 +8,11 @@ import json
 from collections import defaultdict, Counter
 from pathlib import Path
 
-HAIKU_SRC = "/home/bob/Haiku-Linux-bridge/downloads/haiku_sources"
+KANSO_SRC = "/home/bob/Kanso-Linux-bridge/downloads/kanso_sources"
 
 # Directories to scan (userland only - skip kernel/boot internals)
 SCAN_DIRS = [
-    "src/kits",       # BeOS/Haiku API kits (app, interface, storage, etc.)
+    "src/kits",       # BeOS/Kanso API kits (app, interface, storage, etc.)
     "src/servers",     # app_server, registrar, media_server, etc.
     "src/apps",        # native applications
     "src/preferences", # preference panels
@@ -122,7 +122,7 @@ CPP_WRAPPERS = [
     'BPrivate::PortLink', 'BPrivate::AppServerLink',
 ]
 
-# Category: Haiku-specific constants
+# Category: Kanso-specific constants
 KERNEL_CONSTANTS = re.compile(
     r'\b(B_INFINITE_TIMEOUT|B_RELATIVE_TIMEOUT|B_ABSOLUTE_TIMEOUT|'
     r'B_NO_LOCK|B_LAZY_LOCK|B_FULL_LOCK|B_CONTIGUOUS|B_LOMEM|'
@@ -255,7 +255,7 @@ def scan_file(filepath, root):
 
 
 def main():
-    root = HAIKU_SRC
+    root = KANSO_SRC
 
     # Collect all source files
     all_dirs = SCAN_DIRS + SYSTEM_SCAN_DIRS
@@ -295,7 +295,7 @@ def main():
     # ========================================
 
     print("=" * 78)
-    print("HAIKU KERNEL DEPENDENCY INVENTORY")
+    print("KANSO KERNEL DEPENDENCY INVENTORY")
     print("=" * 78)
     print()
 

@@ -12,7 +12,7 @@ class UploadHandler(BaseHTTPRequestHandler):
         filename = self.path.lstrip('/')
         if not filename:
             filename = "uploaded.png"
-        save_path = f"/home/bob/Haiku-Linux-bridge/{filename}"
+        save_path = f"/home/bob/Kanso-Linux-bridge/{filename}"
         with open(save_path, "wb") as f:
             f.write(data)
         print(f"[+] Received and saved {save_path} ({len(data)} bytes)")

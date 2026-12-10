@@ -1,6 +1,6 @@
 #!/bin/sh
 # Rebuild driver with real chmod/chown/truncate/mprotect/uid/tid/prctl.
-# Dump Haiku numbers first. Do NOT arm UserBootscript.
+# Dump Kanso numbers first. Do NOT arm UserBootscript.
 # License: Public Domain / CC0 1.0 Universal
 set -x
 HOST="http://10.0.2.2:8083"
@@ -19,7 +19,7 @@ curl -s -o /boot/home/hello_wstat "$HOST/tests/hello_wstat"
 curl -s -o /boot/home/run_wstat.sh "$HOST/scripts/guest_run_wstat.sh"
 chmod 755 /boot/home/hello_min /boot/home/hello_wstat /boot/home/run_wstat.sh
 
-echo "[+] dump Haiku syscall numbers"
+echo "[+] dump Kanso syscall numbers"
 gcc -O2 dump_sc.c -o /tmp/dump_sc && /tmp/dump_sc | tee /tmp/dump_sc.out
 curl -s -X POST --data-binary @/tmp/dump_sc.out "$HOST/results/dump_sc_wstat.txt" || true
 

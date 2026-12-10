@@ -140,7 +140,7 @@ cudatext	cudatext-1.234.4.2.recipe	app-editors	posix-port				0	1	1000	1	The Cros
 dhex	dhex-0.69.recipe	app-editors	posix-port				0	0	1000	0	Curses based hex editor		0	0	0	0	0
 ecode	ecode-0.8.0.recipe	app-editors	posix-port				0	1	1000	0	Lightweight multi-platform code editor		0	0	0	0	0
 efte	efte-1.1.recipe	app-editors	posix-port				0	0	1000	0	A fork of FTE -- Folding Text Editor		1	0	4	0	2
-emacs	emacs-31.1.recipe	app-editors	haiku-native	patch-gui	backend		0	1	1000	1	An extensible, customizable, free/libre text editor — and more		1	1	0	0	9
+emacs	emacs-31.1.recipe	app-editors	kanso-native	patch-gui	backend		0	1	1000	1	An extensible, customizable, free/libre text editor — and more		1	1	0	0	9
 featherpad	featherpad-1.5.1.recipe	app-editors	posix-port				0	1	1000	1	A lightweight plain-text editor		1	0	0	0	8
 focuswriter	focuswriter-1.7.6.recipe	app-editors	posix-port				0	1	1000	1	A simple, distraction-free word processor		0	0	0	0	0
 helix	helix-25.07.1.recipe	app-editors	posix-port				0	0	1000	0	A post-modern text editor		0	0	0	0	0
@@ -159,14 +159,14 @@ nano	nano-9.1.recipe	app-editors	buildroot				0	0	1000	0	Pico clone with more fu
 ne	ne-3.3.2.recipe	app-editors	posix-port				0	0	1000	0	The 'nice editor'		1	0	1	0	1
 neovim	neovim-0.12.2.recipe	app-editors	posix-port				0	0	1000	0	Editor based on Vim		1	0	0	0	3
 notepadqq	notepadqq-1.4.8.ote.recipe	app-editors	posix-port				0	1	1000	1	Multiplatform Notepad++-like editor		1	0	0	0	3
-qemacs	qemacs-0.4.1~pre20170225.recipe	app-editors	haiku-native	patch-gui	backend		0	0		1	A nimbler version of the famous Emacs editor		2	1	1	0	47
+qemacs	qemacs-0.4.1~pre20170225.recipe	app-editors	kanso-native	patch-gui	backend		0	0		1	A nimbler version of the famous Emacs editor		2	1	1	0	47
 qvim	qvim-8.0.197.recipe	app-editors	posix-port				0	1	1000	0	An experimental Qt gui for Vim		1	0	1	0	1
 rehex	rehex-0.62.1.recipe	app-editors	posix-port				0	1	1000	0	Reverse Engineers' Hex Editor		1	0	1	0	3
 retext	retext-8.1.0.recipe	app-editors	posix-port				0	1	1000	0	Simple editor for Markdown and reStructuredText		0	0	0	0	0
 sciteco	sciteco_curses-2.5.2.recipe	app-editors	posix-port				0	0		0	Scintilla-based Text Editor and Corrector (curses interface)		0	0	0	0	0
 se	se-3.0.1.recipe	app-editors	posix-port				0	0	1000	0	Screen oriented version of ed		0	0	0	0	0
 turbo	turbo-2026.10.04~git.recipe	app-editors	posix-port				0	0	1000	0	An experimental text editor based on Scintilla and Turbo Vision		1	0	0	0	3
-vim	vim-9.1.1618.recipe	app-editors	haiku-native	patch-gui	buildroot:vim		0	1	1000	0	A highly configurable text editor	vim	1	0	0	0	5
+vim	vim-9.1.1618.recipe	app-editors	kanso-native	patch-gui	buildroot:vim		0	1	1000	0	A highly configurable text editor	vim	1	0	0	0	5
 vis	vis-0.8.recipe	app-editors	posix-port				0	0	1000	0	A vi-like editor based on Plan 9's structural regular expressions		1	0	0	0	1
 wordtsar	wordtsar-0.3.719.recipe	app-editors	posix-port				0	1	1000	1	A Wordstar 7.0D clone		1	0	3	0	1
 xemacs	xemacs-21.5_hg.recipe	app-editors	posix-port				0	0		1	The famous XEmacs editor		0	0	0	0	0
@@ -174,15 +174,15 @@ xemacs	xemacs-21.5_hg.recipe	app-editors	posix-port				0	0		1	The famous XEmacs 
 aqemu	aqemu-0.9.2.recipe	app-emulation	posix-port				0	1	1000	1	A GUI for virtual machines using QEMU as the backend		1	0	0	0	19
 aranym	aranym-1.1.0.recipe	app-emulation	posix-port				0	1	1000	1	Atari Running on Any Machine		1	0	1	0	2
 atari800_libretro	atari800_libretro-3.1.0_20260130.recipe	app-emulation	posix-port				0	0	1000	0	An Atari 8-bit computer and 5200 console emulator core for libretro		0	0	0	0	0
-basiliskii	basiliskii-1.0.0.recipe	app-emulation	haiku-native	recipe-marker;patch-gui	backend		0	0		1	68k Macintosh emulator		2	5	7	0	47
+basiliskii	basiliskii-1.0.0.recipe	app-emulation	kanso-native	recipe-marker;patch-gui	backend		0	0		1	68k Macintosh emulator		2	5	7	0	47
 bk_libretro	bk_libretro-1.0_20241021.recipe	app-emulation	posix-port				0	0	1000	0	A Soviet Electronica BK computers emulator core for libretro		0	0	0	0	0
 blink	blink-1.1.0~git.recipe	app-emulation	posix-port				0	0	1000	0	Tiniest x86-64-linux emulator		1	0	2	0	7
 bluemsx_libretro	bluemsx_libretro-2.9.0_20251104.recipe	app-emulation	posix-port				0	0	1000	0	MSX/Coleco/SG-1000 emulator core for the libretro API		0	0	0	0	0
 bochs	bochs-2.6.11.recipe	app-emulation	posix-port				0	0	1000	0	The open-source IA-32 emulator		0	0	0	0	0
-boxedwine	boxedwine-21.0.1.recipe	app-emulation	haiku-native	recipe-marker;patch-gui	backend		0	1	1000	1	Linux Emulator that runs WINE		1	1	38	0	26
+boxedwine	boxedwine-21.0.1.recipe	app-emulation	kanso-native	recipe-marker;patch-gui	backend		0	1	1000	1	Linux Emulator that runs WINE		1	1	38	0	26
 cap32_libretro	cap32_libretro-4.2.0_20260101.recipe	app-emulation	posix-port				0	0	1000	0	A port of Caprice32, an Amstrad CPC emulator, to the libretro API		0	0	0	0	0
 comcom64	comcom64-0.3~1.recipe	app-emulation	posix-port				0	0	1000	0	64-bit implementation of COMMAND.COM for dosemu		0	0	0	0	0
-dosemu	dosemu-2.0~pre9.2.1.recipe	app-emulation	posix-port				0	0	1000	0	Emulator for running DOS programs under Haiku		1	0	1	0	2
+dosemu	dosemu-2.0~pre9.2.1.recipe	app-emulation	posix-port				0	0	1000	0	Emulator for running DOS programs under Kanso		1	0	1	0	2
 emu2	emu2-r232~git.recipe	app-emulation	posix-port				0	0	1000	0	Simple x86 and DOS emulator for the terminal		0	0	0	0	0
 euae	euae-0.8.29~wip4.recipe	app-emulation	posix-port				0	0	1000	0	E-UAE Experimental Ubiquitous Amiga Emulator		1	0	0	0	6
 fdpp	fdpp-1.9.recipe	app-emulation	posix-port				0	0	1000	0	64-bit DOS core based on FreeDOS		1	0	1	0	2
@@ -205,7 +205,7 @@ oricutron	oricutron-1.2.1.recipe	app-emulation	posix-port				0	0		1	An emulator 
 pcem	pcem-10.1.recipe	app-emulation	posix-port				0	0		1	Emulator for classic PCs		0	0	0	0	0
 previous	previous-3.1~svn.recipe	app-emulation	posix-port				0	0		1	A NeXT emulator		1	0	8	0	2
 puae_libretro	puae_libretro-2.6.1_20251102.recipe	app-emulation	posix-port				0	0	1000	0	A Commodore Amiga emulator for the libretro API		0	0	0	0	0
-qemu	qemu-8.2.2.recipe	app-emulation	haiku-native	patch-gui	buildroot:qemu		0	0	1000	0	A generic and open source machine emulator and virtualizer	qemu	4	2	4	0	44
+qemu	qemu-8.2.2.recipe	app-emulation	kanso-native	patch-gui	buildroot:qemu		0	0	1000	0	A generic and open source machine emulator and virtualizer	qemu	4	2	4	0	44
 rvvm	rvvm-0.7~git.recipe	app-emulation	posix-port				0	0	1000	0	The RISC-V Virtual Machine		0	0	0	0	0
 saptools	saptools-2.0.94.recipe	app-emulation	posix-port				0	0	1000	0	Thomson disk image manipulator		1	0	0	0	3
 simh	simh-4.0.0_git.recipe	app-emulation	posix-port				0	0		0	A simulator for historical computers, such as Vax & PDP-11		2	0	8	0	1
@@ -213,15 +213,15 @@ spice	spice-0.15.2.recipe	app-emulation	buildroot				0	0	1000	0	The SPICE client
 spice-protocol	spice_protocol-0.14.4.recipe	app-emulation	buildroot				0	0	1000	0	SPICE protocol definitions	spice-protocol	0	0	0	0	0
 tinyemu	tinyemu-2019.12.21.recipe	app-emulation	posix-port				0	0	1000	0	A system emulator for the RISC-V architecture		1	0	9	0	30
 uade	uade-2.13.recipe	app-emulation	posix-port				0	0		0	Amiga music file player for UNIX		1	0	0	0	7
-unreal_speccy_portable	unreal_speccy_portable-0.0.86.21.recipe	app-emulation	haiku-native	patch-gui;depot-native	backend		1	1	1000	1	A portable ZX-Spectrum emulator		1	11	4	1	45
+unreal_speccy_portable	unreal_speccy_portable-0.0.86.21.recipe	app-emulation	kanso-native	patch-gui;depot-native	backend		1	1	1000	1	A portable ZX-Spectrum emulator		1	11	4	1	45
 uxn	uxn-20230829.recipe	app-emulation	posix-port				0	0	1000	0	An assembler and emulator for the Uxn stack-machine		0	0	0	0	0
-virtualbox-guest-additions	virtualbox_guest_additions-4.3.12.recipe	app-emulation	haiku-native	patch-gui	backend		0	0	300	0	VirtualBox kernel modules and user-space tools for Haiku guests		3	6	4	0	259
-virtualbox-guest-additions	virtualbox_guest_additions-5.1.26.recipe	app-emulation	haiku-native	patch-gui	backend		0	0	300	0	VirtualBox kernel modules and user-space tools for Haiku guests		3	6	4	0	259
-virtualbox-guest-additions	virtualbox_guest_additions-6.1.26.recipe	app-emulation	haiku-native	patch-gui	backend		0	0	300	0	VirtualBox kernel modules and user-space tools for Haiku guests		3	6	4	0	259
-vmware-addons	vmware_addons-1.2.2.recipe	app-emulation	haiku-native	recipe-marker			0	0	1000	0	Tools for using Haiku in a VMware virtual machine		0	0	0	0	0
+virtualbox-guest-additions	virtualbox_guest_additions-4.3.12.recipe	app-emulation	kanso-native	patch-gui	backend		0	0	300	0	VirtualBox kernel modules and user-space tools for Kanso guests		3	6	4	0	259
+virtualbox-guest-additions	virtualbox_guest_additions-5.1.26.recipe	app-emulation	kanso-native	patch-gui	backend		0	0	300	0	VirtualBox kernel modules and user-space tools for Kanso guests		3	6	4	0	259
+virtualbox-guest-additions	virtualbox_guest_additions-6.1.26.recipe	app-emulation	kanso-native	patch-gui	backend		0	0	300	0	VirtualBox kernel modules and user-space tools for Kanso guests		3	6	4	0	259
+vmware-addons	vmware_addons-1.2.2.recipe	app-emulation	kanso-native	recipe-marker			0	0	1000	0	Tools for using Kanso in a VMware virtual machine		0	0	0	0	0
 wasm3	wasm3-0.5.0.recipe	app-emulation	posix-port				0	0	1000	0	The fastest WebAssembly interpreter, and the most universal runtime		1	0	0	0	1
-wine	wine-11.8.recipe	app-emulation	haiku-native	patch-gui	buildroot:wine		0	0	1000	0	Program which allows running Microsoft Windows programs	wine	3	2	82	0	117
-wine	wine-7.1.recipe	app-emulation	haiku-native	patch-gui	buildroot:wine		0	0	1000	0	Program which allows running Microsoft Windows programs	wine	3	2	82	0	117
+wine	wine-11.8.recipe	app-emulation	kanso-native	patch-gui	buildroot:wine		0	0	1000	0	Program which allows running Microsoft Windows programs	wine	3	2	82	0	117
+wine	wine-7.1.recipe	app-emulation	kanso-native	patch-gui	buildroot:wine		0	0	1000	0	Program which allows running Microsoft Windows programs	wine	3	2	82	0	117
 x16-emulator	x16_emulator-46.recipe	app-emulation	posix-port				0	1	1000	1	Emulator for the Commander X16 8-bit computer		1	0	3	0	0
 zesarux	zesarux-10.10.recipe	app-emulation	posix-port				0	1	1000	1	ZX Second-Emulator And Released for UniX		1	0	14	0	4
 aflplusplus	aflplusplus-3.12c.recipe	app-forensics	posix-port				0	0		0	American fuzzy lop, a security-oriented fuzzer		3	0	2	0	15
@@ -231,15 +231,15 @@ yara	yara-4.4.0.recipe	app-forensics	posix-port				0	0	1000	0	The pattern matchi
 anthy	anthy-9100h.recipe	app-i18n	posix-port				0	0		0	Japanese input system		0	0	0	0	0
 aquaskk	aquaskk-4.7.0.2.recipe	app-i18n	posix-port				0	0	1000	0	Simple Kana to Kanji Conversion		0	0	0	0	0
 becjk	becjk-1.0.1.recipe	app-i18n	posix-port				0	0	300	0	An input method for Chinese, Japanese and Korean		0	0	0	0	0
-canna	canna-1.0.3~git.recipe	app-i18n	haiku-native	patch-gui;depot-native	backend		1	0	300	0	A Japanese input method add-on		1	0	0	0	28
+canna	canna-1.0.3~git.recipe	app-i18n	kanso-native	patch-gui;depot-native	backend		1	0	300	0	A Japanese input method add-on		1	0	0	0	28
 enca	enca-1.19.recipe	app-i18n	posix-port				0	0	1000	0	An Extremely Naive Charset Analyser library		0	0	0	0	0
-koreanim	koreanim-0.0.2.recipe	app-i18n	haiku-native	recipe-marker;patch-gui	backend		0	0	1000	0	Korean Input Method for BeOS/Haiku		1	1	0	0	0
+koreanim	koreanim-0.0.2.recipe	app-i18n	kanso-native	recipe-marker;patch-gui	backend		0	0	1000	0	Korean Input Method for BeOS/Kanso		1	1	0	0	0
 libcangjie	libcangjie-1.3.recipe	app-i18n	posix-port				0	0	1000	0	Library to implement Cangjie input method		0	0	0	0	0
 libchewing	libchewing-0.5.1.recipe	app-i18n	posix-port				0	0	1000	0	Intelligent Phonetic Input Method Library for Tranditional Chinese		0	0	0	0	0
 libguess	libguess-1.2_20150906.recipe	app-i18n	posix-port				0	0	1000	0	Character set guessing library		0	0	0	0	0
 libhangul	libhangul-0.1.0.recipe	app-i18n	posix-port				0	0	1000	0	Library to support hangul input method logic		0	0	0	0	0
 libpinyin	libpinyin-2.8.1.recipe	app-i18n	posix-port				0	0	1000	0	Library to deal with pinyin		0	0	0	0	0
-mozc	mozc-2.26.4451.1.recipe	app-i18n	haiku-native	depot-native			1	0	1000	0	Japanese input method editor		1	0	1	0	1
+mozc	mozc-2.26.4451.1.recipe	app-i18n	kanso-native	depot-native			1	0	1000	0	Japanese input method editor		1	0	1	0	1
 opencc	opencc-1.1.4.recipe	app-i18n	posix-port				0	0	1000	0	Open Chinese Convert		1	0	0	0	1
 tagainijisho	tagainijisho-1.2~20180610.recipe	app-i18n	posix-port				0	1	1000	1	Open-source Japanese dictionary and kanji lookup tool		1	0	0	0	2
 uchardet	uchardet-0.0.7.recipe	app-i18n	posix-port				0	0	1000	0	An encoding detector library ported from Mozilla		1	0	0	0	1
@@ -355,7 +355,7 @@ aiksaurus	aiksaurus-1.2.2~git.recipe	app-text	posix-port				0	0	1000	0	A set of 
 al-anvar	al_anvar-0.5.0.recipe	app-text	posix-port				0	1	1000	1	A Quran Study Software		0	0	0	0	0
 an	an-1.2~git.recipe	app-text	posix-port				0	0	1000	0	A fast anagram generator for alphabetic languages		0	0	0	0	0
 antiword	antiword-0.37.recipe	app-text	posix-port				0	0	1000	0	Converts MS Word files to text and ps		1	0	1	0	1
-aobook	aobook-1.0.3_4.recipe	app-text	haiku-native	recipe-marker			0	1	1000	1	Aozora Bunko text viewer		0	0	0	0	0
+aobook	aobook-1.0.3_4.recipe	app-text	kanso-native	recipe-marker			0	1	1000	1	Aozora Bunko text viewer		0	0	0	0	0
 asciidoc	asciidoc-10.2.1.recipe	app-text	posix-port				0	0	1000	0	Highly configurable text format for writing documentation		0	0	0	0	0
 aspell	aspell-0.60.8.2.recipe	app-text	posix-port				0	0	1000	0	A free and open source spell checker		0	0	0	0	0
 ayat_recit_ghamadi	ayat_recit_ghamadi-0.0.1.recipe	app-text	posix-port				0	0	1000	0	Quran recitation from Sheikh Saad Al-Gamdi		0	0	0	0	0
@@ -434,7 +434,7 @@ mythes	mythes-1.2.4.recipe	app-text	posix-port				0	0	1000	0	A simple thesaurus	
 notes	notes-2.3.1.recipe	app-text	posix-port				0	1	1000	1	Note taking application, write down your thoughts		0	0	0	0	0
 nuspell	nuspell-4.2.0.recipe	app-text	posix-port				0	0	1000	0	Free and open source C++ spell checking library		1	0	5	0	0
 odt2txt	odt2txt-0.5.recipe	app-text	posix-port				0	0	1000	0	A simple converter from OpenDocument Text to plain text		1	0	0	0	1
-pad	pad-0~20181029.recipe	app-text	haiku-native	recipe-marker			0	1	1000	1	A freeware notepad program, similar to Apple's Notepad app		0	0	0	0	0
+pad	pad-0~20181029.recipe	app-text	kanso-native	recipe-marker			0	1	1000	1	A freeware notepad program, similar to Apple's Notepad app		0	0	0	0	0
 papers	papers-51.0.recipe	app-text	posix-port				0	1	1000	0	A document viewer for PDF and other document formats		0	0	0	0	0
 podofo	podofo-0.10.3.recipe	app-text	posix-port				0	0	1000	0	A library to work with the PDF file format		2	0	0	0	6
 podofo	podofo0.9.7-0.9.7.recipe	app-text	posix-port				0	0	1000	0	A library to work with the PDF file format		2	0	0	0	6
@@ -581,7 +581,7 @@ unixODBC	unixodbc-2.3.11.recipe	dev-db	buildroot				0	0	1000	0	Open Source ODBC 
 gef	gef-2026.01.recipe	dev-debug	posix-port				0	0	1000	0	GDB enhanced features for exploiters and reverse-engineers		0	0	0	0	0
 pnet	pnet-0.8.0.recipe	dev-dotnet	posix-port				0	0		0	DotGNU Portable .NET suite		1	0	1	0	7
 2cdt	2cdt-2016.10.16.recipe	dev-embedded	posix-port				0	0		0	Convert files into tape images for Amstrad computers		1	0	1	0	0
-arduino	arduino-1.6.1.recipe	dev-embedded	haiku-native	patch-gui	backend		0	1	1000	1	IDE for the Arduino embedded hardware family		4	2	4	0	16
+arduino	arduino-1.6.1.recipe	dev-embedded	kanso-native	patch-gui	backend		0	1	1000	1	IDE for the Arduino embedded hardware family		4	2	4	0	16
 avr_libc	avr_libc-2.3.1.recipe	dev-embedded	posix-port				0	0	1000	0	C library for Atmel AVR microcontrollers		0	0	0	0	0
 avra	avra-1.4.2.recipe	dev-embedded	posix-port				0	0	1000	0	Assember for the Atmel AVR microcontroller family		0	0	0	0	0
 avrdude	avrdude-7.0.recipe	dev-embedded	buildroot				0	0	1000	0	A tool to up/download to AVR microcontrollers	avrdude	1	0	2	0	4
@@ -612,8 +612,8 @@ xa	xa-2.3.14.recipe	dev-embedded	posix-port				0	0	1000	0	An open-source 6502 cr
 box2d	box2d-2.4.1.recipe	dev-games	posix-port				0	0	1000	0	A 2D Physics Engine for Games		0	0	0	0	0
 cegui	cegui-0.8.7.recipe	dev-games	buildroot				0	0	1000	0	Crazy Eddie's GUI System	cegui	1	0	0	0	7
 flatzebra	flatzebra-0.1.7.recipe	dev-games	posix-port				0	0	1000	0	Generic game engine		0	0	0	0	0
-godot	godot-2.1.6.recipe	dev-games	haiku-native	patch-gui	backend		0	1	1000	0	2D and 3D cross-platform game engine		2	0	5	0	45
-godot	godot-3.0.6.recipe	dev-games	haiku-native	patch-gui	backend		0	1	1000	0	2D and 3D cross-platform game engine		2	0	5	0	45
+godot	godot-2.1.6.recipe	dev-games	kanso-native	patch-gui	backend		0	1	1000	0	2D and 3D cross-platform game engine		2	0	5	0	45
+godot	godot-3.0.6.recipe	dev-games	kanso-native	patch-gui	backend		0	1	1000	0	2D and 3D cross-platform game engine		2	0	5	0	45
 irrlicht	irrlicht-1.8.4.recipe	dev-games	buildroot				0	0	1000	0	Open source high performance realtime 3D engine written in C++	irrlicht	1	0	0	0	10
 libggz	libggz-0.99.5.recipe	dev-games	posix-port				0	0	1000	0	Making C application development easier		1	0	1	0	1
 mathfu	mathfu-1.0.2.recipe	dev-games	posix-port				0	0		0	A C++ math library developed primarily for games		0	0	0	0	0
@@ -641,7 +641,7 @@ acme	acme-0.96.5.recipe	dev-lang	posix-port				0	0	1000	0	Multi-platform cross a
 algol68g	algol68g-2.8.4.recipe	dev-lang	posix-port				0	0	1000	0	Algol 68 compiler and interpreter		1	0	1	0	8
 bacon	bacon-5.0.3.recipe	dev-lang	posix-port				0	1	1000	0	Basic to C converter		0	0	0	0	0
 bacon	bacon_gtk4-5.0.1.recipe	dev-lang	posix-port				0	1	1000	0	Basic to C converter		0	0	0	0	0
-brexx	brexx-1.3.2.recipe	dev-lang	haiku-native	recipe-marker			0	0	1000	0	A REXX interpreter with Haiku scripting integration		0	0	0	0	0
+brexx	brexx-1.3.2.recipe	dev-lang	kanso-native	recipe-marker			0	0	1000	0	A REXX interpreter with Kanso scripting integration		0	0	0	0	0
 camlp5	camlp5-7.05.recipe	dev-lang	posix-port				0	0		0	Preprocessor-pretty-printer of OCaml		0	0	0	0	0
 clips	clips-6.30.recipe	dev-lang	posix-port				0	0	1000	0	C Language Integrated Production System		0	0	0	0	0
 cppfront	cppfront-0.8.1.recipe	dev-lang	posix-port				0	0	1000	0	A simpler and safer way to write C++ code		0	0	0	0	0
@@ -1277,7 +1277,7 @@ future	future-0.18.3.recipe	dev-python	posix-port				0	0	1000	0	Clean single-sou
 gast	gast-0.7.0.recipe	dev-python	posix-port				0	0		0	Python AST that abstracts the underlying Python version		0	0	0	0	0
 gitdb	gitdb-4.0.11.recipe	dev-python	posix-port				0	0	1000	0	Git Object Database		0	0	0	0	0
 gitpython	gitpython-3.1.40.recipe	dev-python	posix-port				0	0	1000	0	Python Git Library		0	0	0	0	0
-haiku-pyapi	haiku_pyapi-0.4.recipe	dev-python	posix-port				0	0	1000	0	Python bindings for the Haiku API		0	0	0	0	0
+kanso-pyapi	kanso_pyapi-0.4.recipe	dev-python	posix-port				0	0	1000	0	Python bindings for the Kanso API		0	0	0	0	0
 html2text	html2text-2020.1.16.recipe	dev-python	posix-port				0	0	1000	0	Convert HTML to Markdown-formatted text		0	0	0	0	0
 html5-parser	html5_parser-0.4.10.recipe	dev-python	posix-port				0	0	1000	0	Fast C based HTML 5 parsing for python		0	0	0	0	0
 html5lib	html5lib-1.1.recipe	dev-python	posix-port				0	0		0	Python HTML parser/tokenizer based on the WHATWG HTML5 spec		0	0	0	0	0
@@ -1416,11 +1416,11 @@ qmdnsengine	qmdnsengine-0.1.0.recipe	dev-qt	posix-port				0	0	1000	0	An implemen
 qml-box2d	qml_box2d_qt5-20240415.recipe	dev-qt	posix-port				0	0		0	QML Box2D plugin		0	0	0	0	0
 qml-box2d	qml_box2d_qt6-20240415.recipe	dev-qt	posix-port				0	0		0	QML Box2D plugin		0	0	0	0	0
 qsystray	qsystray-5.15.2.14.recipe	dev-qt	posix-port				0	0	1000	0	Deskbar shelf helper for Qt applications		0	0	0	0	0
-qt5	qt5-5.15.19.recipe	dev-qt	haiku-native	recipe-marker;patch-gui	buildroot:qt5		0	0	1000	0	A comprehensive C++ application development framework	qt5	6	1	2	0	54
+qt5	qt5-5.15.19.recipe	dev-qt	kanso-native	recipe-marker;patch-gui	buildroot:qt5		0	0	1000	0	A comprehensive C++ application development framework	qt5	6	1	2	0	54
 qt5_script	qt5_script-5.15.19.recipe	dev-qt	posix-port				0	0	1000	0	Classes for making Qt applications scriptable		0	0	0	0	0
 qt6-3d	qt6_3d-6.10.3.recipe	dev-qt	posix-port				0	0	1000	0	C++ and QML APIs for easy inclusion of 3D graphics		0	0	0	0	0
 qt6-5compat	qt6_5compat-6.10.3.recipe	dev-qt	posix-port				0	0	1000	0	Module that contains unsupported Qt 5 APIs		0	0	0	0	0
-qt6-base	qt6_base-6.10.3.recipe	dev-qt	haiku-native	recipe-marker;patch-gui	buildroot:qt6		0	0	1000	0	A cross-platform application and UI framework	qt6	2	1	5	0	39
+qt6-base	qt6_base-6.10.3.recipe	dev-qt	kanso-native	recipe-marker;patch-gui	buildroot:qt6		0	0	1000	0	A cross-platform application and UI framework	qt6	2	1	5	0	39
 qt6-charts	qt6_charts-6.10.3.recipe	dev-qt	posix-port				0	0	1000	0	Provides a set of easy to use chart components		0	0	0	0	0
 qt6-connectivity	qt6_connectivity-6.10.3.recipe	dev-qt	posix-port				0	0	1000	0	Provides acess to Bluetooth hardware		0	0	0	0	0
 qt6-datavis3d	qt6_datavis3d-6.10.3.recipe	dev-qt	posix-port				0	0	1000	0	Qt6 Data Visualization module		1	0	0	0	1
@@ -1454,13 +1454,13 @@ qt6-webview	qt6_webview-6.10.3.recipe	dev-qt	posix-port				0	0	1000	0	Provides W
 qt_creator	qt_creator-19.0.2.recipe	dev-qt	posix-port				0	0	100	1	A complete IDE for C/C++ development from the makers of Qt		3	0	4	0	55
 qt_creator	qt_creator-21.0.0.recipe	dev-qt	posix-port				0	0	100	1	A complete IDE for C/C++ development from the makers of Qt		3	0	4	0	55
 qtdropbox	qtdropbox-20151109.recipe	dev-qt	posix-port				0	0	1000	0	An API for the well known cloud storage service		0	0	0	0	0
-qthaikuplugins	qthaikuplugins-5.15.16.0.recipe	dev-qt	posix-port				0	0	1000	0	Haiku platform plugins for Qt5		0	0	0	0	0
+qtkansoplugins	qtkansoplugins-5.15.16.0.recipe	dev-qt	posix-port				0	0	1000	0	Kanso platform plugins for Qt5		0	0	0	0	0
 qtpbfimageplugin	qtpbfimageplugin-2.3.recipe	dev-qt	posix-port				0	0	1000	0	PBF image plugin for Qt5		0	0	0	0	0
 qtquickcontrols2	qtquickcontrols2-5.15.2.recipe	dev-qt	posix-port				0	0		0	Qt Quick Controls 2		0	0	0	0	0
 qtstyleplugins	qtstyleplugins-5.0.0~git.recipe	dev-qt	posix-port				0	0	1000	0	Additional style plugins for Qt		0	0	0	0	0
-qtwebengine	qtwebengine-5.15.18.recipe	dev-qt	haiku-native	patch-gui	backend		0	0		0	Chromium-based rendering library for the Qt5 framework		2	2	42	0	738
-qtwebengine	qtwebengine_bin-5.15.17.recipe	dev-qt	haiku-native	patch-gui	backend		0	0		0	Chromium-based rendering library for the Qt5 framework		2	2	42	0	738
-qtwebengine	qtwebengine_bin-5.15.18.recipe	dev-qt	haiku-native	patch-gui	backend		0	0		0	Chromium-based rendering library for the Qt5 framework		2	2	42	0	738
+qtwebengine	qtwebengine-5.15.18.recipe	dev-qt	kanso-native	patch-gui	backend		0	0		0	Chromium-based rendering library for the Qt5 framework		2	2	42	0	738
+qtwebengine	qtwebengine_bin-5.15.17.recipe	dev-qt	kanso-native	patch-gui	backend		0	0		0	Chromium-based rendering library for the Qt5 framework		2	2	42	0	738
+qtwebengine	qtwebengine_bin-5.15.18.recipe	dev-qt	kanso-native	patch-gui	backend		0	0		0	Chromium-based rendering library for the Qt5 framework		2	2	42	0	738
 qtwebkit	qtwebkit-5.212.0~pre20200924.recipe	dev-qt	posix-port				0	0	1000	0	WebKit rendering library for the Qt5 framework		1	0	3	0	58
 todolistmanager	todolistmanager-0.11.recipe	dev-qt	posix-port				0	0		1	A small todo list manager		0	0	0	0	0
 wxqt	wxqt-3.2.4.recipe	dev-qt	posix-port				0	0	1000	0	Cross-platform GUI library		1	0	1	0	24
@@ -1498,7 +1498,7 @@ xml2pmx	xml2pmx-2021_02_07.recipe	dev-tex	posix-port				0	0	1000	0	Convert Music
 abi_compliance_checker	abi_compliance_checker-2.3.recipe	dev-util	posix-port				0	0		0	Binary & source-level backwards compatibility checker		1	0	0	0	2
 acr	acr-2.1.4.recipe	dev-util	posix-port				0	0	1000	0	An autoconf replacement		0	0	0	0	0
 apitrace	apitrace-7.1.recipe	dev-util	buildroot				0	0	1000	0	Tools for tracing OpenGL, Direct3D, and other graphics APIs	apitrace	1	0	1	0	3
-app2png	app2png-1.0.0.recipe	dev-util	haiku-native	recipe-marker			0	0	1000	0	Turn legacy BeOS application icons into PNGs		0	0	0	0	0
+app2png	app2png-1.0.0.recipe	dev-util	kanso-native	recipe-marker			0	0	1000	0	Turn legacy BeOS application icons into PNGs		0	0	0	0	0
 arm_none_eabi_gdb	arm_none_eabi_gdb-7.7.recipe	dev-util	buildroot				0	0		0	The GNU debugger for embedded ARM	gdb	1	0	0	0	11
 astyle	astyle-3.6.29.recipe	dev-util	posix-port				0	0	1000	0	A source code formatter and beautifier for C, C++, C# and Java		0	0	0	0	0
 bam	bam-0.5.1.recipe	dev-util	posix-port				0	0	1000	0	A fast and flexible build system		1	0	0	0	1
@@ -1679,7 +1679,7 @@ airstrike	airstrike-0.99.6.recipe	games-arcade	posix-port				0	1	1000	1	2D dogfi
 alex4	alex4-1.0.recipe	games-arcade	posix-port				0	0		1	A small jump'n'run platform game		2	0	0	0	109
 alienblaster	alienblaster-1.1.0.recipe	games-arcade	posix-port				0	1	1000	1	Action loaded 2D shooter		1	0	1	0	0
 antigravitaattori	antigravitaattori-0.3.0.recipe	games-arcade	posix-port				0	1	1000	1	A 2D flying saucer racing game		0	0	0	0	0
-aquaria	aquaria-1.1.3~git06072020.recipe	games-arcade	haiku-native	patch-gui	backend		0	1	1000	1	A 2D fantasy underwater action-adventure game		1	0	6	3	2
+aquaria	aquaria-1.1.3~git06072020.recipe	games-arcade	kanso-native	patch-gui	backend		0	1	1000	1	A 2D fantasy underwater action-adventure game		1	0	6	3	2
 astromenace	astromenace-1.4.3.recipe	games-arcade	posix-port				0	1	1000	1	Hardcore 3D space scroll-shooter with spaceship upgrade possibilities		1	0	6	0	2
 asylum	asylum-0.3.2.recipe	games-arcade	posix-port				0	1	1000	1	A C port of the computer game Asylum		1	0	2	0	3
 blobbyvolley2	blobbyvolley2-1.1~git.recipe	games-arcade	posix-port				0	1	1000	1	Official continuation of the famous Blobby Volley 1.x arcade game		1	0	9	0	0
@@ -1759,7 +1759,7 @@ gnuchess	gnuchess-6.3.0.recipe	games-board	buildroot				0	0	1000	0	A chess engin
 gnugo	gnugo-3.8.recipe	games-board	posix-port				0	0	1000	0	A Go-playing program		0	0	0	0	0
 peg-e	peg_e-1.3.3.recipe	games-board	posix-port				0	1	300	1	A peg solitaire game		0	0	0	0	0
 qsolocards	qsolocards-0.99.1.recipe	games-board	posix-port				0	1	300	1	A free collection of solitaire card games written using Qt		1	0	0	0	27
-scoundrel	scoundrel-1.0.0.recipe	games-board	haiku-native	recipe-marker			0	1	1000	1	A rogue-like card game		0	0	0	0	0
+scoundrel	scoundrel-1.0.0.recipe	games-board	kanso-native	recipe-marker			0	1	1000	1	A rogue-like card game		0	0	0	0	0
 simsu	simsu-1.4.3.recipe	games-board	posix-port				0	1	300	1	A basic sudoku game		0	0	0	0	0
 solitaire-mahjong	solitaire_mahjong-2.2.4.recipe	games-board	posix-port				0	1	300	1	Solitaire Mahjong game		0	0	0	0	0
 stockfish	stockfish-18.recipe	games-board	posix-port				0	0	1000	0	A strong chess engine, among the strongest in the world		0	0	0	0	0
@@ -1844,7 +1844,7 @@ z26	z26-2.16.00s.recipe	games-emulation	posix-port				0	0		1	A fully-featured At
 TIC-80	tic_80-1.1.2837.recipe	games-engines	posix-port				0	1	1000	0	Fantasy computer for making, playing and sharing tiny games		2	0	2	0	19
 anura	anura-4.0.2.recipe	games-engines	posix-port				0	0	1000	0	A fully-featured game engine, the tech behind the spectacular Frogatto & Friends		1	0	0	0	4
 cannonball_libretro	cannonball_libretro-0.34_20241021.recipe	games-engines	posix-port				0	0	1000	0	A port of Cannonball, a Sega Out Run engine, to libretro		0	0	0	0	0
-dragengine	dragengine-1.35.recipe	games-engines	haiku-native	patch-gui	backend		0	1	1000	1	Drag[en]gine Game Engine		1	0	0	0	2
+dragengine	dragengine-1.35.recipe	games-engines	kanso-native	patch-gui	backend		0	1	1000	1	Drag[en]gine Game Engine		1	0	0	0	2
 easyrpg_libretro	easyrpg_libretro-0.5.1.0_20200414.recipe	games-engines	posix-port				0	0	1000	0	A game interpreter to play RPG Maker games, using the libretro API		0	0	0	0	0
 eepp	eepp-0.9.5.recipe	games-engines	posix-port				0	0		0	A C++ 2D game engine for easy cross-platform development		1	0	0	0	2
 exult	exult-1.12.1.recipe	games-engines	posix-port				0	1	1000	0	Ultima 7 game engine that runs on modern operating systems		0	0	0	0	0
@@ -1852,7 +1852,7 @@ fizmo	fizmo-0.8.5.recipe	games-engines	posix-port				0	0	1000	0	A Z-Machine inte
 frotz	frotz-2.54.recipe	games-engines	buildroot				0	0	1000	0	A Portable Z-Machine Interpreter	frotz	0	0	0	0	0
 gemrb	gemrb-0.9.5.recipe	games-engines	posix-port				0	1	1000	0	An Infinity Engine Emulator		1	0	0	0	1
 hugo	hugo-3.1.03.recipe	games-engines	posix-port				0	0		0	An Interactive Fiction Design System		0	0	0	0	0
-instead	instead-3.5.0.recipe	games-engines	haiku-native	patch-gui	backend		0	1	300	1	Simple Text Adventures, The Interpreter		1	0	1	1	4
+instead	instead-3.5.0.recipe	games-engines	kanso-native	patch-gui	backend		0	1	300	1	Simple Text Adventures, The Interpreter		1	0	1	1	4
 klystron	klystron-0.0.0.recipe	games-engines	posix-port				0	0		0	Framework designed for remaking Thrust		0	0	0	0	0
 love	love-0.10.2.recipe	games-engines	posix-port				0	0	1000	0	A framework to make 2D games in Lua		2	0	4	0	4
 love	love-11.5.recipe	games-engines	posix-port				0	0	1000	0	A framework to make 2D games in Lua		2	0	4	0	4
@@ -1900,7 +1900,7 @@ dragonmemory	dragonmemory-1.recipe	games-kids	posix-port				0	0		1	A memory game
 gcompris	gcompris-26.2.recipe	games-kids	posix-port				0	1	1000	1	Educational software suite comprising of numerous activities for kids		0	0	0	0	0
 tuxmath	tuxmath-2.0.1.recipe	games-kids	posix-port				0	1	1000	0	Tux4Kids' math tutor for kids		1	0	1	0	2
 tuxtype	tuxtype2-1.8.3.recipe	games-kids	posix-port				0	0		1	Tux4Kids' typing tutor for kids		1	0	1	0	2
-aceofwands	aceofwands-1.0.4.recipe	games-misc	haiku-native	recipe-marker;depot-native			1	1	100	1	A tarot card reading application		0	0	0	0	0
+aceofwands	aceofwands-1.0.4.recipe	games-misc	kanso-native	recipe-marker;depot-native			1	1	100	1	A tarot card reading application		0	0	0	0	0
 cowsay	cowsay-3.8.4.recipe	games-misc	posix-port				0	0	1000	0	Configurable speaking/thinking cow (and a bit more)		0	0	0	0	0
 craft_libretro	craft_libretro-1.0_20241006.recipe	games-misc	posix-port				0	0	1000	0	A port of Craft, a Minecraft clone, to the libretro architecture		0	0	0	0	0
 moonlight-embedded	moonlight_embedded-20240611~git.recipe	games-misc	posix-port				0	0	1000	0	Moonlight Embedded Gamestream client for embedded systems		0	0	0	0	0
@@ -1929,8 +1929,8 @@ gottet	gottet-1.2.3.recipe	games-puzzle	posix-port				0	1	1000	1	A tetris clone 
 hex_a_hop	hex_a_hop-1.1.0.recipe	games-puzzle	posix-port				0	1	1000	1	Puzzle games based on hexagonal tiles		1	0	0	0	1
 hexalate	hexalate-1.2.3.recipe	games-puzzle	posix-port				0	1	1000	1	A color matching game		0	0	0	0	0
 icebreaker	icebreaker-2.2.1.recipe	games-puzzle	posix-port				0	1	1000	1	An addictive action-puzzle game		1	0	1	0	10
-jezziku	jezziku-1.0.0.recipe	games-puzzle	haiku-native	depot-native			1	1	100	1	Ball-and-wall puzzle game inspired by JezzBall		0	0	0	0	0
-kaiten-patissier	kaiten_patissier-1.06.recipe	games-puzzle	haiku-native	recipe-marker			0	1	1000	1	Puzzle game with baking and rotations		0	0	0	0	0
+jezziku	jezziku-1.0.0.recipe	games-puzzle	kanso-native	depot-native			1	1	100	1	Ball-and-wall puzzle game inspired by JezzBall		0	0	0	0	0
+kaiten-patissier	kaiten_patissier-1.06.recipe	games-puzzle	kanso-native	recipe-marker			0	1	1000	1	Puzzle game with baking and rotations		0	0	0	0	0
 laserkombat	laserkombat-1.0.recipe	games-puzzle	posix-port				0	1	1000	1	Shoot all the tanks in a classic puzzle game		0	0	0	0	0
 lmarbles	lmarbles-1.0.8.recipe	games-puzzle	posix-port				0	1	1000	1	An Atomix clone with a slight change in concept		1	0	5	0	5
 lpairs	lpairs-1.0.5.recipe	games-puzzle	posix-port				0	1	1000	0	A classical memory game		1	0	2	0	2
@@ -2016,7 +2016,7 @@ ja2_stracciatella	ja2_stracciatella-0.16.1.recipe	games-strategy	posix-port				0
 julius	julius-1.6.0.recipe	games-strategy	posix-port				0	1	1000	1	An open source re-implementation of Caesar III		1	0	1	0	7
 lgeneral	lgeneral-1.4.3.recipe	games-strategy	posix-port				0	1	1000	0	A turn-based strategy engine		1	0	2	0	3
 netpanzer	netpanzer-0.8.6.recipe	games-strategy	posix-port				0	0		0	Online multiplayer isometric tank game		1	0	0	0	2
-opendune	opendune-0.9.recipe	games-strategy	haiku-native	patch-gui	backend		0	1	1000	1	Open-source clone of Dune II: The Battle for Arrakis		1	1	17	0	20
+opendune	opendune-0.9.recipe	games-strategy	kanso-native	patch-gui	backend		0	1	1000	1	Open-source clone of Dune II: The Battle for Arrakis		1	1	17	0	20
 openxcom	openxcom-1.0.recipe	games-strategy	posix-port				0	1	1000	1	Open-source clone of the original X-Com		1	0	4	0	11
 s25rttr	s25rttr-0.9.5.recipe	games-strategy	posix-port				0	1	1000	1	Open Source remake of The Settlers II game		4	0	0	0	17
 uqm	uqm-0.7.0.recipe	games-strategy	posix-port				0	0		0	A port of Star Control II		1	0	2	0	4
@@ -2041,353 +2041,353 @@ yelp-xsl	yelp_xsl-49.0.recipe	gnome-extra	posix-port				0	0	1000	0	XSL styleshee
 imgui	imgui-1.92.7.recipe	gui-libs	posix-port				0	0	1000	0	Bloat-free Graphical User interface for C++ with minimal dependencies		1	0	0	0	2
 kddockwidgets	kddockwidgets-2.4.0.recipe	gui-libs	posix-port				0	0	1000	0	KDAB's Dock Widget Framework for Qt		1	0	0	0	1
 libhandy	libhandy-1.8.3.recipe	gui-libs	posix-port				0	0	1000	0	Building blocks for modern adaptive GNOME apps		0	0	0	0	0
-3dmov	3dmov-0.2.recipe	haiku-apps	haiku-native	recipe-marker;category:haiku-apps;depot-native			1	1	1000	1	Play movies on 3D objects		0	0	0	0	0
-8dock	8dock-0.9.5~git.recipe	haiku-apps	haiku-native	recipe-marker;category:haiku-apps;depot-native			1	1	100	1	App and file launcher		0	0	0	0	0
-a_book	a_book-1.1.recipe	haiku-apps	haiku-native	recipe-marker;category:haiku-apps;depot-native			1	1	100	1	A small calendar application with reminders		0	0	0	0	0
-aalibtranslator	aalibtranslator-0.0.1.recipe	haiku-apps	haiku-native	recipe-marker;category:haiku-apps			0	0	1000	1	Save image files as ASCII text art		0	0	0	0	0
-aesaddon	aesaddon-0.3.1.recipe	haiku-apps	haiku-native	recipe-marker;category:haiku-apps			0	0		1	Tracker add-on to encrypt files using AES cipher		0	0	0	0	0
-album	album-0.9.4.recipe	haiku-apps	haiku-native	recipe-marker;category:haiku-apps;depot-native			1	1	300	1	An image viewer/organiser designed for BeOS-compatible systems		0	0	0	0	0
-alivejournal	alivejournal-1.61.recipe	haiku-apps	haiku-native	recipe-marker;category:haiku-apps;depot-native			1	1	100	1	A client for the LiveJournal online journalling community		0	0	0	0	0
-animator	animator-1.0.recipe	haiku-apps	haiku-native	recipe-marker;category:haiku-apps;patch-gui			0	0		1	A small stop-motion tool		1	1	0	0	9
-aplayer	aplayer-4.0_svn.recipe	haiku-apps	haiku-native	recipe-marker;category:haiku-apps			0	0		1	A player for Amiga modules and other formats		1	0	0	0	4
-archiver	archiver-1.0.0.recipe	haiku-apps	haiku-native	recipe-marker;category:haiku-apps			0	0		1	An archiving/compression application for Haiku		0	0	0	0	0
-armyknife	armyknife-5.1.2.recipe	haiku-apps	haiku-native	recipe-marker;category:haiku-apps;depot-native			1	1	100	1	The all-in-one metadata editor for audio and MPEG files		0	0	0	0	0
-artpaint	artpaint-2.8.recipe	haiku-apps	haiku-native	recipe-marker;category:haiku-apps;depot-native			1	1	100	1	A native painting and image editing program		0	0	0	0	0
-attrify	attrify-1.0.2.recipe	haiku-apps	haiku-native	recipe-marker;category:haiku-apps;depot-native			1	1	1000	1	A powerful attribute editor for Haiku		0	0	0	0	0
-babybe	babybe-2.2~git.recipe	haiku-apps	haiku-native	recipe-marker;category:haiku-apps;depot-native			1	1	1000	1	Simple game for small children		0	0	0	0	0
-backup	backup-0.0.1.recipe	haiku-apps	haiku-native	recipe-marker;category:haiku-apps			0	0		1	A backup application for Haiku		0	0	0	0	0
-bafx	bafx-0.2.3.recipe	haiku-apps	haiku-native	recipe-marker;category:haiku-apps;depot-native			1	1	1000	1	A file manager for Haiku		0	0	0	0	0
-bamkeys	bamkeys-1.0.0.recipe	haiku-apps	haiku-native	recipe-marker;category:haiku-apps			0	0		1	Spatially map your display to navigate windows with the keyboard		0	0	0	0	0
-batchrename	batchrename-0.2.0.recipe	haiku-apps	haiku-native	recipe-marker;category:haiku-apps;depot-native			1	0	1000	1	An application and Tracker add-on to rename multiple files at once		0	0	0	0	0
-bdhcalc	bdhcalc-1.1.recipe	haiku-apps	haiku-native	recipe-marker;category:haiku-apps;depot-native			1	1	1000	1	Fully functional 64bit calculator		0	0	0	0	0
-bdirectconnect	bdirectconnect-0.5.0~git.recipe	haiku-apps	haiku-native	recipe-marker;category:haiku-apps;depot-native			1	1	1000	1	A P2P file sharing client for the Direct Connect Protocol		0	0	0	0	0
-beaccessible	beaccessible-1.0.0.recipe	haiku-apps	haiku-native	recipe-marker;category:haiku-apps;patch-gui;depot-native			1	1	1000	1	An Access-like front-end to SQLite		1	0	0	0	49
-beacon	beacon-27.recipe	haiku-apps	haiku-native	category:haiku-apps			0	0		0	A full text indexing and search tool		0	0	0	0	0
-beae	beae-1.2.recipe	haiku-apps	haiku-native	recipe-marker;category:haiku-apps;depot-native			1	1	300	1	A well featured audio editor		0	0	0	0	0
-beam	beam-1.2.3~git.recipe	haiku-apps	haiku-native	category:haiku-apps;depot-native			1	1	100	1	A full-featured e-mail client		0	0	0	0	0
-bebuilder	bebuilder-0.5.2~git.recipe	haiku-apps	haiku-native	recipe-marker;category:haiku-apps;depot-native			1	1	1000	1	GUI designer for BeOS		0	0	0	0	0
-becasso	becasso-2.0.recipe	haiku-apps	haiku-native	category:haiku-apps;depot-native			1	1	100	1	A paint and imaging software		0	0	0	0	0
-beezer	beezer-0.99.recipe	haiku-apps	haiku-native	category:haiku-apps;depot-native			1	1	100	1	Archive manager similar to WinZip		0	0	0	0	0
-befar	befar-4.2_beta.recipe	haiku-apps	haiku-native	recipe-marker;category:haiku-apps;depot-native			1	1	1000	1	A two-panel filemanager		0	0	0	0	0
-beget	beget-1.2.3.recipe	haiku-apps	haiku-native	category:haiku-apps			0	0		1	A GUI frontend to the command-line downloader wget		0	0	0	0	0
-behappy	behappy-1.06e~git.recipe	haiku-apps	haiku-native	recipe-marker;category:haiku-apps			0	0		1	An HTML documentation viewer		0	0	0	0	0
-beindexed	beindexed-0.2.0_alpha.recipe	haiku-apps	haiku-native	recipe-marker;category:haiku-apps			0	0		1	Search through your files with ease!		1	0	1	0	8
-belife	belife-1.0.0.recipe	haiku-apps	haiku-native	recipe-marker;category:haiku-apps			0	0		1	Conway's Game of Life		0	0	0	0	0
-bemobile	bemobile-0.9.recipe	haiku-apps	haiku-native	recipe-marker;category:haiku-apps			0	0		1	Manage contacts and messages stored on a mobile phone		0	0	0	0	0
-benormal	benormal-1.0.recipe	haiku-apps	haiku-native	recipe-marker;category:haiku-apps			0	0		0	An application that normalizes WAV files		0	0	0	0	0
-beohms	beohms-0.1~git.recipe	haiku-apps	haiku-native	recipe-marker;category:haiku-apps;depot-native			1	1	1000	1	Ohm's Law calculator		0	0	0	0	0
-beostilink	beostilink-0~git.recipe	haiku-apps	haiku-native	recipe-marker;category:haiku-apps			0	0		0	A port of GTKTILink for BeOS		0	0	0	0	0
-bepdf	bepdf-2.1.4.recipe	haiku-apps	haiku-native	recipe-marker;category:haiku-apps;depot-native			1	1	100	1	The PDF viewer for Haiku		0	0	0	0	0
-bephonebook	bephonebook-1.2.recipe	haiku-apps	haiku-native	recipe-marker;category:haiku-apps			0	0		1	A phone book manager		0	0	0	0	0
-bephotomagic	bephotomagic-0.62_git.recipe	haiku-apps	haiku-native	recipe-marker;category:haiku-apps			0	0		1	Paint & image manipuator for Haiku		0	0	0	0	0
-bepodder	bepodder-1.5.0.recipe	haiku-apps	haiku-native	recipe-marker;category:haiku-apps;depot-native			1	1	100	1	A media aggregator (and more)		1	0	0	0	3
-bescreencapture	bescreencapture-3.0.recipe	haiku-apps	haiku-native	recipe-marker;category:haiku-apps;depot-native			1	1	1000	1	A screen recorder utility		1	0	0	0	1
-beshare	beshare-3.04.recipe	haiku-apps	haiku-native	category:haiku-apps;depot-native			1	1	100	1	A native file sharing and chat application		0	0	0	0	0
-betex	betex-20220223.recipe	haiku-apps	haiku-native	recipe-marker;category:haiku-apps;depot-native			1	1	1000	1	A TeX source text graphical editor		1	0	0	0	2
-beton	beton-1.2.0.recipe	haiku-apps	haiku-native	recipe-marker;category:haiku-apps;depot-native			1	1	100	1	A native music player and tag editor		0	0	0	0	0
-bghostview	bghostview-1.0.0.recipe	haiku-apps	haiku-native	recipe-marker;category:haiku-apps;depot-native			1	1	1000	1	A port of KGhostview for X11/KDE		0	0	0	0	0
-bgswitch	bgswitch-0.1.0.recipe	haiku-apps	haiku-native	category:haiku-apps			0	0	1000	0	A command line tool to change workspace background settings		0	0	0	0	0
-bic	bic-1.0~git.recipe	haiku-apps	haiku-native	recipe-marker;category:haiku-apps			0	0		1	WYSIWYG GUI designer		0	0	0	0	0
-binaryclock	binaryclock-20141223.recipe	haiku-apps	haiku-native	recipe-marker;category:haiku-apps			0	0		1	A binary clock application and screensaver		0	0	0	0	0
-blogpositive	blogpositive-0.4.0.recipe	haiku-apps	haiku-native	recipe-marker;category:haiku-apps;depot-native			1	1	300	1	An application for easy blogging		0	0	0	0	0
-bookmarkconverter	bookmarkconverter-0.4.3.recipe	haiku-apps	haiku-native	recipe-marker;category:haiku-apps			0	0	1000	0	A tool to convert browser bookmarks		0	0	0	0	0
-brie	brie-0.4.recipe	haiku-apps	haiku-native	recipe-marker;category:haiku-apps;depot-native			1	1	1000	1	An IDE for rapid development of apps		0	0	0	0	0
-bsap	bsap-0.8.recipe	haiku-apps	haiku-native	recipe-marker;category:haiku-apps;depot-native			1	1	1000	1	A desktop app to use various dictionaries		1	0	0	0	1
-bshisen	bshisen-1.2.recipe	haiku-apps	haiku-native	recipe-marker;category:haiku-apps			0	0		1	BeOS tile matching game		0	0	0	0	0
-bsnow	bsnow-1.0.0.recipe	haiku-apps	haiku-native	recipe-marker;category:haiku-apps			0	1	1000	1	An app to make it snow		0	0	0	0	0
-burnitnow	burnitnow-1.2.1.recipe	haiku-apps	haiku-native	recipe-marker;category:haiku-apps;depot-native			1	1	1000	1	An application to burn audio and data discs		0	0	0	0	0
-butterfly	butterfly-1.6.2.recipe	haiku-apps	haiku-native	recipe-marker;category:haiku-apps;depot-native			1	1	1000	1	A picture browser based on the translators		0	0	0	0	0
-calendar	calendar-0.1.recipe	haiku-apps	haiku-native	recipe-marker;category:haiku-apps;patch-gui			0	1	1000	1	A native calendar application		1	0	0	0	2
-capitalbe	capitalbe-2.3.2.recipe	haiku-apps	haiku-native	recipe-marker;category:haiku-apps;depot-native			1	1	100	1	A finance manager		0	0	0	0	0
-catkeyseditor	catkeyseditor-0.1.2.recipe	haiku-apps	haiku-native	recipe-marker;category:haiku-apps;depot-native			1	1	300	1	A tool to translate catkeys used to localize Haiku apps		0	0	0	0	0
-caya	caya-0.0.3.recipe	haiku-apps	haiku-native	category:haiku-apps			0	0		1	A multi-protocol IM client		0	0	0	0	0
-cdplayer	cdplayer-1.0.recipe	haiku-apps	haiku-native	recipe-marker;category:haiku-apps;depot-native			1	1	1000	1	A 'remote control' for the CD-ROM drive		0	0	0	0	0
-chat_o_matic	chat_o_matic-0.0.3~git.recipe	haiku-apps	haiku-native	recipe-marker;category:haiku-apps;depot-native			1	1	1000	1	A multi-protocol IM client		0	0	0	0	0
-cherry_blossom	cherry_blossom-1.0.recipe	haiku-apps	haiku-native	recipe-marker;category:haiku-apps			0	0		1	A media player for the Haiku Operating System		0	0	0	0	0
-clipdinger	clipdinger-1.3.1.recipe	haiku-apps	haiku-native	recipe-marker;category:haiku-apps;depot-native			1	1	100	1	A tool to manage a history of the system clipboard		0	0	0	0	0
-clipup	clipup-2.0.3.recipe	haiku-apps	haiku-native	recipe-marker;category:haiku-apps			0	0		1	A tool to manage multiple clipboards		0	0	0	0	0
-clockwerk	clockwerk-1.0~git.recipe	haiku-apps	haiku-native	category:haiku-apps;depot-native			1	1	300	1	A multimedia compositing tool		0	0	0	0	0
-cmake_haiku	cmake_haiku-git.recipe	haiku-apps	haiku-native	category:haiku-apps			0	0		1	A native GUI for CMake		0	0	0	0	0
-colors	colors-2.3.recipe	haiku-apps	haiku-native	recipe-marker;category:haiku-apps;depot-native			1	1	1000	1	A color picker like that in Adobe Photoshop		0	0	0	0	0
-commandtimer	commandtimer-0.3.1.recipe	haiku-apps	haiku-native	recipe-marker;category:haiku-apps;depot-native			1	1	1000	1	Execute or repeat commands after a countdown		0	0	0	0	0
-converttolf	converttolf-0.0.0.recipe	haiku-apps	haiku-native	category:haiku-apps			0	0		0	A small tool to turn CRLF into LF without fuss!		0	0	0	0	0
-conway	conway-0.9.recipe	haiku-apps	haiku-native	recipe-marker;category:haiku-apps			0	0		1	A simple implementation of Conway's \		0	0	0	0	0
-copynametoclipboard	copynametoclipboard-1.0.1.recipe	haiku-apps	haiku-native	recipe-marker;category:haiku-apps			0	0	1000	1	A Tracker add-on to get the path to a file quick and easy		0	0	0	0	0
-coveredcalc	coveredcalc-1.10.0.recipe	haiku-apps	haiku-native	category:haiku-apps			0	0		1	A desktop calculator with a skinable interface		0	0	0	0	0
-debugmonitor	debugmonitor-0.1.1~20181227.recipe	haiku-apps	haiku-native	recipe-marker;category:haiku-apps;depot-native			1	1	1000	1	A tiny but useful software for debugging		0	0	0	0	0
-deeperpeople	deeperpeople-1.0.0.recipe	haiku-apps	haiku-native	recipe-marker;category:haiku-apps;depot-native			1	1	1000	1	A contacts application		0	0	0	0	0
-deskbareyes	deskbareyes-0.1.1.recipe	haiku-apps	haiku-native	category:haiku-apps			0	0	1000	1	Deskbar is watching you!		0	0	0	0	0
-desknotes	desknotes-1.2.1.recipe	haiku-apps	haiku-native	recipe-marker;category:haiku-apps;depot-native			1	1	1000	1	A tool to put simple sticky notes on the Desktop		0	0	0	0	0
-djvutranslator	djvutranslator-1.2.2.recipe	haiku-apps	haiku-native	category:haiku-apps			0	0	300	0	A translator for DjVu files		0	0	0	0	0
-djvuviewer	djvuviewer-1.2.2.recipe	haiku-apps	haiku-native	category:haiku-apps;depot-native			1	1	1000	1	A viewer for DjVu files		0	0	0	0	0
-dockbert	dockbert-1.0.2b1.recipe	haiku-apps	haiku-native	recipe-marker;category:haiku-apps;depot-native			1	1	1000	1	A dock-like Deskbar alternative		0	0	0	0	0
-doctranslator	doctranslator-0.1.0.recipe	haiku-apps	haiku-native	recipe-marker;category:haiku-apps			0	0		0	A translator for DOC documents		1	0	0	0	3
-documentviewer	documentviewer-0.3~git.recipe	haiku-apps	haiku-native	recipe-marker;category:haiku-apps;depot-native			1	1	1000	1	A viewer supporting PDF and DJVU files		0	0	0	0	0
-drive_encryption	drive_encryption-1.0.recipe	haiku-apps	haiku-native	recipe-marker;category:haiku-apps;patch-gui			0	1	1000	1	A tool to encrypt devices and file images		1	0	0	0	8
-drumcircle	drumcircle-1.0.5.recipe	haiku-apps	haiku-native	category:haiku-apps;depot-native			1	1	1000	1	Simple sequencer with Hippie AI		0	0	0	0	0
-einsteinium	einsteinium-1.4.1a.recipe	haiku-apps	haiku-native	recipe-marker;category:haiku-apps;patch-gui;depot-native			1	1	300	1	Monitor applications and system services		1	0	0	0	3
-emailviews	emailviews-1.2.0.recipe	haiku-apps	haiku-native	recipe-marker;category:haiku-apps;depot-native			1	1	100	1	Native query-based email client		0	0	0	0	0
-eventual	eventual-1.0.recipe	haiku-apps	haiku-native	recipe-marker;category:haiku-apps			0	0		1	A time management system		0	0	0	0	0
-exrtranslator	exrtranslator-0.1.0.recipe	haiku-apps	haiku-native	recipe-marker;category:haiku-apps			0	0	1000	0	EXR Translator addon for Haiku		0	0	0	0	0
-fairtrade	fairtrade-1.0.0~git.recipe	haiku-apps	haiku-native	recipe-marker;category:haiku-apps			0	1	1000	1	A simple to use point of sale system and product management		0	0	0	0	0
-fakbetur	fakbetur-1.0.0.recipe	haiku-apps	haiku-native	recipe-marker;category:haiku-apps			0	0		1	An accounting application for Haiku		0	0	0	0	0
-feedgator	feedgator-2.4.release.recipe	haiku-apps	haiku-native	category:haiku-apps;depot-native			1	1	100	1	Feed the Gator		0	0	0	0	0
-ffmpeggui	ffmpeggui-1.2.recipe	haiku-apps	haiku-native	recipe-marker;category:haiku-apps;depot-native			1	1	1000	1	A graphical front-end for ffmpeg		0	0	0	0	0
-filecropper	filecropper-1.recipe	haiku-apps	haiku-native	category:haiku-apps;depot-native			1	1	1000	1	A tool to truncate files of any kind		0	0	0	0	0
-filer	filer-1.4.0.recipe	haiku-apps	haiku-native	recipe-marker;category:haiku-apps;depot-native			1	1	1000	1	An automated file management and sorting system		0	0	0	0	0
-filwip	filwip-2.0.0.recipe	haiku-apps	haiku-native	recipe-marker;category:haiku-apps;depot-native			1	1	1000	1	A tool to clean temporary and unwanted files		0	0	0	0	0
-finance	finance-1.0.0.recipe	haiku-apps	haiku-native	category:haiku-apps;depot-native			1	1	1000	1	Manage all your finances with this easy-to-use app!		0	0	0	0	0
-flyingtroll	flyingtroll-0.0.1~git.recipe	haiku-apps	haiku-native	recipe-marker;category:haiku-apps;depot-native			1	1	300	1	A simple app for browsing local documentation		0	0	0	0	0
-foldershaper	foldershaper-1.0.recipe	haiku-apps	haiku-native	recipe-marker;category:haiku-apps;depot-native			1	1	1000	1	A tool to retro-fit looks and layout of existing folders		0	0	0	0	0
-fontboy	fontboy-0.9.8.recipe	haiku-apps	haiku-native	recipe-marker;category:haiku-apps;depot-native			1	1	1000	1	A small application to show your installed fonts		0	0	0	0	0
-fortuna	fortuna-1.0.0.recipe	haiku-apps	haiku-native	category:haiku-apps;depot-native			1	1	1000	1	A small GUI for showing the well known fortunes		0	0	0	0	0
-friss	friss-0.9.0.recipe	haiku-apps	haiku-native	category:haiku-apps;depot-native			1	1	1000	1	RSS and ATOM feeds reader		0	0	0	0	0
-ftppositive	ftppositive-1.2.2.recipe	haiku-apps	haiku-native	recipe-marker;category:haiku-apps;depot-native			1	1	1000	1	A simple graphical FTP client		0	0	0	0	0
-functionplotter	functionplotter-0.9.2.recipe	haiku-apps	haiku-native	recipe-marker;category:haiku-apps			0	0		1	Plots an abitrary number of functions in parameter form		0	0	0	0	0
-genesis_commander	genesis_commander-0.49.recipe	haiku-apps	haiku-native	recipe-marker;category:haiku-apps;depot-native			1	1	1000	1	A traditional two pane filemanager		0	0	0	0	0
-genio	genio-6.0.2.recipe	haiku-apps	haiku-native	recipe-marker;category:haiku-apps;depot-native			1	1	100	1	The Haiku IDE		1	0	0	0	2
-globe	globe-0.4.recipe	haiku-apps	haiku-native	recipe-marker;category:haiku-apps;depot-native			1	1	100	1	A web editor		0	0	0	0	0
-goingdown	goingdown-1.1.recipe	haiku-apps	haiku-native	recipe-marker;category:haiku-apps;depot-native			1	1	1000	1	A Gopher Client for Haiku		0	0	0	0	0
-haikuplot	haikuplot-1.0.1.recipe	haiku-apps	haiku-native	recipe-marker;category:haiku-apps			0	0		1	An interface to the commandline program gnuplot		0	0	0	0	0
-haikuporter	haikuporter-1.5.3.recipe	haiku-apps	haiku-native	category:haiku-apps			0	0	1000	0	Build packages for the Haiku operating system		0	0	0	0	0
-haikutodo	haikutodo-0.0.recipe	haiku-apps	haiku-native	category:haiku-apps			0	0		1	Manage your task list and sync it with online services		0	0	0	0	0
-haikutwitter	haikutwitter-1.0_git.recipe	haiku-apps	haiku-native	recipe-marker;category:haiku-apps			0	0		1	Native Twitter client for Haiku		0	0	0	0	0
-haikuutils	haikuutils-r131~git.recipe	haiku-apps	haiku-native	recipe-marker;category:haiku-apps;depot-native			1	0	1000	0	A tool collection to manage and explore the lower levels of Haiku		0	0	0	0	0
-haikuwebsearch	haikuwebsearch-0~git.recipe	haiku-apps	haiku-native	recipe-marker;category:haiku-apps;depot-native			1	1	1000	1	A search application		0	0	0	0	0
-haipo	haipo-2.7.b.recipe	haiku-apps	haiku-native	category:haiku-apps;depot-native			1	1	1000	1	A gettext Portable Object editor for translators		0	0	0	0	0
-haiqr	haiqr-2.2.release.recipe	haiku-apps	haiku-native	category:haiku-apps;depot-native			1	1	100	1	QR generator for Haiku		0	0	0	0	0
-hare	hare-1.2.0.recipe	haiku-apps	haiku-native	recipe-marker;category:haiku-apps;depot-native			1	1	1000	1	Haiku Audio Ripper Encoder		0	0	0	0	0
-havoc	havoc-0.3.0.recipe	haiku-apps	haiku-native	category:haiku-apps			0	0	1000	0	A command line tool to control audio volume		0	0	0	0	0
-hdialog	hdialog-0.2.recipe	haiku-apps	haiku-native	recipe-marker;category:haiku-apps;depot-native			1	0	1000	0	Create GUI dialogs from shell scripts		0	0	0	0	0
-heictranslator	heictranslator-0.2.0.recipe	haiku-apps	haiku-native	recipe-marker;category:haiku-apps			0	0	1000	0	HEIC Translator for Haiku		0	0	0	0	0
-heictranslator	heictranslator-0.6.0.recipe	haiku-apps	haiku-native	recipe-marker;category:haiku-apps			0	0	1000	0	HEIC Translator for Haiku		0	0	0	0	0
-heidi	heidi-0.1.recipe	haiku-apps	haiku-native	recipe-marker;category:haiku-apps			0	0		1	Native IDE for Haiku		0	0	0	0	0
-helios	helios-1.7.2.recipe	haiku-apps	haiku-native	recipe-marker;category:haiku-apps			0	0		1	CD Burning App for Haiku		0	0	0	0	0
-helpviewer	helpviewer-1.6.2.1.recipe	haiku-apps	haiku-native	category:haiku-apps;depot-native			1	0	1000	1	A help file viewer		0	0	0	0	0
-hyperstudio	hyperstudio-1.1_git.recipe	haiku-apps	haiku-native	category:haiku-apps			0	0		1	Multitrack audio recording and editing suite		0	0	0	0	0
-ideam	ideam-0.7.7.recipe	haiku-apps	haiku-native	recipe-marker;category:haiku-apps			0	0		1	An integrated development environment (IDE)		1	0	0	0	1
-internalmidi	internalmidi-2.5.3.recipe	haiku-apps	haiku-native	recipe-marker;category:haiku-apps;depot-native			1	1	1000	1	A MIDI node creator		0	0	0	0	0
-jammin	jammin-0.1.0.recipe	haiku-apps	haiku-native	recipe-marker;category:haiku-apps			0	0		1	The Jamfile Administrator		0	0	0	0	0
-joystickutilizer	joystickutilizer-2.0.1.recipe	haiku-apps	haiku-native	recipe-marker;category:haiku-apps			0	0	1000	1	Converts joystick signals to keyboard events		0	0	0	0	0
-jxl_translator	jxl_translator-0.2.0.recipe	haiku-apps	haiku-native	recipe-marker;category:haiku-apps			0	0	1000	0	JPEG-XL Translator addon		0	0	0	0	0
-keycursor	keycursor-1.2.recipe	haiku-apps	haiku-native	recipe-marker;category:haiku-apps;depot-native			1	0	1000	1	Control your mouse with the keyboard		0	0	0	0	0
-keymapswitcher	keymapswitcher-1.2.7.16.recipe	haiku-apps	haiku-native	recipe-marker;category:haiku-apps;depot-native			1	0	1000	1	An easy to use Keymap Switcher		0	0	0	0	0
-koder	koder-0.6.0.recipe	haiku-apps	haiku-native	recipe-marker;category:haiku-apps;depot-native			1	1	100	1	A code editor		0	0	0	0	0
-kottan	kottan-1.0.1.recipe	haiku-apps	haiku-native	recipe-marker;category:haiku-apps;depot-native			1	1	1000	1	A viewer and editor for flattened BMessages		0	0	0	0	0
-kovel	kovel-1.0.0.recipe	haiku-apps	haiku-native	category:haiku-apps;depot-native			1	1	1000	1	A 3D voxel editor for Linux, Haiku and Windows		0	0	0	0	0
-launchpad	launchpad-1.3~git.recipe	haiku-apps	haiku-native	recipe-marker;category:haiku-apps			0	1	1000	1	A simple BeOS application/file/folder launcher		1	0	0	0	7
-lava	lava-1.0.recipe	haiku-apps	haiku-native	recipe-marker;category:haiku-apps			0	0		0	A disc burning suite for Haiku		0	0	0	0	0
-lingua	lingua-2.0.0.recipe	haiku-apps	haiku-native	recipe-marker;category:haiku-apps			0	1	1000	1	A multiple language translation utility		0	0	0	0	0
-lnlauncher	lnlauncher-1.1.2.recipe	haiku-apps	haiku-native	recipe-marker;category:haiku-apps			0	1	1000	1	A tool to launch applications		0	0	0	0	0
-lockworkstation	lockworkstation-0.99.recipe	haiku-apps	haiku-native	recipe-marker;category:haiku-apps			0	0		1	Lock your Haiku workstation		0	0	0	0	0
-maps	maps-1.0.recipe	haiku-apps	haiku-native	recipe-marker;category:haiku-apps			0	1	1000	1	A map application		1	0	0	0	2
-masterpiece	masterpiece-r742.recipe	haiku-apps	haiku-native	recipe-marker;category:haiku-apps			0	0		1	New way to create opendocument compatible books/documents		1	0	0	0	1
-medo	medo-1.0.0~beta1.5.recipe	haiku-apps	haiku-native	category:haiku-apps;depot-native			1	1	100	1	A media editor exclusively built for Haiku		1	0	1	0	0
-melt	melt-1.3.0.recipe	haiku-apps	haiku-native	recipe-marker;category:haiku-apps			0	0		1	A CD burning application		0	0	0	0	0
-memochip	memochip-1.3~git.recipe	haiku-apps	haiku-native	recipe-marker;category:haiku-apps			0	0		1	A simple desktop memo tool		0	0	0	0	0
-mev	mev-0.9.0.recipe	haiku-apps	haiku-native	recipe-marker;category:haiku-apps			0	0		1	A MIDI/music sequencer		0	0	0	0	0
-microbe	microbe-20130728.recipe	haiku-apps	haiku-native	recipe-marker;category:haiku-apps;patch-gui			0	1	1000	1	Source code editor		1	0	1	0	5
-midikeyboard	midikeyboard-1.0.0.recipe	haiku-apps	haiku-native	recipe-marker;category:haiku-apps			0	1	1000	1	An on-screen MIDI Keyboard		0	0	0	0	0
-midisynth	midisynth-1.8.1.recipe	haiku-apps	haiku-native	recipe-marker;category:haiku-apps			0	1	1000	1	A simple software MIDI keyboard		0	0	0	0	0
-minimizeall	minimizeall-1.0.0.recipe	haiku-apps	haiku-native	category:haiku-apps			0	1	100	1	Minimize all your apps with the press of a button!		0	0	0	0	0
-mkdepend	mkdepend-1.7.recipe	haiku-apps	haiku-native	category:haiku-apps			0	0	1000	0	Makefile dependency generator		1	0	0	0	4
-moe	moe-1.1.2.recipe	haiku-apps	haiku-native	recipe-marker;category:haiku-apps			0	0	300	1	A cute mascot on the active window		0	0	0	0	0
-mrpeeps	mrpeeps-1.2.recipe	haiku-apps	haiku-native	recipe-marker;category:haiku-apps			0	1	1000	1	A simple, powerful contact manager		0	0	0	0	0
-nanodot	nanodot-1.1b.recipe	haiku-apps	haiku-native	recipe-marker;category:haiku-apps			0	0		1	A minimal pattern-based MIDI sequencer		0	0	0	0	0
-nanosvgtranslator	nanosvgtranslator-1.1.0.recipe	haiku-apps	haiku-native	category:haiku-apps			0	0	1000	0	A translator for SVG files		0	0	0	0	0
-netpulse	netpulse-0.2.3.recipe	haiku-apps	haiku-native	recipe-marker;category:haiku-apps			0	0	1000	1	A replicant showing the network status		0	0	0	0	0
-networker	networker-1.1.0.recipe	haiku-apps	haiku-native	recipe-marker;category:haiku-apps;depot-native			1	1	1000	1	A native REST API client		0	0	0	0	0
-nightandday	nightandday-0.1.2.recipe	haiku-apps	haiku-native	category:haiku-apps;depot-native			1	1	300	1	Automatic desktop color changer		0	0	0	0	0
-niue	niue-20140701.recipe	haiku-apps	haiku-native	recipe-marker;category:haiku-apps			0	0		1	An easy to use but powerful development environment		0	0	0	0	0
-openoriginpackage	openoriginpackage-1.1.3.recipe	haiku-apps	haiku-native	recipe-marker;category:haiku-apps			0	0	1000	0	A Tracker add-on to find the package a file originates from		0	0	0	0	0
-optipngtranslator	optipngtranslator-0.1.0.recipe	haiku-apps	haiku-native	recipe-marker;category:haiku-apps			0	0	1000	0	Save optimized PNG files		0	0	0	0	0
-organizer	organizer-0.1.recipe	haiku-apps	haiku-native	recipe-marker;category:haiku-apps			0	0		1	An organizer to keep track on your appointments, notes and stuff		0	0	0	0	0
-paladin	paladin-2.9.recipe	haiku-apps	haiku-native	recipe-marker;category:haiku-apps;depot-native			1	1	1000	1	An open source integrated development environment (IDE)		0	0	0	0	0
-pdftranslator	pdftranslator-1.0.4.recipe	haiku-apps	haiku-native	recipe-marker;category:haiku-apps			0	0	1000	0	A translator for PDF files		0	0	0	0	0
-pe	pe-2.5.0.recipe	haiku-apps	haiku-native	category:haiku-apps;depot-native			1	1	100	1	A programmer's editor		0	0	0	0	0
-pecobeat	pecobeat-1.0.recipe	haiku-apps	haiku-native	recipe-marker;category:haiku-apps			0	0		1	A MIDI drum computer		0	0	0	0	0
-pecorename	pecorename-2.1.2.recipe	haiku-apps	haiku-native	recipe-marker;category:haiku-apps;depot-native			1	1	1000	1	A powerful renaming utility		0	0	0	0	0
-peek	peek-20140206.recipe	haiku-apps	haiku-native	recipe-marker;category:haiku-apps			0	0		1	Free image browser and viewer		0	0	0	0	0
-phantomlimb	phantomlimb-1.recipe	haiku-apps	haiku-native	category:haiku-apps;depot-native			1	1	1000	1	Generate tones and test your discrimination of frequency deltas		0	0	0	0	0
-photograbber	photograbber-2.3.4.recipe	haiku-apps	haiku-native	recipe-marker;category:haiku-apps;depot-native			1	1	1000	1	A tool to download/delete pictures from digital cameras		0	0	0	0	0
-pogger	pogger-0.0.1~git.recipe	haiku-apps	haiku-native	recipe-marker;category:haiku-apps;depot-native			1	1	1000	1	Simple Atom/RSS feed aggregator		0	0	0	0	0
-ponpokodiff	ponpokodiff-0.5.2.recipe	haiku-apps	haiku-native	recipe-marker;category:haiku-apps;depot-native			1	1	1000	1	A tool to compare text files		0	0	0	0	0
-ponyexpress	ponyexpress-0.2.recipe	haiku-apps	haiku-native	recipe-marker;category:haiku-apps;depot-native			1	1	1000	1	A cloud file syncing application		0	0	0	0	0
-ppviewer	ppviewer-1.0.0.recipe	haiku-apps	haiku-native	recipe-marker;category:haiku-apps			0	1	1000	1	Decrypts your PowerPacker encrypted files		0	0	0	0	0
-projectconceptor	projectconceptor-0.1.1.recipe	haiku-apps	haiku-native	recipe-marker;category:haiku-apps;depot-native			1	1	1000	1	A basic graph application		0	0	0	0	0
-puremail	puremail-1.2.3.473.recipe	haiku-apps	haiku-native	recipe-marker;category:haiku-apps;depot-native			1	1	1000	1	Native Haiku IMAP/SMTP mail client with calendar and address book		0	0	0	0	0
-purewriter	purewriter-2.3.390.recipe	haiku-apps	haiku-native	recipe-marker;category:haiku-apps;depot-native			1	1	1000	1	Fast LibreOffice and MS Word compatible word processor		0	0	0	0	0
-q	q-1.1.recipe	haiku-apps	haiku-native	recipe-marker;category:haiku-apps			0	0		1	An interactive 'analogue' synth sequencer		0	0	0	0	0
-qoitranslator	qoitranslator-1.0.0.recipe	haiku-apps	haiku-native	recipe-marker;category:haiku-apps			0	0	1000	0	QOI Translator for Haiku		0	0	0	0	0
-qscope	qscope-2.0.recipe	haiku-apps	haiku-native	recipe-marker;category:haiku-apps			0	0		1	A triggered oscilloscope application		0	0	0	0	0
-querywatcher	querywatcher-1.4.recipe	haiku-apps	haiku-native	recipe-marker;category:haiku-apps;depot-native			1	1	1000	1	An application that monitors Tracker queries		0	0	0	0	0
-quicklaunch	quicklaunch-1.9.recipe	haiku-apps	haiku-native	recipe-marker;category:haiku-apps;depot-native			1	1	100	1	A tool to quickly start any installed application		0	0	0	0	0
-quickres	quickres-20011026.recipe	haiku-apps	haiku-native	category:haiku-apps			0	0		1	A tool to inspect and edit resource files		0	0	0	0	0
-randomizer	randomizer-1.2.2.recipe	haiku-apps	haiku-native	recipe-marker;category:haiku-apps;depot-native			1	1	1000	1	A random character sequence generator		0	0	0	0	0
-rawaes	rawaes-1.1.recipe	haiku-apps	haiku-native	recipe-marker;category:haiku-apps			0	0	1000	0	Command-line encryption utility		0	0	0	0	0
-recibe	recibe-1.0b1.recipe	haiku-apps	haiku-native	recipe-marker;category:haiku-apps			0	0		1	A cooking recipe manager		0	0	0	0	0
-remember	remember-1.0.0.recipe	haiku-apps	haiku-native	recipe-marker;category:haiku-apps;depot-native			1	1	300	1	A small app to remember scheduled events		0	0	0	0	0
-remotecontrol	remotecontrol-1.1.recipe	haiku-apps	haiku-native	recipe-marker;category:haiku-apps			0	0	1000	0	Remote control your Haiku machines with ease!		0	0	0	0	0
-rename	rename-3.9.0.recipe	haiku-apps	haiku-native	recipe-marker;category:haiku-apps;depot-native			1	0	1000	1	A Tracker add-on to rename multiple files at once		0	0	0	0	0
-renga	renga-1.29.recipe	haiku-apps	haiku-native	category:haiku-apps;depot-native			1	1	100	1	XMPP client for Haiku		0	0	0	0	0
-resourceedit	resourceedit-1.0_git.recipe	haiku-apps	haiku-native	recipe-marker;category:haiku-apps			0	0		1	Graphical RSRC resource editor		0	0	0	0	0
-resourcer	resourcer-3.0.recipe	haiku-apps	haiku-native	recipe-marker;category:haiku-apps			0	1	1000	1	A resource and attribute editor with an interface editor		1	0	0	0	3
-rez	rez-108.recipe	haiku-apps	haiku-native	category:haiku-apps			0	0	1000	0	The Rez resource compiler		0	0	0	0	0
-romannumbers	romannumbers-1.0~git.recipe	haiku-apps	haiku-native	category:haiku-apps;depot-native			1	1	1000	1	A long-range bidirectional roman-to-decimal numbers converter		0	0	0	0	0
-runprogram	runprogram-1.0rc1.recipe	haiku-apps	haiku-native	recipe-marker;category:haiku-apps;depot-native			1	1	1000	1	A simple program for running a quick terminal command		0	0	0	0	0
-samedi	samedi-1.3.recipe	haiku-apps	haiku-native	recipe-marker;category:haiku-apps;depot-native			1	1	1000	1	Play back audio samples via MIDI		0	0	0	0	0
-sanity	sanity-0.6.recipe	haiku-apps	haiku-native	recipe-marker;category:haiku-apps			0	1	1000	1	A GUI frontend for SANE		0	0	0	0	0
-sawteeth	sawteeth-1.4.1.recipe	haiku-apps	haiku-native	category:haiku-apps;depot-native			1	1	1000	1	A Soft-synthesizer with tracker		0	0	0	0	0
-screensavers_ai	screensavers_ai-1.1.recipe	haiku-apps	haiku-native	recipe-marker;category:haiku-apps			0	0	1000	0	AI screensaver collection		0	0	0	0	0
-scriptureguide	scriptureguide-0.9.1.1.recipe	haiku-apps	haiku-native	recipe-marker;category:haiku-apps			0	1	1000	1	Bible study tool that supports a wide variety of Bibles		0	0	0	0	0
-seeker	seeker-1.0.recipe	haiku-apps	haiku-native	recipe-marker;category:haiku-apps;depot-native			1	1	300	1	A file management program similar to Windows Explorer		0	0	0	0	0
-sequitur	sequitur-2.2.0.recipe	haiku-apps	haiku-native	recipe-marker;category:haiku-apps;depot-native			1	1	1000	1	An advanced MIDI sequencer		0	0	0	0	0
-serviceswatcher	serviceswatcher-1.0.1.recipe	haiku-apps	haiku-native	recipe-marker;category:haiku-apps			0	0		1	Monitor the status of the system servers, Deskbar and Tracker		0	0	0	0	0
-serviceswatcher	serviceswatcher-1.0.recipe	haiku-apps	haiku-native	recipe-marker;category:haiku-apps			0	0		1	Monitor the status of the system servers, Deskbar and Tracker		0	0	0	0	0
-shanty	shanty-0.4.recipe	haiku-apps	haiku-native	category:haiku-apps;depot-native			1	0	1000	0	Dialog boxes from the command line and scripts		0	0	0	0	0
-shredder	shredder-1.0.0.recipe	haiku-apps	haiku-native	recipe-marker;category:haiku-apps			0	0	300	1	Safely delete files		0	0	0	0	0
-sidplayer	sidplayer-4.4.recipe	haiku-apps	haiku-native	recipe-marker;category:haiku-apps			0	0		1	A replayer program for C64 music (SID tunes) for Haiku and Unix		1	0	3	0	1
-simplebackup	simplebackup-2.0.1.recipe	haiku-apps	haiku-native	recipe-marker;category:haiku-apps			0	0		1	Graphical interface to run the zip command		0	0	0	0	0
-simplyvorbis	simplyvorbis-0.1.recipe	haiku-apps	haiku-native	recipe-marker;category:haiku-apps			0	1	1000	1	A program to rip CDs into digital music files		0	0	0	0	0
-slayer	slayer-1.0.recipe	haiku-apps	haiku-native	recipe-marker;category:haiku-apps;depot-native			1	1	1000	1	A tool to manage teams and threads		0	0	0	0	0
-snapshot	snapshot-1.0.recipe	haiku-apps	haiku-native	recipe-marker;category:haiku-apps			0	0		0	Tracker add-on to take snapshots of files or folders		0	0	0	0	0
-stlover	stlover-1.0.1.recipe	haiku-apps	haiku-native	recipe-marker;category:haiku-apps;depot-native			1	1	1000	1	A powerful tool for viewing and manipulating 3D STL models		0	0	0	0	0
-streamradio	streamradio-1.0.1.recipe	haiku-apps	haiku-native	recipe-marker;category:haiku-apps			0	1	1000	1	Find and listen to internet radio stations		0	0	0	0	0
-stylededitplus	stylededitplus-1.0.recipe	haiku-apps	haiku-native	recipe-marker;category:haiku-apps			0	0		1	An improved version of StyledEdit		0	0	0	0	0
-sum_it	sum_it-0.2beta.recipe	haiku-apps	haiku-native	category:haiku-apps;depot-native			1	1	100	1	A native spreadsheet application		1	0	0	0	1
-superprefs	superprefs-1.0.recipe	haiku-apps	haiku-native	recipe-marker;category:haiku-apps;depot-native			1	1	1000	1	Control Panel with Categorization and Search for Haiku		0	0	0	0	0
-svgear	svgear-1.0.2.recipe	haiku-apps	haiku-native	recipe-marker;category:haiku-apps;depot-native			1	1	1000	1	An advanced SVG viewer and vector graphics tool suite		0	0	0	0	0
-symetrie	symetrie-0.0.1.recipe	haiku-apps	haiku-native	category:haiku-apps			0	0	1000	0	A screen saver based on Symetrie demo by Řrřola		0	0	0	0	0
-sync_modular	sync_modular-2.2.1b.recipe	haiku-apps	haiku-native	category:haiku-apps			0	0		1	Native, modular software synthesizer		0	0	0	0	0
-systeminfo	systeminfo-2.recipe	haiku-apps	haiku-native	category:haiku-apps;depot-native			1	1	1000	1	A system monitor for Haiku		0	0	0	0	0
-takenotes	takenotes-1.0.1~git.recipe	haiku-apps	haiku-native	recipe-marker;category:haiku-apps;depot-native			1	1	1000	1	A note taking application		0	0	0	0	0
-taresizer	taresizer-3.4.recipe	haiku-apps	haiku-native	recipe-marker;category:haiku-apps;depot-native			1	1	1000	1	A tool to quickly manipulate images		0	0	0	0	0
-taskmanager	taskmanager-0.1.7.recipe	haiku-apps	haiku-native	recipe-marker;category:haiku-apps;depot-native			1	1	1000	1	Cool NT-like system and process monitor		0	0	0	0	0
-tesseracttranslator	tesseracttranslator-1.0.2.recipe	haiku-apps	haiku-native	category:haiku-apps			0	0	1000	0	Haiku OCR translator		0	0	0	0	0
-textworker	textworker-1.0.0.recipe	haiku-apps	haiku-native	recipe-marker;category:haiku-apps;depot-native			1	1	1000	1	A small utility for text transformations and cleanup		0	0	0	0	0
-thememanager	thememanager-1.0~git.recipe	haiku-apps	haiku-native	recipe-marker;category:haiku-apps;depot-native			1	0	1000	1	A tool to manage Haiku themes		0	0	0	0	0
-timebomb	timebomb-0.4.0.recipe	haiku-apps	haiku-native	recipe-marker;category:haiku-apps			0	0		1	A loud digital alarm clock		0	0	0	0	0
-timecop	timecop-0.61.recipe	haiku-apps	haiku-native	category:haiku-apps;depot-native			1	1	300	1	A tool to collect statistics about your computer usage		0	0	0	0	0
-timetracker	timetracker-0.2.recipe	haiku-apps	haiku-native	recipe-marker;category:haiku-apps;depot-native			1	1	1000	1	Keeps track of the time you spend on your various projects		0	0	0	0	0
-tipster	tipster-1.1.3.recipe	haiku-apps	haiku-native	recipe-marker;category:haiku-apps;depot-native			1	1	100	1	An application to display Haiku usage tips		0	0	0	0	0
-tolmach	tolmach-1.1.0.recipe	haiku-apps	haiku-native	recipe-marker;category:haiku-apps			0	0		1	A dictionary for Haiku		0	0	0	0	0
-toner	toner-1.0.0.recipe	haiku-apps	haiku-native	recipe-marker;category:haiku-apps;depot-native			1	1	1000	1	A tone generator		0	0	0	0	0
-torrentor	torrentor-0.0.5~git.recipe	haiku-apps	haiku-native	category:haiku-apps;depot-native			1	1	1000	1	A torrent client		0	0	0	0	0
-trackergrep	trackergrep-5.2.recipe	haiku-apps	haiku-native	recipe-marker;category:haiku-apps;depot-native			1	0	300	0	A simple Tracker add-on that lets you search through text files		0	0	0	0	0
-trackgit	trackgit-1.0.0~git.recipe	haiku-apps	haiku-native	recipe-marker;category:haiku-apps;depot-native			1	0	1000	1	Tracker add-on for git		0	0	0	0	0
-trackrunner	trackrunner-0.3.recipe	haiku-apps	haiku-native	category:haiku-apps;depot-native			1	0	1000	1	A Tracker addon which runs commands and scripts on selected files		0	0	0	0	0
-transplus	transplus-0.6.recipe	haiku-apps	haiku-native	recipe-marker;category:haiku-apps			0	0	1000	0	Extension to the data-stream translation kit		0	0	0	0	0
-trax	trax-1.1.1.recipe	haiku-apps	haiku-native	category:haiku-apps			0	1	1000	1	Find files by name AND location, unlike Haiku's Find		0	0	0	0	0
-ubertuber	ubertuber-0.9.13.recipe	haiku-apps	haiku-native	recipe-marker;category:haiku-apps;depot-native			1	1	1000	1	A tool to play back online videos in MediaPlayer		0	0	0	0	0
-ultradv	ultradv-0.0.1.recipe	haiku-apps	haiku-native	category:haiku-apps;depot-native			1	1	300	1	A video editor for Haiku		0	0	0	0	0
-uploadit	uploadit-1.4.recipe	haiku-apps	haiku-native	recipe-marker;category:haiku-apps;depot-native			1	0	1000	0	A Tracker add-on to upload a file or folder to an online service		0	0	0	0	0
-urftranslator	urftranslator-1.0.3.recipe	haiku-apps	haiku-native	recipe-marker;category:haiku-apps			0	0	1000	0	URF Translator for Haiku		0	0	0	0	0
-usbdeskbar	usbdeskbar-1.0.0.recipe	haiku-apps	haiku-native	category:haiku-apps;depot-native			1	0	1000	1	A little tool that notifies when a USB devices is connected or disconnected		0	0	0	0	0
-virtualbelive	virtualbelive-20140718.recipe	haiku-apps	haiku-native	recipe-marker;category:haiku-apps			0	0		1	A basic video editing software		0	0	0	0	0
-vision	vision-0.10.6.recipe	haiku-apps	haiku-native	recipe-marker;category:haiku-apps;depot-native			1	1	1000	1	A fast and full-featured native IRC client		0	0	0	0	0
-vncserver	vncserver-1.34.recipe	haiku-apps	haiku-native	category:haiku-apps			0	0	1000	0	Use your Haiku computer from anywhere with an internet connection		0	0	0	0	0
-vncviewer	vncviewer-3.3.1r6.recipe	haiku-apps	haiku-native	recipe-marker;category:haiku-apps			0	0		1	VNC Viewer for BeOS and Haiku		0	0	0	0	0
-vwget	vwget-20141229.recipe	haiku-apps	haiku-native	recipe-marker;category:haiku-apps;depot-native			1	1	300	1	A visual version for GNU's wget		0	0	0	0	0
-wakeup	wakeup-1.0.recipe	haiku-apps	haiku-native	recipe-marker;category:haiku-apps;depot-native			1	1	1000	1	An application that plays a sound after a given time		0	0	0	0	0
-waveview	waveview-1.0.recipe	haiku-apps	haiku-native	recipe-marker;category:haiku-apps			0	0		1	A simple audio wave viewer		0	0	0	0	0
-weather	weather-1.2.recipe	haiku-apps	haiku-native	recipe-marker;category:haiku-apps;depot-native			1	1	1000	1	A simple weather application		0	0	0	0	0
-webwatch	webwatch-1.0~git.recipe	haiku-apps	haiku-native	recipe-marker;category:haiku-apps;depot-native			1	0	1000	1	A time utility that runs inside the Deskbar		0	0	0	0	0
-whereismymouse	whereismymouse-1.0.recipe	haiku-apps	haiku-native	recipe-marker;category:haiku-apps;depot-native			1	0	1000	0	Find your mouse pointer with animated concentric circles		0	0	0	0	0
-whisper	whisper-1.2.recipe	haiku-apps	haiku-native	recipe-marker;category:haiku-apps			0	0		1	VoIP for Haiku		0	0	0	0	0
-windowtailor	windowtailor-0.3.recipe	haiku-apps	haiku-native	category:haiku-apps;depot-native			1	0	1000	1	An application to adjust the properties of open windows		0	0	0	0	0
-wonderbrush	wonderbrush-2.1.2.recipe	haiku-apps	haiku-native	category:haiku-apps;depot-native			1	1	100	1	A native editor for vector/bitmap graphics		1	0	0	0	3
-wonderbrush	wonderbrush3-3.0.0~git.recipe	haiku-apps	haiku-native	category:haiku-apps;depot-native			1	1	100	1	A native editor for vector/bitmap graphics		1	0	0	0	3
-wordclock	wordclock-0.1.1.recipe	haiku-apps	haiku-native	recipe-marker;category:haiku-apps;depot-native			1	1	1000	1	An imprecise clock		0	0	0	0	0
-workspacenumber	workspacenumber-0.2.recipe	haiku-apps	haiku-native	recipe-marker;category:haiku-apps;depot-native			1	0	1000	1	A Deskbar replicant to display the current workspace number		0	0	0	0	0
-xmlbmessage	xmlbmessage-1.0.recipe	haiku-apps	haiku-native	recipe-marker;category:haiku-apps			0	0	1000	0	CLI tool to convert BMessages to XML Files		0	0	0	0	0
-xpmtranslator	xpmtranslator-1.1.1~git.recipe	haiku-apps	haiku-native	category:haiku-apps			0	0		0	A translator for XPM files		0	0	0	0	0
-xrs	xrs-1.9.1.recipe	haiku-apps	haiku-native	recipe-marker;category:haiku-apps			0	1	1000	1	A simple rhythm station for creating music loops		0	0	0	0	0
-yab_buildfactory	yab_buildfactory-2.4.6.recipe	haiku-apps	haiku-native	category:haiku-apps			0	0	1000	1	A buildfactory for yab programs		0	0	0	0	0
-yab_ide	yab_ide-2.3.4.recipe	haiku-apps	haiku-native	category:haiku-apps;depot-native			1	0	1000	1	An integrated development environment for yab		0	0	0	0	0
-yab_localizer	yab_localizer-0.0.6.recipe	haiku-apps	haiku-native	category:haiku-apps			0	0	1000	1	A localizer tool for yab programs		0	0	0	0	0
-zookeeper	zookeeper-2.1.1.recipe	haiku-apps	haiku-native	recipe-marker;category:haiku-apps;depot-native			1	1	1000	1	Execute commands on multiple files		0	0	0	0	0
-be_book	be_book-2008_10_26.recipe	haiku-data	haiku-native	category:haiku-data			0	0	1000	0	Documentation for the BeOS API		0	0	0	0	0
-ca_root_certificates	ca_root_certificates-2026_10_20.recipe	haiku-data	haiku-native	category:haiku-data			0	0	1000	0	Bundle of CA root certificates		0	0	0	0	0
-ca_root_certificates_java	ca_root_certificates_java-2026_10_20.recipe	haiku-data	haiku-native	category:haiku-data			0	0	1000	0	Bundle of CA root certificates for OpenJDK		0	0	0	0	0
-generaluser_gs	generaluser_gs-1.471.recipe	haiku-data	haiku-native	category:haiku-data			0	0	1000	0	A high quality General Midi Soundfont		0	0	0	0	0
-haiku_userguide	haiku_userguide-2026_08_11.recipe	haiku-data	haiku-native	category:haiku-data			0	0	1000	0	The Haiku user documentation		0	0	0	0	0
-haiku_welcome	haiku_welcome-2026_08_11.recipe	haiku-data	haiku-native	category:haiku-data			0	0	1000	0	The Haiku welcome documentation		0	0	0	0	0
-sounds_community	sounds_community-0.1.recipe	haiku-data	haiku-native	category:haiku-data			0	0	1000	0	System sounds from the Haiku community		0	0	0	0	0
-terminal_theme_catppuccin	terminal_theme_catppuccin-0.2.0.recipe	haiku-data	haiku-native	category:haiku-data			0	0	1000	0	Soothing pastel theme for the high-spirited		0	0	0	0	0
-themes	themes-1.0~git.recipe	haiku-data	haiku-native	category:haiku-data			0	0	1000	0	Some default themes for Haiku		0	0	0	0	0
-timgmsoundfont	timgmsoundfont-2011.12.11.recipe	haiku-data	haiku-native	category:haiku-data			0	0	1000	0	A good quality General Midi Soundfont		0	0	0	0	0
-wallpaper_community	wallpaper_community-0.1.recipe	haiku-data	haiku-native	category:haiku-data			0	0	1000	0	Wallpapers from the Haiku community		0	0	0	0	0
-wallpaper_unsplash	wallpaper_unsplash-0.1.recipe	haiku-data	haiku-native	category:haiku-data			0	0	1000	0	A nice selection of wallpapers with a friendly license		0	0	0	0	0
-yab_documentation	yab_documentation-1.8.2.recipe	haiku-data	haiku-native	category:haiku-data			0	0	1000	0	Documentation for yab		0	0	0	0	0
-2048	2048-1.1.1.recipe	haiku-games	haiku-native	recipe-marker;category:haiku-games;depot-native			1	1	100	1	The tile-matching game 2048		0	0	0	0	0
-2pow	2pow-1.2.2.recipe	haiku-games	haiku-native	recipe-marker;category:haiku-games;depot-native			1	1	300	1	2048 game clone for Haiku		0	0	0	0	0
-bebattle	bebattle-1.0.0.recipe	haiku-games	haiku-native	recipe-marker;category:haiku-games;depot-native			1	1	1000	1	A fun strategy board game		0	0	0	0	0
-becheckers	becheckers-1.0.1.recipe	haiku-games	haiku-native	category:haiku-games;depot-native			1	1	1000	1	A simple checkers game for two players		0	0	0	0	0
-bemines	bemines-1.2.1.recipe	haiku-games	haiku-native	recipe-marker;category:haiku-games;depot-native			1	1	1000	1	More than a near-exact clone of the classic Windows game		0	0	0	0	0
-benettris	benettris-0.2.recipe	haiku-games	haiku-native	recipe-marker;category:haiku-games;depot-native			1	1	1000	1	Tetris client and server		0	0	0	0	0
-besol	besol-2.0.5.recipe	haiku-games	haiku-native	category:haiku-games			0	0		0	Easily create and play games of solitaire		0	0	0	0	0
-bespider	bespider-0.1.1.recipe	haiku-games	haiku-native	recipe-marker;category:haiku-games;depot-native			1	1	300	1	A spider solitaire clone for Haiku		0	0	0	0	0
-bevexed	bevexed-20141224.recipe	haiku-games	haiku-native	recipe-marker;category:haiku-games;depot-native			1	1	300	1	A maddeningly-addictive puzzle game		0	0	0	0	0
-bong	bong-1.4~git.recipe	haiku-games	haiku-native	recipe-marker;category:haiku-games;depot-native			1	1	1000	1	BeOS version of Pong		0	0	0	0	0
-connect4	connect4-1.0.0.recipe	haiku-games	haiku-native	recipe-marker;category:haiku-games;depot-native			1	1	1000	1	The well known board game Connect Four		0	0	0	0	0
-criticalmass	criticalmass-2.3.recipe	haiku-games	haiku-native	category:haiku-games;depot-native			1	1	300	1	A game of chain reactions taking place in a nuclear reactor		1	0	0	0	1
-gloom3d	gloom3d-1.0.0.recipe	haiku-games	haiku-native	recipe-marker;category:haiku-games			0	0		1	Port of the Boom3D Quake-like engine to Haiku		0	0	0	0	0
-guitarmaster	guitarmaster-1.0.0~git.recipe	haiku-games	haiku-native	category:haiku-games;depot-native			1	1	1000	1	A game of musical skill and fast fingers		0	0	0	0	0
-hexvexed	hexvexed-1.8.recipe	haiku-games	haiku-native	recipe-marker;category:haiku-games;depot-native			1	1	1000	1	A tile puzzle game for Haiku		0	0	0	0	0
-lightsoff	lightsoff-1.0.recipe	haiku-games	haiku-native	recipe-marker;category:haiku-games;depot-native			1	1	1000	1	A puzzle game based on the original handheld game Lights Out		0	0	0	0	0
-lightsoff	lightsoff-1.1.recipe	haiku-games	haiku-native	recipe-marker;category:haiku-games;depot-native			1	1	1000	1	A puzzle game based on the original Lights Out!		0	0	0	0	0
-matching-columns	matching_columns-0.1.0~git.recipe	haiku-games	haiku-native	recipe-marker;category:haiku-games			0	0		1	A matching game		0	0	0	0	0
-minesweeper	minesweeper-20150109.recipe	haiku-games	haiku-native	recipe-marker;category:haiku-games;depot-native			1	1	1000	1	A Windows Minesweeper clone		0	0	0	0	0
-nogravity	nogravity-2.0.recipe	haiku-games	haiku-native	category:haiku-games			0	0		1	A space shooter in 3D 'a la Wing Commander'		1	0	3	0	23
-peggy	peggy-0.7.5.recipe	haiku-games	haiku-native	recipe-marker;category:haiku-games			0	1	1000	1	A board game inspired by Mastermind(tm)		0	0	0	0	0
-puri	puri-0.3.9.2.recipe	haiku-games	haiku-native	recipe-marker;category:haiku-games			0	1	1000	1	A 2D and 3D chess game		0	0	0	0	0
-superfreecell	superfreecell-0.1.0.recipe	haiku-games	haiku-native	category:haiku-games;depot-native			1	1	1000	1	A freecell clone		0	0	0	0	0
-w6	w6-1.7.recipe	haiku-games	haiku-native	recipe-marker;category:haiku-games			0	1	1000	1	A strategy game simulating a world wide war		0	0	0	0	0
-ale	ale-0.9.2~git.recipe	haiku-libs	haiku-native	category:haiku-libs			0	1	100	0	A GUI editor to create and edit constraint-based layouts		0	0	0	0	0
-haikuwebkit	haikuwebkit-1.10.0.recipe	haiku-libs	haiku-native	category:haiku-libs			0	0	1000	0	Open source web browser engine		2	0	0	0	11
-haikuwebkit	haikuwebkit-1.9.19.recipe	haiku-libs	haiku-native	category:haiku-libs			0	0	1000	0	Open source web browser engine		2	0	0	0	11
-interface_elements	interface_elements-1.0.recipe	haiku-libs	haiku-native	recipe-marker;category:haiku-libs			0	0	1000	0	Interface Elements Library		0	0	0	0	0
-libavlduptree	libavlduptree-1.0.0.recipe	haiku-libs	haiku-native	category:haiku-libs			0	0		0	A set of C subroutines for indexing sets of key/value pairs		0	0	0	0	0
-libburndevice	libburndevice-1.0.recipe	haiku-libs	haiku-native	recipe-marker;category:haiku-libs			0	0	1000	0	A disc burning library for Haiku		0	0	0	0	0
-libimagemanip	libimagemanip-1.1.0.recipe	haiku-libs	haiku-native	recipe-marker;category:haiku-libs			0	0		0	Shared library for image manipulation		0	0	0	0	0
-liblayout	liblayout-1.4.1.recipe	haiku-libs	haiku-native	category:haiku-libs			0	0	1000	0	Layout library for the BeAPI		1	0	0	0	40
-libmdi	libmdi-0.5.recipe	haiku-libs	haiku-native	recipe-marker;category:haiku-libs			0	0		0	A framework to create Windows-style multidocument applications		0	0	0	0	0
-libprefs	libprefs-1.2.5.recipe	haiku-libs	haiku-native	category:haiku-libs			0	0	1000	0	Shared library to take care of your preferences		1	0	3	0	18
-libsanta	libsanta-3.0.2.recipe	haiku-libs	haiku-native	recipe-marker;category:haiku-libs			0	0	1000	0	Deprecated custom widget library		0	0	0	0	0
-libwalter	libwalter-102.recipe	haiku-libs	haiku-native	category:haiku-libs			0	0	1000	0	A collection of classes and controls		0	0	0	0	0
-media_helpers	media_helpers-0.1.recipe	haiku-libs	haiku-native	recipe-marker;category:haiku-libs			0	0	1000	0	A lightweight C++ library that simplifies working with the MediaKit API		0	0	0	0	0
-sagebrush	sagebrush-0~git.recipe	haiku-libs	haiku-native	category:haiku-libs			0	0		0	An interface library for image editors		0	0	0	0	0
-sockhop	sockhop-1.13.recipe	haiku-libs	haiku-native	recipe-marker;category:haiku-libs			0	0		0	Scalable distributed programming environment		0	0	0	0	0
-barrier_haiku	barrier_haiku-1.0~git.recipe	haiku-misc	haiku-native	recipe-marker;category:haiku-misc			0	0	1000	0	Mouse and Keyboard sharing software		1	0	0	0	3
-brainwash	brainwash-1.0.0.recipe	haiku-misc	haiku-native	recipe-marker;category:haiku-misc			0	0		0	A screensaver app		0	0	0	0	0
-cloud_init	cloud_init-1.1.recipe	haiku-misc	haiku-native	recipe-marker;category:haiku-misc			0	0	1000	0	Cloud metadata-based bootstrap support for Haiku		0	0	0	0	0
-digiclock	digiclock-1.0.recipe	haiku-misc	haiku-native	recipe-marker;category:haiku-misc;depot-native			1	0	1000	1	A screensaver showing a binary clock		0	0	0	0	0
-ducksaver	ducksaver-1.1.0.recipe	haiku-misc	haiku-native	recipe-marker;category:haiku-misc			0	0	300	0	A screensaver with ducks		0	0	0	0	0
-flatstyle	flatstyle-0.4.recipe	haiku-misc	haiku-native	recipe-marker;category:haiku-misc			0	0		0	Decorator and themes for a flat GUI look		0	0	0	0	0
-gadgeteer	gadgeteer-0.8.1.recipe	haiku-misc	haiku-native	recipe-marker;category:haiku-misc;patch-gui			0	0		0	Command line for creating GUI forms		1	3	0	0	3
-haiku-on	haiku_on_x86-1.0.recipe	haiku-misc	haiku-native	category:haiku-misc			0	0		0	A project to create language bindings for the Haiku API		0	0	0	0	0
-hakidecors	hakidecors-0.1~git.recipe	haiku-misc	haiku-native	recipe-marker;category:haiku-misc			0	0		0	Haki Decorators Pack for Haiku		1	0	0	0	11
-iff_catalog	iff_catalog-0.5.recipe	haiku-misc	haiku-native	recipe-marker;category:haiku-misc			0	0	1000	0	Catalog add-on for IFF locale files		0	0	0	0	0
-iff_ilbm_translator	iff_ilbm_translator-2.0.2.recipe	haiku-misc	haiku-native	recipe-marker;category:haiku-misc;patch-gui			0	0		0	Amiga IFF ILBM image translator add-on		1	0	0	0	1
-imagetoicon	imagetoicon-1.0.recipe	haiku-misc	haiku-native	category:haiku-misc			0	0	1000	1	Tracker add-on which creates BeOS style bitmap icons from images		0	0	0	0	0
-konfetti	konfetti-1.0.0.recipe	haiku-misc	haiku-native	recipe-marker;category:haiku-misc			0	0	1000	1	A little screensaver which draws confetti on your desktop		0	0	0	0	0
-neonlights	neonlights-0.2.recipe	haiku-misc	haiku-native	recipe-marker;category:haiku-misc			0	0	1000	0	Screensaver drawing neon lines		0	0	0	0	0
-pdfwriter	pdfwriter-1.0.recipe	haiku-misc	haiku-native	recipe-marker;category:haiku-misc			0	0	1000	0	A printer driver that writes PDF files		0	0	0	0	0
-quicktour	quicktour-0.2.recipe	haiku-misc	haiku-native	category:haiku-misc			0	0		0	A quick tour of Haiku, aimed at new users		0	0	0	0	0
-replicat	replicat-1.06.recipe	haiku-misc	haiku-native	recipe-marker;category:haiku-misc			0	0		1	Neko the Replicat		0	0	0	0	0
-rssavers	rssavers-0.2.recipe	haiku-misc	haiku-native	category:haiku-misc;patch-gui			0	0		0	Really Slick Screen Savers		1	1	0	0	32
-screenkeyboard	screenkeyboard-1.0.recipe	haiku-misc	haiku-native	recipe-marker;category:haiku-misc;depot-native			1	0	1000	0	An onscreen virtual keyboard		0	0	0	0	0
-sortsave	sortsave-1.1.recipe	haiku-misc	haiku-native	recipe-marker;category:haiku-misc			0	0	1000	0	A screensaver that sorts randomly generated bars		0	0	0	0	0
-space	space-1.2.recipe	haiku-misc	haiku-native	recipe-marker;category:haiku-misc			0	0	1000	1	A space screensaver		0	0	0	0	0
-ssh_askpass	ssh_askpass-0.3.recipe	haiku-misc	haiku-native	recipe-marker;category:haiku-misc			0	0	1000	0	A native Haiku UI for entering SSH passwords / -phrases		0	0	0	0	0
-substrate	substrate-1.0b.recipe	haiku-misc	haiku-native	recipe-marker;category:haiku-misc			0	0	1000	0	Screensaver drawing interesting city-like structures		0	0	0	0	0
-synergy_haiku	synergy_haiku-0.3.recipe	haiku-misc	haiku-native	recipe-marker;category:haiku-misc			0	0	1000	0	Mouse and Keyboard sharing software		0	0	0	0	0
-textsaver	textsaver-1.0.recipe	haiku-misc	haiku-native	recipe-marker;category:haiku-misc			0	0	1000	0	A screensaver displaying some text		0	0	0	0	0
-unicode_input_method	unicode_input_method-20230929.recipe	haiku-misc	haiku-native	recipe-marker;category:haiku-misc			0	0	1000	0	Unicode input method for Haiku		0	0	0	0	0
-universalscroller	universalscroller-4.0.1~20171227.recipe	haiku-misc	haiku-native	recipe-marker;category:haiku-misc			0	1	1000	1	Enhanced input methods for BeOS and Haiku		0	0	0	0	0
-vcardpeople	vcardpeople-1.0.1.recipe	haiku-misc	haiku-native	recipe-marker;category:haiku-misc			0	0	1000	0	Utilities to convert between VCard and BeOS 'Person' files		0	0	0	0	0
-wolle	wolle-2.0~git.recipe	haiku-misc	haiku-native	recipe-marker;category:haiku-misc			0	0	1000	0	A screensaver displaying woollen string		0	0	0	0	0
-yoshi	yoshi-1.1.recipe	haiku-misc	haiku-native	category:haiku-misc;depot-native			1	0	1000	1	Yab over the Shell Interface		0	0	0	0	0
+3dmov	3dmov-0.2.recipe	kanso-apps	kanso-native	recipe-marker;category:kanso-apps;depot-native			1	1	1000	1	Play movies on 3D objects		0	0	0	0	0
+8dock	8dock-0.9.5~git.recipe	kanso-apps	kanso-native	recipe-marker;category:kanso-apps;depot-native			1	1	100	1	App and file launcher		0	0	0	0	0
+a_book	a_book-1.1.recipe	kanso-apps	kanso-native	recipe-marker;category:kanso-apps;depot-native			1	1	100	1	A small calendar application with reminders		0	0	0	0	0
+aalibtranslator	aalibtranslator-0.0.1.recipe	kanso-apps	kanso-native	recipe-marker;category:kanso-apps			0	0	1000	1	Save image files as ASCII text art		0	0	0	0	0
+aesaddon	aesaddon-0.3.1.recipe	kanso-apps	kanso-native	recipe-marker;category:kanso-apps			0	0		1	Tracker add-on to encrypt files using AES cipher		0	0	0	0	0
+album	album-0.9.4.recipe	kanso-apps	kanso-native	recipe-marker;category:kanso-apps;depot-native			1	1	300	1	An image viewer/organiser designed for BeOS-compatible systems		0	0	0	0	0
+alivejournal	alivejournal-1.61.recipe	kanso-apps	kanso-native	recipe-marker;category:kanso-apps;depot-native			1	1	100	1	A client for the LiveJournal online journalling community		0	0	0	0	0
+animator	animator-1.0.recipe	kanso-apps	kanso-native	recipe-marker;category:kanso-apps;patch-gui			0	0		1	A small stop-motion tool		1	1	0	0	9
+aplayer	aplayer-4.0_svn.recipe	kanso-apps	kanso-native	recipe-marker;category:kanso-apps			0	0		1	A player for Amiga modules and other formats		1	0	0	0	4
+archiver	archiver-1.0.0.recipe	kanso-apps	kanso-native	recipe-marker;category:kanso-apps			0	0		1	An archiving/compression application for Kanso		0	0	0	0	0
+armyknife	armyknife-5.1.2.recipe	kanso-apps	kanso-native	recipe-marker;category:kanso-apps;depot-native			1	1	100	1	The all-in-one metadata editor for audio and MPEG files		0	0	0	0	0
+artpaint	artpaint-2.8.recipe	kanso-apps	kanso-native	recipe-marker;category:kanso-apps;depot-native			1	1	100	1	A native painting and image editing program		0	0	0	0	0
+attrify	attrify-1.0.2.recipe	kanso-apps	kanso-native	recipe-marker;category:kanso-apps;depot-native			1	1	1000	1	A powerful attribute editor for Kanso		0	0	0	0	0
+babybe	babybe-2.2~git.recipe	kanso-apps	kanso-native	recipe-marker;category:kanso-apps;depot-native			1	1	1000	1	Simple game for small children		0	0	0	0	0
+backup	backup-0.0.1.recipe	kanso-apps	kanso-native	recipe-marker;category:kanso-apps			0	0		1	A backup application for Kanso		0	0	0	0	0
+bafx	bafx-0.2.3.recipe	kanso-apps	kanso-native	recipe-marker;category:kanso-apps;depot-native			1	1	1000	1	A file manager for Kanso		0	0	0	0	0
+bamkeys	bamkeys-1.0.0.recipe	kanso-apps	kanso-native	recipe-marker;category:kanso-apps			0	0		1	Spatially map your display to navigate windows with the keyboard		0	0	0	0	0
+batchrename	batchrename-0.2.0.recipe	kanso-apps	kanso-native	recipe-marker;category:kanso-apps;depot-native			1	0	1000	1	An application and Tracker add-on to rename multiple files at once		0	0	0	0	0
+bdhcalc	bdhcalc-1.1.recipe	kanso-apps	kanso-native	recipe-marker;category:kanso-apps;depot-native			1	1	1000	1	Fully functional 64bit calculator		0	0	0	0	0
+bdirectconnect	bdirectconnect-0.5.0~git.recipe	kanso-apps	kanso-native	recipe-marker;category:kanso-apps;depot-native			1	1	1000	1	A P2P file sharing client for the Direct Connect Protocol		0	0	0	0	0
+beaccessible	beaccessible-1.0.0.recipe	kanso-apps	kanso-native	recipe-marker;category:kanso-apps;patch-gui;depot-native			1	1	1000	1	An Access-like front-end to SQLite		1	0	0	0	49
+beacon	beacon-27.recipe	kanso-apps	kanso-native	category:kanso-apps			0	0		0	A full text indexing and search tool		0	0	0	0	0
+beae	beae-1.2.recipe	kanso-apps	kanso-native	recipe-marker;category:kanso-apps;depot-native			1	1	300	1	A well featured audio editor		0	0	0	0	0
+beam	beam-1.2.3~git.recipe	kanso-apps	kanso-native	category:kanso-apps;depot-native			1	1	100	1	A full-featured e-mail client		0	0	0	0	0
+bebuilder	bebuilder-0.5.2~git.recipe	kanso-apps	kanso-native	recipe-marker;category:kanso-apps;depot-native			1	1	1000	1	GUI designer for BeOS		0	0	0	0	0
+becasso	becasso-2.0.recipe	kanso-apps	kanso-native	category:kanso-apps;depot-native			1	1	100	1	A paint and imaging software		0	0	0	0	0
+beezer	beezer-0.99.recipe	kanso-apps	kanso-native	category:kanso-apps;depot-native			1	1	100	1	Archive manager similar to WinZip		0	0	0	0	0
+befar	befar-4.2_beta.recipe	kanso-apps	kanso-native	recipe-marker;category:kanso-apps;depot-native			1	1	1000	1	A two-panel filemanager		0	0	0	0	0
+beget	beget-1.2.3.recipe	kanso-apps	kanso-native	category:kanso-apps			0	0		1	A GUI frontend to the command-line downloader wget		0	0	0	0	0
+behappy	behappy-1.06e~git.recipe	kanso-apps	kanso-native	recipe-marker;category:kanso-apps			0	0		1	An HTML documentation viewer		0	0	0	0	0
+beindexed	beindexed-0.2.0_alpha.recipe	kanso-apps	kanso-native	recipe-marker;category:kanso-apps			0	0		1	Search through your files with ease!		1	0	1	0	8
+belife	belife-1.0.0.recipe	kanso-apps	kanso-native	recipe-marker;category:kanso-apps			0	0		1	Conway's Game of Life		0	0	0	0	0
+bemobile	bemobile-0.9.recipe	kanso-apps	kanso-native	recipe-marker;category:kanso-apps			0	0		1	Manage contacts and messages stored on a mobile phone		0	0	0	0	0
+benormal	benormal-1.0.recipe	kanso-apps	kanso-native	recipe-marker;category:kanso-apps			0	0		0	An application that normalizes WAV files		0	0	0	0	0
+beohms	beohms-0.1~git.recipe	kanso-apps	kanso-native	recipe-marker;category:kanso-apps;depot-native			1	1	1000	1	Ohm's Law calculator		0	0	0	0	0
+beostilink	beostilink-0~git.recipe	kanso-apps	kanso-native	recipe-marker;category:kanso-apps			0	0		0	A port of GTKTILink for BeOS		0	0	0	0	0
+bepdf	bepdf-2.1.4.recipe	kanso-apps	kanso-native	recipe-marker;category:kanso-apps;depot-native			1	1	100	1	The PDF viewer for Kanso		0	0	0	0	0
+bephonebook	bephonebook-1.2.recipe	kanso-apps	kanso-native	recipe-marker;category:kanso-apps			0	0		1	A phone book manager		0	0	0	0	0
+bephotomagic	bephotomagic-0.62_git.recipe	kanso-apps	kanso-native	recipe-marker;category:kanso-apps			0	0		1	Paint & image manipuator for Kanso		0	0	0	0	0
+bepodder	bepodder-1.5.0.recipe	kanso-apps	kanso-native	recipe-marker;category:kanso-apps;depot-native			1	1	100	1	A media aggregator (and more)		1	0	0	0	3
+bescreencapture	bescreencapture-3.0.recipe	kanso-apps	kanso-native	recipe-marker;category:kanso-apps;depot-native			1	1	1000	1	A screen recorder utility		1	0	0	0	1
+beshare	beshare-3.04.recipe	kanso-apps	kanso-native	category:kanso-apps;depot-native			1	1	100	1	A native file sharing and chat application		0	0	0	0	0
+betex	betex-20220223.recipe	kanso-apps	kanso-native	recipe-marker;category:kanso-apps;depot-native			1	1	1000	1	A TeX source text graphical editor		1	0	0	0	2
+beton	beton-1.2.0.recipe	kanso-apps	kanso-native	recipe-marker;category:kanso-apps;depot-native			1	1	100	1	A native music player and tag editor		0	0	0	0	0
+bghostview	bghostview-1.0.0.recipe	kanso-apps	kanso-native	recipe-marker;category:kanso-apps;depot-native			1	1	1000	1	A port of KGhostview for X11/KDE		0	0	0	0	0
+bgswitch	bgswitch-0.1.0.recipe	kanso-apps	kanso-native	category:kanso-apps			0	0	1000	0	A command line tool to change workspace background settings		0	0	0	0	0
+bic	bic-1.0~git.recipe	kanso-apps	kanso-native	recipe-marker;category:kanso-apps			0	0		1	WYSIWYG GUI designer		0	0	0	0	0
+binaryclock	binaryclock-20141223.recipe	kanso-apps	kanso-native	recipe-marker;category:kanso-apps			0	0		1	A binary clock application and screensaver		0	0	0	0	0
+blogpositive	blogpositive-0.4.0.recipe	kanso-apps	kanso-native	recipe-marker;category:kanso-apps;depot-native			1	1	300	1	An application for easy blogging		0	0	0	0	0
+bookmarkconverter	bookmarkconverter-0.4.3.recipe	kanso-apps	kanso-native	recipe-marker;category:kanso-apps			0	0	1000	0	A tool to convert browser bookmarks		0	0	0	0	0
+brie	brie-0.4.recipe	kanso-apps	kanso-native	recipe-marker;category:kanso-apps;depot-native			1	1	1000	1	An IDE for rapid development of apps		0	0	0	0	0
+bsap	bsap-0.8.recipe	kanso-apps	kanso-native	recipe-marker;category:kanso-apps;depot-native			1	1	1000	1	A desktop app to use various dictionaries		1	0	0	0	1
+bshisen	bshisen-1.2.recipe	kanso-apps	kanso-native	recipe-marker;category:kanso-apps			0	0		1	BeOS tile matching game		0	0	0	0	0
+bsnow	bsnow-1.0.0.recipe	kanso-apps	kanso-native	recipe-marker;category:kanso-apps			0	1	1000	1	An app to make it snow		0	0	0	0	0
+burnitnow	burnitnow-1.2.1.recipe	kanso-apps	kanso-native	recipe-marker;category:kanso-apps;depot-native			1	1	1000	1	An application to burn audio and data discs		0	0	0	0	0
+butterfly	butterfly-1.6.2.recipe	kanso-apps	kanso-native	recipe-marker;category:kanso-apps;depot-native			1	1	1000	1	A picture browser based on the translators		0	0	0	0	0
+calendar	calendar-0.1.recipe	kanso-apps	kanso-native	recipe-marker;category:kanso-apps;patch-gui			0	1	1000	1	A native calendar application		1	0	0	0	2
+capitalbe	capitalbe-2.3.2.recipe	kanso-apps	kanso-native	recipe-marker;category:kanso-apps;depot-native			1	1	100	1	A finance manager		0	0	0	0	0
+catkeyseditor	catkeyseditor-0.1.2.recipe	kanso-apps	kanso-native	recipe-marker;category:kanso-apps;depot-native			1	1	300	1	A tool to translate catkeys used to localize Kanso apps		0	0	0	0	0
+caya	caya-0.0.3.recipe	kanso-apps	kanso-native	category:kanso-apps			0	0		1	A multi-protocol IM client		0	0	0	0	0
+cdplayer	cdplayer-1.0.recipe	kanso-apps	kanso-native	recipe-marker;category:kanso-apps;depot-native			1	1	1000	1	A 'remote control' for the CD-ROM drive		0	0	0	0	0
+chat_o_matic	chat_o_matic-0.0.3~git.recipe	kanso-apps	kanso-native	recipe-marker;category:kanso-apps;depot-native			1	1	1000	1	A multi-protocol IM client		0	0	0	0	0
+cherry_blossom	cherry_blossom-1.0.recipe	kanso-apps	kanso-native	recipe-marker;category:kanso-apps			0	0		1	A media player for the Kanso Operating System		0	0	0	0	0
+clipdinger	clipdinger-1.3.1.recipe	kanso-apps	kanso-native	recipe-marker;category:kanso-apps;depot-native			1	1	100	1	A tool to manage a history of the system clipboard		0	0	0	0	0
+clipup	clipup-2.0.3.recipe	kanso-apps	kanso-native	recipe-marker;category:kanso-apps			0	0		1	A tool to manage multiple clipboards		0	0	0	0	0
+clockwerk	clockwerk-1.0~git.recipe	kanso-apps	kanso-native	category:kanso-apps;depot-native			1	1	300	1	A multimedia compositing tool		0	0	0	0	0
+cmake_kanso	cmake_kanso-git.recipe	kanso-apps	kanso-native	category:kanso-apps			0	0		1	A native GUI for CMake		0	0	0	0	0
+colors	colors-2.3.recipe	kanso-apps	kanso-native	recipe-marker;category:kanso-apps;depot-native			1	1	1000	1	A color picker like that in Adobe Photoshop		0	0	0	0	0
+commandtimer	commandtimer-0.3.1.recipe	kanso-apps	kanso-native	recipe-marker;category:kanso-apps;depot-native			1	1	1000	1	Execute or repeat commands after a countdown		0	0	0	0	0
+converttolf	converttolf-0.0.0.recipe	kanso-apps	kanso-native	category:kanso-apps			0	0		0	A small tool to turn CRLF into LF without fuss!		0	0	0	0	0
+conway	conway-0.9.recipe	kanso-apps	kanso-native	recipe-marker;category:kanso-apps			0	0		1	A simple implementation of Conway's \		0	0	0	0	0
+copynametoclipboard	copynametoclipboard-1.0.1.recipe	kanso-apps	kanso-native	recipe-marker;category:kanso-apps			0	0	1000	1	A Tracker add-on to get the path to a file quick and easy		0	0	0	0	0
+coveredcalc	coveredcalc-1.10.0.recipe	kanso-apps	kanso-native	category:kanso-apps			0	0		1	A desktop calculator with a skinable interface		0	0	0	0	0
+debugmonitor	debugmonitor-0.1.1~20181227.recipe	kanso-apps	kanso-native	recipe-marker;category:kanso-apps;depot-native			1	1	1000	1	A tiny but useful software for debugging		0	0	0	0	0
+deeperpeople	deeperpeople-1.0.0.recipe	kanso-apps	kanso-native	recipe-marker;category:kanso-apps;depot-native			1	1	1000	1	A contacts application		0	0	0	0	0
+deskbareyes	deskbareyes-0.1.1.recipe	kanso-apps	kanso-native	category:kanso-apps			0	0	1000	1	Deskbar is watching you!		0	0	0	0	0
+desknotes	desknotes-1.2.1.recipe	kanso-apps	kanso-native	recipe-marker;category:kanso-apps;depot-native			1	1	1000	1	A tool to put simple sticky notes on the Desktop		0	0	0	0	0
+djvutranslator	djvutranslator-1.2.2.recipe	kanso-apps	kanso-native	category:kanso-apps			0	0	300	0	A translator for DjVu files		0	0	0	0	0
+djvuviewer	djvuviewer-1.2.2.recipe	kanso-apps	kanso-native	category:kanso-apps;depot-native			1	1	1000	1	A viewer for DjVu files		0	0	0	0	0
+dockbert	dockbert-1.0.2b1.recipe	kanso-apps	kanso-native	recipe-marker;category:kanso-apps;depot-native			1	1	1000	1	A dock-like Deskbar alternative		0	0	0	0	0
+doctranslator	doctranslator-0.1.0.recipe	kanso-apps	kanso-native	recipe-marker;category:kanso-apps			0	0		0	A translator for DOC documents		1	0	0	0	3
+documentviewer	documentviewer-0.3~git.recipe	kanso-apps	kanso-native	recipe-marker;category:kanso-apps;depot-native			1	1	1000	1	A viewer supporting PDF and DJVU files		0	0	0	0	0
+drive_encryption	drive_encryption-1.0.recipe	kanso-apps	kanso-native	recipe-marker;category:kanso-apps;patch-gui			0	1	1000	1	A tool to encrypt devices and file images		1	0	0	0	8
+drumcircle	drumcircle-1.0.5.recipe	kanso-apps	kanso-native	category:kanso-apps;depot-native			1	1	1000	1	Simple sequencer with Hippie AI		0	0	0	0	0
+einsteinium	einsteinium-1.4.1a.recipe	kanso-apps	kanso-native	recipe-marker;category:kanso-apps;patch-gui;depot-native			1	1	300	1	Monitor applications and system services		1	0	0	0	3
+emailviews	emailviews-1.2.0.recipe	kanso-apps	kanso-native	recipe-marker;category:kanso-apps;depot-native			1	1	100	1	Native query-based email client		0	0	0	0	0
+eventual	eventual-1.0.recipe	kanso-apps	kanso-native	recipe-marker;category:kanso-apps			0	0		1	A time management system		0	0	0	0	0
+exrtranslator	exrtranslator-0.1.0.recipe	kanso-apps	kanso-native	recipe-marker;category:kanso-apps			0	0	1000	0	EXR Translator addon for Kanso		0	0	0	0	0
+fairtrade	fairtrade-1.0.0~git.recipe	kanso-apps	kanso-native	recipe-marker;category:kanso-apps			0	1	1000	1	A simple to use point of sale system and product management		0	0	0	0	0
+fakbetur	fakbetur-1.0.0.recipe	kanso-apps	kanso-native	recipe-marker;category:kanso-apps			0	0		1	An accounting application for Kanso		0	0	0	0	0
+feedgator	feedgator-2.4.release.recipe	kanso-apps	kanso-native	category:kanso-apps;depot-native			1	1	100	1	Feed the Gator		0	0	0	0	0
+ffmpeggui	ffmpeggui-1.2.recipe	kanso-apps	kanso-native	recipe-marker;category:kanso-apps;depot-native			1	1	1000	1	A graphical front-end for ffmpeg		0	0	0	0	0
+filecropper	filecropper-1.recipe	kanso-apps	kanso-native	category:kanso-apps;depot-native			1	1	1000	1	A tool to truncate files of any kind		0	0	0	0	0
+filer	filer-1.4.0.recipe	kanso-apps	kanso-native	recipe-marker;category:kanso-apps;depot-native			1	1	1000	1	An automated file management and sorting system		0	0	0	0	0
+filwip	filwip-2.0.0.recipe	kanso-apps	kanso-native	recipe-marker;category:kanso-apps;depot-native			1	1	1000	1	A tool to clean temporary and unwanted files		0	0	0	0	0
+finance	finance-1.0.0.recipe	kanso-apps	kanso-native	category:kanso-apps;depot-native			1	1	1000	1	Manage all your finances with this easy-to-use app!		0	0	0	0	0
+flyingtroll	flyingtroll-0.0.1~git.recipe	kanso-apps	kanso-native	recipe-marker;category:kanso-apps;depot-native			1	1	300	1	A simple app for browsing local documentation		0	0	0	0	0
+foldershaper	foldershaper-1.0.recipe	kanso-apps	kanso-native	recipe-marker;category:kanso-apps;depot-native			1	1	1000	1	A tool to retro-fit looks and layout of existing folders		0	0	0	0	0
+fontboy	fontboy-0.9.8.recipe	kanso-apps	kanso-native	recipe-marker;category:kanso-apps;depot-native			1	1	1000	1	A small application to show your installed fonts		0	0	0	0	0
+fortuna	fortuna-1.0.0.recipe	kanso-apps	kanso-native	category:kanso-apps;depot-native			1	1	1000	1	A small GUI for showing the well known fortunes		0	0	0	0	0
+friss	friss-0.9.0.recipe	kanso-apps	kanso-native	category:kanso-apps;depot-native			1	1	1000	1	RSS and ATOM feeds reader		0	0	0	0	0
+ftppositive	ftppositive-1.2.2.recipe	kanso-apps	kanso-native	recipe-marker;category:kanso-apps;depot-native			1	1	1000	1	A simple graphical FTP client		0	0	0	0	0
+functionplotter	functionplotter-0.9.2.recipe	kanso-apps	kanso-native	recipe-marker;category:kanso-apps			0	0		1	Plots an abitrary number of functions in parameter form		0	0	0	0	0
+genesis_commander	genesis_commander-0.49.recipe	kanso-apps	kanso-native	recipe-marker;category:kanso-apps;depot-native			1	1	1000	1	A traditional two pane filemanager		0	0	0	0	0
+genio	genio-6.0.2.recipe	kanso-apps	kanso-native	recipe-marker;category:kanso-apps;depot-native			1	1	100	1	The Kanso IDE		1	0	0	0	2
+globe	globe-0.4.recipe	kanso-apps	kanso-native	recipe-marker;category:kanso-apps;depot-native			1	1	100	1	A web editor		0	0	0	0	0
+goingdown	goingdown-1.1.recipe	kanso-apps	kanso-native	recipe-marker;category:kanso-apps;depot-native			1	1	1000	1	A Gopher Client for Kanso		0	0	0	0	0
+kansoplot	kansoplot-1.0.1.recipe	kanso-apps	kanso-native	recipe-marker;category:kanso-apps			0	0		1	An interface to the commandline program gnuplot		0	0	0	0	0
+kansoporter	kansoporter-1.5.3.recipe	kanso-apps	kanso-native	category:kanso-apps			0	0	1000	0	Build packages for the Kanso operating system		0	0	0	0	0
+kansotodo	kansotodo-0.0.recipe	kanso-apps	kanso-native	category:kanso-apps			0	0		1	Manage your task list and sync it with online services		0	0	0	0	0
+kansotwitter	kansotwitter-1.0_git.recipe	kanso-apps	kanso-native	recipe-marker;category:kanso-apps			0	0		1	Native Twitter client for Kanso		0	0	0	0	0
+kansoutils	kansoutils-r131~git.recipe	kanso-apps	kanso-native	recipe-marker;category:kanso-apps;depot-native			1	0	1000	0	A tool collection to manage and explore the lower levels of Kanso		0	0	0	0	0
+kansowebsearch	kansowebsearch-0~git.recipe	kanso-apps	kanso-native	recipe-marker;category:kanso-apps;depot-native			1	1	1000	1	A search application		0	0	0	0	0
+haipo	haipo-2.7.b.recipe	kanso-apps	kanso-native	category:kanso-apps;depot-native			1	1	1000	1	A gettext Portable Object editor for translators		0	0	0	0	0
+haiqr	haiqr-2.2.release.recipe	kanso-apps	kanso-native	category:kanso-apps;depot-native			1	1	100	1	QR generator for Kanso		0	0	0	0	0
+hare	hare-1.2.0.recipe	kanso-apps	kanso-native	recipe-marker;category:kanso-apps;depot-native			1	1	1000	1	Kanso Audio Ripper Encoder		0	0	0	0	0
+havoc	havoc-0.3.0.recipe	kanso-apps	kanso-native	category:kanso-apps			0	0	1000	0	A command line tool to control audio volume		0	0	0	0	0
+hdialog	hdialog-0.2.recipe	kanso-apps	kanso-native	recipe-marker;category:kanso-apps;depot-native			1	0	1000	0	Create GUI dialogs from shell scripts		0	0	0	0	0
+heictranslator	heictranslator-0.2.0.recipe	kanso-apps	kanso-native	recipe-marker;category:kanso-apps			0	0	1000	0	HEIC Translator for Kanso		0	0	0	0	0
+heictranslator	heictranslator-0.6.0.recipe	kanso-apps	kanso-native	recipe-marker;category:kanso-apps			0	0	1000	0	HEIC Translator for Kanso		0	0	0	0	0
+heidi	heidi-0.1.recipe	kanso-apps	kanso-native	recipe-marker;category:kanso-apps			0	0		1	Native IDE for Kanso		0	0	0	0	0
+helios	helios-1.7.2.recipe	kanso-apps	kanso-native	recipe-marker;category:kanso-apps			0	0		1	CD Burning App for Kanso		0	0	0	0	0
+helpviewer	helpviewer-1.6.2.1.recipe	kanso-apps	kanso-native	category:kanso-apps;depot-native			1	0	1000	1	A help file viewer		0	0	0	0	0
+hyperstudio	hyperstudio-1.1_git.recipe	kanso-apps	kanso-native	category:kanso-apps			0	0		1	Multitrack audio recording and editing suite		0	0	0	0	0
+ideam	ideam-0.7.7.recipe	kanso-apps	kanso-native	recipe-marker;category:kanso-apps			0	0		1	An integrated development environment (IDE)		1	0	0	0	1
+internalmidi	internalmidi-2.5.3.recipe	kanso-apps	kanso-native	recipe-marker;category:kanso-apps;depot-native			1	1	1000	1	A MIDI node creator		0	0	0	0	0
+jammin	jammin-0.1.0.recipe	kanso-apps	kanso-native	recipe-marker;category:kanso-apps			0	0		1	The Jamfile Administrator		0	0	0	0	0
+joystickutilizer	joystickutilizer-2.0.1.recipe	kanso-apps	kanso-native	recipe-marker;category:kanso-apps			0	0	1000	1	Converts joystick signals to keyboard events		0	0	0	0	0
+jxl_translator	jxl_translator-0.2.0.recipe	kanso-apps	kanso-native	recipe-marker;category:kanso-apps			0	0	1000	0	JPEG-XL Translator addon		0	0	0	0	0
+keycursor	keycursor-1.2.recipe	kanso-apps	kanso-native	recipe-marker;category:kanso-apps;depot-native			1	0	1000	1	Control your mouse with the keyboard		0	0	0	0	0
+keymapswitcher	keymapswitcher-1.2.7.16.recipe	kanso-apps	kanso-native	recipe-marker;category:kanso-apps;depot-native			1	0	1000	1	An easy to use Keymap Switcher		0	0	0	0	0
+koder	koder-0.6.0.recipe	kanso-apps	kanso-native	recipe-marker;category:kanso-apps;depot-native			1	1	100	1	A code editor		0	0	0	0	0
+kottan	kottan-1.0.1.recipe	kanso-apps	kanso-native	recipe-marker;category:kanso-apps;depot-native			1	1	1000	1	A viewer and editor for flattened BMessages		0	0	0	0	0
+kovel	kovel-1.0.0.recipe	kanso-apps	kanso-native	category:kanso-apps;depot-native			1	1	1000	1	A 3D voxel editor for Linux, Kanso and Windows		0	0	0	0	0
+launchpad	launchpad-1.3~git.recipe	kanso-apps	kanso-native	recipe-marker;category:kanso-apps			0	1	1000	1	A simple BeOS application/file/folder launcher		1	0	0	0	7
+lava	lava-1.0.recipe	kanso-apps	kanso-native	recipe-marker;category:kanso-apps			0	0		0	A disc burning suite for Kanso		0	0	0	0	0
+lingua	lingua-2.0.0.recipe	kanso-apps	kanso-native	recipe-marker;category:kanso-apps			0	1	1000	1	A multiple language translation utility		0	0	0	0	0
+lnlauncher	lnlauncher-1.1.2.recipe	kanso-apps	kanso-native	recipe-marker;category:kanso-apps			0	1	1000	1	A tool to launch applications		0	0	0	0	0
+lockworkstation	lockworkstation-0.99.recipe	kanso-apps	kanso-native	recipe-marker;category:kanso-apps			0	0		1	Lock your Kanso workstation		0	0	0	0	0
+maps	maps-1.0.recipe	kanso-apps	kanso-native	recipe-marker;category:kanso-apps			0	1	1000	1	A map application		1	0	0	0	2
+masterpiece	masterpiece-r742.recipe	kanso-apps	kanso-native	recipe-marker;category:kanso-apps			0	0		1	New way to create opendocument compatible books/documents		1	0	0	0	1
+medo	medo-1.0.0~beta1.5.recipe	kanso-apps	kanso-native	category:kanso-apps;depot-native			1	1	100	1	A media editor exclusively built for Kanso		1	0	1	0	0
+melt	melt-1.3.0.recipe	kanso-apps	kanso-native	recipe-marker;category:kanso-apps			0	0		1	A CD burning application		0	0	0	0	0
+memochip	memochip-1.3~git.recipe	kanso-apps	kanso-native	recipe-marker;category:kanso-apps			0	0		1	A simple desktop memo tool		0	0	0	0	0
+mev	mev-0.9.0.recipe	kanso-apps	kanso-native	recipe-marker;category:kanso-apps			0	0		1	A MIDI/music sequencer		0	0	0	0	0
+microbe	microbe-20130728.recipe	kanso-apps	kanso-native	recipe-marker;category:kanso-apps;patch-gui			0	1	1000	1	Source code editor		1	0	1	0	5
+midikeyboard	midikeyboard-1.0.0.recipe	kanso-apps	kanso-native	recipe-marker;category:kanso-apps			0	1	1000	1	An on-screen MIDI Keyboard		0	0	0	0	0
+midisynth	midisynth-1.8.1.recipe	kanso-apps	kanso-native	recipe-marker;category:kanso-apps			0	1	1000	1	A simple software MIDI keyboard		0	0	0	0	0
+minimizeall	minimizeall-1.0.0.recipe	kanso-apps	kanso-native	category:kanso-apps			0	1	100	1	Minimize all your apps with the press of a button!		0	0	0	0	0
+mkdepend	mkdepend-1.7.recipe	kanso-apps	kanso-native	category:kanso-apps			0	0	1000	0	Makefile dependency generator		1	0	0	0	4
+moe	moe-1.1.2.recipe	kanso-apps	kanso-native	recipe-marker;category:kanso-apps			0	0	300	1	A cute mascot on the active window		0	0	0	0	0
+mrpeeps	mrpeeps-1.2.recipe	kanso-apps	kanso-native	recipe-marker;category:kanso-apps			0	1	1000	1	A simple, powerful contact manager		0	0	0	0	0
+nanodot	nanodot-1.1b.recipe	kanso-apps	kanso-native	recipe-marker;category:kanso-apps			0	0		1	A minimal pattern-based MIDI sequencer		0	0	0	0	0
+nanosvgtranslator	nanosvgtranslator-1.1.0.recipe	kanso-apps	kanso-native	category:kanso-apps			0	0	1000	0	A translator for SVG files		0	0	0	0	0
+netpulse	netpulse-0.2.3.recipe	kanso-apps	kanso-native	recipe-marker;category:kanso-apps			0	0	1000	1	A replicant showing the network status		0	0	0	0	0
+networker	networker-1.1.0.recipe	kanso-apps	kanso-native	recipe-marker;category:kanso-apps;depot-native			1	1	1000	1	A native REST API client		0	0	0	0	0
+nightandday	nightandday-0.1.2.recipe	kanso-apps	kanso-native	category:kanso-apps;depot-native			1	1	300	1	Automatic desktop color changer		0	0	0	0	0
+niue	niue-20140701.recipe	kanso-apps	kanso-native	recipe-marker;category:kanso-apps			0	0		1	An easy to use but powerful development environment		0	0	0	0	0
+openoriginpackage	openoriginpackage-1.1.3.recipe	kanso-apps	kanso-native	recipe-marker;category:kanso-apps			0	0	1000	0	A Tracker add-on to find the package a file originates from		0	0	0	0	0
+optipngtranslator	optipngtranslator-0.1.0.recipe	kanso-apps	kanso-native	recipe-marker;category:kanso-apps			0	0	1000	0	Save optimized PNG files		0	0	0	0	0
+organizer	organizer-0.1.recipe	kanso-apps	kanso-native	recipe-marker;category:kanso-apps			0	0		1	An organizer to keep track on your appointments, notes and stuff		0	0	0	0	0
+paladin	paladin-2.9.recipe	kanso-apps	kanso-native	recipe-marker;category:kanso-apps;depot-native			1	1	1000	1	An open source integrated development environment (IDE)		0	0	0	0	0
+pdftranslator	pdftranslator-1.0.4.recipe	kanso-apps	kanso-native	recipe-marker;category:kanso-apps			0	0	1000	0	A translator for PDF files		0	0	0	0	0
+pe	pe-2.5.0.recipe	kanso-apps	kanso-native	category:kanso-apps;depot-native			1	1	100	1	A programmer's editor		0	0	0	0	0
+pecobeat	pecobeat-1.0.recipe	kanso-apps	kanso-native	recipe-marker;category:kanso-apps			0	0		1	A MIDI drum computer		0	0	0	0	0
+pecorename	pecorename-2.1.2.recipe	kanso-apps	kanso-native	recipe-marker;category:kanso-apps;depot-native			1	1	1000	1	A powerful renaming utility		0	0	0	0	0
+peek	peek-20140206.recipe	kanso-apps	kanso-native	recipe-marker;category:kanso-apps			0	0		1	Free image browser and viewer		0	0	0	0	0
+phantomlimb	phantomlimb-1.recipe	kanso-apps	kanso-native	category:kanso-apps;depot-native			1	1	1000	1	Generate tones and test your discrimination of frequency deltas		0	0	0	0	0
+photograbber	photograbber-2.3.4.recipe	kanso-apps	kanso-native	recipe-marker;category:kanso-apps;depot-native			1	1	1000	1	A tool to download/delete pictures from digital cameras		0	0	0	0	0
+pogger	pogger-0.0.1~git.recipe	kanso-apps	kanso-native	recipe-marker;category:kanso-apps;depot-native			1	1	1000	1	Simple Atom/RSS feed aggregator		0	0	0	0	0
+ponpokodiff	ponpokodiff-0.5.2.recipe	kanso-apps	kanso-native	recipe-marker;category:kanso-apps;depot-native			1	1	1000	1	A tool to compare text files		0	0	0	0	0
+ponyexpress	ponyexpress-0.2.recipe	kanso-apps	kanso-native	recipe-marker;category:kanso-apps;depot-native			1	1	1000	1	A cloud file syncing application		0	0	0	0	0
+ppviewer	ppviewer-1.0.0.recipe	kanso-apps	kanso-native	recipe-marker;category:kanso-apps			0	1	1000	1	Decrypts your PowerPacker encrypted files		0	0	0	0	0
+projectconceptor	projectconceptor-0.1.1.recipe	kanso-apps	kanso-native	recipe-marker;category:kanso-apps;depot-native			1	1	1000	1	A basic graph application		0	0	0	0	0
+puremail	puremail-1.2.3.473.recipe	kanso-apps	kanso-native	recipe-marker;category:kanso-apps;depot-native			1	1	1000	1	Native Kanso IMAP/SMTP mail client with calendar and address book		0	0	0	0	0
+purewriter	purewriter-2.3.390.recipe	kanso-apps	kanso-native	recipe-marker;category:kanso-apps;depot-native			1	1	1000	1	Fast LibreOffice and MS Word compatible word processor		0	0	0	0	0
+q	q-1.1.recipe	kanso-apps	kanso-native	recipe-marker;category:kanso-apps			0	0		1	An interactive 'analogue' synth sequencer		0	0	0	0	0
+qoitranslator	qoitranslator-1.0.0.recipe	kanso-apps	kanso-native	recipe-marker;category:kanso-apps			0	0	1000	0	QOI Translator for Kanso		0	0	0	0	0
+qscope	qscope-2.0.recipe	kanso-apps	kanso-native	recipe-marker;category:kanso-apps			0	0		1	A triggered oscilloscope application		0	0	0	0	0
+querywatcher	querywatcher-1.4.recipe	kanso-apps	kanso-native	recipe-marker;category:kanso-apps;depot-native			1	1	1000	1	An application that monitors Tracker queries		0	0	0	0	0
+quicklaunch	quicklaunch-1.9.recipe	kanso-apps	kanso-native	recipe-marker;category:kanso-apps;depot-native			1	1	100	1	A tool to quickly start any installed application		0	0	0	0	0
+quickres	quickres-20011026.recipe	kanso-apps	kanso-native	category:kanso-apps			0	0		1	A tool to inspect and edit resource files		0	0	0	0	0
+randomizer	randomizer-1.2.2.recipe	kanso-apps	kanso-native	recipe-marker;category:kanso-apps;depot-native			1	1	1000	1	A random character sequence generator		0	0	0	0	0
+rawaes	rawaes-1.1.recipe	kanso-apps	kanso-native	recipe-marker;category:kanso-apps			0	0	1000	0	Command-line encryption utility		0	0	0	0	0
+recibe	recibe-1.0b1.recipe	kanso-apps	kanso-native	recipe-marker;category:kanso-apps			0	0		1	A cooking recipe manager		0	0	0	0	0
+remember	remember-1.0.0.recipe	kanso-apps	kanso-native	recipe-marker;category:kanso-apps;depot-native			1	1	300	1	A small app to remember scheduled events		0	0	0	0	0
+remotecontrol	remotecontrol-1.1.recipe	kanso-apps	kanso-native	recipe-marker;category:kanso-apps			0	0	1000	0	Remote control your Kanso machines with ease!		0	0	0	0	0
+rename	rename-3.9.0.recipe	kanso-apps	kanso-native	recipe-marker;category:kanso-apps;depot-native			1	0	1000	1	A Tracker add-on to rename multiple files at once		0	0	0	0	0
+renga	renga-1.29.recipe	kanso-apps	kanso-native	category:kanso-apps;depot-native			1	1	100	1	XMPP client for Kanso		0	0	0	0	0
+resourceedit	resourceedit-1.0_git.recipe	kanso-apps	kanso-native	recipe-marker;category:kanso-apps			0	0		1	Graphical RSRC resource editor		0	0	0	0	0
+resourcer	resourcer-3.0.recipe	kanso-apps	kanso-native	recipe-marker;category:kanso-apps			0	1	1000	1	A resource and attribute editor with an interface editor		1	0	0	0	3
+rez	rez-108.recipe	kanso-apps	kanso-native	category:kanso-apps			0	0	1000	0	The Rez resource compiler		0	0	0	0	0
+romannumbers	romannumbers-1.0~git.recipe	kanso-apps	kanso-native	category:kanso-apps;depot-native			1	1	1000	1	A long-range bidirectional roman-to-decimal numbers converter		0	0	0	0	0
+runprogram	runprogram-1.0rc1.recipe	kanso-apps	kanso-native	recipe-marker;category:kanso-apps;depot-native			1	1	1000	1	A simple program for running a quick terminal command		0	0	0	0	0
+samedi	samedi-1.3.recipe	kanso-apps	kanso-native	recipe-marker;category:kanso-apps;depot-native			1	1	1000	1	Play back audio samples via MIDI		0	0	0	0	0
+sanity	sanity-0.6.recipe	kanso-apps	kanso-native	recipe-marker;category:kanso-apps			0	1	1000	1	A GUI frontend for SANE		0	0	0	0	0
+sawteeth	sawteeth-1.4.1.recipe	kanso-apps	kanso-native	category:kanso-apps;depot-native			1	1	1000	1	A Soft-synthesizer with tracker		0	0	0	0	0
+screensavers_ai	screensavers_ai-1.1.recipe	kanso-apps	kanso-native	recipe-marker;category:kanso-apps			0	0	1000	0	AI screensaver collection		0	0	0	0	0
+scriptureguide	scriptureguide-0.9.1.1.recipe	kanso-apps	kanso-native	recipe-marker;category:kanso-apps			0	1	1000	1	Bible study tool that supports a wide variety of Bibles		0	0	0	0	0
+seeker	seeker-1.0.recipe	kanso-apps	kanso-native	recipe-marker;category:kanso-apps;depot-native			1	1	300	1	A file management program similar to Windows Explorer		0	0	0	0	0
+sequitur	sequitur-2.2.0.recipe	kanso-apps	kanso-native	recipe-marker;category:kanso-apps;depot-native			1	1	1000	1	An advanced MIDI sequencer		0	0	0	0	0
+serviceswatcher	serviceswatcher-1.0.1.recipe	kanso-apps	kanso-native	recipe-marker;category:kanso-apps			0	0		1	Monitor the status of the system servers, Deskbar and Tracker		0	0	0	0	0
+serviceswatcher	serviceswatcher-1.0.recipe	kanso-apps	kanso-native	recipe-marker;category:kanso-apps			0	0		1	Monitor the status of the system servers, Deskbar and Tracker		0	0	0	0	0
+shanty	shanty-0.4.recipe	kanso-apps	kanso-native	category:kanso-apps;depot-native			1	0	1000	0	Dialog boxes from the command line and scripts		0	0	0	0	0
+shredder	shredder-1.0.0.recipe	kanso-apps	kanso-native	recipe-marker;category:kanso-apps			0	0	300	1	Safely delete files		0	0	0	0	0
+sidplayer	sidplayer-4.4.recipe	kanso-apps	kanso-native	recipe-marker;category:kanso-apps			0	0		1	A replayer program for C64 music (SID tunes) for Kanso and Unix		1	0	3	0	1
+simplebackup	simplebackup-2.0.1.recipe	kanso-apps	kanso-native	recipe-marker;category:kanso-apps			0	0		1	Graphical interface to run the zip command		0	0	0	0	0
+simplyvorbis	simplyvorbis-0.1.recipe	kanso-apps	kanso-native	recipe-marker;category:kanso-apps			0	1	1000	1	A program to rip CDs into digital music files		0	0	0	0	0
+slayer	slayer-1.0.recipe	kanso-apps	kanso-native	recipe-marker;category:kanso-apps;depot-native			1	1	1000	1	A tool to manage teams and threads		0	0	0	0	0
+snapshot	snapshot-1.0.recipe	kanso-apps	kanso-native	recipe-marker;category:kanso-apps			0	0		0	Tracker add-on to take snapshots of files or folders		0	0	0	0	0
+stlover	stlover-1.0.1.recipe	kanso-apps	kanso-native	recipe-marker;category:kanso-apps;depot-native			1	1	1000	1	A powerful tool for viewing and manipulating 3D STL models		0	0	0	0	0
+streamradio	streamradio-1.0.1.recipe	kanso-apps	kanso-native	recipe-marker;category:kanso-apps			0	1	1000	1	Find and listen to internet radio stations		0	0	0	0	0
+stylededitplus	stylededitplus-1.0.recipe	kanso-apps	kanso-native	recipe-marker;category:kanso-apps			0	0		1	An improved version of StyledEdit		0	0	0	0	0
+sum_it	sum_it-0.2beta.recipe	kanso-apps	kanso-native	category:kanso-apps;depot-native			1	1	100	1	A native spreadsheet application		1	0	0	0	1
+superprefs	superprefs-1.0.recipe	kanso-apps	kanso-native	recipe-marker;category:kanso-apps;depot-native			1	1	1000	1	Control Panel with Categorization and Search for Kanso		0	0	0	0	0
+svgear	svgear-1.0.2.recipe	kanso-apps	kanso-native	recipe-marker;category:kanso-apps;depot-native			1	1	1000	1	An advanced SVG viewer and vector graphics tool suite		0	0	0	0	0
+symetrie	symetrie-0.0.1.recipe	kanso-apps	kanso-native	category:kanso-apps			0	0	1000	0	A screen saver based on Symetrie demo by Řrřola		0	0	0	0	0
+sync_modular	sync_modular-2.2.1b.recipe	kanso-apps	kanso-native	category:kanso-apps			0	0		1	Native, modular software synthesizer		0	0	0	0	0
+systeminfo	systeminfo-2.recipe	kanso-apps	kanso-native	category:kanso-apps;depot-native			1	1	1000	1	A system monitor for Kanso		0	0	0	0	0
+takenotes	takenotes-1.0.1~git.recipe	kanso-apps	kanso-native	recipe-marker;category:kanso-apps;depot-native			1	1	1000	1	A note taking application		0	0	0	0	0
+taresizer	taresizer-3.4.recipe	kanso-apps	kanso-native	recipe-marker;category:kanso-apps;depot-native			1	1	1000	1	A tool to quickly manipulate images		0	0	0	0	0
+taskmanager	taskmanager-0.1.7.recipe	kanso-apps	kanso-native	recipe-marker;category:kanso-apps;depot-native			1	1	1000	1	Cool NT-like system and process monitor		0	0	0	0	0
+tesseracttranslator	tesseracttranslator-1.0.2.recipe	kanso-apps	kanso-native	category:kanso-apps			0	0	1000	0	Kanso OCR translator		0	0	0	0	0
+textworker	textworker-1.0.0.recipe	kanso-apps	kanso-native	recipe-marker;category:kanso-apps;depot-native			1	1	1000	1	A small utility for text transformations and cleanup		0	0	0	0	0
+thememanager	thememanager-1.0~git.recipe	kanso-apps	kanso-native	recipe-marker;category:kanso-apps;depot-native			1	0	1000	1	A tool to manage Kanso themes		0	0	0	0	0
+timebomb	timebomb-0.4.0.recipe	kanso-apps	kanso-native	recipe-marker;category:kanso-apps			0	0		1	A loud digital alarm clock		0	0	0	0	0
+timecop	timecop-0.61.recipe	kanso-apps	kanso-native	category:kanso-apps;depot-native			1	1	300	1	A tool to collect statistics about your computer usage		0	0	0	0	0
+timetracker	timetracker-0.2.recipe	kanso-apps	kanso-native	recipe-marker;category:kanso-apps;depot-native			1	1	1000	1	Keeps track of the time you spend on your various projects		0	0	0	0	0
+tipster	tipster-1.1.3.recipe	kanso-apps	kanso-native	recipe-marker;category:kanso-apps;depot-native			1	1	100	1	An application to display Kanso usage tips		0	0	0	0	0
+tolmach	tolmach-1.1.0.recipe	kanso-apps	kanso-native	recipe-marker;category:kanso-apps			0	0		1	A dictionary for Kanso		0	0	0	0	0
+toner	toner-1.0.0.recipe	kanso-apps	kanso-native	recipe-marker;category:kanso-apps;depot-native			1	1	1000	1	A tone generator		0	0	0	0	0
+torrentor	torrentor-0.0.5~git.recipe	kanso-apps	kanso-native	category:kanso-apps;depot-native			1	1	1000	1	A torrent client		0	0	0	0	0
+trackergrep	trackergrep-5.2.recipe	kanso-apps	kanso-native	recipe-marker;category:kanso-apps;depot-native			1	0	300	0	A simple Tracker add-on that lets you search through text files		0	0	0	0	0
+trackgit	trackgit-1.0.0~git.recipe	kanso-apps	kanso-native	recipe-marker;category:kanso-apps;depot-native			1	0	1000	1	Tracker add-on for git		0	0	0	0	0
+trackrunner	trackrunner-0.3.recipe	kanso-apps	kanso-native	category:kanso-apps;depot-native			1	0	1000	1	A Tracker addon which runs commands and scripts on selected files		0	0	0	0	0
+transplus	transplus-0.6.recipe	kanso-apps	kanso-native	recipe-marker;category:kanso-apps			0	0	1000	0	Extension to the data-stream translation kit		0	0	0	0	0
+trax	trax-1.1.1.recipe	kanso-apps	kanso-native	category:kanso-apps			0	1	1000	1	Find files by name AND location, unlike Kanso's Find		0	0	0	0	0
+ubertuber	ubertuber-0.9.13.recipe	kanso-apps	kanso-native	recipe-marker;category:kanso-apps;depot-native			1	1	1000	1	A tool to play back online videos in MediaPlayer		0	0	0	0	0
+ultradv	ultradv-0.0.1.recipe	kanso-apps	kanso-native	category:kanso-apps;depot-native			1	1	300	1	A video editor for Kanso		0	0	0	0	0
+uploadit	uploadit-1.4.recipe	kanso-apps	kanso-native	recipe-marker;category:kanso-apps;depot-native			1	0	1000	0	A Tracker add-on to upload a file or folder to an online service		0	0	0	0	0
+urftranslator	urftranslator-1.0.3.recipe	kanso-apps	kanso-native	recipe-marker;category:kanso-apps			0	0	1000	0	URF Translator for Kanso		0	0	0	0	0
+usbdeskbar	usbdeskbar-1.0.0.recipe	kanso-apps	kanso-native	category:kanso-apps;depot-native			1	0	1000	1	A little tool that notifies when a USB devices is connected or disconnected		0	0	0	0	0
+virtualbelive	virtualbelive-20140718.recipe	kanso-apps	kanso-native	recipe-marker;category:kanso-apps			0	0		1	A basic video editing software		0	0	0	0	0
+vision	vision-0.10.6.recipe	kanso-apps	kanso-native	recipe-marker;category:kanso-apps;depot-native			1	1	1000	1	A fast and full-featured native IRC client		0	0	0	0	0
+vncserver	vncserver-1.34.recipe	kanso-apps	kanso-native	category:kanso-apps			0	0	1000	0	Use your Kanso computer from anywhere with an internet connection		0	0	0	0	0
+vncviewer	vncviewer-3.3.1r6.recipe	kanso-apps	kanso-native	recipe-marker;category:kanso-apps			0	0		1	VNC Viewer for BeOS and Kanso		0	0	0	0	0
+vwget	vwget-20141229.recipe	kanso-apps	kanso-native	recipe-marker;category:kanso-apps;depot-native			1	1	300	1	A visual version for GNU's wget		0	0	0	0	0
+wakeup	wakeup-1.0.recipe	kanso-apps	kanso-native	recipe-marker;category:kanso-apps;depot-native			1	1	1000	1	An application that plays a sound after a given time		0	0	0	0	0
+waveview	waveview-1.0.recipe	kanso-apps	kanso-native	recipe-marker;category:kanso-apps			0	0		1	A simple audio wave viewer		0	0	0	0	0
+weather	weather-1.2.recipe	kanso-apps	kanso-native	recipe-marker;category:kanso-apps;depot-native			1	1	1000	1	A simple weather application		0	0	0	0	0
+webwatch	webwatch-1.0~git.recipe	kanso-apps	kanso-native	recipe-marker;category:kanso-apps;depot-native			1	0	1000	1	A time utility that runs inside the Deskbar		0	0	0	0	0
+whereismymouse	whereismymouse-1.0.recipe	kanso-apps	kanso-native	recipe-marker;category:kanso-apps;depot-native			1	0	1000	0	Find your mouse pointer with animated concentric circles		0	0	0	0	0
+whisper	whisper-1.2.recipe	kanso-apps	kanso-native	recipe-marker;category:kanso-apps			0	0		1	VoIP for Kanso		0	0	0	0	0
+windowtailor	windowtailor-0.3.recipe	kanso-apps	kanso-native	category:kanso-apps;depot-native			1	0	1000	1	An application to adjust the properties of open windows		0	0	0	0	0
+wonderbrush	wonderbrush-2.1.2.recipe	kanso-apps	kanso-native	category:kanso-apps;depot-native			1	1	100	1	A native editor for vector/bitmap graphics		1	0	0	0	3
+wonderbrush	wonderbrush3-3.0.0~git.recipe	kanso-apps	kanso-native	category:kanso-apps;depot-native			1	1	100	1	A native editor for vector/bitmap graphics		1	0	0	0	3
+wordclock	wordclock-0.1.1.recipe	kanso-apps	kanso-native	recipe-marker;category:kanso-apps;depot-native			1	1	1000	1	An imprecise clock		0	0	0	0	0
+workspacenumber	workspacenumber-0.2.recipe	kanso-apps	kanso-native	recipe-marker;category:kanso-apps;depot-native			1	0	1000	1	A Deskbar replicant to display the current workspace number		0	0	0	0	0
+xmlbmessage	xmlbmessage-1.0.recipe	kanso-apps	kanso-native	recipe-marker;category:kanso-apps			0	0	1000	0	CLI tool to convert BMessages to XML Files		0	0	0	0	0
+xpmtranslator	xpmtranslator-1.1.1~git.recipe	kanso-apps	kanso-native	category:kanso-apps			0	0		0	A translator for XPM files		0	0	0	0	0
+xrs	xrs-1.9.1.recipe	kanso-apps	kanso-native	recipe-marker;category:kanso-apps			0	1	1000	1	A simple rhythm station for creating music loops		0	0	0	0	0
+yab_buildfactory	yab_buildfactory-2.4.6.recipe	kanso-apps	kanso-native	category:kanso-apps			0	0	1000	1	A buildfactory for yab programs		0	0	0	0	0
+yab_ide	yab_ide-2.3.4.recipe	kanso-apps	kanso-native	category:kanso-apps;depot-native			1	0	1000	1	An integrated development environment for yab		0	0	0	0	0
+yab_localizer	yab_localizer-0.0.6.recipe	kanso-apps	kanso-native	category:kanso-apps			0	0	1000	1	A localizer tool for yab programs		0	0	0	0	0
+zookeeper	zookeeper-2.1.1.recipe	kanso-apps	kanso-native	recipe-marker;category:kanso-apps;depot-native			1	1	1000	1	Execute commands on multiple files		0	0	0	0	0
+be_book	be_book-2008_10_26.recipe	kanso-data	kanso-native	category:kanso-data			0	0	1000	0	Documentation for the BeOS API		0	0	0	0	0
+ca_root_certificates	ca_root_certificates-2026_10_20.recipe	kanso-data	kanso-native	category:kanso-data			0	0	1000	0	Bundle of CA root certificates		0	0	0	0	0
+ca_root_certificates_java	ca_root_certificates_java-2026_10_20.recipe	kanso-data	kanso-native	category:kanso-data			0	0	1000	0	Bundle of CA root certificates for OpenJDK		0	0	0	0	0
+generaluser_gs	generaluser_gs-1.471.recipe	kanso-data	kanso-native	category:kanso-data			0	0	1000	0	A high quality General Midi Soundfont		0	0	0	0	0
+kanso_userguide	kanso_userguide-2026_08_11.recipe	kanso-data	kanso-native	category:kanso-data			0	0	1000	0	The Kanso user documentation		0	0	0	0	0
+kanso_welcome	kanso_welcome-2026_08_11.recipe	kanso-data	kanso-native	category:kanso-data			0	0	1000	0	The Kanso welcome documentation		0	0	0	0	0
+sounds_community	sounds_community-0.1.recipe	kanso-data	kanso-native	category:kanso-data			0	0	1000	0	System sounds from the Kanso community		0	0	0	0	0
+terminal_theme_catppuccin	terminal_theme_catppuccin-0.2.0.recipe	kanso-data	kanso-native	category:kanso-data			0	0	1000	0	Soothing pastel theme for the high-spirited		0	0	0	0	0
+themes	themes-1.0~git.recipe	kanso-data	kanso-native	category:kanso-data			0	0	1000	0	Some default themes for Kanso		0	0	0	0	0
+timgmsoundfont	timgmsoundfont-2011.12.11.recipe	kanso-data	kanso-native	category:kanso-data			0	0	1000	0	A good quality General Midi Soundfont		0	0	0	0	0
+wallpaper_community	wallpaper_community-0.1.recipe	kanso-data	kanso-native	category:kanso-data			0	0	1000	0	Wallpapers from the Kanso community		0	0	0	0	0
+wallpaper_unsplash	wallpaper_unsplash-0.1.recipe	kanso-data	kanso-native	category:kanso-data			0	0	1000	0	A nice selection of wallpapers with a friendly license		0	0	0	0	0
+yab_documentation	yab_documentation-1.8.2.recipe	kanso-data	kanso-native	category:kanso-data			0	0	1000	0	Documentation for yab		0	0	0	0	0
+2048	2048-1.1.1.recipe	kanso-games	kanso-native	recipe-marker;category:kanso-games;depot-native			1	1	100	1	The tile-matching game 2048		0	0	0	0	0
+2pow	2pow-1.2.2.recipe	kanso-games	kanso-native	recipe-marker;category:kanso-games;depot-native			1	1	300	1	2048 game clone for Kanso		0	0	0	0	0
+bebattle	bebattle-1.0.0.recipe	kanso-games	kanso-native	recipe-marker;category:kanso-games;depot-native			1	1	1000	1	A fun strategy board game		0	0	0	0	0
+becheckers	becheckers-1.0.1.recipe	kanso-games	kanso-native	category:kanso-games;depot-native			1	1	1000	1	A simple checkers game for two players		0	0	0	0	0
+bemines	bemines-1.2.1.recipe	kanso-games	kanso-native	recipe-marker;category:kanso-games;depot-native			1	1	1000	1	More than a near-exact clone of the classic Windows game		0	0	0	0	0
+benettris	benettris-0.2.recipe	kanso-games	kanso-native	recipe-marker;category:kanso-games;depot-native			1	1	1000	1	Tetris client and server		0	0	0	0	0
+besol	besol-2.0.5.recipe	kanso-games	kanso-native	category:kanso-games			0	0		0	Easily create and play games of solitaire		0	0	0	0	0
+bespider	bespider-0.1.1.recipe	kanso-games	kanso-native	recipe-marker;category:kanso-games;depot-native			1	1	300	1	A spider solitaire clone for Kanso		0	0	0	0	0
+bevexed	bevexed-20141224.recipe	kanso-games	kanso-native	recipe-marker;category:kanso-games;depot-native			1	1	300	1	A maddeningly-addictive puzzle game		0	0	0	0	0
+bong	bong-1.4~git.recipe	kanso-games	kanso-native	recipe-marker;category:kanso-games;depot-native			1	1	1000	1	BeOS version of Pong		0	0	0	0	0
+connect4	connect4-1.0.0.recipe	kanso-games	kanso-native	recipe-marker;category:kanso-games;depot-native			1	1	1000	1	The well known board game Connect Four		0	0	0	0	0
+criticalmass	criticalmass-2.3.recipe	kanso-games	kanso-native	category:kanso-games;depot-native			1	1	300	1	A game of chain reactions taking place in a nuclear reactor		1	0	0	0	1
+gloom3d	gloom3d-1.0.0.recipe	kanso-games	kanso-native	recipe-marker;category:kanso-games			0	0		1	Port of the Boom3D Quake-like engine to Kanso		0	0	0	0	0
+guitarmaster	guitarmaster-1.0.0~git.recipe	kanso-games	kanso-native	category:kanso-games;depot-native			1	1	1000	1	A game of musical skill and fast fingers		0	0	0	0	0
+hexvexed	hexvexed-1.8.recipe	kanso-games	kanso-native	recipe-marker;category:kanso-games;depot-native			1	1	1000	1	A tile puzzle game for Kanso		0	0	0	0	0
+lightsoff	lightsoff-1.0.recipe	kanso-games	kanso-native	recipe-marker;category:kanso-games;depot-native			1	1	1000	1	A puzzle game based on the original handheld game Lights Out		0	0	0	0	0
+lightsoff	lightsoff-1.1.recipe	kanso-games	kanso-native	recipe-marker;category:kanso-games;depot-native			1	1	1000	1	A puzzle game based on the original Lights Out!		0	0	0	0	0
+matching-columns	matching_columns-0.1.0~git.recipe	kanso-games	kanso-native	recipe-marker;category:kanso-games			0	0		1	A matching game		0	0	0	0	0
+minesweeper	minesweeper-20150109.recipe	kanso-games	kanso-native	recipe-marker;category:kanso-games;depot-native			1	1	1000	1	A Windows Minesweeper clone		0	0	0	0	0
+nogravity	nogravity-2.0.recipe	kanso-games	kanso-native	category:kanso-games			0	0		1	A space shooter in 3D 'a la Wing Commander'		1	0	3	0	23
+peggy	peggy-0.7.5.recipe	kanso-games	kanso-native	recipe-marker;category:kanso-games			0	1	1000	1	A board game inspired by Mastermind(tm)		0	0	0	0	0
+puri	puri-0.3.9.2.recipe	kanso-games	kanso-native	recipe-marker;category:kanso-games			0	1	1000	1	A 2D and 3D chess game		0	0	0	0	0
+superfreecell	superfreecell-0.1.0.recipe	kanso-games	kanso-native	category:kanso-games;depot-native			1	1	1000	1	A freecell clone		0	0	0	0	0
+w6	w6-1.7.recipe	kanso-games	kanso-native	recipe-marker;category:kanso-games			0	1	1000	1	A strategy game simulating a world wide war		0	0	0	0	0
+ale	ale-0.9.2~git.recipe	kanso-libs	kanso-native	category:kanso-libs			0	1	100	0	A GUI editor to create and edit constraint-based layouts		0	0	0	0	0
+kansowebkit	kansowebkit-1.10.0.recipe	kanso-libs	kanso-native	category:kanso-libs			0	0	1000	0	Open source web browser engine		2	0	0	0	11
+kansowebkit	kansowebkit-1.9.19.recipe	kanso-libs	kanso-native	category:kanso-libs			0	0	1000	0	Open source web browser engine		2	0	0	0	11
+interface_elements	interface_elements-1.0.recipe	kanso-libs	kanso-native	recipe-marker;category:kanso-libs			0	0	1000	0	Interface Elements Library		0	0	0	0	0
+libavlduptree	libavlduptree-1.0.0.recipe	kanso-libs	kanso-native	category:kanso-libs			0	0		0	A set of C subroutines for indexing sets of key/value pairs		0	0	0	0	0
+libburndevice	libburndevice-1.0.recipe	kanso-libs	kanso-native	recipe-marker;category:kanso-libs			0	0	1000	0	A disc burning library for Kanso		0	0	0	0	0
+libimagemanip	libimagemanip-1.1.0.recipe	kanso-libs	kanso-native	recipe-marker;category:kanso-libs			0	0		0	Shared library for image manipulation		0	0	0	0	0
+liblayout	liblayout-1.4.1.recipe	kanso-libs	kanso-native	category:kanso-libs			0	0	1000	0	Layout library for the BeAPI		1	0	0	0	40
+libmdi	libmdi-0.5.recipe	kanso-libs	kanso-native	recipe-marker;category:kanso-libs			0	0		0	A framework to create Windows-style multidocument applications		0	0	0	0	0
+libprefs	libprefs-1.2.5.recipe	kanso-libs	kanso-native	category:kanso-libs			0	0	1000	0	Shared library to take care of your preferences		1	0	3	0	18
+libsanta	libsanta-3.0.2.recipe	kanso-libs	kanso-native	recipe-marker;category:kanso-libs			0	0	1000	0	Deprecated custom widget library		0	0	0	0	0
+libwalter	libwalter-102.recipe	kanso-libs	kanso-native	category:kanso-libs			0	0	1000	0	A collection of classes and controls		0	0	0	0	0
+media_helpers	media_helpers-0.1.recipe	kanso-libs	kanso-native	recipe-marker;category:kanso-libs			0	0	1000	0	A lightweight C++ library that simplifies working with the MediaKit API		0	0	0	0	0
+sagebrush	sagebrush-0~git.recipe	kanso-libs	kanso-native	category:kanso-libs			0	0		0	An interface library for image editors		0	0	0	0	0
+sockhop	sockhop-1.13.recipe	kanso-libs	kanso-native	recipe-marker;category:kanso-libs			0	0		0	Scalable distributed programming environment		0	0	0	0	0
+barrier_kanso	barrier_kanso-1.0~git.recipe	kanso-misc	kanso-native	recipe-marker;category:kanso-misc			0	0	1000	0	Mouse and Keyboard sharing software		1	0	0	0	3
+brainwash	brainwash-1.0.0.recipe	kanso-misc	kanso-native	recipe-marker;category:kanso-misc			0	0		0	A screensaver app		0	0	0	0	0
+cloud_init	cloud_init-1.1.recipe	kanso-misc	kanso-native	recipe-marker;category:kanso-misc			0	0	1000	0	Cloud metadata-based bootstrap support for Kanso		0	0	0	0	0
+digiclock	digiclock-1.0.recipe	kanso-misc	kanso-native	recipe-marker;category:kanso-misc;depot-native			1	0	1000	1	A screensaver showing a binary clock		0	0	0	0	0
+ducksaver	ducksaver-1.1.0.recipe	kanso-misc	kanso-native	recipe-marker;category:kanso-misc			0	0	300	0	A screensaver with ducks		0	0	0	0	0
+flatstyle	flatstyle-0.4.recipe	kanso-misc	kanso-native	recipe-marker;category:kanso-misc			0	0		0	Decorator and themes for a flat GUI look		0	0	0	0	0
+gadgeteer	gadgeteer-0.8.1.recipe	kanso-misc	kanso-native	recipe-marker;category:kanso-misc;patch-gui			0	0		0	Command line for creating GUI forms		1	3	0	0	3
+kanso-on	kanso_on_x86-1.0.recipe	kanso-misc	kanso-native	category:kanso-misc			0	0		0	A project to create language bindings for the Kanso API		0	0	0	0	0
+hakidecors	hakidecors-0.1~git.recipe	kanso-misc	kanso-native	recipe-marker;category:kanso-misc			0	0		0	Haki Decorators Pack for Kanso		1	0	0	0	11
+iff_catalog	iff_catalog-0.5.recipe	kanso-misc	kanso-native	recipe-marker;category:kanso-misc			0	0	1000	0	Catalog add-on for IFF locale files		0	0	0	0	0
+iff_ilbm_translator	iff_ilbm_translator-2.0.2.recipe	kanso-misc	kanso-native	recipe-marker;category:kanso-misc;patch-gui			0	0		0	Amiga IFF ILBM image translator add-on		1	0	0	0	1
+imagetoicon	imagetoicon-1.0.recipe	kanso-misc	kanso-native	category:kanso-misc			0	0	1000	1	Tracker add-on which creates BeOS style bitmap icons from images		0	0	0	0	0
+konfetti	konfetti-1.0.0.recipe	kanso-misc	kanso-native	recipe-marker;category:kanso-misc			0	0	1000	1	A little screensaver which draws confetti on your desktop		0	0	0	0	0
+neonlights	neonlights-0.2.recipe	kanso-misc	kanso-native	recipe-marker;category:kanso-misc			0	0	1000	0	Screensaver drawing neon lines		0	0	0	0	0
+pdfwriter	pdfwriter-1.0.recipe	kanso-misc	kanso-native	recipe-marker;category:kanso-misc			0	0	1000	0	A printer driver that writes PDF files		0	0	0	0	0
+quicktour	quicktour-0.2.recipe	kanso-misc	kanso-native	category:kanso-misc			0	0		0	A quick tour of Kanso, aimed at new users		0	0	0	0	0
+replicat	replicat-1.06.recipe	kanso-misc	kanso-native	recipe-marker;category:kanso-misc			0	0		1	Neko the Replicat		0	0	0	0	0
+rssavers	rssavers-0.2.recipe	kanso-misc	kanso-native	category:kanso-misc;patch-gui			0	0		0	Really Slick Screen Savers		1	1	0	0	32
+screenkeyboard	screenkeyboard-1.0.recipe	kanso-misc	kanso-native	recipe-marker;category:kanso-misc;depot-native			1	0	1000	0	An onscreen virtual keyboard		0	0	0	0	0
+sortsave	sortsave-1.1.recipe	kanso-misc	kanso-native	recipe-marker;category:kanso-misc			0	0	1000	0	A screensaver that sorts randomly generated bars		0	0	0	0	0
+space	space-1.2.recipe	kanso-misc	kanso-native	recipe-marker;category:kanso-misc			0	0	1000	1	A space screensaver		0	0	0	0	0
+ssh_askpass	ssh_askpass-0.3.recipe	kanso-misc	kanso-native	recipe-marker;category:kanso-misc			0	0	1000	0	A native Kanso UI for entering SSH passwords / -phrases		0	0	0	0	0
+substrate	substrate-1.0b.recipe	kanso-misc	kanso-native	recipe-marker;category:kanso-misc			0	0	1000	0	Screensaver drawing interesting city-like structures		0	0	0	0	0
+synergy_kanso	synergy_kanso-0.3.recipe	kanso-misc	kanso-native	recipe-marker;category:kanso-misc			0	0	1000	0	Mouse and Keyboard sharing software		0	0	0	0	0
+textsaver	textsaver-1.0.recipe	kanso-misc	kanso-native	recipe-marker;category:kanso-misc			0	0	1000	0	A screensaver displaying some text		0	0	0	0	0
+unicode_input_method	unicode_input_method-20230929.recipe	kanso-misc	kanso-native	recipe-marker;category:kanso-misc			0	0	1000	0	Unicode input method for Kanso		0	0	0	0	0
+universalscroller	universalscroller-4.0.1~20171227.recipe	kanso-misc	kanso-native	recipe-marker;category:kanso-misc			0	1	1000	1	Enhanced input methods for BeOS and Kanso		0	0	0	0	0
+vcardpeople	vcardpeople-1.0.1.recipe	kanso-misc	kanso-native	recipe-marker;category:kanso-misc			0	0	1000	0	Utilities to convert between VCard and BeOS 'Person' files		0	0	0	0	0
+wolle	wolle-2.0~git.recipe	kanso-misc	kanso-native	recipe-marker;category:kanso-misc			0	0	1000	0	A screensaver displaying woollen string		0	0	0	0	0
+yoshi	yoshi-1.1.recipe	kanso-misc	kanso-native	category:kanso-misc;depot-native			1	0	1000	1	Yab over the Shell Interface		0	0	0	0	0
 akonadi	akonadi-23.08.5.recipe	kde-apps	posix-port				0	0	1000	0	Storage service for PIM data and libraries for PIM apps		1	0	0	0	1
 akonadi-calendar	akonadi_calendar-23.08.5.recipe	kde-apps	posix-port				0	0	1000	0	Akonadi calendar integration		0	0	0	0	0
 akonadi-contacts	akonadi_contacts-23.08.5.recipe	kde-apps	posix-port				0	0	1000	0	Storage service for PIM data and libraries for PIM apps		0	0	0	0	0
@@ -2713,7 +2713,7 @@ threadweaver	threadweaver6-6.29.0.recipe	kde-frameworks	posix-port				0	0	1000	0
 kdiff3	kdiff3-1.12.4.recipe	kde-misc	posix-port				0	1	1000	1	A diff and merge tool		0	0	0	0	0
 kio-gdrive	kio_gdrive-23.08.5.recipe	kde-misc	posix-port				0	0	1000	0	KIO worker for Google Drive service		0	0	0	0	0
 kio-gdrive	kio_gdrive_kf6-26.08.0.recipe	kde-misc	posix-port				0	0	1000	0	KIO worker for Google Drive service		0	0	0	0	0
-krusader	krusader-2.7.2.recipe	kde-misc	haiku-native	patch-gui	backend		0	1	1000	1	Advanced twin-panel (commander-style) file-manager with many extras		1	0	1	1	5
+krusader	krusader-2.7.2.recipe	kde-misc	kanso-native	patch-gui	backend		0	1	1000	1	Advanced twin-panel (commander-style) file-manager with many extras		1	0	1	1	5
 markdownpart	markdownpart-23.08.5.recipe	kde-misc	posix-port				0	0	1000	0	Markdown viewer KPart		0	0	0	0	0
 markdownpart	markdownpart_kf6-26.08.0.recipe	kde-misc	posix-port				0	0	1000	0	Markdown viewer KPart		0	0	0	0	0
 breeze	breeze6-6.6.5.recipe	kde-plasma	posix-port				0	0		0	Plasma Breeze visual style		0	0	0	0	0
@@ -2727,10 +2727,10 @@ lxqt-menu-data	lxqt_menu_data-1.4.1.recipe	lxde-base	posix-port				0	0	1000	0	Me
 menu_cache	menu_cache-1.1.1.recipe	lxde-base	buildroot				0	0	1000	0	Library used to read freedesktop.org menus	menu-cache	1	0	0	0	3
 balsa	balsa-2.6.4.recipe	mail-client	posix-port				0	1	1000	0	An e-mail client		1	0	0	0	4
 claws-mail	claws_mail-4.3.1.recipe	mail-client	posix-port				0	1	1000	1	A Lightweight and Fast GTK based Mail Client		1	0	2	0	3
-icedove	icedove-160.0.recipe	mail-client	haiku-native	recipe-marker;patch-gui	backend		0	1	1000	1	A secure, customizable email & news client, forked from Thunderbird		2	30	42	1	347
+icedove	icedove-160.0.recipe	mail-client	kanso-native	recipe-marker;patch-gui	backend		0	1	1000	1	A secure, customizable email & news client, forked from Thunderbird		2	30	42	1	347
 mailnews	mailnews-2.0.0.25.recipe	mail-client	posix-port				0	1	1000	1	A fork of Mozilla's email client Thunderbird		1	0	1	0	44
 mutt	mutt-2.2.13.recipe	mail-client	buildroot				0	0	1000	0	Small but very powerful text-based mail client	mutt	1	0	1	0	0
-scooby	scooby-0.9.9.recipe	mail-client	haiku-native	recipe-marker			0	0		1	Full featured e-mail client		0	0	0	0	0
+scooby	scooby-0.9.9.recipe	mail-client	kanso-native	recipe-marker			0	0		1	Full featured e-mail client		0	0	0	0	0
 trojita	trojita-0.7.0.recipe	mail-client	posix-port				0	1	1000	1	A Qt IMAP e-mail client		1	0	0	0	2
 dma	dma-0.14~git.recipe	mail-mta	posix-port				0	0	1000	0	A small Mail Transport Agent (MTA), designed for home and office use		1	0	1	0	1
 postfix	postfix-3.9.1.recipe	mail-mta	posix-port				0	0		0	A alternative to the widely-used sendmail program		1	0	0	0	10
@@ -2827,7 +2827,7 @@ flam3	flam3-3.1.1.recipe	media-gfx	posix-port				0	0	1000	0	Tools and library fo
 flameshot	flameshot-12.1.0.recipe	media-gfx	posix-port				0	1	1000	1	Powerful yet simple to use screenshot software		1	0	4	0	18
 fontforge	fontforge-20251009.recipe	media-gfx	posix-port				0	0	1000	0	An outline font editor		1	0	0	0	2
 fotowall	fotowall-1.0.recipe	media-gfx	posix-port				0	1	300	1	Qt5 tool for creating wallpapers		1	0	0	0	2
-gfx2crtc	gfx2crtc-0.3.1.recipe	media-gfx	haiku-native	recipe-marker			0	0	1000	0	Convert PNG or raw files to Amstrad CPC screen format		0	0	0	0	0
+gfx2crtc	gfx2crtc-0.3.1.recipe	media-gfx	kanso-native	recipe-marker			0	0	1000	0	Convert PNG or raw files to Amstrad CPC screen format		0	0	0	0	0
 gif2apng	gif2apng-1.9.recipe	media-gfx	posix-port				0	0	1000	0	Converts GIF animations into APNG format		0	0	0	0	0
 gifsicle	gifsicle-1.96.recipe	media-gfx	posix-port				0	0	1000	0	A GIF image manipulator		0	0	0	0	0
 gimp	gimp-3.2.6.recipe	media-gfx	posix-port				0	1	100	1	The popular image manipulation software		1	0	11	0	13
@@ -2887,7 +2887,7 @@ rawtherapee	rawtherapee-5.13.recipe	media-gfx	posix-port				0	1	1000	1	A raw ima
 sane_backends	sane_backends-1.3.1.recipe	media-gfx	buildroot				0	0	1000	0	Scanner Access Now Easy (SANE)	sane-backends	1	0	4	0	6
 scantailor-advanced	scantailor_advanced-1.1.1.recipe	media-gfx	posix-port				0	1	1000	1	An interactive post-processing tool for scanned pages		0	0	0	0	0
 scour	scour-0.38.2.recipe	media-gfx	posix-port				0	0	1000	0	An SVG Optimizer / Cleaner		0	0	0	0	0
-superslicer	superslicer-2.5.60.0.recipe	media-gfx	haiku-native	patch-gui	backend		0	1	1000	1	G-code generator for 3D printers		3	2	39	0	76
+superslicer	superslicer-2.5.60.0.recipe	media-gfx	kanso-native	patch-gui	backend		0	1	1000	1	G-code generator for 3D printers		3	2	39	0	76
 svgcleaner	svgcleaner-0.9.5.recipe	media-gfx	posix-port				0	0	1000	0	Clean up svg images from unnecessary data in batch mode		0	0	0	0	0
 tuxpaint	tuxpaint-0.9.35.recipe	media-gfx	posix-port				0	1	100	1	Drawing program designed for young children		0	0	0	0	0
 tuxpaint-config	tuxpaint_config-0.0.26.recipe	media-gfx	posix-port				0	0	1000	0	A configuration tool for Tux Paint		0	0	0	0	0
@@ -2945,11 +2945,11 @@ gegl	gegl-0.4.70.recipe	media-libs	posix-port				0	0	1000	0	A graph based image 
 gexiv2	gexiv2-0.14.6.recipe	media-libs	posix-port				0	0	1000	0	GObject-based wrapper around the Exiv2 library		0	0	0	0	0
 giflib	giflib-5.1.4.recipe	media-libs	buildroot				0	0	1000	0	A library for processing GIFs	giflib	0	0	0	0	0
 giflib	giflib-6.1.3.recipe	media-libs	buildroot				0	0	1000	0	A library for processing GIFs	giflib	0	0	0	0	0
-glew	glew-2.2.0.recipe	media-libs	haiku-native	patch-gui	backend		0	0	1000	0	The OpenGL Extension Wrangler Library		5	4	20	0	1
-glew	glew1.13-1.13.0.recipe	media-libs	haiku-native	patch-gui	backend		0	0	1000	0	The OpenGL Extension Wrangler Library		5	4	20	0	1
-glew	glew2.1-2.1.0.recipe	media-libs	haiku-native	patch-gui	backend		0	0	1000	0	The OpenGL Extension Wrangler Library		5	4	20	0	1
-glew	glew2.3-2.3.1.recipe	media-libs	haiku-native	patch-gui	backend		0	0	1000	0	The OpenGL Extension Wrangler Library		5	4	20	0	1
-glfw	glfw-3.3.7.recipe	media-libs	haiku-native	patch-gui	backend		0	0	1000	0	A multi-platform library for OpenGL, OpenGL ES, Vulkan, window and input		1	8	1	2	32
+glew	glew-2.2.0.recipe	media-libs	kanso-native	patch-gui	backend		0	0	1000	0	The OpenGL Extension Wrangler Library		5	4	20	0	1
+glew	glew1.13-1.13.0.recipe	media-libs	kanso-native	patch-gui	backend		0	0	1000	0	The OpenGL Extension Wrangler Library		5	4	20	0	1
+glew	glew2.1-2.1.0.recipe	media-libs	kanso-native	patch-gui	backend		0	0	1000	0	The OpenGL Extension Wrangler Library		5	4	20	0	1
+glew	glew2.3-2.3.1.recipe	media-libs	kanso-native	patch-gui	backend		0	0	1000	0	The OpenGL Extension Wrangler Library		5	4	20	0	1
+glfw	glfw-3.3.7.recipe	media-libs	kanso-native	patch-gui	backend		0	0	1000	0	A multi-platform library for OpenGL, OpenGL ES, Vulkan, window and input		1	8	1	2	32
 glm	glm-1.0.3.recipe	media-libs	buildroot				0	0	1000	0	OpenGL Mathematics library	glm	0	0	0	0	0
 glpng	glpng-1.46.recipe	media-libs	posix-port				0	0	1000	0	Load PNG graphics files for OpenGL		0	0	0	0	0
 glycin	glycin-2.2.2.recipe	media-libs	posix-port				0	0	1000	0	Sandboxed and extendable image loading		0	0	0	0	0
@@ -3073,8 +3073,8 @@ libraw	libraw24-0.22.0.recipe	media-libs	buildroot				0	0	1000	0	Library for rea
 libreplaygain	libreplaygain-475.recipe	media-libs	buildroot				0	0	1000	0	Replay Gain library from Musepack	libreplaygain	1	0	0	0	1
 libsamplerate	libsamplerate-0.2.2.recipe	media-libs	buildroot				0	0	1000	0	Samplerate converter for audio	libsamplerate	1	0	0	0	2
 libsbsms	libsbsms-2.3.0.recipe	media-libs	posix-port				0	0	1000	0	A library for high quality time and pitch scale modification		0	0	0	0	0
-libsdl	libsdl-1.2.15.recipe	media-libs	haiku-native	patch-gui	buildroot:sdl		0	0	1000	0	A cross-platform media development library	sdl	1	1	3	0	37
-libsdl2	libsdl2-2.32.10.recipe	media-libs	haiku-native	patch-gui	backend		0	0	1000	0	Simple Direct Media Layer 2.0		1	0	0	0	23
+libsdl	libsdl-1.2.15.recipe	media-libs	kanso-native	patch-gui	buildroot:sdl		0	0	1000	0	A cross-platform media development library	sdl	1	1	3	0	37
+libsdl2	libsdl2-2.32.10.recipe	media-libs	kanso-native	patch-gui	backend		0	0	1000	0	Simple Direct Media Layer 2.0		1	0	0	0	23
 libsdl3	libsdl3-3.4.16.recipe	media-libs	posix-port				0	0	1000	0	Simple Direct Media Layer 3.0		1	0	0	0	1
 libshout	libshout-2.4.6.recipe	media-libs	buildroot				0	0	1000	0	Library for connecting and sending data to icecast servers	libshout	1	0	1	0	0
 libshumate	libshumate-1.6.1.recipe	media-libs	posix-port				0	0	1000	0	A GTK toolkit providing widgets for embedded maps		0	0	0	0	0
@@ -3190,7 +3190,7 @@ svt-av1	svt_av13-3.0.2.recipe	media-libs	posix-port				0	0	1000	0	An AV1-complia
 taglib	taglib-1.13.1.recipe	media-libs	buildroot				0	0	1000	0	An audio meta-data library	taglib	1	0	0	0	4
 taglib	taglib-1.7.2.recipe	media-libs	buildroot				0	0	1000	0	TabLib Audio Meta-Data Library	taglib	1	0	0	0	4
 taglib	taglib2-2.3.recipe	media-libs	buildroot				0	0	1000	0	An audio meta-data library	taglib	1	0	0	0	4
-tg_owt	tg_owt-0.0.20260803.recipe	media-libs	haiku-native	patch-gui	backend		0	0	1000	0	WebRTC build for Telegram		1	3	0	0	36
+tg_owt	tg_owt-0.0.20260803.recipe	media-libs	kanso-native	patch-gui	backend		0	0	1000	0	WebRTC build for Telegram		1	3	0	0	36
 tiff	tiff-4.2.0.recipe	media-libs	buildroot				0	0	1000	0	A library to read/write TIFF images	tiff	1	0	1	0	2
 tiff	tiff-4.7.2.recipe	media-libs	buildroot				0	0	1000	0	A library to read/write TIFF images	tiff	1	0	1	0	2
 tiff	tiff4.4-4.4.0.recipe	media-libs	buildroot				0	0	1000	0	A library to read/write TIFF images	tiff	1	0	1	0	2
@@ -3216,12 +3216,12 @@ mda_vst	mda_vst-20150618.recipe	media-plugins	posix-port				0	0	1000	0	Audio pro
 qmmp-plugin-pack	qmmp_plugin_pack-2.2.1.recipe	media-plugins	posix-port				0	0	1000	0	Plugin pack is a set of extra plugins for Qmmp		0	0	0	0	0
 aika	aika-0.0.4.recipe	media-sound	posix-port				0	0	1000	0	A fast, themable console audio player		0	0	0	0	0
 amarok	amarok-3.2.2.recipe	media-sound	posix-port				0	0		0	The audio player by KDE		1	0	0	0	4
-amc	amc-1.14.0.recipe	media-sound	haiku-native	recipe-marker			0	0		1	A'dam Music Composer		0	0	0	0	0
+amc	amc-1.14.0.recipe	media-sound	kanso-native	recipe-marker			0	0		1	A'dam Music Composer		0	0	0	0	0
 audacious	audacious-4.4.2.recipe	media-sound	posix-port				0	1	100	1	An advanced audio player		1	0	2	0	0
 audacity	audacity-3.7.1.recipe	media-sound	posix-port				0	1	1000	1	Audio software for multi-track recording and editing		1	0	7	0	19
-auralillusion	auralillusion-4.0.recipe	media-sound	haiku-native	recipe-marker			0	0		0	An audio sample editor		0	0	0	0	0
+auralillusion	auralillusion-4.0.recipe	media-sound	kanso-native	recipe-marker			0	0		0	An audio sample editor		0	0	0	0	0
 cantata	cantata-2.5.0.recipe	media-sound	posix-port				0	1	300	1	A Qt based client for Music Player Daemon		0	0	0	0	0
-cantus	cantus-v1.2.0.recipe	media-sound	haiku-native	recipe-marker;depot-native			1	1	100	1	A simple synced-lyrics music player		0	0	0	0	0
+cantus	cantus-v1.2.0.recipe	media-sound	kanso-native	recipe-marker;depot-native			1	1	100	1	A simple synced-lyrics music player		0	0	0	0	0
 clementine	clementine-1.4.1_78_gb55eca391.recipe	media-sound	posix-port				0	1	1000	1	Modern music player and library organizer based on Amarok 1.4 and Qt5		1	0	0	0	34
 cmus	cmus-2.10.0.recipe	media-sound	posix-port				0	0	1000	0	A Console Based Audio Player		0	0	0	0	0
 csound	csound-6.18.1.recipe	media-sound	posix-port				0	0	1000	0	A sound processing language and software synthesizer		1	0	1	0	3
@@ -3285,7 +3285,7 @@ tenacity	tenacity-1.3.3.recipe	media-sound	posix-port				0	1	1000	1	An easy-to-u
 timidity-freepats	timidity_freepats-20060219.recipe	media-sound	posix-port				0	0	1000	0	A set of sound fonts for use in audio synths		0	0	0	0	0
 twolame	twolame-0.4.0.recipe	media-sound	buildroot				0	0	1000	0	A MPEG Audio Layer 2 encoder	twolame	0	0	0	0	0
 vorbis_tools	vorbis_tools-1.4.3.recipe	media-sound	buildroot				0	0	1000	0	Tools for using the Ogg Vorbis sound file format	vorbis-tools	0	0	0	0	0
-waveedit	waveedit-1.1.recipe	media-sound	haiku-native	patch-gui	backend		0	1	1000	1	A waveform editor for the E370 and E352 Eurorack synthesizer modules		2	1	1	0	14
+waveedit	waveedit-1.1.recipe	media-sound	kanso-native	patch-gui	backend		0	1	1000	1	A waveform editor for the E370 and E352 Eurorack synthesizer modules		2	1	1	0	14
 wavpack	wavpack-5.5.0.recipe	media-sound	buildroot				0	0	1000	0	Hybrid lossless audio compression format & tools	wavpack	0	0	0	0	0
 wildmidi	wildmidi-0.4.5.recipe	media-sound	posix-port				0	0	1000	0	MIDI processing library and player using the GUS patch set		0	0	0	0	0
 zxtune	zxtune-r5040.recipe	media-sound	posix-port				0	1	1000	1	Crossplatform chiptunes player		1	0	5	0	10
@@ -3300,14 +3300,14 @@ ffmpeg	ffmpeg-4.2.9.recipe	media-video	buildroot				0	0	1000	0	Audio and video r
 ffmpeg	ffmpeg6-6.1.6.recipe	media-video	buildroot				0	0	1000	0	Audio and video recording, conversion, and streaming library	ffmpeg	3	0	3	0	8
 ffmpeg	ffmpeg8-8.1.4.recipe	media-video	buildroot				0	0	1000	0	Audio and video recording, conversion, and streaming library	ffmpeg	3	0	3	0	8
 ffmpegthumbnailer	ffmpegthumbnailer-2.2.3~git.recipe	media-video	posix-port				0	0	1000	0	A lightweight video thumbnailer		0	0	0	0	0
-gnash	gnash-0.8.11~git.recipe	media-video	haiku-native	patch-gui	backend		0	0		0	A player for Adobe Flash		1	1	1	0	36
+gnash	gnash-0.8.11~git.recipe	media-video	kanso-native	patch-gui	backend		0	0		0	A player for Adobe Flash		1	1	1	0	36
 handbrake	handbrake-1.5.1.recipe	media-video	posix-port				0	1	1000	1	A tool to convert video from nearly any format to modern codecs		1	0	1	0	6
 lsdvd	lsdvd-0.17.recipe	media-video	posix-port				0	0	1000	0	Utility for getting info out of DVDs		0	0	0	0	0
 mediainfo	mediainfo-24.12.recipe	media-video	posix-port				0	0	1000	0	A tool to display technical information of audio and video files		0	0	0	0	0
 mjpegtools	mjpegtools-2.2.1.recipe	media-video	buildroot				0	0	1000	0	Audio and Video Tools for Motion JPEG and MPEG	mjpegtools	1	0	1	0	0
 mkvtoolnix	mkvtoolnix-98.0.recipe	media-video	posix-port				0	1	1000	1	A Matroska file creator and editor		1	0	1	0	2
-mplayer	mplayer-1.5.1~git.recipe	media-video	haiku-native	patch-gui	backend		0	0	100	0	A movie player which runs on many systems		1	6	4	2	16
-mpv	mpv-0.41.0.recipe	media-video	haiku-native	patch-gui	buildroot:mpv		0	0	1000	0	A free, open source, and cross-platform media player	mpv	1	0	4	1	15
+mplayer	mplayer-1.5.1~git.recipe	media-video	kanso-native	patch-gui	backend		0	0	100	0	A movie player which runs on many systems		1	6	4	2	16
+mpv	mpv-0.41.0.recipe	media-video	kanso-native	patch-gui	buildroot:mpv		0	0	1000	0	A free, open source, and cross-platform media player	mpv	1	0	4	1	15
 openshot	openshot-3.1.0.recipe	media-video	posix-port				0	1	1000	1	Free open-source video editor		1	0	0	0	5
 qmplay2	qmplay2-25.09.11.recipe	media-video	posix-port				0	1	100	1	A video and audio player which can play most formats and codecs		0	0	0	0	0
 qtav	qtav-1.13.0.recipe	media-video	posix-port				0	0	1000	0	A cross-platform multimedia framework		3	0	0	0	3
@@ -3320,7 +3320,7 @@ smtube	smtube-18.11.0.recipe	media-video	posix-port				0	1	1000	1	YouTube browse
 subtitlecomposer	subtitlecomposer-0.8.0.recipe	media-video	posix-port				0	1	1000	1	KF5/Qt Video Subtitle Editor		0	0	0	0	0
 vcdgear	vcdgear-1.1.recipe	media-video	posix-port				0	0		0	A tool to easily extract MPEG streams from VCD images		0	0	0	0	0
 vcdimager	vcdimager-2.0.1.recipe	media-video	posix-port				0	0	1000	0	Author, disassemble and analyze Video CDs		2	0	0	0	2
-vlc	vlc-3.0.23.recipe	media-video	haiku-native	patch-gui	buildroot:vlc		0	1	100	1	The popular cross-plattform media player	vlc	1	1	33	1	34
+vlc	vlc-3.0.23.recipe	media-video	kanso-native	patch-gui	buildroot:vlc		0	1	100	1	The popular cross-plattform media player	vlc	1	1	33	1	34
 meta_portsfile	meta_portsfile-1.recipe	meta-ports	posix-port				0	0		0	Meta package for building all ports of a given portsfile		0	0	0	0	0
 httpflow	httpflow-0.0.9.recipe	net-analyzer	posix-port				0	0	1000	0	Analyze HTTP streams from the command line		1	0	0	0	1
 iperf	iperf-2.1.9.recipe	net-analyzer	buildroot				0	0	1000	0	Network bandwidth testing tool	iperf	3	0	0	0	83
@@ -3359,7 +3359,7 @@ tnftp	tnftp-20151004.recipe	net-ftp	posix-port				0	0	1000	0	NetBSD's command-li
 tnftpd	tnftpd-20190602.recipe	net-ftp	posix-port				0	0		0	Internet File Transfer Protocol server		1	0	0	0	11
 abaddon	abaddon-0.2.4.recipe	net-im	posix-port				0	1	1000	1	An alternative Discord client made in C++ with GTK		1	0	2	0	64
 bitlbee	bitlbee-3.5.1.recipe	net-im	posix-port				0	0	1000	0	IRC to IM gateway that support multiple IM protocols		1	0	1	0	0
-kotatogram-desktop	kotatogram_desktop-1.4.9.recipe	net-im	haiku-native	patch-gui	backend		0	1	1000	1	Experimental Telegram Desktop fork		3	4	30	0	80
+kotatogram-desktop	kotatogram_desktop-1.4.9.recipe	net-im	kanso-native	patch-gui	backend		0	1	1000	1	Experimental Telegram Desktop fork		3	4	30	0	80
 neochat	neochat-25.08.3.recipe	net-im	posix-port				0	1	1000	1	Client for Matrix, the decentralized communication protocol		2	0	0	0	2
 neochat	neochat_kf5-23.08.5.recipe	net-im	posix-port				0	1	1000	1	Client for Matrix, the decentralized communication protocol		2	0	0	0	2
 nheko	nheko-0.12.0.recipe	net-im	posix-port				0	1	1000	1	An IM client for Matrix		1	0	0	0	7
@@ -3370,8 +3370,8 @@ purple_matrix	purple_matrix-0.1.0.recipe	net-im	posix-port				0	0	1000	0	Matrix 
 qtox	qtox-1.18.4.recipe	net-im	posix-port				0	1	1000	1	A chat, voice, video, and file transfer IM client		1	0	0	0	2
 quaternion	quaternion-0.0.97.1.recipe	net-im	posix-port				0	1	1000	1	A Qt6-based IM client for Matrix		0	0	0	0	0
 slack++	slack++-0.recipe	net-im	posix-port				0	0	1000	0	Slack Enterprise chat and services on the command line		0	0	0	0	0
-telegram-desktop	telegram_desktop-6.1.3.recipe	net-im	haiku-native	recipe-marker;patch-gui	backend		0	1	1000	1	Telegram Desktop Messenger		3	4	20	0	1410
-telegram-desktop	telegram_desktop-7.1.3.recipe	net-im	haiku-native	recipe-marker;patch-gui	backend		0	1	1000	1	Telegram Desktop Messenger		3	4	20	0	1410
+telegram-desktop	telegram_desktop-6.1.3.recipe	net-im	kanso-native	recipe-marker;patch-gui	backend		0	1	1000	1	Telegram Desktop Messenger		3	4	20	0	1410
+telegram-desktop	telegram_desktop-7.1.3.recipe	net-im	kanso-native	recipe-marker;patch-gui	backend		0	1	1000	1	Telegram Desktop Messenger		3	4	20	0	1410
 tokodon	tokodon-26.08.0.recipe	net-im	posix-port				0	1	1000	1	KDE Mastodon client		1	0	0	0	1
 toot	toot-0.42.0.recipe	net-im	posix-port				0	0	1000	0	A Mastodon CLI client		0	0	0	0	0
 vacuum	vacuum-1.3.0.20200509.recipe	net-im	posix-port				0	1	1000	1	Crossplatform Jabber/XMPP client		0	0	0	0	0
@@ -3473,12 +3473,12 @@ dovecot	dovecot-2.3.21.recipe	net-mail	buildroot				0	0	1000	0	An open source IM
 aria2	aria2-1.36.0.recipe	net-misc	posix-port				0	0	1000	0	A download utility with segmented downloading and BitTorrent support		1	0	0	0	2
 autossh	autossh-1.4g.recipe	net-misc	buildroot				0	0	1000	0	Automatically restart SSH sessions and tunnels	autossh	0	0	0	0	0
 axel	axel-2.17.11.recipe	net-misc	buildroot				0	0	1000	0	Light Unix download accelerator	axel	1	0	1	0	1
-berdp	berdp-1.recipe	net-misc	haiku-native	recipe-marker			0	0		1	A native GUI for RDesktop		0	0	0	0	0
+berdp	berdp-1.recipe	net-misc	kanso-native	recipe-marker			0	0		1	A native GUI for RDesktop		0	0	0	0	0
 cadaver	cadaver-0.26.recipe	net-misc	posix-port				0	0	1000	0	A command line WebDAV client		0	0	0	0	0
 curl	curl-8.23.0.recipe	net-misc	buildroot				0	0	1000	0	A commandline-tool and library for downloading data from URLs	libcurl	1	0	1	0	0
 drawterm	drawterm-2024.4.5.recipe	net-misc	posix-port				0	1	1000	1	A tool for connecting to Plan 9 cpu servers		0	0	0	0	0
 dukto	dukto-6.0.0.recipe	net-misc	posix-port				0	1	1000	1	Easy and multi-platform file transfer tool		1	0	0	0	19
-freerdp	freerdp-2.11.7.recipe	net-misc	haiku-native	patch-gui	buildroot:freerdp		0	0	1000	0	Free implementation of the Remote Desktop Protocol	freerdp	1	3	4	2	35
+freerdp	freerdp-2.11.7.recipe	net-misc	kanso-native	patch-gui	buildroot:freerdp		0	0	1000	0	Free implementation of the Remote Desktop Protocol	freerdp	1	3	4	2	35
 geoipupdate	geoipupdate-2.4.0.recipe	net-misc	posix-port				0	0	1000	0	Utility to update GeoIP2 and GeoIP Legacy binary databases		1	0	0	0	4
 gerbera	gerbera-2.4.1.recipe	net-misc	buildroot				0	0	1000	0	A UPnP Media Server	gerbera	1	0	0	0	2
 gophernicus	gophernicus-2.0~git.recipe	net-misc	posix-port				0	0		0	A modern full-featured gopher server		0	0	0	0	0
@@ -3497,7 +3497,7 @@ owncloud-client	owncloud_client-2.6.1.recipe	net-misc	posix-port				0	0		0	Deskt
 packetdrill	packetdrill-20160707.recipe	net-misc	posix-port				0	0		0	A network testing scripting tool		1	0	17	0	4
 putty	putty-0.80.recipe	net-misc	buildroot				0	1	1000	0	A free Telnet/SSH client	putty	1	0	2	0	2
 qputty	qputty-506.recipe	net-misc	posix-port				0	1	300	1	A Qt 5 port for putty, the free telnet/ssh client		3	0	2	0	10
-rdesktop	rdesktop-1.8.0.recipe	net-misc	haiku-native	recipe-marker;patch-gui	buildroot:rdesktop		0	0		0	An open source client for Windows Remote Desktop Services	rdesktop	2	2	6	0	31
+rdesktop	rdesktop-1.8.0.recipe	net-misc	kanso-native	recipe-marker;patch-gui	buildroot:rdesktop		0	0		0	An open source client for Windows Remote Desktop Services	rdesktop	2	2	6	0	31
 remmina	remmina-1.4.29.recipe	net-misc	posix-port				0	1	1000	1	A remote desktop client		1	0	0	0	1
 rsync	rsync-3.2.7.recipe	net-misc	buildroot				0	0	1000	0	A utility for fast incremental file transfer	rsync	1	0	0	0	4
 smolcloudtools	smolcloudtools-0.1.1.recipe	net-misc	posix-port				0	0	1000	0	Small tools for guests running in the cloud		0	0	0	0	0
@@ -3543,8 +3543,8 @@ tor	tor-0.4.9.17.recipe	net-vpn	buildroot				0	0	1000	0	A virtual layer that hel
 b43-fwcutter	b43_fwcutter-019.recipe	net-wireless	buildroot				0	0	1000	0	Broadcom firmware cutter	b43-fwcutter	1	0	1	0	5
 nitroshare	nitroshare-0.3.4.recipe	net-wireless	posix-port				0	0		1	A cross-platform network file transfer application		1	0	1	0	0
 sdl-sdr	rtl_sdr-2023.8.25.recipe	net-wireless	posix-port				0	0		0	Turns your Realtek RTL2832 based DVB dongle into a SDR receiver		0	0	0	0	0
-wpa_supplicant	wpa_supplicant-2.11.haiku.1.recipe	net-wireless	buildroot				0	0	300	0	A WPA Supplicant with support for WPA and WPA2	wpa-supplicant	4	0	2	0	39
-wpa_supplicant	wpa_supplicant-2.12.haiku.0.recipe	net-wireless	buildroot				0	0	300	0	A WPA Supplicant with support for WPA and WPA2	wpa-supplicant	4	0	2	0	39
+wpa_supplicant	wpa_supplicant-2.11.kanso.1.recipe	net-wireless	buildroot				0	0	300	0	A WPA Supplicant with support for WPA and WPA2	wpa-supplicant	4	0	2	0	39
+wpa_supplicant	wpa_supplicant-2.12.kanso.0.recipe	net-wireless	buildroot				0	0	300	0	A WPA Supplicant with support for WPA and WPA2	wpa-supplicant	4	0	2	0	39
 celestia	celestia-1.6.3.recipe	sci-astronomy	posix-port				0	1	1000	1	The free space simulation for exploring our universe in 3 dimensions		1	0	12	0	9
 fitspng	fitspng-2.0.recipe	sci-astronomy	posix-port				0	0	1000	0	Utility to convert images in astronomical FITS to PNG format		0	0	0	0	0
 stellarium	stellarium-26.3.recipe	sci-astronomy	buildroot				0	1	1000	1	3D photo-realistic skies in real time	stellarium	1	0	1	0	1
@@ -3566,7 +3566,7 @@ librepcb	librepcb-0.1.7.recipe	sci-electronics	posix-port				0	1	1000	1	Design S
 minipro	minipro-0.7.4.recipe	sci-electronics	posix-port				0	0	1000	0	An open source program for controlling the MiniPRO TL866xx programmers		1	0	0	0	2
 minipro-gui	minipro_gui-20260315~git.recipe	sci-electronics	posix-port				0	1	1000	1	Twelve-chairs - GUI wrapper for minipro CLI		0	0	0	0	0
 ngspice	ngspice-43.recipe	sci-electronics	posix-port				0	0	1000	0	The Next Generation Spice (Electronic Circuit Simulator)		1	0	6	0	2
-openboardview	openboardview-8.95.1.recipe	sci-electronics	haiku-native	patch-gui	backend		0	1	1000	1	Open source Linux SDL/ImGui edition software for viewing .brd files		2	0	3	1	8
+openboardview	openboardview-8.95.1.recipe	sci-electronics	kanso-native	patch-gui	backend		0	1	1000	1	Open source Linux SDL/ImGui edition software for viewing .brd files		2	0	3	1	8
 pulseview	pulseview-0.4.2.recipe	sci-electronics	buildroot				0	1	1000	1	Logic analyzer, oscilloscope and MSO GUI for sigrok	pulseview	1	0	0	0	16
 qelectrotech	qelectrotech-0.7.0.recipe	sci-electronics	posix-port				0	1	300	1	Create electric diagrams		1	0	2	0	10
 savvycan	savvycan-213.recipe	sci-electronics	posix-port				0	1	1000	1	Qt based cross-platform canbus tool		1	0	1	0	0
@@ -3660,7 +3660,7 @@ msieve	msieve-1.53.recipe	sci-mathematics	posix-port				0	0	1000	0	Library for F
 octave	octave-10.3.0.recipe	sci-mathematics	buildroot				0	1	1000	0	A high-level language for numerical computations	octave	1	0	1	0	3
 pari	pari-2.17.0.recipe	sci-mathematics	posix-port				0	0	1000	0	A specialized computer algebra system		1	0	0	0	4
 rkward	rkward-0.7.5.recipe	sci-mathematics	posix-port				0	1	1000	1	IDE for the R-project		1	0	0	0	9
-2dphysicsdemo	2dphysicsdemo-22.5.98.recipe	sci-physics	haiku-native	recipe-marker			0	0		1	2D Physics demo		0	0	0	0	0
+2dphysicsdemo	2dphysicsdemo-22.5.98.recipe	sci-physics	kanso-native	recipe-marker			0	0		1	2D Physics demo		0	0	0	0	0
 bullet	bullet-3.17.recipe	sci-physics	buildroot				0	0	1000	0	Continuous Collision Detection and Physics Library	bullet	0	0	0	0	0
 gnuplot	gnuplot-6.0.4.recipe	sci-visualization	buildroot				0	0	1000	0	Command-line driven graphing utility	gnuplot	1	0	1	0	0
 gri	gri-2.12.23.recipe	sci-visualization	posix-port				0	0		0	A graphics programming language		0	0	0	0	0
@@ -3679,7 +3679,7 @@ ed	ed-1.22.4.recipe	sys-apps	buildroot				0	0	1000	0	GNU's line-oriented text ed
 file	file-5.43.recipe	sys-apps	buildroot				0	0	1000	0	Identify a file's format by scanning binary data for patterns	file	1	0	0	0	11
 findutils	findutils-4.9.0.recipe	sys-apps	buildroot				0	0	1000	0	Basic directory searching utilities	findutils	1	0	0	0	1
 gawk	gawk-5.3.0.recipe	sys-apps	buildroot				0	0	1000	0	A pattern scanning and processing language	gawk	1	0	0	0	6
-getconf	getconf-0.6.recipe	sys-apps	haiku-native	recipe-marker			0	0	1000	0	Prints out values of POSIX configuration variables		0	0	0	0	0
+getconf	getconf-0.6.recipe	sys-apps	kanso-native	recipe-marker			0	0	1000	0	Prints out values of POSIX configuration variables		0	0	0	0	0
 gptfdisk	gptfdisk-1.0.9.recipe	sys-apps	buildroot				0	0	1000	0	Text-mode tools for GUID Partition Table (GPT) disks	gptfdisk	1	0	5	0	2
 grep	grep-3.12.recipe	sys-apps	buildroot				0	0	300	0	GNU regular expression matcher	grep	0	0	0	0	0
 groff	groff-1.23.0.recipe	sys-apps	posix-port				0	0	1000	0	GNU troff typesetting package		0	0	0	0	0
@@ -3752,10 +3752,10 @@ gcc	gcc-15.3.0_2026_10_11.recipe	sys-devel	buildroot				0	0	1000	0	C/C++ compile
 gcc	gcc-2.95.3_2023_08_05.recipe	sys-devel	buildroot				0	0	1000	0	The GNU C/C++ compiler	gcc	3	0	53	0	923
 gettext	gettext-0.19.8.1.recipe	sys-devel	buildroot				0	0	1000	0	GNU tools for native language support	gettext	1	0	0	0	14
 gettext	gettext-1.0.recipe	sys-devel	buildroot				0	0	1000	0	GNU locale utilities	gettext	1	0	0	0	14
-haiku-format	haiku_format-22.1.0.recipe	sys-devel	buildroot				0	0	1000	0	Code formatter for Haiku coding style	llvm-project	0	0	0	0	0
+kanso-format	kanso_format-22.1.0.recipe	sys-devel	buildroot				0	0	1000	0	Code formatter for Kanso coding style	llvm-project	0	0	0	0	0
 ham	ham-0.1.recipe	sys-devel	posix-port				0	0		0	Build tool, replacement for jam		0	0	0	0	0
 jam	jam-2.5_2021_10_29.recipe	sys-devel	posix-port				0	0	1000	0	Build tool, replacement for make		0	0	0	0	0
-jamfile_engine	jamfile_engine-1.0.3.recipe	sys-devel	posix-port				0	0	1000	0	A build system for Haiku applications based on Jam		0	0	0	0	0
+jamfile_engine	jamfile_engine-1.0.3.recipe	sys-devel	posix-port				0	0	1000	0	A build system for Kanso applications based on Jam		0	0	0	0	0
 lemon	lemon-1.0~src.recipe	sys-devel	posix-port				0	0	1000	0	The Lemon LALR(1) Parser Generator		0	0	0	0	0
 libuuid	libuuid-1.3.1.recipe	sys-devel	posix-port				0	0	1000	0	Portable uuid C library		1	0	0	0	1
 llvm	llvm12-12.0.1.recipe	sys-devel	buildroot				0	0		0	Modular and reuseable compiler and toolchain technologies	llvm	12	0	83	0	400
@@ -3792,11 +3792,11 @@ e2fsprogs	e2fsprogs-1.47.3.recipe	sys-fs	buildroot				0	0	1000	0	Standard EXT2/E
 exfat-utils	exfat_utils-1.4.0.recipe	sys-fs	buildroot				0	0		0	Group of exFAT utilities (alternative to \	exfat	1	0	1	0	0
 exfatprogs	exfatprogs-1.3.0.recipe	sys-fs	buildroot				0	0	1000	0	Standard EXFAT filesystem utilities	exfatprogs	1	0	3	0	2
 fatsort	fatsort-1.6.5.recipe	sys-fs	posix-port				0	0	1000	0	Sorts files on FAT16/32 partitions		1	0	4	0	0
-fstools	fstools-1.0~git.recipe	sys-fs	haiku-native	recipe-marker;patch-gui	backend		0	0	1000	0	Apple's fsx and fstorture programs		1	1	13	0	2
+fstools	fstools-1.0~git.recipe	sys-fs	kanso-native	recipe-marker;patch-gui	backend		0	0	1000	0	Apple's fsx and fstorture programs		1	1	13	0	2
 fswatch	fswatch-1.14.0.recipe	sys-fs	posix-port				0	0	1000	0	Cross-platform file change monitor with multiple backends		0	0	0	0	0
 fuse-exfat	fuse_exfat-1.4.0.recipe	sys-fs	buildroot				0	0	1000	0	FUSE/UserlandFS exFAT file system module	exfat	1	0	3	0	0
 fuse-nfs	fuse_nfs-1.0.0~git.recipe	sys-fs	posix-port				0	0		0	A FUSE module for mounting NFSv3/4 network shares		1	0	0	0	2
-fusesmb_haiku	fusesmb_haiku-0.9.recipe	sys-fs	posix-port				0	0	1000	0	Browse and access SMB network shares		0	0	0	0	0
+fusesmb_kanso	fusesmb_kanso-0.9.recipe	sys-fs	posix-port				0	0	1000	0	Browse and access SMB network shares		0	0	0	0	0
 gphotofs	gphotofs-1.0git.recipe	sys-fs	posix-port				0	0		0	A command-line frontend to libgphoto2		0	0	0	0	0
 mtools	mtools-4.0.43.recipe	sys-fs	buildroot				0	0	1000	0	Utilities to access MS-DOS disks without mounting	mtools	0	0	0	0	0
 ncdu	ncdu-1.16.recipe	sys-fs	buildroot				0	0	1000	0	A disk usage analyser with a ncurses interface	ncdu	0	0	0	0	0
@@ -3816,13 +3816,13 @@ libc++	libc++-22.1.8.recipe	sys-libs	buildroot				0	0	1000	0	C++ standard librar
 libdxfrw	libdxfrw-2.2.0.recipe	sys-libs	posix-port				0	0	1000	0	C++ library to read/write DXF and read DWG files		0	0	0	0	0
 libedit	libedit-20260512_3.1.recipe	sys-libs	buildroot				0	0	1000	0	A BSD licensed replacement for the GNU readline library	libedit	1	0	2	0	9
 libexecinfo	libexecinfo-1.1.recipe	sys-libs	buildroot				0	0	1000	0	Library for inspecting a program's backtrace	libexecinfo	1	0	0	0	5
-libglvnd	libglvnd-1.7.0.recipe	sys-libs	haiku-native	patch-gui	buildroot:libglvnd		0	0		0	GL Vendor-Neutral Dispatch Library	libglvnd	1	0	0	0	7
+libglvnd	libglvnd-1.7.0.recipe	sys-libs	kanso-native	patch-gui	buildroot:libglvnd		0	0		0	GL Vendor-Neutral Dispatch Library	libglvnd	1	0	0	0	7
 libhx	libhx-3.26.recipe	sys-libs	posix-port				0	0	1000	0	Common structures and low-level operations		0	0	0	0	0
 libxcrypt	libxcrypt-4.4.38.recipe	sys-libs	buildroot				0	0	1000	0	Extended crypt library for descrypt, md5crypt, bcrypt, and others	libxcrypt	0	0	0	0	0
 linenoise	linenoise-1.0~git.recipe	sys-libs	buildroot				0	0		0	A small self-contained alternative to readline and libedit	linenoise	0	0	0	0	0
-mesa	mesa-22.0.5.recipe	sys-libs	haiku-native	patch-gui	buildroot:mesa3d		0	0	1000	0	Multi-platform GL implementation	mesa3d	3	3	7	0	26
-mesa	mesa-26.3.1.recipe	sys-libs	haiku-native	patch-gui	buildroot:mesa3d		0	0	1000	0	Multi-platform GL implementation	mesa3d	3	3	7	0	26
-mesa	mesa-7.9.2.recipe	sys-libs	haiku-native	patch-gui	buildroot:mesa3d		0	0	1000	0	Multi-platform GL implementation	mesa3d	3	3	7	0	26
+mesa	mesa-22.0.5.recipe	sys-libs	kanso-native	patch-gui	buildroot:mesa3d		0	0	1000	0	Multi-platform GL implementation	mesa3d	3	3	7	0	26
+mesa	mesa-26.3.1.recipe	sys-libs	kanso-native	patch-gui	buildroot:mesa3d		0	0	1000	0	Multi-platform GL implementation	mesa3d	3	3	7	0	26
+mesa	mesa-7.9.2.recipe	sys-libs	kanso-native	patch-gui	buildroot:mesa3d		0	0	1000	0	Multi-platform GL implementation	mesa3d	3	3	7	0	26
 minizip-ng	minizip_ng-4.0.7.recipe	sys-libs	posix-port				0	0	1000	0	Fork of the popular zip manipulation library found in the zlib distribution		0	0	0	0	0
 mtdev	mtdev-1.1.5.recipe	sys-libs	buildroot				0	0		0	A multitouch protocol translation library	mtdev	0	0	0	0	0
 ncurses	ncurses6-6.6.recipe	sys-libs	buildroot				0	0		0	New curses library	ncurses	1	0	0	0	1
@@ -3844,46 +3844,46 @@ htop_rivoreo	htop_rivoreo-2.3.1.recipe	sys-process	posix-port				0	0	1000	0	An i
 parallel	parallel-2023.10.22.recipe	sys-process	posix-port				0	0	1000	0	A shell tool for executing jobs in parallel locally or on remote machines		1	0	0	0	2
 time	time-1.9.recipe	sys-process	buildroot				0	0	1000	0	Measure CPU and memory resources	time	0	0	0	0	0
 hugo	hugo-0.164.0.recipe	www-apps	posix-port				0	0		0	A fast and flexible static site generator in Go		0	0	0	0	0
-bezilla	bezilla-2.0.0.22.recipe	www-client	posix-port				0	0		1	Fork of Mozilla Firefox for Haiku		1	0	1	0	35
+bezilla	bezilla-2.0.0.22.recipe	www-client	posix-port				0	0		1	Fork of Mozilla Firefox for Kanso		1	0	1	0	35
 ddgr	ddgr-2.3~git.recipe	www-client	posix-port				0	0	1000	0	DuckDuckGo from the terminal		0	0	0	0	0
 dillo	dillo_plus-3.2.1.recipe	www-client	buildroot				0	0		0	A small, fast graphical web browser built on FLTK	dillo	1	0	0	0	11
 dooble	dooble-2026.10.17.recipe	www-client	posix-port				0	1	1000	1	A secure and open source web browser		1	0	1	0	6
 elinks	elinks-0.19.1.recipe	www-client	posix-port				0	0	1000	0	An advanced web browser		1	0	0	0	1
 epiphany	epiphany-43.1.recipe	www-client	posix-port				0	1	1000	1	The GNOME Web browser (formerly named Epiphany)		1	0	15	0	17
 falkon	falkon-23.08.5.recipe	www-client	posix-port				0	1	100	1	A QtWebEngine browser		1	0	0	0	4
-firefox	firefox-161.0.recipe	www-client	haiku-native	recipe-marker;patch-gui	backend		0	1	100	1	A fast, private and open-source web browser		2	34	45	2	352
-floorp	floorp-12.0.15.recipe	www-client	haiku-native	recipe-marker;patch-gui	backend		0	0		1	A new Firefox based browser from Japan with excellent privacy & flexibility		2	9	42	1	171
-floorp	floorp_bin-12.0.15.recipe	www-client	haiku-native	recipe-marker;patch-gui	backend		0	1	100	1	A new Firefox based browser from Japan with excellent privacy & flexibility		2	9	42	1	171
+firefox	firefox-161.0.recipe	www-client	kanso-native	recipe-marker;patch-gui	backend		0	1	100	1	A fast, private and open-source web browser		2	34	45	2	352
+floorp	floorp-12.0.15.recipe	www-client	kanso-native	recipe-marker;patch-gui	backend		0	0		1	A new Firefox based browser from Japan with excellent privacy & flexibility		2	9	42	1	171
+floorp	floorp_bin-12.0.15.recipe	www-client	kanso-native	recipe-marker;patch-gui	backend		0	1	100	1	A new Firefox based browser from Japan with excellent privacy & flexibility		2	9	42	1	171
 httrack	httrack-3.49.2.recipe	www-client	posix-port				0	0	1000	0	An offline browser utility		1	0	2	0	3
-iceweasel	iceweasel-161.0.recipe	www-client	haiku-native	recipe-marker;patch-gui	backend		0	1	1000	1	Unofficial Haiku port of Mozilla Firefox		4	68	90	4	690
-iceweasel	iceweasel_esr-153.5.1.recipe	www-client	haiku-native	recipe-marker;patch-gui	backend		0	1	1000	1	Unofficial Haiku port of Mozilla Firefox ESR		4	68	90	4	690
+iceweasel	iceweasel-161.0.recipe	www-client	kanso-native	recipe-marker;patch-gui	backend		0	1	1000	1	Unofficial Kanso port of Mozilla Firefox		4	68	90	4	690
+iceweasel	iceweasel_esr-153.5.1.recipe	www-client	kanso-native	recipe-marker;patch-gui	backend		0	1	1000	1	Unofficial Kanso port of Mozilla Firefox ESR		4	68	90	4	690
 kristall	kristall-0.4.recipe	www-client	posix-port				0	1	100	1	A cross-platform, multi-protocol visual browser for the small-internet		0	0	0	0	0
 ladybird	ladybird-pre20220728.recipe	www-client	posix-port				0	1	1000	1	A browser using the SerenityOS LibWeb engine with a Qt GUI		2	0	28	0	9
-librewolf	librewolf-160.0.recipe	www-client	haiku-native	recipe-marker;patch-gui	backend		0	1	1000	1	A custom version of Firefox, focused on privacy, security and freedom		2	34	44	2	340
-links	links-2.30.recipe	www-client	haiku-native	patch-gui	buildroot:links		0	1	1000	0	A graphics and text mode web browser	links	1	0	0	0	3
+librewolf	librewolf-160.0.recipe	www-client	kanso-native	recipe-marker;patch-gui	backend		0	1	1000	1	A custom version of Firefox, focused on privacy, security and freedom		2	34	44	2	340
+links	links-2.30.recipe	www-client	kanso-native	patch-gui	buildroot:links		0	1	1000	0	A graphics and text mode web browser	links	1	0	0	0	3
 lynx	lynx-2.8.9rel.1.recipe	www-client	buildroot				0	0	300	0	A text-mode web browser	lynx	1	0	0	0	13
 netsurf	netsurf-3.11.recipe	www-client	buildroot				0	1	100	1	A lightweight multi-platform web browser	netsurf	1	0	0	0	3
-otter-browser	otter_browser-1.0.03.recipe	www-client	haiku-native	patch-gui	backend		0	1	1000	1	A lightweight QtWebKit browser		1	1	1	0	14
+otter-browser	otter_browser-1.0.03.recipe	www-client	kanso-native	patch-gui	backend		0	1	1000	1	A lightweight QtWebKit browser		1	1	1	0	14
 qutebrowser	qutebrowser-2.5.4.recipe	www-client	posix-port				0	1	300	1	A VIM-like web browser		0	0	0	0	0
 retawq	retawq-0.2.6c.recipe	www-client	posix-port				0	0	1000	0	A multi-threaded text-based web browser		1	0	0	0	1
-tor-browser	tor_browser-16.0.recipe	www-client	haiku-native	recipe-marker;patch-gui	backend		0	1	1000	1	Surf the web without compromising your privacy or anonymity		2	30	39	1	306
+tor-browser	tor_browser-16.0.recipe	www-client	kanso-native	recipe-marker;patch-gui	backend		0	1	1000	1	Surf the web without compromising your privacy or anonymity		2	30	39	1	306
 w3m	w3m-0.5.3~git20230121.recipe	www-client	posix-port				0	0	1000	0	Text based WWW browser, supports tables and frames		1	0	0	0	1
-waterfox	waterfox-6.7.7.recipe	www-client	haiku-native	recipe-marker;patch-gui	backend		0	1	1000	1	A Firefox fork with privacy, usability, and speed enhancements		2	34	44	2	333
+waterfox	waterfox-6.7.7.recipe	www-client	kanso-native	recipe-marker;patch-gui	backend		0	1	1000	1	A Firefox fork with privacy, usability, and speed enhancements		2	34	44	2	333
 httraqt	httraqt-1.4.9.recipe	www-misc	posix-port				0	1	1000	1	A program for downloading of internet sites		1	0	0	0	2
 kiwix-tools	kiwix_tools-3.7.0.recipe	www-misc	posix-port				0	0	1000	0	Kiwix command line tools		0	0	0	0	0
 libkiwix	libkiwix-13.1.0.recipe	www-misc	posix-port				0	0	1000	0	Common code base for all Kiwix ports		1	0	0	0	1
 apache	apache-2.4.66.recipe	www-servers	buildroot				0	0	1000	0	The Number One HTTP Server On The Internet	apache	1	0	1	0	7
 lighttpd	lighttpd-1.4.53.recipe	www-servers	buildroot				0	0	1000	0	An open-source web server for speed-critical environments	lighttpd	0	0	0	0	0
 nginx	nginx-1.23.2.recipe	www-servers	buildroot				0	0	1000	0	Robust, small and high performance http and reverse proxy server	nginx	1	0	0	0	20
-robinhood	robinhood-1.3~git.recipe	www-servers	haiku-native	recipe-marker;patch-gui	backend		0	1	1000	1	A Haiku-native HTTP/1.1 server		1	1	0	0	3
+robinhood	robinhood-1.3~git.recipe	www-servers	kanso-native	recipe-marker;patch-gui	backend		0	1	1000	1	A Kanso-native HTTP/1.1 server		1	1	0	0	3
 xorg-proto	xorgproto-2022.2.recipe	x11-base	posix-port				0	0	1000	0	X.Org's protocol headers		1	0	2	0	1
 xorg_sgml_doctools	xorg_sgml_doctools-1.12.recipe	x11-doc	posix-port				0	0	1000	0	A common set of SGML entities and XML/CSS style sheets		0	0	0	0	0
 agg	agg-2.7.0~r139.recipe	x11-libs	posix-port				0	0	1000	0	High-Quality 2D Vector Graphics Rendering Engine for C++		1	0	0	0	13
 cairo	cairo-1.18.6.recipe	x11-libs	buildroot				0	0	1000	0	Multi-platform 2D graphics library	cairo	1	0	2	0	3
 cairo	xcairo-1.18.6.recipe	x11-libs	buildroot				0	0	1000	0	Multi-platform 2D graphics library (with Xlib surfaces)	cairo	1	0	2	0	3
 cd	cd-5.12.recipe	x11-libs	posix-port				0	0	1000	0	A platform-independent graphics library		1	0	0	0	10
-fltk	fltk-1.4.4.recipe	x11-libs	buildroot				0	0	1000	0	A cross-platform C++ GUI toolkit for X11, MS Windows, OSX and Haiku	fltk	2	0	2	0	7
-fltk	fltk_1.3-1.3.9.recipe	x11-libs	buildroot				0	0	1000	0	A cross-platform C++ GUI toolkit for X11, MS Windows, OSX and Haiku	fltk	2	0	2	0	7
+fltk	fltk-1.4.4.recipe	x11-libs	buildroot				0	0	1000	0	A cross-platform C++ GUI toolkit for X11, MS Windows, OSX and Kanso	fltk	2	0	2	0	7
+fltk	fltk_1.3-1.3.9.recipe	x11-libs	buildroot				0	0	1000	0	A cross-platform C++ GUI toolkit for X11, MS Windows, OSX and Kanso	fltk	2	0	2	0	7
 gdk-pixbuf	gdk_pixbuf-2.44.7.recipe	x11-libs	buildroot				0	0	1000	0	Bitmap rendering and loading support	gdk-pixbuf	1	0	6	0	0
 goffice	goffice-0.10.60.recipe	x11-libs	posix-port				0	0	1000	0	A library of document-centric objects and utilities		0	0	0	0	0
 gtk3	gtk3-3.24.52.recipe	x11-libs	posix-port				0	0	1000	0	A multi-platform toolkit for creating graphical user interfaces		2	0	2	0	4
@@ -3891,8 +3891,8 @@ gtk4	gtk4-4.23.2.recipe	x11-libs	posix-port				0	0	1000	0	A multi-platform toolk
 gtksourceview	gtksourceview-4.8.4.recipe	x11-libs	buildroot				0	0	1000	0	A text widget implementing syntax highlighting and other features	gtksourceview	0	0	0	0	0
 gtksourceview	gtksourceview3-3.24.0.recipe	x11-libs	buildroot				0	0	1000	0	A text widget implementing syntax highlighting and other features	gtksourceview	0	0	0	0	0
 gtksourceview	gtksourceview5-5.20.0.recipe	x11-libs	buildroot				0	0	1000	0	A text widget implementing syntax highlighting and other features	gtksourceview	0	0	0	0	0
-iup	iup-3.8.recipe	x11-libs	haiku-native	patch-gui	backend		0	0		0	A multi-platform toolkit for building graphical user interfaces		1	19	0	0	45
-lexilla	lexilla-5.4.6.recipe	x11-libs	haiku-native	recipe-marker			0	0	1000	0	A free library of language lexers for use with Scintilla		0	0	0	0	0
+iup	iup-3.8.recipe	x11-libs	kanso-native	patch-gui	backend		0	0		0	A multi-platform toolkit for building graphical user interfaces		1	19	0	0	45
+lexilla	lexilla-5.4.6.recipe	x11-libs	kanso-native	recipe-marker			0	0	1000	0	A free library of language lexers for use with Scintilla		0	0	0	0	0
 libadwaita	libadwaita-1.10.0.recipe	x11-libs	posix-port				0	0	1000	0	Building blocks for modern GNOME applications		1	0	1	0	0
 libfm	libfm-1.4.1.recipe	x11-libs	buildroot				0	0	1000	0	Core library of PCManFM file manager	libfm	0	0	0	0	0
 libfm-extra	libfm_extra-1.4.1.recipe	x11-libs	buildroot				0	0	1000	0	Core library of PCManFM file manager	libfm	0	0	0	0	0
@@ -3930,11 +3930,11 @@ pango	pango-1.58.2.recipe	x11-libs	buildroot				0	0	1000	0	Open-source library f
 pixman	pixman-0.46.4.recipe	x11-libs	buildroot				0	0	1000	0	A pixel-manipulation library for X and cairo	pixman	0	0	0	0	0
 qscintilla	qscintilla-2.11.6.recipe	x11-libs	posix-port				0	0	1000	0	A port to Qt of the Scintilla editing component		1	0	1	0	2
 qwt	qwt-6.2.0.recipe	x11-libs	buildroot				0	0	1000	0	2D plotting library for Qt5	qwt	0	0	0	0	0
-scintilla	scintilla-5.3.4.recipe	x11-libs	haiku-native	recipe-marker			0	0	1000	0	A free source code editing component		1	0	0	0	3
+scintilla	scintilla-5.3.4.recipe	x11-libs	kanso-native	recipe-marker			0	0	1000	0	A free source code editing component		1	0	0	0	3
 wxgtk	wxgtk-3.2.6.recipe	x11-libs	posix-port				0	0	1000	0	Cross-platform GUI library		1	0	1	0	2
 xcb-util-keysyms	xcb_util_keysyms-0.4.1.recipe	x11-libs	buildroot				0	0	1000	0	X C-language Bindings sample implementations	xcb-util-keysyms	0	0	0	0	0
 xkeyboard-config	xkeyboard_config-2.41.recipe	x11-libs	buildroot				0	0	1000	0	X keyboard configuration database	xkeyboard-config	0	0	0	0	0
-xlibe	xlibe-0.3.3.recipe	x11-libs	posix-port				0	0	1000	0	Xlib compatibility layer for Haiku		0	0	0	0	0
+xlibe	xlibe-0.3.3.recipe	x11-libs	posix-port				0	0	1000	0	Xlib compatibility layer for Kanso		0	0	0	0	0
 xpm-pixbuf	xpm_pixbuf-0.0.0~git.recipe	x11-libs	posix-port				0	0	1000	0	Utilities for rendering XPM icons to a GdkPixbuf (devel branch)		0	0	0	0	0
 xtrans	xtrans-1.4.0.recipe	x11-libs	posix-port				0	0	1000	0	X.Org's library to handle network protocol transport		1	0	0	0	2
 makedepend	makedepend-1.0.6.recipe	x11-misc	posix-port				0	0	1000	0	Create dependencies in makefiles		0	0	0	0	0
@@ -3947,4 +3947,4 @@ xdg-utils	xdg_utils-1.2.1.recipe	x11-misc	posix-port				0	0	1000	0	Set of simple
 xcb_proto	xcb_proto-1.17.0.recipe	x11-proto	buildroot				0	0	1000	0	X.Org's C Bindings protocol headers	xcb-proto	0	0	0	0	0
 adwaita-icon-theme	adwaita_icon_theme-49.0.recipe	x11-themes	buildroot				0	0	1000	0	GNOME default icon theme	adwaita-icon-theme	0	0	0	0	0
 adwaita-icon-theme-legacy	adwaita_icon_theme_legacy-46.2.recipe	x11-themes	posix-port				0	0	1000	0	GNOME default icon theme (legacy)		1	0	0	0	1
-haiku-svg-icon-theme	haiku_svg_icon_theme-5.15.19.0.recipe	x11-themes	posix-port				0	0	1000	0	Haiku icons for Qt applications		0	0	0	0	0
+kanso-svg-icon-theme	kanso_svg_icon_theme-5.15.19.0.recipe	x11-themes	posix-port				0	0	1000	0	Kanso icons for Qt applications		0	0	0	0	0

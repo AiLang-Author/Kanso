@@ -1,7 +1,0 @@
-config BR2_PACKAGE_RENKU_AUTOCONF
-	bool "autoconf (target)"
-	select BR2_PACKAGE_RENKU_M4
-	select BR2_PACKAGE_PERL
-	help
-	  GNU autoconf for the Renku development image. Buildroot 2024.02
-	  ships autoconf as a host tool only.

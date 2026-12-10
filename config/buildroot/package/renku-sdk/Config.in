@@ -1,7 +1,0 @@
-config BR2_PACKAGE_RENKU_SDK
-	bool "Renku SDK (headers, cmake config, dev files)"
-	select BR2_PACKAGE_RENKU
-	help
-	  Flat Haiku headers, a CMake package config, glibc start files,
-	  and the job-limit wrappers. cmake -B build -S . on Renku finds
-	  Renku::be with no extra -I or -L flags.

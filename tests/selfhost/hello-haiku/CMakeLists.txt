@@ -1,7 +1,0 @@
-cmake_minimum_required(VERSION 3.16)
-project(selfhost_hello LANGUAGES CXX)
-set(CMAKE_CXX_STANDARD 17)
-set(CMAKE_CXX_STANDARD_REQUIRED ON)
-find_package(Renku REQUIRED)
-add_executable(hello-haiku hello.cpp)
-target_link_libraries(hello-haiku PRIVATE Renku::be)

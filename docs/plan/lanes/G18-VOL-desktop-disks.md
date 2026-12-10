@@ -1,18 +1,18 @@
 # Grok 18: desktop disks (lane VOL)
 
-Lane: `VOL`. Directories: `src/renku/libs/librenku/fs/volume.cpp`,
-`src/renku/libs/librenku/fs/node_monitor.cpp` (+ its test),
-`src/renku/kits/storage/VolumeRoster.cpp`,
-`src/renku/kits/tracker/` (`PoseView.cpp`, `Model.cpp`, `IconCache.cpp`,
+Lane: `VOL`. Directories: `src/kanso/libs/libkanso/fs/volume.cpp`,
+`src/kanso/libs/libkanso/fs/node_monitor.cpp` (+ its test),
+`src/kanso/kits/storage/VolumeRoster.cpp`,
+`src/kanso/kits/tracker/` (`PoseView.cpp`, `Model.cpp`, `IconCache.cpp`,
 `FSUtils.cpp`, `Tracker.cpp`). Task IDs: VOL-001 and up.
-Runs in parallel with G19 (Deskbar menu). Don't touch `scripts/renku-stage.sh`,
-`scripts/renku-mimedb.sh`, `src/renku/apps/Deskbar/`, `src/renku/data/` or the
-tracker kit's `VirtualDirectory*` files. G19 owns them. Work in `~/renku-wt/VOL`
+Runs in parallel with G19 (Deskbar menu). Don't touch `scripts/kanso-stage.sh`,
+`scripts/kanso-mimedb.sh`, `src/kanso/apps/Deskbar/`, `src/kanso/data/` or the
+tracker kit's `VirtualDirectory*` files. G19 owns them. Work in `~/kanso-wt/VOL`
 (branch `lane/VOL`).
 Read `COMMON.md`, CLAUDE.md (no shoehorning, dev loop), and
-`kits/tracker/RenkuVolumes.h`. G4 already fills `fs_info` from
+`kits/tracker/KansoVolumes.h`. G4 already fills `fs_info` from
 `/proc/self/mountinfo`. G8 already hides pseudo filesystems in
-`RenkuVolumeVisibleOnDesktop`. Do not redo either.
+`KansoVolumeVisibleOnDesktop`. Do not redo either.
 
 Tracker can list a folder. The desktop still has no disk icon for the
 guest's own root filesystem, and a disk mounted later never appears.
@@ -25,14 +25,14 @@ already fixed, say so and skip it.
 
 - `BPoseView::CreateVolumePose` treats `entry_ref.device` of the volume
   root as the parent volume, then returns when that volume is persistent.
-  On Haiku that device is the filesystem which contains the mount point
+  On Kanso that device is the filesystem which contains the mount point
   (see the comment in `PoseView.cpp` around `B_ENTRY_REMOVED` on `"/"`:
   the vnode is the volume, the device is the parent). On Linux, `stat` of
   the mount point returns the mounted filesystem, so
   `BDirectory::GetEntry` + `BEntry::GetRef` (`SetTo(dir, ".")`) reports
   the volume itself. Every persistent volume, including `/`, is dropped.
 - `BVolumeRoster::GetBootVolume` calls `dev_for_path("/boot")`.
-  `librenku/image/paths.cpp` already treats `st_dev` of `"/"` (and `0`
+  `libkanso/image/paths.cpp` already treats `st_dev` of `"/"` (and `0`
   and `(dev_t)-1`) as the boot volume. `/boot` is not that volume.
   `WellKnowEntryList` registers `B_BOOT_DISK` as the node of `"/boot"`,
   so `R_BootVolumeIcon` is never chosen for `/`.
@@ -53,8 +53,8 @@ already fixed, say so and skip it.
   calls `set_node_monitor_sink`. Tracker handles `B_DEVICE_MOUNTED` and
   `B_DEVICE_UNMOUNTED` (`PoseView.cpp`, `TrashWatcher.cpp`); the
   messages never arrive.
-- Unmount posts `kUnmountVolume` to `application/x-vnd.Haiku-mount_server`
-  (`TTracker::MountServer`). That server is Haiku's automounter
+- Unmount posts `kUnmountVolume` to `application/x-vnd.Kanso-mount_server`
+  (`TTracker::MountServer`). That server is Kanso's automounter
   (`src/haiku-upstream/src/servers/mount/`), which walks
   `BDiskDeviceRoster`. It is not built. The menu does nothing.
 
@@ -67,19 +67,19 @@ not a single Disks icon. Do not flip the defaults to hide a missing pose.
 A desktop disk is:
 
 - the boot volume, the filesystem mounted at `/`, and
-- any other mount `RenkuVolumeVisibleOnDesktop` already accepts whose
+- any other mount `KansoVolumeVisibleOnDesktop` already accepts whose
   mountinfo root (the field before the mount point, the path inside the
   filesystem) is `"/"` — a filesystem root, not a bind of a subdirectory.
 
 Do not hide a mount only because its mount-point directory lives on `/`.
 That is true of every Linux mount except the root mount, including a
-USB stick at `/media/...`. The Haiku "parent is persistent" check does
+USB stick at `/media/...`. The Kanso "parent is persistent" check does
 not mean that here. Decide from mountinfo, and do not make `stat` lie.
 
 Still hidden, by the existing filter or by the bind rule:
 
 - proc, sysfs, cgroup, devtmpfs, tmpfs, and the other types
-  `RenkuVolumeVisibleOnDesktop` rejects, and anything under
+  `KansoVolumeVisibleOnDesktop` rejects, and anything under
   `/proc`, `/sys`, `/dev`, `/run`
 - a bind or subtree mount (mountinfo root is not `"/"`)
 - a second mount of a `dev_t` already shown
@@ -93,9 +93,9 @@ Tracker already skips shared volumes unless
 filesystems are not shared.
 
 Name: read the filesystem label with `FS_IOC_GETFSLABEL` on the mount.
-Empty label and mount point `/` is the name `Renku`. Empty label
+Empty label and mount point `/` is the name `Kanso`. Empty label
 otherwise stays the last path component (`usb`, not the whole path).
-Do not call the disk `Haiku`, and do not leave `/` named `Root`.
+Do not call the disk `Kanso`, and do not leave `/` named `Root`.
 
 `_kern_write_fs_info` stays `B_NOT_SUPPORTED`. Renaming a volume from
 Tracker fails visibly. Do not pretend the label changed.
@@ -142,7 +142,7 @@ already polls inotify.
 
 On a change, re-read mountinfo and diff by `dev_t`. Deliver one message
 per added or removed device to every listener registered with
-`B_WATCH_MOUNT`. Fields match Haiku's
+`B_WATCH_MOUNT`. Fields match Kanso's
 `NodeMonitorService::NotifyMount` / `NotifyUnmount`
 (`src/haiku-upstream/src/system/kernel/fs/node_monitor.cpp`):
 
@@ -151,7 +151,7 @@ per added or removed device to every listener registered with
   `"directory"` the parent directory inode
 - unmounted: `"opcode"` `B_DEVICE_UNMOUNTED`, `"device"` the gone `dev_t`
 
-Tracker reads those names with `RenkuReadDevice` (int32 on the wire,
+Tracker reads those names with `KansoReadDevice` (int32 on the wire,
 widened back to `dev_t`). Use that wire. A `dev_t` that does not survive
 the int32 round trip is reported and not delivered as a different
 volume. Do not add a second field Tracker ignores.
@@ -161,7 +161,7 @@ reaches a looper until the sink writes the listener's `port` and
 `token`. L6 ports exist; the `TODO(L6-node-monitor-sink)` in
 `node_monitor.h` is this hole. Write the flattened `B_NODE_MONITOR`
 with `write_port`, the same shape the app kit already unflattens onto a
-looper. Do not construct a `BMessenger` in librenku. The same write
+looper. Do not construct a `BMessenger` in libkanso. The same write
 carries the create, remove, move, stat, and attribute events the
 watcher already builds. A mount-only path that leaves those discarded
 means the disk icon appears and the window you open from it never
@@ -194,7 +194,7 @@ names."
 ## Tests
 
 - A table of mountinfo rows: `/` ext4 shown and named from its label or
-  `Renku`; `proc` on `/proc` hidden; `tmpfs` on `/run` hidden; a vfat
+  `Kanso`; `proc` on `/proc` hidden; `tmpfs` on `/run` hidden; a vfat
   mount at `/media/usb` with root `"/"` shown and named `usb` when it
   has no label; a bind of `/usr` onto `/mnt/usr` (root is not `"/"`)
   hidden; `nfs` gets `B_FS_IS_SHARED`.
@@ -211,9 +211,9 @@ names."
 ## Guest
 
 Your own QEMU, not port 2223 and not a guest another lane already
-booted. Copy `~/renku-br/images/rootfs.ext2`, boot it like
+booted. Copy `~/kanso-br/images/rootfs.ext2`, boot it like
 `run-qemu.sh --headless` with your own SSH port and monitor socket.
-`scripts/renku-dev.sh --port <P> --no-tests`. Do not `make` an image
+`scripts/kanso-dev.sh --port <P> --no-tests`. Do not `make` an image
 while any QEMU has a rootfs open, and do not write the host's
 `/dev/fb0`.
 
@@ -240,7 +240,7 @@ Screendump through the monitor socket:
 - Show every mountinfo row.
 - Return `B_OK` for an unmount, a rename, or a mount that did not happen.
 - Change host mounts, host `/dev/fb0`, or another lane's QEMU.
-- Shoehorn a Haiku `dev_t` by hiding Linux `stat` results.
+- Shoehorn a Kanso `dev_t` by hiding Linux `stat` results.
 
 ## Done when
 

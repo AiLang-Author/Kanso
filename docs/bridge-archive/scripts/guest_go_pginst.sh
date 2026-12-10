@@ -1,5 +1,5 @@
 #!/bin/sh
-# Install Haiku PostgreSQL 18 and stand up cad_db for AILang CAD.
+# Install Kanso PostgreSQL 18 and stand up cad_db for AILang CAD.
 # postgresql18 = psql. postgresql18_server = initdb/postgres/createdb (the file format).
 # CAD_Repo.ConnectLocal: 127.0.0.1:5432 cad_db user bob, empty password.
 # License: Public Domain / CC0 1.0 Universal

@@ -1,22 +1,22 @@
-# librenku lanes: rules for every agent
+# libkanso lanes: rules for every agent
 
-You are one of several agents working on RenkuLin **in parallel**. Each agent
-owns one lane of librenku, the Linux/glibc replacement for Haiku's libroot.
+You are one of several agents working on Kanso **in parallel**. Each agent
+owns one lane of libkanso, the Linux/glibc replacement for Kanso's libroot.
 Read, in order: `CLAUDE.md`, this file, your lane file, `docs/plan/STUB_AUDIT.md`.
 Lane L6 also reads `docs/plan/IPC_TRANSPORT.md`.
 
-## 1. Work in your own worktree, never in ~/RenkuLin
+## 1. Work in your own worktree, never in ~/Kanso
 
-Other agents and the user share `~/RenkuLin`. Set up your own copy:
+Other agents and the user share `~/Kanso`. Set up your own copy:
 
 ```bash
-cd ~/RenkuLin && git fetch -q origin
+cd ~/Kanso && git fetch -q origin
 LANE=L1            # your lane id from your lane file
-WT=~/renku-wt/$LANE
+WT=~/kanso-wt/$LANE
 git worktree add "$WT" -b lane/$LANE origin/main
 cd "$WT"
 git -c protocol.file.allow=always \
-    -c submodule.src/haiku-upstream.url=/home/bob/RenkuLin/src/haiku-upstream \
+    -c submodule.src/haiku-upstream.url=/home/bob/Kanso/src/haiku-upstream \
     submodule update --init src/haiku-upstream
 cmake -S . -B build -DCMAKE_BUILD_TYPE=Debug
 scripts/link_probe.sh build --lane $LANE      # your starting symbol list
@@ -27,22 +27,22 @@ config). Never `git stash` (the stash is shared). Use WIP commits on your branch
 
 ## 2. What you own
 
-- Your directory under `src/renku/libs/librenku/<dir>/` and `<dir>/tests/`.
-  Files there are globbed into `librenku.so` and `librenku_tests`; don't edit
-  `src/renku/libs/librenku/CMakeLists.txt` to add sources.
+- Your directory under `src/kanso/libs/libkanso/<dir>/` and `<dir>/tests/`.
+  Files there are globbed into `libkanso.so` and `libkanso_tests`; don't edit
+  `src/kanso/libs/libkanso/CMakeLists.txt` to add sources.
 - Shared infrastructure you **use** but don't rewrite: `core/IdTable.h` (ID
-  tables; read its comment on deletion-while-waiting), `core/Timeout.h` (Haiku
+  tables; read its comment on deletion-while-waiting), `core/Timeout.h` (Kanso
   flags + timeout → deadline; every blocking call uses it).
 - If you need to change a shared header (e.g. a wrong declaration in
-  `libs/include/renku/kernel/OS.h`), make the smallest fix and match the upstream
-  Haiku header in `src/haiku-upstream/headers/`. Say so in your report.
+  `libs/include/kanso/kernel/OS.h`), make the smallest fix and match the upstream
+  Kanso header in `src/haiku-upstream/headers/`. Say so in your report.
 
 ## 3. How to implement
 
-- Exact signatures from the Haiku headers we compile against
-  (`src/renku/libs/include/...`), `extern "C"` where they are C declarations.
+- Exact signatures from the Kanso headers we compile against
+  (`src/kanso/libs/include/...`), `extern "C"` where they are C declarations.
   Include the header in your .cpp so the compiler checks the signature.
-- Haiku semantics come from upstream. Read the userland implementation
+- Kanso semantics come from upstream. Read the userland implementation
   (`src/haiku-upstream/src/system/libroot/os/*`) and, for blocking and error
   behavior, the kernel side (`src/haiku-upstream/src/system/kernel/*`). Match
   return codes exactly. Prefer porting upstream userland code over rewriting it.
@@ -57,9 +57,9 @@ config). Never `git stash` (the stash is shared). Use WIP commits on your branch
 - No stub bodies that only exist to make the linker happy. If you can't
   implement a symbol properly, leave it undefined and explain why in your report.
 - **No shoehorning** (CLAUDE.md, same heading). Port the code to the native
-  Linux API; don't make Linux look like Haiku or BSD. No shadow headers, no
+  Linux API; don't make Linux look like Kanso or BSD. No shadow headers, no
   redefined system names or numbers, no copied BSD headers, no
-  `#ifdef __HAIKU__` bodies left in place. If you find yourself writing a shim,
+  `#ifdef __KANSO__` bodies left in place. If you find yourself writing a shim,
   stop. Either port the caller, or register the shim in
   `docs/plan/SHIM_REGISTER.md` with an exit plan and say so in your report.
 - Your lane file has a "Shims you own" section. Removing those shims is part of
@@ -78,10 +78,10 @@ config). Never `git stash` (the stash is shared). Use WIP commits on your branch
 ### 4b. Where you may run things
 
 - **Your own headless QEMU guest only**, with its own SSH port and monitor
-  socket. Never the host desktop (no `renku-fbtest`/`renku-hwdemo`, no `--grab`,
+  socket. Never the host desktop (no `kanso-fbtest`/`kanso-hwdemo`, no `--grab`,
   no mounts, no host network changes, no host package installs).
 - **The real test PC (`root@10.42.0.240`) is off limits to lanes.** Don't SSH to
-  it, push to it (`renku-dev.sh --host`), reboot it, or write its disks. It is
+  it, push to it (`kanso-dev.sh --host`), reboot it, or write its disks. It is
   the one known-good real machine; Claude updates it, or the user does. If your
   work needs a real-hardware check, say so in your report with the exact commands
   and what to look for, and it gets run there for you.
@@ -96,19 +96,19 @@ config). Never `git stash` (the stash is shared). Use WIP commits on your branch
 
 ## 5b. Lanes that compile new components (servers, apps)
 
-Component lanes (G7–G10) compile Haiku servers and apps the same way the kits
-were compiled: copy sources from upstream into `src/renku/servers/<name>/` or
-`src/renku/apps/<name>/`, compile, resolve headers, port. Rules on top of the above:
+Component lanes (G7–G10) compile Kanso servers and apps the same way the kits
+were compiled: copy sources from upstream into `src/kanso/servers/<name>/` or
+`src/kanso/apps/<name>/`, compile, resolve headers, port. Rules on top of the above:
 
-- Build each component as a **static library** `renku_<name>` (everything but
-  `main()`), plus an executable target only when `RENKU_LINK_PROGRAMS=ON`
-  (default OFF until librenku is complete). The probe picks up the archive
+- Build each component as a **static library** `kanso_<name>` (everything but
+  `main()`), plus an executable target only when `KANSO_LINK_PROGRAMS=ON`
+  (default OFF until libkanso is complete). The probe picks up the archive
   automatically, so the linker reports what the component needs.
 - **Raising the baseline**: adding a component adds undefined symbols. The
   commit that adds an archive may raise `link_baseline.txt` once, by exactly the
   new symbols. Your report lists every new symbol and its owner. Zero
-  `unassigned`: add rows to `scripts/link_lanes.tsv`, putting librenku-level
-  symbols in the librenku lane that owns that area (L1–L6). Symbols that are
+  `unassigned`: add rows to `scripts/link_lanes.tsv`, putting libkanso-level
+  symbols in the libkanso lane that owns that area (L1–L6). Symbols that are
   your own component's business get your lane ID.
 - Things the syscall audit says to **delete with their callers**
   (`docs/plan/SYSCALL_AUDIT.md` section 3) are deleted, not stubbed.
@@ -139,7 +139,7 @@ GIT_AUTHOR_EMAIL=bob@pop-os.lan GIT_COMMITTER_EMAIL=bob@pop-os.lan git commit ..
 
 Message prefix: your task IDs from your lane file, e.g. `RT-005/L1: ...`.
 
-When everything has landed: `cd ~/RenkuLin && git worktree remove "$WT" && git branch -D lane/$LANE`.
+When everything has landed: `cd ~/Kanso && git worktree remove "$WT" && git branch -D lane/$LANE`.
 
 ## 7. Report (every time you finish or stop)
 

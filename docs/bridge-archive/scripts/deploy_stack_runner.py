@@ -1,12 +1,12 @@
 #!/usr/bin/env python3
-# Deploy System V ABI stack runner natively in Haiku
+# Deploy System V ABI stack runner natively in Kanso
 # License: Public Domain / CC0 1.0 Universal
 
 import socket
 import sys
 import time
 
-SOCK_PATH = "/home/bob/Haiku-Linux-bridge/qemu_monitor.sock"
+SOCK_PATH = "/home/bob/Kanso-Linux-bridge/qemu_monitor.sock"
 
 def send_qemu_cmd(cmd):
     try:
@@ -51,7 +51,7 @@ if __name__ == "__main__":
     print("[+] Connecting to QEMU monitor socket...")
     send_qemu_cmd("info status")
 
-    print("[+] Focusing Haiku Terminal...")
+    print("[+] Focusing Kanso Terminal...")
     send_qemu_cmd("sendkey alt-ctrl-t")
     time.sleep(1.5)
 
@@ -62,7 +62,7 @@ if __name__ == "__main__":
     type_text("curl -s -o sys_compat_run.c http://10.0.2.2:8081/src/sys_compat_run.c\n")
     time.sleep(1.5)
 
-    print("[+] Compiling System V ABI stack launcher natively in Haiku via GCC...")
+    print("[+] Compiling System V ABI stack launcher natively in Kanso via GCC...")
     type_text("gcc -O2 sys_compat_run.c -o sys_compat_run\n")
     time.sleep(3.0)
 

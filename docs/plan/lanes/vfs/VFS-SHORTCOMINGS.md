@@ -1,28 +1,28 @@
-# VFS — Haiku metadata, the xattr boot path, and the unfinished UUID disk
+# VFS — Kanso metadata, the xattr boot path, and the unfinished UUID disk
 
-**Status** (checked 2026-12-08): The boot path stores Haiku attributes as ext4 user xattrs. The long-term disk is the UUID filesystem in `FileTree.ailang`. That filesystem is not finished. This document records the shortcomings and the work still required. It does not change the RenkuPorts plan and it does not port apps.
+**Status** (checked 2026-12-08): The boot path stores Kanso attributes as ext4 user xattrs. The long-term disk is the UUID filesystem in `FileTree.ailang`. That filesystem is not finished. This document records the shortcomings and the work still required. It does not change the KansoPorts plan and it does not port apps.
 
-**Related**: `FileTree.ailang`, `UUIDStore.ailang`, `Schema.ailang`, `TestFileTree.ailang`, `docs/aos/SANDBOX_JAIL.md`, `docs/aos/phase1-rls-pgcrypto-login.md`, `docs/aos/phase2-luks-secure-boot.md`. On the Renku tree: `docs/plan/FILESYSTEM_LAYOUT.md` (Attributes), `src/renku/libs/librenku/fs/volume.cpp`, `src/renku/libs/librenku/fs/fs_attr.cpp`, `src/renku/libs/librenku/fs/query_scan.cpp`, `src/renku/libs/librenku/fs/index_query.cpp`, `scripts/renku-bootattrs.sh`. The ports plan stays `RenkuLin/docs/plan/lanes/G34-PORTS-renkuports-hpkg-vfs.md`.
+**Related**: `FileTree.ailang`, `UUIDStore.ailang`, `Schema.ailang`, `TestFileTree.ailang`, `docs/aos/SANDBOX_JAIL.md`, `docs/aos/phase1-rls-pgcrypto-login.md`, `docs/aos/phase2-luks-secure-boot.md`. On the Kanso tree: `docs/plan/FILESYSTEM_LAYOUT.md` (Attributes), `src/kanso/libs/libkanso/fs/volume.cpp`, `src/kanso/libs/libkanso/fs/fs_attr.cpp`, `src/kanso/libs/libkanso/fs/query_scan.cpp`, `src/kanso/libs/libkanso/fs/index_query.cpp`, `scripts/kanso-bootattrs.sh`. The ports plan stays `Kanso/docs/plan/lanes/G34-PORTS-kansoports-hpkg-vfs.md`.
 
 ---
 
-## The problem is Haiku file metadata
+## The problem is Kanso file metadata
 
-Mail, Tracker, the MIME database, and Deskbar directory icons store typed attributes on files and then query them. On Haiku those attributes live in BFS, BFS indexes them, and `fs_create_index` is how a volume grows an index. A copy keeps the attributes. A symlink can carry `BEOS:TYPE`.
+Mail, Tracker, the MIME database, and Deskbar directory icons store typed attributes on files and then query them. On Kanso those attributes live in BFS, BFS indexes them, and `fs_create_index` is how a volume grows an index. A copy keeps the attributes. A symlink can carry `BEOS:TYPE`.
 
-Renku has no BFS. The boot path below is what the apps being ported use today. It cannot hold this metadata. The UUID filesystem is the disk that can. It is not built far enough to take the job.
+Kanso has no BFS. The boot path below is what the apps being ported use today. It cannot hold this metadata. The UUID filesystem is the disk that can. It is not built far enough to take the job.
 
 ---
 
 ## Boot path: one user xattr per attribute
 
-`fs_attr_xattr.h` and `FILESYSTEM_LAYOUT.md` define the format. Each Haiku attribute is one Linux extended attribute.
+`fs_attr_xattr.h` and `FILESYSTEM_LAYOUT.md` define the format. Each Kanso attribute is one Linux extended attribute.
 
-- The name starts with `user.haiku.` (11 bytes). Listing ignores every other prefix.
+- The name starts with `user.kanso.` (11 bytes). Listing ignores every other prefix.
 - After the prefix, `/` becomes the two characters `%\` and `%` becomes `%%`.
-- The whole name, prefix included, must fit in 255 bytes (`kXattrNameMax`, Linux `XATTR_NAME_MAX`). A longer name is `ENAMETOOLONG` / `B_NAME_TOO_LONG`. Mangling makes the Haiku name that fits shorter than 244 bytes.
+- The whole name, prefix included, must fit in 255 bytes (`kXattrNameMax`, Linux `XATTR_NAME_MAX`). A longer name is `ENAMETOOLONG` / `B_NAME_TOO_LONG`. Mangling makes the Kanso name that fits shorter than 244 bytes.
 - The value is a native-endian `uint32` type code (`AttributeHeader` in `fs_attr.cpp`) and then the payload. `fs_read_attr` returns the payload. `fs_stat_attr` reports the payload size and the stored type.
-- librenku's own payload cap is `kMaxAttributeLength` (10240 × 4). ext4's cap is smaller. The attributes of one file share one filesystem block, about 4 KiB on this disk, headers included. The filesystem error is returned unchanged. The sidecar files in Renku task FS-002 are not implemented.
+- libkanso's own payload cap is `kMaxAttributeLength` (10240 × 4). ext4's cap is smaller. The attributes of one file share one filesystem block, about 4 KiB on this disk, headers included. The filesystem error is returned unchanged. The sidecar files in Kanso task FS-002 are not implemented.
 
 `volume.cpp` sets `B_FS_HAS_ATTR` on ext4 (and the other filesystems in `has_user_xattr`). That flag means the xattr calls work. It does not mean an attribute of any size works.
 
@@ -40,11 +40,11 @@ An older sentence in that differences doc still says `KnowsQuery()` stays false 
 
 The guest `cp` and `tar` are BusyBox 1.36.1. That config has no xattr option for either tool (`FEATURE_CP_LONG_OPTIONS` is off; there is no `FEATURE_TAR_XATTR` or `FEATURE_CP_XATTR`).
 
-The dev loop drops them before the guest sees the file. `scripts/renku-dev.sh` packs the push with `tar -cf` / `tar -xf` and no `--xattrs`, and its `rsync -a` has no `-X`. `scripts/renku-bootattrs.sh` states the consequence: xattrs do not survive the staging copy, buildroot's rsync, or that tar. Init rewrites the MIME database and the Deskbar directory attributes from compiled resources at boot. A file a user copied has no such rewrite.
+The dev loop drops them before the guest sees the file. `scripts/kanso-dev.sh` packs the push with `tar -cf` / `tar -xf` and no `--xattrs`, and its `rsync -a` has no `-X`. `scripts/kanso-bootattrs.sh` states the consequence: xattrs do not survive the staging copy, buildroot's rsync, or that tar. Init rewrites the MIME database and the Deskbar directory attributes from compiled resources at boot. A file a user copied has no such rewrite.
 
 ### A symlink cannot hold an attribute
 
-`fs_attr.cpp` pretends a `BEOS:TYPE` write on a symlink succeeded when `lsetxattr` fails, and stores nothing. Every other name on a symlink fails. `FILESYSTEM_LAYOUT.md` records the same rule. Haiku uses `BEOS:TYPE` on symlinks (the Deskbar menu is symlinks). On this boot path that type is a lie told to the caller.
+`fs_attr.cpp` pretends a `BEOS:TYPE` write on a symlink succeeded when `lsetxattr` fails, and stores nothing. Every other name on a symlink fails. `FILESYSTEM_LAYOUT.md` records the same rule. Kanso uses `BEOS:TYPE` on symlinks (the Deskbar menu is symlinks). On this boot path that type is a lie told to the caller.
 
 ---
 
@@ -86,7 +86,7 @@ Five deliveries. The boot-path xattrs stay in place until these exist. FS-002 an
 
 ### 1. `file_attributes(file_id, name, type, value)`
 
-One row per Haiku attribute. `name` is the Haiku name (`BEOS:TYPE`, `MAIL:status`, `META:email`), with no `user.haiku.` prefix and no 255-byte xattr cap. `type` is the same `uint32` type code the xattr header stores. `value` is the payload, at the size Mail and Tracker actually write.
+One row per Kanso attribute. `name` is the Kanso name (`BEOS:TYPE`, `MAIL:status`, `META:email`), with no `user.kanso.` prefix and no 255-byte xattr cap. `type` is the same `uint32` type code the xattr header stores. `value` is the payload, at the size Mail and Tracker actually write.
 
 Mail and Tracker queries become SQL against this table. `fs_create_index` on the projection records that an index exists; the index is a SQL index. A volume with the index does not walk the disk. Live queries are notifications from the commit that wrote the row, not a second scan.
 
@@ -94,7 +94,7 @@ The unused `files.metadata` text column is not this table. One text cell cannot 
 
 ### 2. A package is a set of rows that become visible in one transaction
 
-The downloaded file stays an hpkg. Haiku's solver stays libsolv (`src/kits/package/solver/libsolv` in the Haiku tree Renku vendors). libsolv decides which packages. The VFS does not become a solver.
+The downloaded file stays an hpkg. Kanso's solver stays libsolv (`src/kits/package/solver/libsolv` in the Kanso tree Kanso vendors). libsolv decides which packages. The VFS does not become a solver.
 
 Activation is a commit. The names, the attributes, and the fact that the package is installed become visible together. A failed install leaves no half-published name. Removal is the reverse commit. `packages` today is one registry row with a `binary_path`. That row is the catalog entry. It is not the set of files.
 
@@ -124,7 +124,7 @@ Their names exist only inside the projection. The process sees `$HOME` or `/usr/
 
 ## The jail and the three kernel options are costumes until the projection exists
 
-The guest kernel that was built (`/home/bob/renku-br/build/linux-6.6.18/.config`) and the AOS board config (`board/ailang_os/linux_alldrv.config`) both have:
+The guest kernel that was built (`/home/bob/kanso-br/build/linux-6.6.18/.config`) and the AOS board config (`board/ailang_os/linux_alldrv.config`) both have:
 
 - `# CONFIG_USER_NS is not set`
 - `# CONFIG_FUSE_FS is not set`
@@ -151,10 +151,10 @@ The implementation plan is in `docs/aos/vfs/`:
 | `VFS-D-INDEXES-QUERIES.md` | D | Attribute indexes, SQL query engine, LISTEN/NOTIFY live queries |
 | `VFS-E-PACKAGE-ACTIVATION.md` | E | Atomic package install/remove as PG transactions |
 
-FUSE was removed from the plan. librenku is the projection for ported Haiku apps. See `VFS-PLAN.md` for the rationale.
+FUSE was removed from the plan. libkanso is the projection for ported Kanso apps. See `VFS-PLAN.md` for the rationale.
 
 ---
 
 ## Left unchanged
 
-`RenkuLin/docs/plan/lanes/G34-PORTS-renkuports-hpkg-vfs.md` is the ports plan. This document does not amend it. No recipe is rewritten here, no app is ported, and none of `FileTree.ailang`, `Schema.ailang`, or the Renku filesystem sources are changed.
+`Kanso/docs/plan/lanes/G34-PORTS-kansoports-hpkg-vfs.md` is the ports plan. This document does not amend it. No recipe is rewritten here, no app is ported, and none of `FileTree.ailang`, `Schema.ailang`, or the Kanso filesystem sources are changed.

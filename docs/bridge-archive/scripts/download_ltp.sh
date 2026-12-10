@@ -54,5 +54,5 @@ echo
 echo "Next:"
 echo "  ${SCRIPT_DIR}/build_ltp_subset.sh     # static-build the sys_compat subset"
 echo "  python3 ${SCRIPT_DIR}/ltp_net_server.py &"
-echo "  python3 ${SCRIPT_DIR}/run_ltp_haiku.py  # QEMU + network collect"
+echo "  python3 ${SCRIPT_DIR}/run_ltp_kanso.py  # QEMU + network collect"
 echo "=================================================================="

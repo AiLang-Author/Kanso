@@ -1,7 +1,7 @@
 {
   "agent": "graphics-input",
   "analysis_date": "2026-12-05",
-  "source_root": "~/Haiku-Linux-bridge/downloads/haiku_sources",
+  "source_root": "~/Kanso-Linux-bridge/downloads/kanso_sources",
 
   "verified_counts": {
     "app_server_files": 253,
@@ -40,34 +40,34 @@
     "hw_interface_backends": {
       "AccelerantHWInterface": {
         "lines": 1508,
-        "purpose": "Haiku accelerant driver interface (ioctl-based)",
+        "purpose": "Kanso accelerant driver interface (ioctl-based)",
         "kernel_deps": ["_kern_get_safemode_option", "_kern_frame_buffer_update", "ioctl on driver fd"],
-        "renku_verdict": "REPLACE — this is the Haiku-specific display driver layer"
+        "kanso_verdict": "REPLACE — this is the Kanso-specific display driver layer"
       },
       "ViewHWInterface": {
         "lines": 801,
         "purpose": "BWindow-hosted virtual display (TEST_MODE)",
-        "kernel_deps": ["BApplication", "BWindow — full Haiku app stack"],
-        "renku_verdict": "DELETE — test mode only, circular dependency"
+        "kernel_deps": ["BApplication", "BWindow — full Kanso app stack"],
+        "kanso_verdict": "DELETE — test mode only, circular dependency"
       },
       "DWindowHWInterface": {
         "lines": 465,
         "purpose": "Direct window (clone of View variant)",
-        "renku_verdict": "DELETE"
+        "kanso_verdict": "DELETE"
       },
       "RemoteHWInterface": {
         "lines": 1224,
         "purpose": "Network-forwarded drawing commands",
-        "renku_verdict": "RETAIN — useful for remote desktop later"
+        "kanso_verdict": "RETAIN — useful for remote desktop later"
       },
       "BitmapHWInterface": {
         "lines": 200,
         "purpose": "In-memory offscreen rendering",
-        "renku_verdict": "RETAIN — useful for offscreen composition"
+        "kanso_verdict": "RETAIN — useful for offscreen composition"
       }
     },
     "shared_memory": {
-      "mechanism": "ClientMemoryAllocator (420 lines) manages Haiku areas",
+      "mechanism": "ClientMemoryAllocator (420 lines) manages Kanso areas",
       "purpose": "Client-server shared bitmaps — BBitmap backed by server-side ServerBitmap in shared memory",
       "area_api_calls": {
         "create_area": 4,
@@ -81,7 +81,7 @@
       "files_affected": ["ClientMemoryAllocator.cpp", "ServerApp.cpp", "Desktop.cpp", "DirectWindowInfo.cpp", "EventStream.cpp"]
     },
     "input_path": {
-      "haiku_model": "InputServer (separate BApplication process) -> port-based IPC -> app_server EventStream -> EventDispatcher -> Windows",
+      "kanso_model": "InputServer (separate BApplication process) -> port-based IPC -> app_server EventStream -> EventDispatcher -> Windows",
       "kernel_deps_in_input_server": {
         "create_sem": 1,
         "clone_area": 1,
@@ -100,11 +100,11 @@
   },
 
   "rendering_backend": {
-    "current": "AccelerantHWInterface: opens Haiku accelerant driver via ioctl on /dev/graphics device, maps framebuffer via create_area, calls _kern_frame_buffer_update to push. Painter does all rendering in software via AGG into a RenderingBuffer (malloc'd memory), then HWInterface copies to front buffer.",
-    "phase1_target": "GFX-001 is the renku_hw fbdev library (FBDevice, renku-fbtest), in progress. The app_server class is LinuxFBHWInterface (GFX-004): open /dev/fb0, mmap the framebuffer, implement HWInterface virtual methods. Painter and DrawingEngine remain unchanged — they draw to RenderingBuffer which is just a pointer+dimensions. The new backend only replaces how the buffer gets to the screen.",
+    "current": "AccelerantHWInterface: opens Kanso accelerant driver via ioctl on /dev/graphics device, maps framebuffer via create_area, calls _kern_frame_buffer_update to push. Painter does all rendering in software via AGG into a RenderingBuffer (malloc'd memory), then HWInterface copies to front buffer.",
+    "phase1_target": "GFX-001 is the kanso_hw fbdev library (FBDevice, kanso-fbtest), in progress. The app_server class is LinuxFBHWInterface (GFX-004): open /dev/fb0, mmap the framebuffer, implement HWInterface virtual methods. Painter and DrawingEngine remain unchanged — they draw to RenderingBuffer which is just a pointer+dimensions. The new backend only replaces how the buffer gets to the screen.",
     "phase2_target": "LinuxDRMHWInterface: open /dev/dri/card0, use DRM/KMS ioctls for mode setting, GBM for buffer allocation. Mesa-backed if GPU acceleration desired. Same HWInterface API.",
     "shared_memory_mechanism": {
-      "current": "Haiku areas (create_area/clone_area) — kernel-managed shared memory regions with area_id handles",
+      "current": "Kanso areas (create_area/clone_area) — kernel-managed shared memory regions with area_id handles",
       "target": "memfd_create + mmap. ClientMemoryAllocator allocates an anonymous memfd and passes the fd via SCM_RIGHTS on the setup socket. Not shm_open."
     }
   },
@@ -117,7 +117,7 @@
   },
 
   "critical_path_m6": {
-    "description": "Minimum changes for first native Renku window on Linux framebuffer",
+    "description": "Minimum changes for first native Kanso window on Linux framebuffer",
     "steps": [
       {
         "what": "LinuxFBHWInterface — new HWInterface backend",
@@ -172,12 +172,12 @@
   "tasks": [
     {
       "id": "GFX-001",
-      "title": "renku_hw fbdev bring-up (/dev/fb0)",
+      "title": "kanso_hw fbdev bring-up (/dev/fb0)",
       "milestone": "M6",
       "prerequisites": [],
       "source_paths": ["src/servers/app/drawing/interface/linux/"],
       "effort_days": 3,
-      "acceptance": "In progress as renku_hw (FBDevice, renku-fbtest), not yet the app_server class. Still required: LinuxFBHWInterface (GFX-004) and a solid color fill on QEMU. fbdev FBIOGET/FBIOPUT, mmap, back buffer; do not assume BGRA.",
+      "acceptance": "In progress as kanso_hw (FBDevice, kanso-fbtest), not yet the app_server class. Still required: LinuxFBHWInterface (GFX-004) and a solid color fill on QEMU. fbdev FBIOGET/FBIOPUT, mmap, back buffer; do not assume BGRA.",
       "files_new": ["LinuxFBHWInterface.cpp", "LinuxFBHWInterface.h", "LinuxFBBuffer.cpp", "LinuxFBBuffer.h"],
       "files_deleted": [],
       "rollback": "Revert new files. ScreenManager can fall back to BitmapHWInterface for headless."
@@ -189,7 +189,7 @@
       "prerequisites": [],
       "source_paths": ["src/servers/app/"],
       "effort_days": 3,
-      "acceptance": "In progress as renku_hw evdev (EvdevDevice, InputManager, renku-evtest). Still required: keyboard and mouse through the app_server event path on QEMU. EVIOCGRAB is not done.",
+      "acceptance": "In progress as kanso_hw evdev (EvdevDevice, InputManager, kanso-evtest). Still required: keyboard and mouse through the app_server event path on QEMU. EVIOCGRAB is not done.",
       "files_new": ["LinuxEventStream.cpp", "LinuxEventStream.h"],
       "files_deleted": [],
       "rollback": "Revert new files."
@@ -219,7 +219,7 @@
     },
     {
       "id": "GFX-005",
-      "title": "Strip Haiku app framework from AppServer main()",
+      "title": "Strip Kanso app framework from AppServer main()",
       "milestone": "M5",
       "prerequisites": ["IPC-003"],
       "source_paths": ["src/servers/app/AppServer.cpp", "src/servers/app/AppServer.h"],
@@ -235,13 +235,13 @@
       "prerequisites": ["IPC-003"],
       "source_paths": ["src/servers/app/MessageLooper.cpp", "src/servers/app/MessageLooper.h"],
       "effort_days": 4,
-      "acceptance": "MessageLooper waits with epoll on eventfds and reads the shared ring, not a Unix socket byte stream and not a Haiku port. Desktop, ServerApp, and ServerWindow inherit and work. The listening socket is connection setup only.",
+      "acceptance": "MessageLooper waits with epoll on eventfds and reads the shared ring, not a Unix socket byte stream and not a Kanso port. Desktop, ServerApp, and ServerWindow inherit and work. The listening socket is connection setup only.",
       "files_modified": ["MessageLooper.cpp", "MessageLooper.h"],
       "rollback": "Revert files."
     },
     {
       "id": "GFX-007",
-      "title": "Port MultiLocker from Haiku semaphores to pthreads",
+      "title": "Port MultiLocker from Kanso semaphores to pthreads",
       "milestone": "M2",
       "prerequisites": ["RT-002"],
       "source_paths": ["src/servers/app/MultiLocker.cpp", "src/servers/app/MultiLocker.h"],
@@ -269,7 +269,7 @@
       "prerequisites": ["RT-001", "RT-002"],
       "source_paths": ["src/kits/interface/"],
       "effort_days": 2,
-      "acceptance": "Interface kit semaphores become futex, not pthread_mutex+condvar. BLocker call sites stay pthread_mutex (TX-003). snooze becomes clock_nanosleep. find_thread(NULL) becomes pthread_self. No _kern_ or Haiku semaphore calls remain.",
+      "acceptance": "Interface kit semaphores become futex, not pthread_mutex+condvar. BLocker call sites stay pthread_mutex (TX-003). snooze becomes clock_nanosleep. find_thread(NULL) becomes pthread_self. No _kern_ or Kanso semaphore calls remain.",
       "transform_rules": [
         {"pattern": "snooze(X)", "replacement": "clock_nanosleep", "files": 5},
         {"pattern": "find_thread(NULL)", "replacement": "pthread_self()", "files": 4},
@@ -294,7 +294,7 @@
     },
     {
       "id": "GFX-011",
-      "title": "Delete AccelerantHWInterface and Haiku-specific backends",
+      "title": "Delete AccelerantHWInterface and Kanso-specific backends",
       "milestone": "M6",
       "prerequisites": ["GFX-001", "GFX-004"],
       "source_paths": ["src/servers/app/drawing/interface/local/", "src/servers/app/drawing/interface/virtual/"],
@@ -325,7 +325,7 @@
     },
     {
       "id": "GFX-013",
-      "title": "Delete Overlay support (Haiku video overlay)",
+      "title": "Delete Overlay support (Kanso video overlay)",
       "milestone": "M6",
       "prerequisites": [],
       "source_paths": ["src/servers/app/drawing/Overlay.cpp", "src/servers/app/drawing/Overlay.h"],
@@ -352,11 +352,11 @@
       "total_lines": 8597,
       "entries": [
         {"path": "src/servers/input/", "files": 20, "lines": 5598, "reason": "InputServer replaced by LinuxEventStream inside app_server"},
-        {"path": "src/servers/app/drawing/interface/local/AccelerantHWInterface.cpp", "lines": 1508, "reason": "Haiku accelerant driver — replaced by LinuxFBHWInterface"},
+        {"path": "src/servers/app/drawing/interface/local/AccelerantHWInterface.cpp", "lines": 1508, "reason": "Kanso accelerant driver — replaced by LinuxFBHWInterface"},
         {"path": "src/servers/app/drawing/interface/local/AccelerantBuffer.cpp", "lines": 65, "reason": "Companion to AccelerantHWInterface"},
-        {"path": "src/servers/app/drawing/interface/virtual/ViewHWInterface.cpp", "lines": 801, "reason": "BWindow-based test mode — depends on full Haiku app stack"},
+        {"path": "src/servers/app/drawing/interface/virtual/ViewHWInterface.cpp", "lines": 801, "reason": "BWindow-based test mode — depends on full Kanso app stack"},
         {"path": "src/servers/app/drawing/interface/virtual/DWindowHWInterface.cpp", "lines": 465, "reason": "Clone of ViewHWInterface"},
-        {"path": "src/servers/app/drawing/Overlay.cpp", "lines": 160, "reason": "Haiku video overlay — no equivalent needed initially"}
+        {"path": "src/servers/app/drawing/Overlay.cpp", "lines": 160, "reason": "Kanso video overlay — no equivalent needed initially"}
       ]
     },
     "transform": {
@@ -413,7 +413,7 @@
     {"from": "IPC-003", "to": "GFX-005", "reason": "AppServer needs the eventfd + ring IPC"},
     {"from": "IPC-003", "to": "GFX-006", "reason": "MessageLooper needs the eventfd + ring transport"},
     {"from": "IPC-003", "to": "GFX-010", "reason": "Bitmap.cpp needs fd receiving from server"},
-    {"from": "GFX-001", "to": "GFX-004", "reason": "renku_hw fbdev bring-up comes before the app_server class LinuxFBHWInterface"},
+    {"from": "GFX-001", "to": "GFX-004", "reason": "kanso_hw fbdev bring-up comes before the app_server class LinuxFBHWInterface"},
     {"from": "GFX-001", "to": "GFX-011", "reason": "Can't delete old backends until new one works"},
     {"from": "GFX-002", "to": "GFX-008", "reason": "InputServer deletion needs LinuxEventStream"},
     {"from": "GFX-003", "to": "GFX-010", "reason": "Client Bitmap.cpp needs the server-side memfd allocator"},
@@ -422,8 +422,8 @@
   ],
 
   "open_questions": [
-    "Should RemoteHWInterface be retained or is it dead code for Renku? (Recommend retain — network transparency is valuable)",
-    "Does Painter's AGG dependency need a specific AGG version pinned? (Haiku bundles AGG in src/libs/agg/)",
+    "Should RemoteHWInterface be retained or is it dead code for Kanso? (Recommend retain — network transparency is valuable)",
+    "Does Painter's AGG dependency need a specific AGG version pinned? (Kanso bundles AGG in src/libs/agg/)",
     "Should LinuxFBHWInterface support double-buffering via two mmap'd regions, or single-buffer with dirty-rect copy? (Recommend double-buffer for flicker-free)",
     "For ARM64 (M11): confirm struct input_event is architecture-independent (it is — defined in linux/input.h with fixed-size fields)",
     "Should DRM backend (GFX-012) use libdrm or raw ioctls? (Recommend libdrm — it's stable and handles versioning)"
@@ -432,7 +432,7 @@
   "risk_notes": [
     "The 33 ServerLink consumer files in app_server are the biggest IPC coupling — Agent 3 (IPC) must define the eventfd + shared-ring contract before GFX-005/006 can proceed. The Unix socket is setup and fd passing only",
     "ClientMemoryAllocator's area-based design assumes resize_area works atomically — the memfd_create replacement must handle ftruncate + mremap carefully to avoid client-side SIGBUS",
-    "AGG library is bundled in Haiku sources and may have Haiku-specific patches — verify against upstream AGG before assuming portability",
-    "Painter uses Haiku-specific types (BRect, BPoint, BRegion, rgb_color) pervasively — these are defined in Interface Kit headers and must be available even without the full Haiku framework"
+    "AGG library is bundled in Kanso sources and may have Kanso-specific patches — verify against upstream AGG before assuming portability",
+    "Painter uses Kanso-specific types (BRect, BPoint, BRegion, rgb_color) pervasively — these are defined in Interface Kit headers and must be available even without the full Kanso framework"
   ]
 }

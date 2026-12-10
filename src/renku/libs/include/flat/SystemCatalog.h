@@ -1,1 +1,0 @@
-../renku/locale/SystemCatalog.h

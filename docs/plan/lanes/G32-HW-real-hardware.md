@@ -1,14 +1,14 @@
 # Grok 32: boot on real hardware from a USB stick (lane HW)
 
-Lane: `HW`. Directories: a new board `config/buildroot/board/renku/pc-x86_64/`
+Lane: `HW`. Directories: a new board `config/buildroot/board/kanso/pc-x86_64/`
 (boot config, genimage config, post-image script), the defconfig rows for the
 bootloader, disk image and the packages below, the hardware part of the linux
-fragment (storage, NIC, input, RTC, sound card drivers), `scripts/renku-buildroot.sh`
-(a target for the USB image), `config/buildroot/board/renku/qemu-x86_64/run-qemu.sh`
+fragment (storage, NIC, input, RTC, sound card drivers), `scripts/kanso-buildroot.sh`
+(a target for the USB image), `config/buildroot/board/kanso/qemu-x86_64/run-qemu.sh`
 (a mode that boots the USB image), the SSH setup in the rootfs overlay, a new
-`scripts/renku-install.sh`, their tests and `docs/plan/HARDWARE.md` (new).
+`scripts/kanso-install.sh`, their tests and `docs/plan/HARDWARE.md` (new).
 Task IDs: BUILD-012 and up.
-Work in `~/renku-wt/HW` on branch `lane/HW`, from current main.
+Work in `~/kanso-wt/HW` on branch `lane/HW`, from current main.
 Read `COMMON.md` and CLAUDE.md.
 
 **G28 (GL) owns the GPU:** `amdgpu`, radeonsi, the Hawaii firmware list. Don't
@@ -36,7 +36,7 @@ drivers, a root found by UUID, and SSH that is safe on a LAN.
 
 ## What to build
 
-1. **A bootable USB disk image**, `images/renku-usb.img`, built by genimage in the
+1. **A bootable USB disk image**, `images/kanso-usb.img`, built by genimage in the
    post-image script. **No visible bootloader** (the user's rule: nobody sees
    GRUB):
    - **UEFI: no bootloader at all**, the AOS way (`~/Ailang-OS/build_image.sh`):
@@ -45,7 +45,7 @@ drivers, a root found by UUID, and SSH that is safe on a LAN.
    - **Legacy BIOS** (the first real machine, a Gigabyte GA-880GA-UD3H with a
      2011 Award BIOS, has no UEFI): GRUB i386-pc `core.img` in the MBR gap with
      an **embedded** config that loads the kernel directly: no menu, no
-     `grub.cfg`, no timeout, no text. BIOS logo straight to Renku.
+     `grub.cfg`, no timeout, no text. BIOS logo straight to Kanso.
    - **A framebuffer under BIOS**: set a VESA mode before the kernel starts
      (`gfxpayload`, with `vbe` in core.img) and build the kernel with
      `CONFIG_SYSFB_SIMPLEFB=y` (and `FB_VESA`) so simpledrm gives app_server
@@ -97,19 +97,19 @@ drivers, a root found by UUID, and SSH that is safe on a LAN.
    - **No empty root password and no password logins over SSH on the USB image.**
      Dropbear runs with password login off (`-s`); root logs in with a key. The
      public key comes from a file the user names at build time
-     (`RENKU_SSH_PUBKEY=~/.ssh/id_ed25519.pub`, read by the post-build script,
+     (`KANSO_SSH_PUBKEY=~/.ssh/id_ed25519.pub`, read by the post-build script,
      never committed). Without one, the USB image has no SSH at all and says so
      at boot. The QEMU image keeps its current login so the dev loop doesn't change.
    - Show the machine's IP on the console after DHCP, and in `/etc/issue`, so the
      user can SSH in.
 5. **Hardware report on first boot.** An Init oneshot writes
-   `/var/log/renku-hw.txt`: `lspci -nnk` (busybox's `lspci` or the `pciutils`
+   `/var/log/kanso-hw.txt`: `lspci -nnk` (busybox's `lspci` or the `pciutils`
    package), `lsusb`, `/sys/firmware/efi` present or not, block devices, network
    interfaces with their driver, `dmesg` lines for firmware loads and errors. The
    user sends it back over SSH, and it goes into `docs/plan/HARDWARE.md` with
    what each device needs.
 6. **Installing to the internal disk: optional, and only by hand.**
-   `scripts/renku-install.sh` (staged in the image as `renku-install`) copies the
+   `scripts/kanso-install.sh` (staged in the image as `kanso-install`) copies the
    running system to a disk the user names. It is never run automatically.
    - It requires the target device on the command line, refuses the disk it
      booted from, prints the disk's model, size and existing partitions, and
@@ -121,7 +121,7 @@ drivers, a root found by UUID, and SSH that is safe on a LAN.
 ## Rules for this lane
 
 - **Never write to a block device on the host**, never run `dd`, `sgdisk`,
-  `mkfs` or `renku-install` against anything but a scratch image file you
+  `mkfs` or `kanso-install` against anything but a scratch image file you
   created. Writing the stick is the user's step. Give them the exact command
   with a `lsblk` check first, and say to check the device name twice.
 - No host package installs. The host has OVMF in `/usr/share/OVMF/` and QEMU with
@@ -133,7 +133,7 @@ drivers, a root found by UUID, and SSH that is safe on a LAN.
   the installer's argument checks (refuses no device, the boot disk, an unconfirmed
   device) with a fake device table, no real disks.
 - QEMU (your own, headless, with its own SSH port and monitor socket), booting
-  `renku-usb.img` the way the PC will, with no `-kernel` and no virtio:
+  `kanso-usb.img` the way the PC will, with no `-kernel` and no virtio:
   - UEFI (`OVMF_CODE_4M.fd` with a scratch copy of `OVMF_VARS_4M.fd`) and legacy
     BIOS, the image on `usb-storage` behind xHCI, then on `ahci` and `nvme`;
   - `-device e1000e` (and `igb`) for the NIC, `-vga std` for the display; the
@@ -141,16 +141,16 @@ drivers, a root found by UUID, and SSH that is safe on a LAN.
     refused with a password;
   - the first-boot grow on a larger copy of the image, and its second boot not
     growing again;
-  - `renku-install` from the USB image onto a second, blank scratch disk, then
+  - `kanso-install` from the USB image onto a second, blank scratch disk, then
     a boot from that disk alone.
 
 ## Done when
 
-- `renku-usb.img` boots to the desktop in QEMU under UEFI and BIOS from USB,
+- `kanso-usb.img` boots to the desktop in QEMU under UEFI and BIOS from USB,
   SATA and NVMe, with networking and key-only SSH.
 - The user has the commands to write the stick and what to check on the PC:
   no bootloader text (BIOS logo straight to the desktop), keyboard and mouse, an IP on the console,
-  SSH in, `/var/log/renku-hw.txt`.
+  SSH in, `/var/log/kanso-hw.txt`.
 - ctest passes, `link_probe.sh` 0, `shim_audit.sh` 0 unregistered.
 - The 7-item report from COMMON.md, plus the image layout, the kernel size
   change, the driver list, and how SSH keys get in.
@@ -165,13 +165,13 @@ desktop without downloading anything. A few hundred MB of modules and firmware
 is acceptable. **3D (Mesa) is not part of this.** That is G28's, and the old
 chips' 3D is a separate decision (below).
 
-Work in a new worktree `~/renku-wt/HW` on branch `lane/HW` from current main
+Work in a new worktree `~/kanso-wt/HW` on branch `lane/HW` from current main
 (the first part is merged as `4f29de4`; the old branch is deleted). Task IDs
 BUILD-013 and up. Read COMMON.md 4b again: the real PC is off limits.
 
 ### What Linux 6.6 has
 
-Checked in `~/renku-br/build/linux-6.6.18`. The legacy 3D DRM drivers
+Checked in `~/kanso-br/build/linux-6.6.18`. The legacy 3D DRM drivers
 (`DRM_R128`, `DRM_MGA`, `DRM_SAVAGE`, `DRM_SIS`, `DRM_TDFX`, `DRM_VIA`,
 `DRM_I810`) were removed in 6.3. Those chips still have framebuffer drivers,
 and a framebuffer is all app_server needs.
@@ -204,14 +204,14 @@ and a framebuffer is all app_server needs.
 
 All of these are **modules** (`=m`), loaded by Init's coldplug from the PCI
 modalias, like the GPU drivers. Put the rows in a new fragment,
-`config/buildroot/board/renku/qemu-x86_64/linux-display.fragment`, listed in
+`config/buildroot/board/kanso/qemu-x86_64/linux-display.fragment`, listed in
 `BR2_LINUX_KERNEL_CONFIG_FRAGMENT_FILES` beside `linux-wired.fragment`, so this
 lane does not edit the lines G28 owns in `linux.fragment`.
 
 ### One driver per card
 
 Two drivers must never bind the same card. Today coldplug
-(`src/renku/tools/renku-coldplug.c`) loads every module whose alias matches,
+(`src/kanso/tools/kanso-coldplug.c`) loads every module whose alias matches,
 and G28 relies on that for amdgpu/radeon on GCN. Add a rule there, tested:
 **when a KMS (`drm`) module matches a device, skip the framebuffer-only
 modules that also match it.** Decide how coldplug tells the two apart
@@ -219,7 +219,7 @@ modules that also match it.** Decide how coldplug tells the two apart
 is the obvious one) and keep the amdgpu/radeon behaviour exactly as it is.
 `modprobe.d` blacklists are the fallback if a per-device rule is not possible;
 say which you chose and why. G28 may have uncommitted changes to coldplug in
-`~/renku-wt/GL`: rebase onto main, keep your change small and in its own
+`~/kanso-wt/GL`: rebase onto main, keep your change small and in its own
 function, and name it in your report so the merge is easy.
 
 ### The desktop on a framebuffer-only card

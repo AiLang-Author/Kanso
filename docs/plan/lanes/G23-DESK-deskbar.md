@@ -1,18 +1,18 @@
 # Grok 23: the whole Deskbar (lane DESK)
 
-Lane: `DESK`. Directories: `src/renku/apps/Deskbar/` except `StatusView*`
+Lane: `DESK`. Directories: `src/kanso/apps/Deskbar/` except `StatusView*`
 (G22 owns the tray), the app_server window-list and window-action handlers
 (`ServerApp.cpp`/`Desktop.cpp`, those cases only), the interface kit's
 `InterfaceDefs.cpp` window-list calls, the registrar's recent lists
-(`servers/registrar/Recent*`), `src/renku/preferences/tracker/` and Tracker's
+(`servers/registrar/Recent*`), `src/kanso/preferences/tracker/` and Tracker's
 settings window in `kits/tracker` (`TrackerSettingsWindow*` only), the session
-start in `src/renku/init/` (Tracker only), their tests and
+start in `src/kanso/init/` (Tracker only), their tests and
 `docs/plan/API_DIFFERENCES.md`. Task ID: APP-034.
-Work in `~/renku-wt/DESK` on branch `lane/DESK`, from current main (`d95eaba` or later).
+Work in `~/kanso-wt/DESK` on branch `lane/DESK`, from current main (`d95eaba` or later).
 Read `COMMON.md`, CLAUDE.md ("No shoehorning", dev loop), and `G19-MENU-deskbar-menu.md`
 and `G20-ROSTER-launch.md` (what already works).
-G22 (replicants, `~/renku-wt/REPL`), G24 and G25 are running. **Don't touch**
-`StatusView*`, `Archivable.cpp`, `librenku/image`, `cmake/RenkuApps.cmake`, or app code.
+G22 (replicants, `~/kanso-wt/REPL`), G24 and G25 are running. **Don't touch**
+`StatusView*`, `Archivable.cpp`, `libkanso/image`, `cmake/KansoApps.cmake`, or app code.
 
 ## The problem
 
@@ -29,7 +29,7 @@ Go through each item on the guest. Fix what fails, or report it with file, line
 and owning lane. Show each one with a screendump.
 
 1. **Session.** Tracker starts with the desktop, like Deskbar (`3f059bd`), and is
-   restarted if it dies. Find where Deskbar is started in `src/renku/init/` and do
+   restarted if it dies. Find where Deskbar is started in `src/kanso/init/` and do
    the same. While you're there, find the source of the boot warning
    `[INIT] WARNING: mount failed for /dev`: fix it if it is init's, or report it.
 2. **Team list.** Each app appears once with its icon and name, and goes away when
@@ -42,7 +42,7 @@ and owning lane. Show each one with a screendump.
 3. **Window menu and workspaces.** The window menu lists all windows. Switching
    workspaces (Workspaces app and Ctrl+Alt+F1..) moves the team list with it.
 4. **Switcher.** Ctrl+Tab (Deskbar's `Switcher.cpp`) cycles apps and windows. Find
-   how the key reaches Deskbar on Haiku (input_server or app_server) and make it
+   how the key reaches Deskbar on Kanso (input_server or app_server) and make it
    work the same way.
 5. **Layout.** Every position from the preferences' corner selector: horizontal
    top and bottom, vertical left and right, mini mode, and the expanded and

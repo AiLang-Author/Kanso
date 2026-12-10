@@ -1,5 +1,5 @@
 #!/bin/sh
-# PR47: Linux clone(CLONE_VM) via Haiku spawn_thread in the same team.
+# PR47: Linux clone(CLONE_VM) via Kanso spawn_thread in the same team.
 # License: Public Domain / CC0 1.0 Universal
 set -x
 HOST="http://10.0.2.2:8083"

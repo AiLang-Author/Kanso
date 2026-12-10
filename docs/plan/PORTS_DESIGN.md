@@ -1,4 +1,4 @@
-# PKG-001: RenkuPorts, hpkg, static apps, and the AOS VFS
+# PKG-001: KansoPorts, hpkg, static apps, and the AOS VFS
 
 Part A only. No package kit, no converter, no sandbox, no guest.
 The four decisions below are binding. The open choices are in
@@ -6,59 +6,59 @@ The four decisions below are binding. The open choices are in
 `CLAUDE.md` stays as it is until then. The line "Native ELF, standard
 dynamic linker" still describes the system linker and glibc.
 
-The recommendation, argued below: port the 413 Haiku-native ports and
-leave the other 3,147 alone; keep a RenkuLin-Ports fork and a small
-recipe driver instead of HaikuPorter; activate an hpkg by extracting
+The recommendation, argued below: port the 413 Kanso-native ports and
+leave the other 3,147 alone; keep a Kanso-Ports fork and a small
+recipe driver instead of KansoPorter; activate an hpkg by extracting
 it and recording a `packages` / `applets` row, with no packagefs;
 link the kits into each app and leave glibc, libstdc++, ICU and
-librenku shared; launch every ordinary app from the registrar into
+libkanso shared; launch every ordinary app from the registrar into
 its own mount namespace, with a file-panel choice as the grant.
 
 ## Binding decisions
 
-1. **Fork HaikuPorts** and batch-fix its recipes. Keep Haiku GUI code.
-   Remove workarounds that exist because Haiku has libroot instead of
+1. **Fork HaikuPorts** and batch-fix its recipes. Keep Kanso GUI code.
+   Remove workarounds that exist because Kanso has libroot instead of
    glibc and has no Linux kernel.
-2. **Keep hpkg.** Haiku's package format stays the package format.
+2. **Keep hpkg.** Kanso's package format stays the package format.
 3. **Apps are statically compiled.** What "static" covers is the open
    question in section 4. The decision that apps are static, and that
    glibc is not the thing to freeze into them, is already made.
 4. **Use the AOS VFS design** for install locations, capabilities and
    app sandboxes. The tables and the launch rule are in section 5.
-   Renku does not take AOS's UUID blob store. Haiku apps `open()` real
-   files, and Renku's schema already says files are the Linux
+   Kanso does not take AOS's UUID blob store. Kanso apps `open()` real
+   files, and Kanso's schema already says files are the Linux
    filesystem.
 
 ## What was measured
 
-Recipe sort: `src/renku/tools/ports/classify_recipes.py`. Inputs were
+Recipe sort: `src/kanso/tools/ports/classify_recipes.py`. Inputs were
 HaikuPorts `afd0bcc` (shallow clone), Buildroot `87e979e4` (3,175
-package names), and the Haiku Depot catalog
+package names), and the Kanso Depot catalog
 `__pkg/all-haikuports_x86_64-en.json.gz` (catalog stamp 2026-12-09
 01:09 UTC, 9,954 items, of which 166 are `isNativeDesktop`). Output is
 `docs/plan/ports-classify/summary.json` and `recipes.tsv`.
 
 Link sizes: relinked objects from the HW worktree at `8e70d3e`
 (lane/HW). This branch is `3928cbd`. The kit archives are the same
-shape (static `librenku_*.a`, shared `libbe.so`). Host g++ 13. Nothing
+shape (static `libkanso_*.a`, shared `libbe.so`). Host g++ 13. Nothing
 was installed and nothing was mounted. MediaPlayer is not in
-`src/renku` (75 C++ files still only under haiku-upstream), so the
+`src/kanso` (75 C++ files still only under haiku-upstream), so the
 third GUI app is ShowImage, plus Clock as a small app. The media kit
 archive on that tree is 2,315,522 bytes and was not pulled into these
 links.
 
-Haiku package sources read at haiku-upstream `c8998989`. HaikuPorter
+Kanso package sources read at haiku-upstream `c8998989`. KansoPorter
 read at `4d86e2a`.
 
 ## 1. Which recipes matter
 
 HaikuPorts has 3,949 recipes in 3,560 port directories. A recipe is
-**haiku-native** when any of these is true:
+**kanso-native** when any of these is true:
 
-- The port lives in `haiku-apps`, `haiku-games`, `haiku-libs`,
-  `haiku-misc` or `haiku-data`.
-- The recipe name-checks `makefile_engine`, `haiku-g++`, `libqhaiku`,
-  `cairo-haiku`, `haiku-launcher` or `widget/haiku`.
+- The port lives in `kanso-apps`, `kanso-games`, `kanso-libs`,
+  `kanso-misc` or `kanso-data`.
+- The recipe name-checks `makefile_engine`, `kanso-g++`, `libqkanso`,
+  `cairo-kanso`, `kanso-launcher` or `widget/kanso`.
 - A `REQUIRES` token is a kit library (`lib:libbe`, `lib:libtracker`,
   `lib:libmedia`, and the rest of the kit list in the script). The
   match is a token, so `lib:libbeecrypt` and `lib:libmediahelpers` do
@@ -66,10 +66,10 @@ HaikuPorts has 3,949 recipes in 3,560 port directories. A recipe is
   package provides it. BePDF's recipe requires `haiku`, `libbz2`,
   `libfreetype`, `libpng16` and `libz`, and builds with
   `makefile_engine`.
-- A patch adds a Haiku GUI type (`BApplication`, `BWindow`, `BView`,
-  …) or a Haiku backend file. VLC's patchset has a real `BWindow`.
+- A patch adds a Kanso GUI type (`BApplication`, `BWindow`, `BView`,
+  …) or a Kanso backend file. VLC's patchset has a real `BWindow`.
   QEMU's has a real `BApplication`. These are backends, not accidents.
-- Haiku Depot sets `isNativeDesktop` on the port. That flag alone
+- Kanso Depot sets `isNativeDesktop` on the port. That flag alone
   adds `mozc` and `jezziku`. Depot's flag is a catalog bit, not a
   substitute for the recipe scan: Iceweasel is native in the recipe
   sense and Depot leaves `isNativeDesktop` false.
@@ -78,36 +78,36 @@ Otherwise, if the port name or the upstream name matches a Buildroot
 package (plus a short alias list: `libpng16` → `libpng`, `qt6-base` →
 `qt6`, `curl` → `libcurl`), the recipe is **buildroot**. The rest are
 **posix-port**: Linux software Buildroot does not package, whose
-Haiku recipe exists to get it through libroot.
+Kanso recipe exists to get it through libroot.
 
 | Bucket | Recipes | Ports |
 |---|---:|---:|
-| haiku-native | 432 | 413 |
+| kanso-native | 432 | 413 |
 | buildroot | 782 | 610 |
 | posix-port | 2,735 | 2,537 |
 | Total | 3,949 | 3,560 |
 
-Of the 413 native ports, 51 are hybrids and 13 are `haiku-data`
+Of the 413 native ports, 51 are hybrids and 13 are `kanso-data`
 (wallpapers, soundfonts, the user guide, CA certificates). A hybrid
 is a native port that Buildroot already builds (`qt6-base` → `qt6`,
-`vlc` → `vlc`) or a Haiku backend patched onto an upstream tree
-outside the `haiku-*` categories (Iceweasel's `haiku-launcher`,
+`vlc` → `vlc`) or a Kanso backend patched onto an upstream tree
+outside the `kanso-*` categories (Iceweasel's `kanso-launcher`,
 Firefox, Floorp, mplayer). The GUI patch is the part that matters.
-The library or the browser engine is not a RenkuPorts project.
+The library or the browser engine is not a KansoPorts project.
 
 First-party apps are not in this table. StyledEdit, Tracker,
-ShowImage, Terminal and MediaPlayer live in the Haiku tree and are
-already under `src/renku`. RenkuPorts is third-party software.
+ShowImage, Terminal and MediaPlayer live in the Kanso tree and are
+already under `src/kanso`. KansoPorts is third-party software.
 
-Native ports by category, top of the list: `haiku-apps` 262,
-`haiku-misc` 30, `haiku-games` 23, `haiku-libs` 14, `haiku-data` 13,
+Native ports by category, top of the list: `kanso-apps` 262,
+`kanso-misc` 30, `kanso-games` 23, `kanso-libs` 14, `kanso-data` 13,
 then `www-client` 8 and a long tail of one to seven.
 
-**Recommendation.** RenkuPorts contains the 413. The 610 Buildroot
-ports are dropped. The 2,537 posix-ports are dropped too. If Renku
+**Recommendation.** KansoPorts contains the 413. The 610 Buildroot
+ports are dropped. The 2,537 posix-ports are dropped too. If Kanso
 wants one of those (GIMP, Inkscape, Krita, LMMS and ScummVM are in
 that set, at Depot prominence 100), it is a Buildroot package, not a
-forked Haiku recipe. Haiku Depot marks 64 of the posix-ports as
+forked Kanso recipe. Kanso Depot marks 64 of the posix-ports as
 desktop apps at prominence 100 or 300. That list is a Buildroot
 shopping list, not a porting list.
 
@@ -140,7 +140,7 @@ The full rows are in `summary.json`.
 | 17 | clipdinger | 100 | yes | | Clipboard history |
 | 18 | emailviews | 100 | yes | | Query-based e-mail client |
 | 19 | feedgator | 100 | yes | | Feed reader |
-| 20 | genio | 100 | yes | | Haiku IDE |
+| 20 | genio | 100 | yes | | Kanso IDE |
 | 21 | globe | 100 | yes | | Web editor |
 | 22 | haiqr | 100 | yes | | QR generator |
 | 23 | jezziku | 100 | yes | | JezzBall-style puzzle |
@@ -150,14 +150,14 @@ The full rows are in `summary.json`.
 | 27 | quicklaunch | 100 | yes | | Application launcher |
 | 28 | renga | 100 | yes | | XMPP client |
 | 29 | sum_it | 100 | yes | | Spreadsheet |
-| 30 | tipster | 100 | yes | | Haiku usage tips |
+| 30 | tipster | 100 | yes | | Kanso usage tips |
 | 31 | wonderbrush | 100 | yes | | Vector and bitmap editor |
-| 32 | firefox | 100 | | backend | Firefox, Haiku backend |
-| 33 | floorp | 100 | | backend | Firefox fork, Haiku backend |
+| 32 | firefox | 100 | | backend | Firefox, Kanso backend |
+| 33 | floorp | 100 | | backend | Firefox fork, Kanso backend |
 | 34 | minimizeall | 100 | | | Minimize-all shortcut |
-| 35 | vlc | 100 | | buildroot:vlc | VLC, Haiku interface patch |
+| 35 | vlc | 100 | | buildroot:vlc | VLC, Kanso interface patch |
 | 36 | ale | 100 | | | Constraint-layout editor |
-| 37 | mplayer | 100 | | backend | mplayer, Haiku GUI patch |
+| 37 | mplayer | 100 | | backend | mplayer, Kanso GUI patch |
 | 38 | 2pow | 300 | yes | | 2048 clone |
 | 39 | album | 300 | yes | | Image organiser |
 | 40 | beae | 300 | yes | | Audio editor |
@@ -179,20 +179,20 @@ beae and clockwerk wait on the media lane.
 
 ### Bring-in order
 
-The first ports are the easiest Haiku-native recipes, not the top of
+The first ports are the easiest Kanso-native recipes, not the top of
 the Depot list above. Easiest means a recipe whose `REQUIRES` is only
 `haiku`, that builds with `makefile_engine`, and whose patch set is
-empty because the upstream is already Haiku code. There are 152 of
+empty because the upstream is already Kanso code. There are 152 of
 those. Media, network, and add-ons wait even when the recipe names no
 extra library. BeMines is the first of that kind: it includes
 `FileGameSound.h`, and the game kit is not ported. `BObjectList`'s
 two-argument constructor is also gone.
 
-BeOhms (public domain, two translation units) and Haiku2048 (MIT,
+BeOhms (public domain, two translation units) and Kanso2048 (MIT,
 four translation units; `WindowBoard.cpp` includes `NumberView.cpp`)
 compile against the current kit headers. The only source edit is
-`int main` in BeOhms. They live in `src/renku/apps/beohms` and
-`src/renku/apps/haiku2048`. They are not linked into an image yet.
+`int main` in BeOhms. They live in `src/kanso/apps/beohms` and
+`src/kanso/apps/kanso2048`. They are not linked into an image yet.
 
 The Depot-value ten below stays the later batch, once the small ones
 have shaken out the recipe driver.
@@ -218,21 +218,21 @@ Taken from the fifty above, skipping hybrids and apps another lane owns:
 
 **Where the fork lives** is decided. It is
 `https://github.com/AiLang-Author/Kanso-Ports`, a full-history
-clone of HaikuPorts, checked out at `~/RenkuLin-Ports`. `origin` is
+clone of HaikuPorts, checked out at `~/Kanso-Ports`. `origin` is
 that repository. `upstream` is haikuports/haikuports, with pushes
-disabled. The RenkuLin tree does not vendor the recipes. Upstream
+disabled. The Kanso tree does not vendor the recipes. Upstream
 files stay untouched so a later fetch still merges. BeOhms and
-Haiku2048 are copied under `src/renku/apps` so they build with the
+Kanso2048 are copied under `src/kanso/apps` so they build with the
 kits before that checkout and the recipe driver exist.
-The converter writes a `renku/` overlay next to each port: a rewritten
+The converter writes a `kanso/` overlay next to each port: a rewritten
 recipe and the patches it decided to keep.
 
-**HaikuPorter or a small driver.** HaikuPorter at `4d86e2a` is 11,711
+**KansoPorter or a small driver.** KansoPorter at `4d86e2a` is 11,711
 lines of Python. `Port.py` is 1,701 of those and `ShellScriptlets.py`
-is 1,071. The scriptlets assume a Haiku chroot: `packageEntries`,
+is 1,071. The scriptlets assume a Kanso chroot: `packageEntries`,
 `$portPackageLinksDir`, `haiku_devel`, `checkedUnmount`. That is
 packagefs. Porting the driver means replacing the chroot, the
-activation and the solver, which is most of why HaikuPorter is large.
+activation and the solver, which is most of why KansoPorter is large.
 
 What the native recipes actually call, counted as recipes that mention
 the helper:
@@ -250,24 +250,24 @@ the helper:
 | meson | 5 | 163 |
 
 The native set is makefile-engine apps plus a deskbar symlink. The
-POSIX-port set is autotools and CMake. A Renku driver that only builds
+POSIX-port set is autotools and CMake. A Kanso driver that only builds
 the 413 does not need `fixPkgconfig` for a thousand libraries.
 
-**Recommendation.** A small driver in `src/renku/tools/ports/`:
+**Recommendation.** A small driver in `src/kanso/tools/ports/`:
 
 - Read the recipe the way the classifier already reads assignments.
   Do not execute the recipe shell to discover `REQUIRES`.
 - Map `REQUIRES` / `BUILD_REQUIRES` names to a Buildroot package or to
-  another RenkuPorts package. `haiku` and `haiku_devel` map to the
-  Renku sysroot. `makefile_engine` maps to a Renku make include that
-  compiles with the same flags as `cmake/RenkuApps.cmake`.
+  another KansoPorts package. `haiku` and `haiku_devel` map to the
+  Kanso sysroot. `makefile_engine` maps to a Kanso make include that
+  compiles with the same flags as `cmake/KansoApps.cmake`.
 - Run `BUILD()` / `INSTALL()` with the Buildroot toolchain and
   `PREFIX` set to the package's extract prefix (section 3). The
   deskbar symlink uses the relative path G19 already documented
-  (`../../../apps` from `/usr/share/renku/deskbar/menu/<category>`).
+  (`../../../apps` from `/usr/share/kanso/deskbar/menu/<category>`).
 - Patch filter, per file, on the native ports only. Those 413 ports
-  have 132 patch files: 346 hunks that add Haiku GUI, 772 that match
-  the POSIX patterns (`__HAIKU__`, libroot, `/boot/system`,
+  have 132 patch files: 346 hunks that add Kanso GUI, 772 that match
+  the POSIX patterns (`__KANSO__`, libroot, `/boot/system`,
   `find_directory(`), 28 that match both, and 6,345 that match
   neither. The neither set is build-system noise inside patches that
   also contain a real change. The rule is by file, not by hunk: keep
@@ -287,8 +287,8 @@ the ones that go.
 The format is a container (header, heap, TOC, package attributes),
 magic `hpkg`, version 2.1, zlib or zstd. Repositories are the cousin
 file with magic `hpkr`. Checksums are the `package:checksum` attribute,
-sha256. This Haiku tree has no signature field in the package kit.
-Haiku publishes `repo.minisig` beside the `repo` file (minisign).
+sha256. This Kanso tree has no signature field in the package kit.
+Kanso publishes `repo.minisig` beside the `repo` file (minisign).
 Ticket 17331, still open as of 2026, is "pkgman should check that
 signature". The bytes to trust are the minisig over the hpkr, then
 the sha256 inside it over each hpkg.
@@ -300,39 +300,39 @@ C++ files, and it is userland. The `package` CLI is 2,677 lines
 `packagefs` is a kernel file system, 10,713 lines, mounted over
 `/boot/system` and `~/config`. It unions every activated hpkg into
 one read-only tree and exposes the TOC attributes as filesystem
-attributes. Renku already stores those attributes as xattrs in the
-`user.haiku.` namespace (`fs_attr_xattr.h`).
+attributes. Kanso already stores those attributes as xattrs in the
+`user.kanso.` namespace (`fs_attr_xattr.h`).
 
-The guest kernel at `renku-br` (`linux-6.6.18/.config`) has
+The guest kernel at `kanso-br` (`linux-6.6.18/.config`) has
 `CONFIG_NAMESPACES`, pid, net, ipc, uts, and `CONFIG_SECCOMP`. It
 does not have `CONFIG_USER_NS`, `CONFIG_OVERLAY_FS`, `CONFIG_FUSE_FS`,
 `CONFIG_SQUASHFS` or `CONFIG_EROFS_FS`.
 
 | Activation | What it costs | What it gives |
 |---|---|---|
-| Port packagefs to FUSE | A boot-critical daemon and `CONFIG_FUSE_FS`. About 11,000 lines of kernel filesystem rewritten as a FUSE loop. Attributes map onto the xattrs Renku already has. | The Haiku union, read-only, one mount. Boot waits on the daemon. A second filesystem story next to the AOS tables. |
-| Extract, plus a database row | The `package` extract path, xattrs written as `user.haiku.*`, a row in `packages` and one `applets` row per binary. Atomicity is extract-to-`prefix.new`, commit the rows, rename. Rollback is keeping `prefix.prev` until the next boot. | The same bytes Haiku would have mounted. `find_directory` and Deskbar already have the paths. No new filesystem. Uninstall is delete the prefix and the symlinks the row lists. |
-| Convert each hpkg to squashfs or erofs and stack them | `CONFIG_SQUASHFS` or `CONFIG_EROFS_FS`, plus `CONFIG_OVERLAY_FS`. A conversion step. Overlay's lower-dir list gets long: a Haiku system has hundreds of packages, and the colon-separated lowerdir has a practical limit. | Read-only packages, fast verify, ugly boot once the stack is large. Attributes survive if the image format stores xattrs. |
+| Port packagefs to FUSE | A boot-critical daemon and `CONFIG_FUSE_FS`. About 11,000 lines of kernel filesystem rewritten as a FUSE loop. Attributes map onto the xattrs Kanso already has. | The Kanso union, read-only, one mount. Boot waits on the daemon. A second filesystem story next to the AOS tables. |
+| Extract, plus a database row | The `package` extract path, xattrs written as `user.kanso.*`, a row in `packages` and one `applets` row per binary. Atomicity is extract-to-`prefix.new`, commit the rows, rename. Rollback is keeping `prefix.prev` until the next boot. | The same bytes Kanso would have mounted. `find_directory` and Deskbar already have the paths. No new filesystem. Uninstall is delete the prefix and the symlinks the row lists. |
+| Convert each hpkg to squashfs or erofs and stack them | `CONFIG_SQUASHFS` or `CONFIG_EROFS_FS`, plus `CONFIG_OVERLAY_FS`. A conversion step. Overlay's lower-dir list gets long: a Kanso system has hundreds of packages, and the colon-separated lowerdir has a practical limit. | Read-only packages, fast verify, ugly boot once the stack is large. Attributes survive if the image format stores xattrs. |
 | One overlay of extracted trees | Same extract as the second row, then one overlay (read-only lowers, discarded upper) instead of a symlink farm. Still needs `CONFIG_OVERLAY_FS`. | A single mount that looks like `/boot/system`. The layer limit remains if each package is its own lowerdir. One merged lowerdir is just the extract tree again. |
 
 **Recommendation.** Extract, and record the row. This is the same
 decision as section 5: the catalog is the activation record, not a
 kernel mount. System packages land in `B_SYSTEM_PACKAGES_DIRECTORY`
-(`/usr/share/renku/packages`, `paths.cpp`). User packages land in
-`B_USER_PACKAGES_DIRECTORY` (`~/.local/share/renku/packages`). The
+(`/usr/share/kanso/packages`, `paths.cpp`). User packages land in
+`B_USER_PACKAGES_DIRECTORY` (`~/.local/share/kanso/packages`). The
 activated tree is a directory per package under
-`B_PACKAGE_LINKS_DIRECTORY` (`/usr/lib/renku/package-links/<name>/`),
+`B_PACKAGE_LINKS_DIRECTORY` (`/usr/lib/kanso/package-links/<name>/`),
 which `find_directory` already returns. Symlinks from
-`/usr/share/renku/apps`, `preferences`, `add-ons` and `/usr/bin`
+`/usr/share/kanso/apps`, `preferences`, `add-ons` and `/usr/bin`
 point into that prefix, so Deskbar's menu scan and `find_directory`
 keep working. The symlink list is a column on the package row (or a
 `package_files` table) so uninstall can remove them.
 
-`pkgman` becomes a Renku tool on top of the ported reader and writer.
+`pkgman` becomes a Kanso tool on top of the ported reader and writer.
 It reads an hpkr, checks `repo.minisig` against a key shipped in
-`/usr/share/renku`, checks sha256, and solves with Buildroot's
+`/usr/share/kanso`, checks sha256, and solves with Buildroot's
 libsolv (the package exists; it is not selected). The solver sees
-RenkuPorts packages only. Buildroot packages are the base system and
+KansoPorts packages only. Buildroot packages are the base system and
 are not solvable units. There is no `package_daemon` and no packagefs
 mount. Installing a package is a database transaction plus the rename.
 
@@ -342,9 +342,9 @@ The overlay is the per-app sandbox, not the package store.
 
 ## 4. What "static" covers
 
-Today an app is two files. `renku_port_program` builds a shared module
-`lib/renku/apps/<Name>.so` linked to `libbe.so`, and a thin executable
-that calls `renku_app_main`. That split exists so `load_add_on` can
+Today an app is two files. `kanso_port_program` builds a shared module
+`lib/kanso/apps/<Name>.so` linked to `libbe.so`, and a thin executable
+that calls `kanso_app_main`. That split exists so `load_add_on` can
 map the module. A PIE executable cannot be dlopened. Deskbar's
 replicant path depends on one `BView` typeinfo: the cmake comment on
 `-Bsymbolic-functions` says data symbols stay interposable so
@@ -354,11 +354,11 @@ Objects were relinked with `--start-group` over the kit archives
 (support, storage, app, interface, locale, icon, agg, the filtered
 shared archive, tracker, translation, textencoding) plus the three
 shared objects libbe's link leaves out of the archive (`QueryFile`,
-`IconButton`, `BitmapButton`). librenku stayed `librenku.so`. The
+`IconButton`, `BitmapButton`). libkanso stayed `libkanso.so`. The
 linker pulled only the archive members the app referenced. Sizes are
 stripped.
 
-Recommended link (kits static, libstdc++ / glibc / ICU / librenku dynamic):
+Recommended link (kits static, libstdc++ / glibc / ICU / libkanso dynamic):
 
 | App | This link | Dynamic private bytes today |
 |---|---:|---:|
@@ -375,11 +375,11 @@ Shared, once, stripped, on the same tree:
 | libtracker.so | 2,851,936 |
 | libtranslation.so | 356,616 |
 | libbnetapi.so | 571,208 |
-| librenku.so | 1,452,360 |
+| libkanso.so | 1,452,360 |
 | 51 app modules | 10,752,080 |
 
 Kits plus the 51 modules are about 20.1 MB. Fifty-one apps at the
-measured 5.0–5.3 MB, with librenku still shared and `libbe.so` still
+measured 5.0–5.3 MB, with libkanso still shared and `libbe.so` still
 shipped for replicants, is about 260 MB plus that 6.2 MB. That is
 about thirteen times the current kit-and-app bytes.
 
@@ -397,13 +397,13 @@ Static libstdc++ as well, ICU still shared (the process still loads
 in one process, with `icu::UnicodeString` crossing the boundary, is a
 real break. Static ICU removes the second runtime. StyledEdit linked
 that way (`-static-libstdc++`, static `libicui18n` / `libicuuc` /
-`libicudata`, dynamic glibc and librenku) is 41,096,736 bytes
-stripped, and its NEEDED list is `librenku.so`, `libm`, `libc`,
+`libicudata`, dynamic glibc and libkanso) is 41,096,736 bytes
+stripped, and its NEEDED list is `libkanso.so`, `libm`, `libc`,
 `ld-linux`. `libicudata.so.74` is 30,795,392 bytes as one shared file.
 Fifty-one copies of a 41 MB app are about 2 GB.
 
-Fully static glibc does not link. There is no `librenku.a`. Feeding
-librenku's 34 objects to `-static` dies on a multiple definition of
+Fully static glibc does not link. There is no `libkanso.a`. Feeding
+libkanso's 34 objects to `-static` dies on a multiple definition of
 `__libc_argc` and `__libc_argv` (`process_args.cpp` against
 `libc.a(init-first.o)`). The same link warns that `dlopen` in
 `load_add_on` and `getpwuid_r` in `home_dir()` need the shared glibc
@@ -418,14 +418,14 @@ plugins and replicants are `dlopen`.
 
 - The app executable statically links the kit archives it references.
   The thin module plus the executable becomes one PIE. glibc stays
-  dynamic. librenku stays dynamic (it is the platform runtime, and it
+  dynamic. libkanso stays dynamic (it is the platform runtime, and it
   is the place `getpwuid_r` and `dlopen` live). ICU stays dynamic, one
   31 MB `libicudata` for the image. libstdc++ stays dynamic so the app
   and ICU share one C++ runtime. zlib stays dynamic.
 - A kit fix rebuilds every app. That is the same rebuild Buildroot
   already does for a library bump. The driver records the kit version
   the package was built against. A new kit version marks every
-  RenkuPorts package stale, and the next image build relinks them.
+  KansoPorts package stale, and the next image build relinks them.
   There is no binary patch for a static app.
 - Add-ons that subclass a kit type cannot be dlopened into that
   executable. Their `BView` / `BTranslator` / `BMediaNode` would be a
@@ -448,11 +448,11 @@ plugins and replicants are `dlopen`.
 
 `CLAUDE.md` changes only after this section is accepted. The new line
 would say: apps statically link the kits; glibc, libstdc++, ICU and
-librenku stay dynamic; `libbe.so` stays for replicants and Deskbar.
+libkanso stay dynamic; `libbe.so` stays for replicants and Deskbar.
 
-## 5. The AOS VFS on Renku
+## 5. The AOS VFS on Kanso
 
-### What AOS has, and what Renku has
+### What AOS has, and what Kanso has
 
 `SANDBOX_JAIL.md` (checked there on 2026-10-03, and the files match
 now): v0 directories exist. Init creates
@@ -473,10 +473,10 @@ AOS tables, from `Schema.ailang`:
 - `capabilities` — not created. The document's shape is
   `(principal, object, verb)` with verbs read, write, exec, net.
 
-Renku's `src/renku/init/Schema.ailang` creates `services` and
+Kanso's `src/kanso/init/Schema.ailang` creates `services` and
 `service_status` only. The comment at the top says the AOS tables for
 the virtual file store, users, sessions, packages and sandboxes are
-not created, because Renku users are glibc and files are the Linux
+not created, because Kanso users are glibc and files are the Linux
 filesystem. Registrar, app_server, input_server, Tracker and Deskbar
 are service rows. Registrar is `run_as` root.
 
@@ -489,29 +489,29 @@ process that is outside every app jail.
 
 `BFilePanel` runs in the calling app (`kits/tracker/FilePanel.cpp`).
 It lists directories with the storage kit and sends the selection
-back to the app. On Haiku that selection becomes `B_REFS_RECEIVED`.
+back to the app. On Kanso that selection becomes `B_REFS_RECEIVED`.
 
 `find_directory` already has the install paths (`paths.cpp`):
-system data `/usr/share/renku`, apps `/usr/share/renku/apps`,
-packages `/usr/share/renku/packages`, package-links
-`/usr/lib/renku/package-links`, user data `~/.local/share/renku`,
-user config `~/.config/renku`.
+system data `/usr/share/kanso`, apps `/usr/share/kanso/apps`,
+packages `/usr/share/kanso/packages`, package-links
+`/usr/lib/kanso/package-links`, user data `~/.local/share/kanso`,
+user config `~/.config/kanso`.
 
-### What Renku keeps from AOS, and what it does not
+### What Kanso keeps from AOS, and what it does not
 
 Keep the catalog and the capability triple. Keep the split between
 user-visible files and program-private bytes. Keep "the display
 prompts, the supervisor enforces". Keep "no systemd, no logind, no
 D-Bus".
 
-Do not move user documents into `/data/blobs`. Haiku apps speak
-`open()`. Renku's files stay on the Linux filesystem. Program-private
+Do not move user documents into `/data/blobs`. Kanso apps speak
+`open()`. Kanso's files stay on the Linux filesystem. Program-private
 data (settings, caches, temp) goes under `/data/sandboxes/<id>/` and
 is not a Tracker folder. User documents stay in the home directory
 and enter the jail only through a grant.
 
 v2's FUSE projection of FileTree is an AOS tool for programs that
-cannot be given a real directory. Renku's v1 does not need it. A
+cannot be given a real directory. Kanso's v1 does not need it. A
 granted path is bind-mounted into the jail. Revoking it takes effect
 at the next launch. A FUSE that checks the capability on every
 `open()` is the later step, and it wants `CONFIG_FUSE_FS`, which v1
@@ -528,9 +528,9 @@ path inside the prefix. Deskbar and `BRoster::_ResolveApp` read
 installed but not activated does not appear, and a path that moved
 still resolves.
 
-Home and system are the two Haiku locations
+Home and system are the two Kanso locations
 (`B_PACKAGE_INSTALLATION_LOCATION_SYSTEM` and `_HOME`). System is
-the image and the administrator. Home is `~/.local/share/renku`.
+the image and the administrator. Home is `~/.local/share/kanso`.
 The sandbox of an app sees both prefixes read-only. It does not see
 the other user's home packages.
 
@@ -575,7 +575,7 @@ gets the jail.
 
 ### Capabilities
 
-Stored in a new `capabilities` table. Renku's schema gains
+Stored in a new `capabilities` table. Kanso's schema gains
 `packages`, `applets`, `sandboxes` and `capabilities`. It does not
 gain `files`.
 
@@ -618,7 +618,7 @@ node is bind-mounted only when the device row exists; the registrar
 refuses a `BMessenger` to an applet with no `talk` row. Display code
 does not open the file. Init does not draw the prompt.
 
-Haiku software assumes it can message any running app and can walk
+Kanso software assumes it can message any running app and can walk
 the whole disk. The disk half is the jail, and the file panel is how
 existing apps keep opening documents without a new API. The
 messenger half is looser on purpose for the first cut: `talk` to any
@@ -628,7 +628,7 @@ enforced from the first launch.
 
 ### Kernel, with G32
 
-Add to the Renku fragment, coordinated with G32 so the two lanes do
+Add to the Kanso fragment, coordinated with G32 so the two lanes do
 not edit the same lines blind:
 
 - `CONFIG_USER_NS`
@@ -642,19 +642,19 @@ namespace is built.
 
 ## Recommended combination
 
-1. RenkuPorts is the 413 native ports. Hybrids keep their Haiku GUI
+1. KansoPorts is the 413 native ports. Hybrids keep their Kanso GUI
    patch and take the rest from Buildroot or from G33. The 610
    Buildroot ports and the 2,537 posix-ports are not forked.
 2. The fork is its own repository, upstream remote intact, converter
-   output in a `renku/` overlay. The driver is a small reader plus
-   the Renku makefile-engine include. HaikuPorter is not ported.
+   output in a `kanso/` overlay. The driver is a small reader plus
+   the Kanso makefile-engine include. KansoPorter is not ported.
 3. hpkg stays the file format. Activation is extract, xattrs in
-   `user.haiku.*`, and `packages` / `applets` rows. Symlinks fill the
+   `user.kanso.*`, and `packages` / `applets` rows. Symlinks fill the
    directories `find_directory` already returns. `pkgman` checks
    minisign and sha256 and solves with libsolv. No packagefs, no
    package daemon.
 4. Apps statically link the kits they reference. glibc, libstdc++,
-   ICU and librenku stay dynamic. A kit change rebuilds the image's
+   ICU and libkanso stay dynamic. A kit change rebuilds the image's
    apps. Translators and media plugins become programs. Replicants
    stay shared objects against a shared `libbe.so` that Deskbar
    links.
@@ -669,7 +669,7 @@ namespace is built.
 
 1. **Activation.** Extract plus catalog rows, as above, or a FUSE
    packagefs. Extract matches the AOS tables and needs no new
-   filesystem. FUSE packagefs preserves Haiku's union mount and adds
+   filesystem. FUSE packagefs preserves Kanso's union mount and adds
    a boot daemon.
 2. **libstdc++.** Dynamic, so one runtime with ICU, or static
    together with ICU at about 41 MB per app. The recommendation is
@@ -683,7 +683,7 @@ namespace is built.
    prominence-100 desktop ones (GIMP, Inkscape, Krita, and the rest
    of that 64) as Buildroot packages now.
 5. **Messenger policy.** `talk` granted inside the session from the
-   start, or prompted per app. Granting it matches Haiku software.
+   start, or prompted per app. Granting it matches Kanso software.
    Prompting it breaks apps that message each other until the user
    has clicked through.
 6. **Shell exception.** Tracker and Deskbar outside the jail, or the

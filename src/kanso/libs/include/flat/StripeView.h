@@ -1,0 +1,1 @@
+../kanso/shared/StripeView.h

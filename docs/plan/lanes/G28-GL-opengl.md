@@ -1,22 +1,22 @@
 # Grok 28: OpenGL, BGLView (lane GL)
 
-Lane: `GL`. Directories: a new `src/renku/kits/opengl/` (`BGLView`, `BGLScreen` if
-needed), its public headers under `src/renku/libs/include/`, new
-`src/renku/apps/glteapot/` and `src/renku/apps/haiku3d/`, the defconfig and
-`config/buildroot/package/renku/` (mesa3d only), `scripts/renku-stage.sh`,
-`src/renku/data/deskbar/categories`, their tests and `docs/plan/API_DIFFERENCES.md`.
+Lane: `GL`. Directories: a new `src/kanso/kits/opengl/` (`BGLView`, `BGLScreen` if
+needed), its public headers under `src/kanso/libs/include/`, new
+`src/kanso/apps/glteapot/` and `src/kanso/apps/kanso3d/`, the defconfig and
+`config/buildroot/package/kanso/` (mesa3d only), `scripts/kanso-stage.sh`,
+`src/kanso/data/deskbar/categories`, their tests and `docs/plan/API_DIFFERENCES.md`.
 Task IDs: GFX-020 and up.
-Work in `~/renku-wt/GL` on branch `lane/GL`, from current main.
+Work in `~/kanso-wt/GL` on branch `lane/GL`, from current main.
 Read `COMMON.md` and CLAUDE.md, including "Display and input: app_server owns the
 glass". There is no X11 and no Wayland, and there won't be. G26 and G29 also edit
 the defconfig. Keep your rows together.
 
 ## The problem
 
-Haiku apps draw 3D with `BGLView` (a `BView` that owns a GL context). On Haiku,
-`BGLView` doesn't live in the Haiku tree. It ships in Haiku's Mesa package (the
+Kanso apps draw 3D with `BGLView` (a `BView` that owns a GL context). On Kanso,
+`BGLView` doesn't live in the Kanso tree. It ships in Kanso's Mesa package (the
 `hgl` front end, with `GLView.h`/`GLRenderer.h`), and `libGL` provides it. The
-submodule has GLTeapot and Haiku3D but no GL kit and no GL headers. Renku has no
+submodule has GLTeapot and Kanso3D but no GL kit and no GL headers. Kanso has no
 Mesa in the image.
 
 ## What to build
@@ -50,8 +50,8 @@ Mesa in the image.
      each backend, EGL and GBM. No GLX. Report build time and image size. RADV/ANV
      (Vulkan) are not this lane; say if they come nearly free.
    - List every option; the image needs a rebuild.
-2. **`BGLView` on Renku.** Port the API from Mesa's Haiku front end (look in the
-   buildroot Mesa tarball for `src/hgl` / `src/gallium/frontends/hgl`, or older Haiku
+2. **`BGLView` on Kanso.** Port the API from Mesa's Kanso front end (look in the
+   buildroot Mesa tarball for `src/hgl` / `src/gallium/frontends/hgl`, or older Kanso
    history: give the source of every file you take). The GPU renders off-screen
    through EGL on the render node (`/dev/dri/renderD128`, GBM or
    `EGL_MESA_platform_surfaceless`) into a GPU framebuffer object. On
@@ -67,14 +67,14 @@ Mesa in the image.
      `BGL_RGB | BGL_DOUBLE | BGL_DEPTH | BGL_ALPHA | BGL_STENCIL` options, and
      `GetGLProcAddress`. An unsupported option returns an error or is reported. It is
      never ignored silently.
-   - `DirectConnected`/`EnableDirectMode`: Renku has no `BDirectWindow` frame-buffer
+   - `DirectConnected`/`EnableDirectMode`: Kanso has no `BDirectWindow` frame-buffer
      access today. Keep the indirect path and report it.
-3. **Apps.** Port GLTeapot and Haiku3D (`src/haiku-upstream/src/apps/`). Both draw
+3. **Apps.** Port GLTeapot and Kanso3D (`src/haiku-upstream/src/apps/`). Both draw
    and animate. Report GLTeapot's FPS in the virgl guest, and leave a one-line
    command the user runs on real hardware to print the renderer string
    (`GL_RENDERER` must name the GPU, not llvmpipe) and the FPS.
 4. **Install.** The GL kit library and its headers go where apps find them (match
-   how libbe is staged). The add-on renderer model from Haiku (`GLRenderer`
+   how libbe is staged). The add-on renderer model from Kanso (`GLRenderer`
    add-ons) is only needed if you keep that design. If you don't, say why.
 
 ## Tests
@@ -90,14 +90,14 @@ Mesa in the image.
   `virtio-gpu-gl`) with `-display egl-headless`, as an opt-in flag in `run-qemu.sh`.
   First check that the host's QEMU has virgl (`qemu-system-x86_64 -device help`);
   if it doesn't, report it and don't install anything on the host.
-  `scripts/renku-app-smoke.sh GLTeapot Haiku3D`, screendumps of both while
+  `scripts/kanso-app-smoke.sh GLTeapot Kanso3D`, screendumps of both while
   animating, `GL_RENDERER` (must be virgl), and the FPS.
 - Real hardware is the user's test (an R9 290X box first; Intel and NVIDIA
   machines too when available). Hand over the commands and what
   to look for (`dmesg | grep amdgpu`, the firmware lines, `GL_RENDERER`, FPS).
 
 ## Done when
-- GLTeapot and Haiku3D render and animate on the GPU through `BGLView` (virgl in
+- GLTeapot and Kanso3D render and animate on the GPU through `BGLView` (virgl in
   QEMU), and the image has the drivers, firmware and coldplug to do the same
   on AMD, Intel and NVIDIA hardware.
 - ctest passes, `link_probe.sh` 0, `shim_audit.sh` 0 unregistered.

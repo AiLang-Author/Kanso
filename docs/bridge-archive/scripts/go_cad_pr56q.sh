@@ -4,32 +4,32 @@ HOST="http://10.0.2.2:8083"
 cd /boot/home
 echo GO_PR56Q_GO
 
-curl -fsS --max-time 30 -o /boot/home/cad_shell_haiku_pr56q.cxx \
-  "$HOST/src/cad_shell_haiku_pr56q.cxx"
-curl -fsS --max-time 15 -o /boot/home/cad_shell_haiku.rdef \
-  "$HOST/src/cad_shell_haiku.rdef"
+curl -fsS --max-time 30 -o /boot/home/cad_shell_kanso_pr56q.cxx \
+  "$HOST/src/cad_shell_kanso_pr56q.cxx"
+curl -fsS --max-time 15 -o /boot/home/cad_shell_kanso.rdef \
+  "$HOST/src/cad_shell_kanso.rdef"
 echo CURL_RC=$?
-grep -n cad_kernel_start /boot/home/cad_shell_haiku_pr56q.cxx | head
+grep -n cad_kernel_start /boot/home/cad_shell_kanso_pr56q.cxx | head
 
-g++ -O2 -o /boot/home/cad_shell_haiku /boot/home/cad_shell_haiku_pr56q.cxx -lbe
+g++ -O2 -o /boot/home/cad_shell_kanso /boot/home/cad_shell_kanso_pr56q.cxx -lbe
 echo HOSTCC_RC=$?
-if [ ! -x /boot/home/cad_shell_haiku ]; then
+if [ ! -x /boot/home/cad_shell_kanso ]; then
   echo HOST_BUILD_FAIL
   exit 1
 fi
 
-rc -o /tmp/cad_shell_haiku.rsrc /boot/home/cad_shell_haiku.rdef
+rc -o /tmp/cad_shell_kanso.rsrc /boot/home/cad_shell_kanso.rdef
 echo RC_RC=$?
-xres -o /boot/home/cad_shell_haiku /tmp/cad_shell_haiku.rsrc
+xres -o /boot/home/cad_shell_kanso /tmp/cad_shell_kanso.rsrc
 echo XRES_RC=$?
-mimeset -f /boot/home/cad_shell_haiku
+mimeset -f /boot/home/cad_shell_kanso
 echo MIMESET_RC=$?
-xres -l /boot/home/cad_shell_haiku
+xres -l /boot/home/cad_shell_kanso
 
 APPDIR="/boot/home/config/non-packaged/apps"
 MENU="/boot/home/config/non-packaged/data/deskbar/menu/Applications"
 mkdir -p "$APPDIR" "$MENU"
-cp -f /boot/home/cad_shell_haiku "$APPDIR/AILang CAD"
+cp -f /boot/home/cad_shell_kanso "$APPDIR/AILang CAD"
 chmod 755 "$APPDIR/AILang CAD"
 mimeset -f "$APPDIR/AILang CAD"
 ln -sfn "$APPDIR/AILang CAD" "$MENU/AILang CAD"

@@ -1,2 +1,0 @@
-resource app_signature "application/x-vnd.renku-roster-exclusive";
-resource app_flags B_EXCLUSIVE_LAUNCH;

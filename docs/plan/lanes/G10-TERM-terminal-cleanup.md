@@ -1,15 +1,15 @@
 # Grok 10: Terminal on Linux ptys, plus cleanup (lane TERM)
 
-Lane: `TERM`. Directories: `src/renku/apps/Terminal/`, plus the specific cleanup
+Lane: `TERM`. Directories: `src/kanso/apps/Terminal/`, plus the specific cleanup
 files listed below. Read `COMMON.md` (including section 5b),
 `docs/plan/SYSCALL_AUDIT.md`, `docs/plan/SHIM_REGISTER.md`.
 
 ## Part 1: Terminal
 
 Upstream `src/haiku-upstream/src/apps/terminal/` (32 files, 16.6k lines).
-Compile as `renku_terminal` per COMMON 5b.
+Compile as `kanso_terminal` per COMMON 5b.
 
-- **ptys**: Haiku's Terminal opens BSD-style `/dev/pt/*` pairs (`Shell.cpp`).
+- **ptys**: Kanso's Terminal opens BSD-style `/dev/pt/*` pairs (`Shell.cpp`).
   Port to Linux: `posix_openpt(O_RDWR | O_NOCTTY | O_CLOEXEC)`, `grantpt`,
   `unlockpt`, `ptsname_r`; child: `setsid`, open the slave as controlling
   terminal (`TIOCSCTTY`), `dup2` to 0/1/2, `execve` the user's shell from
@@ -33,13 +33,13 @@ Compile as `renku_terminal` per COMMON 5b.
 - **Platform guards, "audit pass (unassigned)"** in `SHIM_REGISTER.md`:
   `kits/support/BlockCache.cpp`, `String.cpp`, `Url.cpp`,
   `kits/translation/TranslationUtils.cpp`, `kits/shared/Keymap.cpp`,
-  `libs/include/renku/shared/EntryFilter.h`, `libs/icon/IconUtils.cpp`. For each
-  guard: read both branches, keep the one right for Renku (no `__HAIKU__`),
+  `libs/include/kanso/shared/EntryFilter.h`, `libs/icon/IconUtils.cpp`. For each
+  guard: read both branches, keep the one right for Kanso (no `__KANSO__`),
   delete the guard, and write the decision in the commit message. Remove those
   rows from the register.
 
 ## Acceptance
-- `renku_terminal` builds; probe symbols owned; shim audit clean, with the
+- `kanso_terminal` builds; probe symbols owned; shim audit clean, with the
   cleanup rows removed from the register.
 - Tests: open a pty pair, run `/bin/echo hello` through the Shell code, read
   `hello` back; window-size ioctl round trip; the cooperative pause; foreground

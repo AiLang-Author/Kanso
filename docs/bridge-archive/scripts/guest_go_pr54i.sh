@@ -14,7 +14,7 @@ for f in sys_compat_abi.h Makefile.driver; do
 	curl -s -o "$f" "$HOST/src/$f"
 done
 grep -n 'PR54i' sys_compat_dev.cpp || echo 'NO_PR54I'
-grep -n 'mmap_anon_haiku' sys_compat_dev.cpp || echo 'NO_HAIKU_ANON'
+grep -n 'mmap_anon_kanso' sys_compat_dev.cpp || echo 'NO_KANSO_ANON'
 grep -n '768u' sys_compat_run.c || echo 'NO_ARENA768'
 rm -rf objects.* *.o objects 2>/dev/null || true
 make -f Makefile.driver clean || true

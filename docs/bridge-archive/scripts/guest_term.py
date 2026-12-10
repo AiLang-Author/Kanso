@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# Open Haiku Terminal via Tracker and type a short command.
+# Open Kanso Terminal via Tracker and type a short command.
 # License: Public Domain / CC0 1.0 Universal
 
 import os

@@ -4,21 +4,21 @@
   "buildroot_packages": 3175,
   "depot_items": 9954,
   "by_recipe": {
-    "haiku-native": 432,
+    "kanso-native": 432,
     "buildroot": 782,
     "posix-port": 2735
   },
   "by_port": {
-    "haiku-native": 413,
+    "kanso-native": 413,
     "buildroot": 610,
     "posix-port": 2537
   },
   "native_by_category": {
-    "haiku-apps": 262,
-    "haiku-misc": 30,
-    "haiku-games": 23,
-    "haiku-libs": 14,
-    "haiku-data": 13,
+    "kanso-apps": 262,
+    "kanso-misc": 30,
+    "kanso-games": 23,
+    "kanso-libs": 14,
+    "kanso-data": 13,
     "www-client": 8,
     "app-emulation": 7,
     "media-libs": 5,
@@ -93,29 +93,29 @@
   "top50": [
     {
       "port": "2048",
-      "category": "haiku-games",
+      "category": "kanso-games",
       "prominence": "100",
       "depot_native": 1,
       "hybrid": "",
-      "signals": "recipe-marker;category:haiku-games;depot-native",
+      "signals": "recipe-marker;category:kanso-games;depot-native",
       "summary": "The tile-matching game 2048"
     },
     {
       "port": "8dock",
-      "category": "haiku-apps",
+      "category": "kanso-apps",
       "prominence": "100",
       "depot_native": 1,
       "hybrid": "",
-      "signals": "recipe-marker;category:haiku-apps;depot-native",
+      "signals": "recipe-marker;category:kanso-apps;depot-native",
       "summary": "App and file launcher"
     },
     {
       "port": "a_book",
-      "category": "haiku-apps",
+      "category": "kanso-apps",
       "prominence": "100",
       "depot_native": 1,
       "hybrid": "",
-      "signals": "recipe-marker;category:haiku-apps;depot-native",
+      "signals": "recipe-marker;category:kanso-apps;depot-native",
       "summary": "A small calendar application with reminders"
     },
     {
@@ -129,92 +129,92 @@
     },
     {
       "port": "alivejournal",
-      "category": "haiku-apps",
+      "category": "kanso-apps",
       "prominence": "100",
       "depot_native": 1,
       "hybrid": "",
-      "signals": "recipe-marker;category:haiku-apps;depot-native",
+      "signals": "recipe-marker;category:kanso-apps;depot-native",
       "summary": "A client for the LiveJournal online journalling community"
     },
     {
       "port": "armyknife",
-      "category": "haiku-apps",
+      "category": "kanso-apps",
       "prominence": "100",
       "depot_native": 1,
       "hybrid": "",
-      "signals": "recipe-marker;category:haiku-apps;depot-native",
+      "signals": "recipe-marker;category:kanso-apps;depot-native",
       "summary": "The all-in-one metadata editor for audio and MPEG files"
     },
     {
       "port": "artpaint",
-      "category": "haiku-apps",
+      "category": "kanso-apps",
       "prominence": "100",
       "depot_native": 1,
       "hybrid": "",
-      "signals": "recipe-marker;category:haiku-apps;depot-native",
+      "signals": "recipe-marker;category:kanso-apps;depot-native",
       "summary": "A native painting and image editing program"
     },
     {
       "port": "beam",
-      "category": "haiku-apps",
+      "category": "kanso-apps",
       "prominence": "100",
       "depot_native": 1,
       "hybrid": "",
-      "signals": "category:haiku-apps;depot-native",
+      "signals": "category:kanso-apps;depot-native",
       "summary": "A full-featured e-mail client"
     },
     {
       "port": "becasso",
-      "category": "haiku-apps",
+      "category": "kanso-apps",
       "prominence": "100",
       "depot_native": 1,
       "hybrid": "",
-      "signals": "category:haiku-apps;depot-native",
+      "signals": "category:kanso-apps;depot-native",
       "summary": "A paint and imaging software"
     },
     {
       "port": "beezer",
-      "category": "haiku-apps",
+      "category": "kanso-apps",
       "prominence": "100",
       "depot_native": 1,
       "hybrid": "",
-      "signals": "category:haiku-apps;depot-native",
+      "signals": "category:kanso-apps;depot-native",
       "summary": "Archive manager similar to WinZip"
     },
     {
       "port": "bepdf",
-      "category": "haiku-apps",
+      "category": "kanso-apps",
       "prominence": "100",
       "depot_native": 1,
       "hybrid": "",
-      "signals": "recipe-marker;category:haiku-apps;depot-native",
-      "summary": "The PDF viewer for Haiku"
+      "signals": "recipe-marker;category:kanso-apps;depot-native",
+      "summary": "The PDF viewer for Kanso"
     },
     {
       "port": "bepodder",
-      "category": "haiku-apps",
+      "category": "kanso-apps",
       "prominence": "100",
       "depot_native": 1,
       "hybrid": "",
-      "signals": "recipe-marker;category:haiku-apps;depot-native",
+      "signals": "recipe-marker;category:kanso-apps;depot-native",
       "summary": "A media aggregator (and more)"
     },
     {
       "port": "beshare",
-      "category": "haiku-apps",
+      "category": "kanso-apps",
       "prominence": "100",
       "depot_native": 1,
       "hybrid": "",
-      "signals": "category:haiku-apps;depot-native",
+      "signals": "category:kanso-apps;depot-native",
       "summary": "A native file sharing and chat application"
     },
     {
       "port": "beton",
-      "category": "haiku-apps",
+      "category": "kanso-apps",
       "prominence": "100",
       "depot_native": 1,
       "hybrid": "",
-      "signals": "recipe-marker;category:haiku-apps;depot-native",
+      "signals": "recipe-marker;category:kanso-apps;depot-native",
       "summary": "A native music player and tag editor"
     },
     {
@@ -228,66 +228,66 @@
     },
     {
       "port": "capitalbe",
-      "category": "haiku-apps",
+      "category": "kanso-apps",
       "prominence": "100",
       "depot_native": 1,
       "hybrid": "",
-      "signals": "recipe-marker;category:haiku-apps;depot-native",
+      "signals": "recipe-marker;category:kanso-apps;depot-native",
       "summary": "A finance manager"
     },
     {
       "port": "clipdinger",
-      "category": "haiku-apps",
+      "category": "kanso-apps",
       "prominence": "100",
       "depot_native": 1,
       "hybrid": "",
-      "signals": "recipe-marker;category:haiku-apps;depot-native",
+      "signals": "recipe-marker;category:kanso-apps;depot-native",
       "summary": "A tool to manage a history of the system clipboard"
     },
     {
       "port": "emailviews",
-      "category": "haiku-apps",
+      "category": "kanso-apps",
       "prominence": "100",
       "depot_native": 1,
       "hybrid": "",
-      "signals": "recipe-marker;category:haiku-apps;depot-native",
+      "signals": "recipe-marker;category:kanso-apps;depot-native",
       "summary": "Native query-based email client"
     },
     {
       "port": "feedgator",
-      "category": "haiku-apps",
+      "category": "kanso-apps",
       "prominence": "100",
       "depot_native": 1,
       "hybrid": "",
-      "signals": "category:haiku-apps;depot-native",
+      "signals": "category:kanso-apps;depot-native",
       "summary": "Feed the Gator"
     },
     {
       "port": "genio",
-      "category": "haiku-apps",
+      "category": "kanso-apps",
       "prominence": "100",
       "depot_native": 1,
       "hybrid": "",
-      "signals": "recipe-marker;category:haiku-apps;depot-native",
-      "summary": "The Haiku IDE"
+      "signals": "recipe-marker;category:kanso-apps;depot-native",
+      "summary": "The Kanso IDE"
     },
     {
       "port": "globe",
-      "category": "haiku-apps",
+      "category": "kanso-apps",
       "prominence": "100",
       "depot_native": 1,
       "hybrid": "",
-      "signals": "recipe-marker;category:haiku-apps;depot-native",
+      "signals": "recipe-marker;category:kanso-apps;depot-native",
       "summary": "A web editor"
     },
     {
       "port": "haiqr",
-      "category": "haiku-apps",
+      "category": "kanso-apps",
       "prominence": "100",
       "depot_native": 1,
       "hybrid": "",
-      "signals": "category:haiku-apps;depot-native",
-      "summary": "QR generator for Haiku"
+      "signals": "category:kanso-apps;depot-native",
+      "summary": "QR generator for Kanso"
     },
     {
       "port": "jezziku",
@@ -300,74 +300,74 @@
     },
     {
       "port": "koder",
-      "category": "haiku-apps",
+      "category": "kanso-apps",
       "prominence": "100",
       "depot_native": 1,
       "hybrid": "",
-      "signals": "recipe-marker;category:haiku-apps;depot-native",
+      "signals": "recipe-marker;category:kanso-apps;depot-native",
       "summary": "A code editor"
     },
     {
       "port": "medo",
-      "category": "haiku-apps",
+      "category": "kanso-apps",
       "prominence": "100",
       "depot_native": 1,
       "hybrid": "",
-      "signals": "category:haiku-apps;depot-native",
-      "summary": "A media editor exclusively built for Haiku"
+      "signals": "category:kanso-apps;depot-native",
+      "summary": "A media editor exclusively built for Kanso"
     },
     {
       "port": "pe",
-      "category": "haiku-apps",
+      "category": "kanso-apps",
       "prominence": "100",
       "depot_native": 1,
       "hybrid": "",
-      "signals": "category:haiku-apps;depot-native",
+      "signals": "category:kanso-apps;depot-native",
       "summary": "A programmer's editor"
     },
     {
       "port": "quicklaunch",
-      "category": "haiku-apps",
+      "category": "kanso-apps",
       "prominence": "100",
       "depot_native": 1,
       "hybrid": "",
-      "signals": "recipe-marker;category:haiku-apps;depot-native",
+      "signals": "recipe-marker;category:kanso-apps;depot-native",
       "summary": "A tool to quickly start any installed application"
     },
     {
       "port": "renga",
-      "category": "haiku-apps",
+      "category": "kanso-apps",
       "prominence": "100",
       "depot_native": 1,
       "hybrid": "",
-      "signals": "category:haiku-apps;depot-native",
-      "summary": "XMPP client for Haiku"
+      "signals": "category:kanso-apps;depot-native",
+      "summary": "XMPP client for Kanso"
     },
     {
       "port": "sum_it",
-      "category": "haiku-apps",
+      "category": "kanso-apps",
       "prominence": "100",
       "depot_native": 1,
       "hybrid": "",
-      "signals": "category:haiku-apps;depot-native",
+      "signals": "category:kanso-apps;depot-native",
       "summary": "A native spreadsheet application"
     },
     {
       "port": "tipster",
-      "category": "haiku-apps",
+      "category": "kanso-apps",
       "prominence": "100",
       "depot_native": 1,
       "hybrid": "",
-      "signals": "recipe-marker;category:haiku-apps;depot-native",
-      "summary": "An application to display Haiku usage tips"
+      "signals": "recipe-marker;category:kanso-apps;depot-native",
+      "summary": "An application to display Kanso usage tips"
     },
     {
       "port": "wonderbrush",
-      "category": "haiku-apps",
+      "category": "kanso-apps",
       "prominence": "100",
       "depot_native": 1,
       "hybrid": "",
-      "signals": "category:haiku-apps;depot-native",
+      "signals": "category:kanso-apps;depot-native",
       "summary": "A native editor for vector/bitmap graphics"
     },
     {
@@ -390,11 +390,11 @@
     },
     {
       "port": "minimizeall",
-      "category": "haiku-apps",
+      "category": "kanso-apps",
       "prominence": "100",
       "depot_native": 0,
       "hybrid": "",
-      "signals": "category:haiku-apps",
+      "signals": "category:kanso-apps",
       "summary": "Minimize all your apps with the press of a button!"
     },
     {
@@ -408,11 +408,11 @@
     },
     {
       "port": "ale",
-      "category": "haiku-libs",
+      "category": "kanso-libs",
       "prominence": "100",
       "depot_native": 0,
       "hybrid": "",
-      "signals": "category:haiku-libs",
+      "signals": "category:kanso-libs",
       "summary": "A GUI editor to create and edit constraint-based layouts"
     },
     {
@@ -426,119 +426,119 @@
     },
     {
       "port": "2pow",
-      "category": "haiku-games",
+      "category": "kanso-games",
       "prominence": "300",
       "depot_native": 1,
       "hybrid": "",
-      "signals": "recipe-marker;category:haiku-games;depot-native",
-      "summary": "2048 game clone for Haiku"
+      "signals": "recipe-marker;category:kanso-games;depot-native",
+      "summary": "2048 game clone for Kanso"
     },
     {
       "port": "album",
-      "category": "haiku-apps",
+      "category": "kanso-apps",
       "prominence": "300",
       "depot_native": 1,
       "hybrid": "",
-      "signals": "recipe-marker;category:haiku-apps;depot-native",
+      "signals": "recipe-marker;category:kanso-apps;depot-native",
       "summary": "An image viewer/organiser designed for BeOS-compatible systems"
     },
     {
       "port": "beae",
-      "category": "haiku-apps",
+      "category": "kanso-apps",
       "prominence": "300",
       "depot_native": 1,
       "hybrid": "",
-      "signals": "recipe-marker;category:haiku-apps;depot-native",
+      "signals": "recipe-marker;category:kanso-apps;depot-native",
       "summary": "A well featured audio editor"
     },
     {
       "port": "bespider",
-      "category": "haiku-games",
+      "category": "kanso-games",
       "prominence": "300",
       "depot_native": 1,
       "hybrid": "",
-      "signals": "recipe-marker;category:haiku-games;depot-native",
-      "summary": "A spider solitaire clone for Haiku"
+      "signals": "recipe-marker;category:kanso-games;depot-native",
+      "summary": "A spider solitaire clone for Kanso"
     },
     {
       "port": "bevexed",
-      "category": "haiku-games",
+      "category": "kanso-games",
       "prominence": "300",
       "depot_native": 1,
       "hybrid": "",
-      "signals": "recipe-marker;category:haiku-games;depot-native",
+      "signals": "recipe-marker;category:kanso-games;depot-native",
       "summary": "A maddeningly-addictive puzzle game"
     },
     {
       "port": "blogpositive",
-      "category": "haiku-apps",
+      "category": "kanso-apps",
       "prominence": "300",
       "depot_native": 1,
       "hybrid": "",
-      "signals": "recipe-marker;category:haiku-apps;depot-native",
+      "signals": "recipe-marker;category:kanso-apps;depot-native",
       "summary": "An application for easy blogging"
     },
     {
       "port": "catkeyseditor",
-      "category": "haiku-apps",
+      "category": "kanso-apps",
       "prominence": "300",
       "depot_native": 1,
       "hybrid": "",
-      "signals": "recipe-marker;category:haiku-apps;depot-native",
-      "summary": "A tool to translate catkeys used to localize Haiku apps"
+      "signals": "recipe-marker;category:kanso-apps;depot-native",
+      "summary": "A tool to translate catkeys used to localize Kanso apps"
     },
     {
       "port": "clockwerk",
-      "category": "haiku-apps",
+      "category": "kanso-apps",
       "prominence": "300",
       "depot_native": 1,
       "hybrid": "",
-      "signals": "category:haiku-apps;depot-native",
+      "signals": "category:kanso-apps;depot-native",
       "summary": "A multimedia compositing tool"
     },
     {
       "port": "criticalmass",
-      "category": "haiku-games",
+      "category": "kanso-games",
       "prominence": "300",
       "depot_native": 1,
       "hybrid": "",
-      "signals": "category:haiku-games;depot-native",
+      "signals": "category:kanso-games;depot-native",
       "summary": "A game of chain reactions taking place in a nuclear reactor"
     },
     {
       "port": "einsteinium",
-      "category": "haiku-apps",
+      "category": "kanso-apps",
       "prominence": "300",
       "depot_native": 1,
       "hybrid": "",
-      "signals": "recipe-marker;category:haiku-apps;patch-gui;depot-native",
+      "signals": "recipe-marker;category:kanso-apps;patch-gui;depot-native",
       "summary": "Monitor applications and system services"
     },
     {
       "port": "flyingtroll",
-      "category": "haiku-apps",
+      "category": "kanso-apps",
       "prominence": "300",
       "depot_native": 1,
       "hybrid": "",
-      "signals": "recipe-marker;category:haiku-apps;depot-native",
+      "signals": "recipe-marker;category:kanso-apps;depot-native",
       "summary": "A simple app for browsing local documentation"
     },
     {
       "port": "nightandday",
-      "category": "haiku-apps",
+      "category": "kanso-apps",
       "prominence": "300",
       "depot_native": 1,
       "hybrid": "",
-      "signals": "category:haiku-apps;depot-native",
+      "signals": "category:kanso-apps;depot-native",
       "summary": "Automatic desktop color changer"
     },
     {
       "port": "remember",
-      "category": "haiku-apps",
+      "category": "kanso-apps",
       "prominence": "300",
       "depot_native": 1,
       "hybrid": "",
-      "signals": "recipe-marker;category:haiku-apps;depot-native",
+      "signals": "recipe-marker;category:kanso-apps;depot-native",
       "summary": "A small app to remember scheduled events"
     }
   ]

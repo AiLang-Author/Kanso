@@ -1,5 +1,5 @@
 #!/bin/sh
-# Prove busybox sh pipe, including Haiku redirect of the whole run.
+# Prove busybox sh pipe, including Kanso redirect of the whole run.
 # License: Public Domain / CC0 1.0 Universal
 set -x
 HOST="http://10.0.2.2:8083"

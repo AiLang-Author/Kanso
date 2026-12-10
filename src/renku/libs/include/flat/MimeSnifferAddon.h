@@ -1,1 +1,0 @@
-../renku/registrar/MimeSnifferAddon.h

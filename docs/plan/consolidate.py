@@ -3,8 +3,8 @@
 import json, os, sys
 from collections import defaultdict
 
-AGENTS_DIR = '/home/bob/Haiku-Linux-bridge/results/renku-plan/agents'
-OUT_DIR = '/home/bob/Haiku-Linux-bridge/results/renku-plan'
+AGENTS_DIR = '/home/bob/Kanso-Linux-bridge/results/kanso-plan/agents'
+OUT_DIR = '/home/bob/Kanso-Linux-bridge/results/kanso-plan'
 
 PREREQ_FIXES = {
     "BUILD-ARM64-COMPILER": "BUILD-008",
@@ -161,7 +161,7 @@ def main():
     task_graph = {
         'version': '1.0',
         'generated': '2026-12-05',
-        'project': 'renku-linux-migration',
+        'project': 'kanso-linux-migration',
         'total_tasks': len(task_map),
         'total_effort_days': sum(
             float(t.get('effort_days', 0)) for t in task_map.values()
@@ -175,7 +175,7 @@ def main():
     dependency_graph = {
         'version': '1.0',
         'generated': '2026-12-05',
-        'project': 'renku-linux-migration',
+        'project': 'kanso-linux-migration',
         'node_count': len(dep_graph['nodes']),
         'edge_count': len(dep_graph['edges']),
         'nodes': dep_graph['nodes'],

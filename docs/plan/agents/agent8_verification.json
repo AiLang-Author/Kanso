@@ -65,7 +65,7 @@
   "duplicate_tasks": [
     {
       "tasks": ["RT-004", "TX-001", "BUILD-003"],
-      "overlap": "All three create compat headers mapping Haiku types to Linux/POSIX equivalents. RT-004 (runtime-libc) creates the headers, TX-001 (source-transform) also creates compat headers with type mappings, BUILD-003 (build-deployment) creates Renku compat header set.",
+      "overlap": "All three create compat headers mapping Kanso types to Linux/POSIX equivalents. RT-004 (runtime-libc) creates the headers, TX-001 (source-transform) also creates compat headers with type mappings, BUILD-003 (build-deployment) creates Kanso compat header set.",
       "resolution": "Merge into RT-004 as the single owner. TX-001 and BUILD-003 should depend on RT-004 output, not create their own. TX-001 becomes 'validate transformation rules against compat headers'. BUILD-003 becomes 'integrate compat headers into CMake build'."
     },
     {
@@ -89,7 +89,7 @@
     {
       "task": "GFX-005",
       "needs": "IPC-001",
-      "reason": "GFX-005 strips Haiku app framework from AppServer main(). AppServer inherits from BApplication which needs the BLooper eventfd + ring (IPC-001) to function."
+      "reason": "GFX-005 strips Kanso app framework from AppServer main(). AppServer inherits from BApplication which needs the BLooper eventfd + ring (IPC-001) to function."
     },
     {
       "task": "FS-003",
@@ -104,17 +104,17 @@
     {
       "task": "INIT-009",
       "needs": "BUILD-001",
-      "reason": "Building the Renku init binary requires the build environment (BUILD-001) to be set up."
+      "reason": "Building the Kanso init binary requires the build environment (BUILD-001) to be set up."
     },
     {
       "task": "GFX-001",
       "needs": "BUILD-001",
-      "reason": "renku_hw fbdev bring-up (GFX-001) needs the Linux build environment and headers. LinuxFBHWInterface is the later app_server class (GFX-004)."
+      "reason": "kanso_hw fbdev bring-up (GFX-001) needs the Linux build environment and headers. LinuxFBHWInterface is the later app_server class (GFX-004)."
     },
     {
       "task": "FS-001",
       "needs": "RT-004",
-      "reason": "fs_attr reimplementation must include/use the compat headers for Haiku type definitions."
+      "reason": "fs_attr reimplementation must include/use the compat headers for Kanso type definitions."
     }
   ],
 
@@ -136,7 +136,7 @@
       "task": "GFX-001",
       "claimed_days": 3,
       "revised_days": 2,
-      "reason": "renku_hw fbdev bring-up is mmap of /dev/fb0 plus ioctl for the mode. LinuxFBHWInterface, the app_server class, is GFX-004. The existing ViewHWInterface is a 400-line reference."
+      "reason": "kanso_hw fbdev bring-up is mmap of /dev/fb0 plus ioctl for the mode. LinuxFBHWInterface, the app_server class, is GFX-004. The existing ViewHWInterface is a 400-line reference."
     },
     {
       "task": "TX-005",
@@ -162,12 +162,12 @@
     {
       "risk": "ARM64 AILang compiler backend is a project-sized effort, not a task. It requires register allocator, instruction selector, ABI implementation, and testing infrastructure. No one has started it.",
       "severity": "high",
-      "mitigation": "M11 should be gated on a separate ARM64 compiler project. Consider cross-compilation (compile on x86-64, deploy to ARM64 QEMU) for testing Renku C++ components independently of AILang."
+      "mitigation": "M11 should be gated on a separate ARM64 compiler project. Consider cross-compilation (compile on x86-64, deploy to ARM64 QEMU) for testing Kanso C++ components independently of AILang."
     },
     {
       "risk": "BLooper eventfd + ring replacement is on the critical path for M3-M7. If it has subtle bugs (message ordering, lock contention, reply deadlocks), every downstream milestone slips.",
       "severity": "high",
-      "mitigation": "Build a standalone BLooper test harness before integrating. Run Haiku's existing BLooper unit tests (if any) against the eventfd + ring implementation."
+      "mitigation": "Build a standalone BLooper test harness before integrating. Run Kanso's existing BLooper unit tests (if any) against the eventfd + ring implementation."
     },
     {
       "risk": "Port consumer count is higher than any agent estimated (76 actual vs 46-65 claimed). The 15 media kit files and 8 app_server files are on the M5-M6 path and need careful enumeration.",
@@ -180,7 +180,7 @@
       "mitigation": "Split semaphore transformation into: (1) BLocker/BAutolock stays pthread_mutex, (2) direct create_sem users become futex after manual classification, (3) acquire_sem_etc deadlines reviewed (FUTEX_WAIT_BITSET, not condvar)."
     },
     {
-      "risk": "PostgreSQL dependency in AOS init means Renku can't start services before PG is ready (~3-5s). If PG fails to start, only sshd and network are available.",
+      "risk": "PostgreSQL dependency in AOS init means Kanso can't start services before PG is ready (~3-5s). If PG fails to start, only sshd and network are available.",
       "severity": "medium",
       "mitigation": "Agent 5 proposed static_services boot config option. Implement this: pre-PG services listed in /etc/ailang_boot.conf, PG-dependent services in the database."
     },

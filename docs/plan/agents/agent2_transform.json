@@ -1,7 +1,7 @@
 {
   "agent": "source-transform",
   "analysis_date": "2026-12-05",
-  "source_root": "/home/bob/Haiku-Linux-bridge/downloads/haiku_sources",
+  "source_root": "/home/bob/Kanso-Linux-bridge/downloads/kanso_sources",
   "userland_dirs": "src/kits src/servers src/apps src/preferences src/add-ons src/bin src/libs src/tools",
   "verified_counts": {
     "total_userland_files": 10082,
@@ -106,7 +106,7 @@
       "src/apps/deskbar/Switcher.cpp",
       "src/apps/deskcalc/CalcView.cpp",
       "src/apps/expander/GenericThread.cpp",
-      "src/apps/haikudepot/ui/MainWindow.cpp",
+      "src/apps/kansodepot/ui/MainWindow.cpp",
       "src/apps/icon-o-matic/generic/support/Debug.cpp",
       "src/apps/installer/InstallerWindow.cpp",
       "src/apps/mail/Content.cpp",
@@ -222,7 +222,7 @@
       "src/apps/debugger/user_interface/report/ReportUserInterface.cpp",
       "src/apps/drivesetup/AbstractParametersPanel.cpp",
       "src/apps/expander/PasswordAlert.cpp",
-      "src/apps/haikudepot/ui/PackageContentsView.cpp",
+      "src/apps/kansodepot/ui/PackageContentsView.cpp",
       "src/apps/mandelbrot/FractalEngine.cpp",
       "src/apps/mediaconverter/MediaEncoderWindow.cpp",
       "src/apps/mediaplayer/media_node_framework/video/VideoProducer.cpp",
@@ -379,14 +379,14 @@
       "src/apps/drivesetup/MainWindow.cpp",
       "src/apps/expander/GenericThread.cpp",
       "src/apps/glteapot/ObjectView.cpp",
-      "src/apps/haiku3d/RenderView.cpp",
-      "src/apps/haikudepot/process/ThreadedProcessNode.cpp",
-      "src/apps/haikudepot/ui/PackageContentsView.cpp",
-      "src/apps/haikudepot/ui/RatePackageWindow.cpp",
-      "src/apps/haikudepot/ui/ScreenshotWindow.cpp",
-      "src/apps/haikudepot/ui/ToLatestUserUsageConditionsWindow.cpp",
-      "src/apps/haikudepot/ui/UserLoginWindow.cpp",
-      "src/apps/haikudepot/ui/UserUsageConditionsWindow.cpp",
+      "src/apps/kanso3d/RenderView.cpp",
+      "src/apps/kansodepot/process/ThreadedProcessNode.cpp",
+      "src/apps/kansodepot/ui/PackageContentsView.cpp",
+      "src/apps/kansodepot/ui/RatePackageWindow.cpp",
+      "src/apps/kansodepot/ui/ScreenshotWindow.cpp",
+      "src/apps/kansodepot/ui/ToLatestUserUsageConditionsWindow.cpp",
+      "src/apps/kansodepot/ui/UserLoginWindow.cpp",
+      "src/apps/kansodepot/ui/UserUsageConditionsWindow.cpp",
       "src/apps/icon-o-matic/import_export/Exporter.cpp",
       "src/apps/installer/CopyEngine.cpp",
       "src/apps/magnify/Magnify.cpp",
@@ -636,7 +636,7 @@
       "id": "RULE-001",
       "category": "token",
       "pattern": "#include <OS.h>",
-      "replacement": "#include <renku/compat/OS.h>",
+      "replacement": "#include <kanso/compat/OS.h>",
       "scope": "all userland",
       "file_count": 411,
       "hit_count": 411,
@@ -658,7 +658,7 @@
       "id": "RULE-003",
       "category": "token",
       "pattern": "sem_id",
-      "replacement": "renku_sem_t (futex counter; not pthread_mutex_t or pthread_cond_t)",
+      "replacement": "kanso_sem_t (futex counter; not pthread_mutex_t or pthread_cond_t)",
       "scope": "all userland",
       "file_count": 295,
       "hit_count": null,
@@ -674,7 +674,7 @@
       "file_count": 165,
       "hit_count": null,
       "automated": true,
-      "notes": "Direct typedef. Haiku team = Linux process."
+      "notes": "Direct typedef. Kanso team = Linux process."
     },
     {
       "id": "RULE-005",
@@ -702,7 +702,7 @@
       "id": "RULE-007",
       "category": "token",
       "pattern": "system_time()",
-      "replacement": "renku_system_time() \u2014 wraps clock_gettime(CLOCK_MONOTONIC)",
+      "replacement": "kanso_system_time() \u2014 wraps clock_gettime(CLOCK_MONOTONIC)",
       "scope": "all userland",
       "file_count": 341,
       "hit_count": null,
@@ -773,7 +773,7 @@
       "file_count": 160,
       "hit_count": null,
       "automated": true,
-      "notes": "pthread_create plus a futex start gate so Haiku's suspended start still works. Never raw clone3 (it breaks glibc TLS). Function signature must change from int32(*)(void*) to void*(*)(void*). Priority maps to sched_param. The 2 files without resume need individual review."
+      "notes": "pthread_create plus a futex start gate so Kanso's suspended start still works. Never raw clone3 (it breaks glibc TLS). Function signature must change from int32(*)(void*) to void*(*)(void*). Priority maps to sched_param. The 2 files without resume need individual review."
     },
     {
       "id": "RULE-014",
@@ -817,7 +817,7 @@
       "file_count": 12,
       "hit_count": null,
       "automated": false,
-      "notes": "posix_spawn or fork+exec, then pidfd_open. Signal with pidfd_send_signal and reap with waitid(P_PIDFD). Haiku load_image is spawn-and-suspend; do not use clone3 for that. Manual review per call site."
+      "notes": "posix_spawn or fork+exec, then pidfd_open. Signal with pidfd_send_signal and reap with waitid(P_PIDFD). Kanso load_image is spawn-and-suspend; do not use clone3 for that. Manual review per call site."
     },
     {
       "id": "RULE-018",
@@ -872,7 +872,7 @@
       "file_count": 100,
       "hit_count": null,
       "automated": false,
-      "notes": "56 distinct _kern_ calls map to POSIX (open/read/write/stat/etc). 115 are Haiku-specific (port/sem/area/thread/team/image/fs_attr). Many in kernel add-ons. Top callers: _kern_close(44), _kern_read_stat(35), _kern_open(27)."
+      "notes": "56 distinct _kern_ calls map to POSIX (open/read/write/stat/etc). 115 are Kanso-specific (port/sem/area/thread/team/image/fs_attr). Many in kernel add-ons. Top callers: _kern_close(44), _kern_read_stat(35), _kern_open(27)."
     },
     {
       "id": "RULE-023",
@@ -894,7 +894,7 @@
       "file_count": null,
       "hit_count": null,
       "automated": false,
-      "notes": "Haiku team_info has fields not in procfs. Manual mapping per consumer."
+      "notes": "Kanso team_info has fields not in procfs. Manual mapping per consumer."
     },
     {
       "id": "RULE-025",
@@ -905,13 +905,13 @@
       "file_count": 6,
       "hit_count": null,
       "automated": false,
-      "notes": "Haiku wait_for_objects waits on mixed sem/port/fd objects. Linux epoll handles fds only. Sems/ports need eventfd wrappers."
+      "notes": "Kanso wait_for_objects waits on mixed sem/port/fd objects. Linux epoll handles fds only. Sems/ports need eventfd wrappers."
     }
   ],
   "tasks": [
     {
       "id": "TX-001",
-      "title": "Create renku/compat headers with type mappings",
+      "title": "Create kanso/compat headers with type mappings",
       "milestone": "M1",
       "prerequisites": [
         "RT-001"
@@ -1129,7 +1129,7 @@
     },
     {
       "id": "TX-017",
-      "title": "Private _kern_ syscall replacement (Haiku-specific calls)",
+      "title": "Private _kern_ syscall replacement (Kanso-specific calls)",
       "milestone": "M8",
       "prerequisites": [
         "TX-015",
@@ -1137,10 +1137,10 @@
         "FS-001"
       ],
       "source_paths": [
-        "~40 files using Haiku-specific _kern_ calls"
+        "~40 files using Kanso-specific _kern_ calls"
       ],
       "effort_days": 10,
-      "acceptance": "Each Haiku-specific _kern_ call replaced with Linux equivalent or removed. _kern_transfer_area -> fd passing. _kern_generic_syscall -> ioctl. fs_attr calls -> xattr."
+      "acceptance": "Each Kanso-specific _kern_ call replaced with Linux equivalent or removed. _kern_transfer_area -> fd passing. _kern_generic_syscall -> ioctl. fs_attr calls -> xattr."
     },
     {
       "id": "TX-018",
@@ -1151,7 +1151,7 @@
         "src/add-ons/kernel/"
       ],
       "effort_days": 1,
-      "acceptance": "All kernel add-on source removed from Renku tree. Verified no userland code depends on deleted headers. Build system updated."
+      "acceptance": "All kernel add-on source removed from Kanso tree. Verified no userland code depends on deleted headers. Build system updated."
     },
     {
       "id": "TX-019",
@@ -1208,11 +1208,11 @@
     {
       "id": "TX-023",
       "title": "Review network BSD sockets against Linux",
-      "description": "After libnetapi compiles, review Haiku BSD networking against Linux: sockaddr_dl becomes sockaddr_ll, and ifreq/ioctl differences. src/renku/kits/network is an empty placeholder, so this cannot start yet. Placed in M10 because the first desktop does not need libnetapi. No separate compile-task id exists yet.",
+      "description": "After libnetapi compiles, review Kanso BSD networking against Linux: sockaddr_dl becomes sockaddr_ll, and ifreq/ioctl differences. src/kanso/kits/network is an empty placeholder, so this cannot start yet. Placed in M10 because the first desktop does not need libnetapi. No separate compile-task id exists yet.",
       "milestone": "M10",
       "prerequisites": [],
       "source_paths": [
-        "src/renku/kits/network/"
+        "src/kanso/kits/network/"
       ],
       "effort_days": 2,
       "acceptance": "A written list of call sites that must change (sockaddr_dl, ifreq, ioctl), each with the Linux replacement.",

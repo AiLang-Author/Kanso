@@ -1,14 +1,14 @@
 # Chunk D: Attribute Indexes + Query Engine
 
 **Depends on**: B (file_attributes)
-**Blocks**: Nothing (but Phase 2 librenku integration uses this)
+**Blocks**: Nothing (but Phase 2 libkanso integration uses this)
 **Scope**: `Schema.ailang`, `FileTree.ailang` (new query functions), `TestFileTreeQuery.ailang` (new)
 
 ---
 
 ## Problem
 
-Haiku apps call `fs_create_index` to index an attribute name on a volume, then `fs_open_query` to find files matching a predicate on those attributes. On the xattr boot path, there is no index — `query_scan.cpp` walks the entire directory tree reading xattrs. This is O(files × attributes) per query. Mail does this on startup.
+Kanso apps call `fs_create_index` to index an attribute name on a volume, then `fs_open_query` to find files matching a predicate on those attributes. On the xattr boot path, there is no index — `query_scan.cpp` walks the entire directory tree reading xattrs. This is O(files × attributes) per query. Mail does this on startup.
 
 The VFS has the data in PostgreSQL. SQL indexes are fast. The missing piece is: (1) a way to record which attribute names are indexed, (2) the actual PG indexes on `file_attributes`, and (3) a query function that runs SQL instead of walking the tree.
 
@@ -38,7 +38,7 @@ CREATE INDEX IF NOT EXISTS idx_fileattr_val_<safe_name>
 
 This is a **partial index** — it only covers rows where `name` matches. PG's query planner uses it automatically when the query includes `WHERE name = '<attr_name>'`. The index name is derived from the attribute name with non-alphanumeric characters replaced by underscores.
 
-For the common Haiku attributes:
+For the common Kanso attributes:
 
 | Attribute | Index name |
 |-----------|-----------|
@@ -89,7 +89,7 @@ FileTree_Query(conn, predicate_sql, parent_id)
 
 The core query function. Takes a SQL WHERE clause fragment that queries `file_attributes`, scoped to files under `parent_id` (the volume root or a subtree).
 
-**Haiku query predicates** like `BEOS:TYPE == "text/plain"` are translated to SQL by the caller (librenku's `_kern_open_query` or a FileTree helper):
+**Kanso query predicates** like `BEOS:TYPE == "text/plain"` are translated to SQL by the caller (libkanso's `_kern_open_query` or a FileTree helper):
 
 ```sql
 SELECT DISTINCT f.id, f.name, f.parent_id, f.type, f.blob_uuid, f.blob_size
@@ -124,7 +124,7 @@ For `LIKE` (substring search), the index may not help. PG can use a `text_patter
 
 ## Live queries: LISTEN/NOTIFY
 
-Haiku's live queries push updates when a matching file's attributes change. The VFS uses PG's LISTEN/NOTIFY.
+Kanso's live queries push updates when a matching file's attributes change. The VFS uses PG's LISTEN/NOTIFY.
 
 ### Trigger
 
@@ -151,19 +151,19 @@ CREATE TRIGGER trg_attr_change
 
 A FileTree function (or a dedicated listener) calls `LISTEN file_attr_changed` on its PG connection. When a notification arrives, it re-evaluates the live query predicate against the changed file and delivers a query update to the subscriber.
 
-This is the mechanism. The subscriber API (how Mail or Tracker registers a live query and receives updates) depends on the IPC model. For now, the trigger and the LISTEN are the foundation. The delivery mechanism is wired when the app integration happens (Phase 2 / librenku).
+This is the mechanism. The subscriber API (how Mail or Tracker registers a live query and receives updates) depends on the IPC model. For now, the trigger and the LISTEN are the foundation. The delivery mechanism is wired when the app integration happens (Phase 2 / libkanso).
 
 ### Why LISTEN/NOTIFY and not polling
 
 - The trigger fires on every attribute change. No scan.
 - NOTIFY is asynchronous and cheap — PG sends the payload as a side-channel message on the connection.
 - The listener receives notifications in-band with its next PG interaction (or via `PG_Recv` if polling the socket).
-- This matches Haiku's model: BFS pushes query updates, apps don't poll.
+- This matches Kanso's model: BFS pushes query updates, apps don't poll.
 - The xattr boot path's `query_scan.cpp` has no live updates at all. This is strictly better.
 
 ## Default indexes
 
-`Schema_Bootstrap` (or a boot-time function) creates indexes for the standard Haiku attributes:
+`Schema_Bootstrap` (or a boot-time function) creates indexes for the standard Kanso attributes:
 
 ```
 FileTree_CreateIndex(conn, "BEOS:TYPE", B_MIME_STRING_TYPE)
@@ -197,6 +197,6 @@ These are the attributes Mail and Tracker query. Having them indexed at boot mea
 3. `FileTree_Query` returns correct files for equality predicates
 4. Queries use the PG index (verify with `EXPLAIN` in test if practical)
 5. `LISTEN file_attr_changed` receives notifications on attribute changes
-6. Default indexes for common Haiku attributes are created at boot
+6. Default indexes for common Kanso attributes are created at boot
 7. `FileTree_RemoveIndex` drops both the catalog row and the PG index
 8. Tests pass

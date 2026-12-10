@@ -1,1 +1,0 @@
-../renku/media/MediaClient.h

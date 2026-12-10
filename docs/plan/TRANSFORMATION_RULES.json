@@ -3,7 +3,7 @@
     "id": "RULE-001",
     "category": "token",
     "pattern": "#include <OS.h>",
-    "replacement": "#include <renku/compat/OS.h>",
+    "replacement": "#include <kanso/compat/OS.h>",
     "scope": "all userland",
     "file_count": 411,
     "hit_count": 411,
@@ -25,7 +25,7 @@
     "id": "RULE-003",
     "category": "token",
     "pattern": "sem_id",
-    "replacement": "renku_sem_t (futex counter; not pthread_mutex_t or pthread_cond_t)",
+    "replacement": "kanso_sem_t (futex counter; not pthread_mutex_t or pthread_cond_t)",
     "scope": "all userland",
     "file_count": 295,
     "hit_count": null,
@@ -41,7 +41,7 @@
     "file_count": 165,
     "hit_count": null,
     "automated": true,
-    "notes": "Direct typedef. Haiku team = Linux process."
+    "notes": "Direct typedef. Kanso team = Linux process."
   },
   {
     "id": "RULE-005",
@@ -69,7 +69,7 @@
     "id": "RULE-007",
     "category": "token",
     "pattern": "system_time()",
-    "replacement": "renku_system_time() \u2014 wraps clock_gettime(CLOCK_MONOTONIC)",
+    "replacement": "kanso_system_time() \u2014 wraps clock_gettime(CLOCK_MONOTONIC)",
     "scope": "all userland",
     "file_count": 341,
     "hit_count": null,
@@ -140,7 +140,7 @@
     "file_count": 160,
     "hit_count": null,
     "automated": true,
-    "notes": "pthread_create plus a futex start gate so Haiku's suspended start still works. Never raw clone3 (it breaks glibc TLS). Function signature must change from int32(*)(void*) to void*(*)(void*). Priority maps to sched_param. The 2 files without resume need individual review."
+    "notes": "pthread_create plus a futex start gate so Kanso's suspended start still works. Never raw clone3 (it breaks glibc TLS). Function signature must change from int32(*)(void*) to void*(*)(void*). Priority maps to sched_param. The 2 files without resume need individual review."
   },
   {
     "id": "RULE-014",
@@ -184,7 +184,7 @@
     "file_count": 12,
     "hit_count": null,
     "automated": false,
-    "notes": "posix_spawn or fork+exec, then pidfd_open. Signal with pidfd_send_signal and reap with waitid(P_PIDFD). Haiku load_image is spawn-and-suspend; do not use clone3 for that. Manual review per call site."
+    "notes": "posix_spawn or fork+exec, then pidfd_open. Signal with pidfd_send_signal and reap with waitid(P_PIDFD). Kanso load_image is spawn-and-suspend; do not use clone3 for that. Manual review per call site."
   },
   {
     "id": "RULE-018",
@@ -239,7 +239,7 @@
     "file_count": 100,
     "hit_count": null,
     "automated": false,
-    "notes": "56 distinct _kern_ calls map to POSIX (open/read/write/stat/etc). 115 are Haiku-specific (port/sem/area/thread/team/image/fs_attr). Many in kernel add-ons. Top callers: _kern_close(44), _kern_read_stat(35), _kern_open(27)."
+    "notes": "56 distinct _kern_ calls map to POSIX (open/read/write/stat/etc). 115 are Kanso-specific (port/sem/area/thread/team/image/fs_attr). Many in kernel add-ons. Top callers: _kern_close(44), _kern_read_stat(35), _kern_open(27)."
   },
   {
     "id": "RULE-023",
@@ -261,7 +261,7 @@
     "file_count": null,
     "hit_count": null,
     "automated": false,
-    "notes": "Haiku team_info has fields not in procfs. Manual mapping per consumer."
+    "notes": "Kanso team_info has fields not in procfs. Manual mapping per consumer."
   },
   {
     "id": "RULE-025",
@@ -272,6 +272,6 @@
     "file_count": 6,
     "hit_count": null,
     "automated": false,
-    "notes": "Haiku wait_for_objects waits on mixed sem/port/fd objects. Linux epoll handles fds only. Sems/ports need eventfd wrappers."
+    "notes": "Kanso wait_for_objects waits on mixed sem/port/fd objects. Linux epoll handles fds only. Sems/ports need eventfd wrappers."
   }
 ]

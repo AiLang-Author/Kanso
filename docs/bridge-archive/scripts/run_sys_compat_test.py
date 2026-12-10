@@ -1,12 +1,12 @@
 #!/usr/bin/env python3
-# Automated Test Runner for sys_compat on Haiku QEMU VM
+# Automated Test Runner for sys_compat on Kanso QEMU VM
 # License: Public Domain / CC0 1.0 Universal
 
 import socket
 import sys
 import time
 
-SOCK_PATH = "/home/bob/Haiku-Linux-bridge/qemu_monitor.sock"
+SOCK_PATH = "/home/bob/Kanso-Linux-bridge/qemu_monitor.sock"
 
 def qemu_send(cmd):
     s = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)

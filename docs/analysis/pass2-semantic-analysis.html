@@ -1,4 +1,4 @@
-<title>Renku Transformation Analysis</title>
+<title>Kanso Transformation Analysis</title>
 <meta name="claude:viewport-fit-sides" content="cover">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=Inter:wght@400;500;600;700&display=swap">
 <style>
@@ -107,11 +107,11 @@ code { font-family: var(--font-mono); font-size: 0.85em; background: var(--borde
 
 <div class="wrap">
 
-<h1>Renku Transformation Analysis</h1>
-<p class="subtitle">Second-pass semantic and transitive dependency analysis. Measured against the Haiku source tree at <code>haiku_sources/</code>. All file counts are deduplicated unique files. December 2025.</p>
+<h1>Kanso Transformation Analysis</h1>
+<p class="subtitle">Second-pass semantic and transitive dependency analysis. Measured against the Kanso source tree at <code>kanso_sources/</code>. All file counts are deduplicated unique files. December 2025.</p>
 
 <div class="section-mark">Architectural decisions (fixed)</div>
-<p>Upstream Linux kernel. Upstream glibc. Native ELF. x86-64 + ARM64. No legacy binary compatibility. No recreation of Haiku kernel resource management unless independently justified.</p>
+<p>Upstream Linux kernel. Upstream glibc. Native ELF. x86-64 + ARM64. No legacy binary compatibility. No recreation of Kanso kernel resource management unless independently justified.</p>
 
 <hr>
 
@@ -151,10 +151,10 @@ code { font-family: var(--font-mono); font-size: 0.85em; background: var(--borde
 
 <table class="data-table">
   <tr><th>Subsystem</th><th class="num">Files</th><th>Reason</th></tr>
-  <tr><td>src/add-ons/accelerants/</td><td class="num">335</td><td>Linux uses DRM/KMS, not Haiku accelerant model</td></tr>
+  <tr><td>src/add-ons/accelerants/</td><td class="num">335</td><td>Linux uses DRM/KMS, not Kanso accelerant model</td></tr>
   <tr><td>src/add-ons/input_server/</td><td class="num">76</td><td>Linux uses evdev/libinput</td></tr>
   <tr><td>src/add-ons/screen_savers/</td><td class="num">73</td><td>Replaced or optional, no kernel dependency</td></tr>
-  <tr><td>src/tools/fs_shell/</td><td class="num">58</td><td>Haiku FS testing tool, 54 _kern_ hits — Linux has its own</td></tr>
+  <tr><td>src/tools/fs_shell/</td><td class="num">58</td><td>Kanso FS testing tool, 54 _kern_ hits — Linux has its own</td></tr>
   <tr><td>src/system/libroot/os/arch/</td><td class="num">63</td><td>Arch-specific syscall glue, replaced by glibc</td></tr>
   <tr><td><strong>Potential additional</strong></td><td class="num"><strong>605</strong></td><td></td></tr>
 </table>
@@ -208,7 +208,7 @@ code { font-family: var(--font-mono); font-size: 0.85em; background: var(--borde
 <h3>Can port usage be consolidated into a small native transport?</h3>
 <p class="verdict verdict-yes">Yes. The transport is already encapsulated.</p>
 
-<p>The entire Haiku port API surface in userland funnels through two files:</p>
+<p>The entire Kanso port API surface in userland funnels through two files:</p>
 
 <table class="data-table">
   <tr><th>File</th><th class="num">Lines</th><th>Port call sites</th><th>Consumers</th></tr>
@@ -273,7 +273,7 @@ code { font-family: var(--font-mono); font-size: 0.85em; background: var(--borde
   <tr><td>stubbed/</td><td class="num">4</td><td><span class="tag tag-delete">delete</span></td></tr>
 </table>
 
-<p>The 27 libroot/os files that need re-implementation are the files that currently wrap <code>_kern_*</code> syscalls into the public API: <code>sem.c</code>, <code>port.c</code>, <code>area.c</code>, <code>thread.c</code>, <code>team.c</code>, <code>time.cpp</code>, <code>image.cpp</code>, <code>debug.c</code>, etc. These become the new Linux runtime library — each one maps Haiku public API calls to their Linux equivalents (pthreads, mmap, dlopen, clock_gettime, etc.).</p>
+<p>The 27 libroot/os files that need re-implementation are the files that currently wrap <code>_kern_*</code> syscalls into the public API: <code>sem.c</code>, <code>port.c</code>, <code>area.c</code>, <code>thread.c</code>, <code>team.c</code>, <code>time.cpp</code>, <code>image.cpp</code>, <code>debug.c</code>, etc. These become the new Linux runtime library — each one maps Kanso public API calls to their Linux equivalents (pthreads, mmap, dlopen, clock_gettime, etc.).</p>
 
 <hr>
 
@@ -364,7 +364,7 @@ USERLAND ADD-ONS (922 files) ── translators, media codecs, mail filters
 │  debug.c ── debugger()                                           │
 │  wait_for_objects.cpp                                            │
 │                                                                  │
-│  Current: _kern_* syscalls ──→ Haiku kernel                     │
+│  Current: _kern_* syscalls ──→ Kanso kernel                     │
 │  Target:  pthread/mmap/dlopen ──→ Linux kernel + glibc           │
 └──────────────────────────────────────────────────────────────────┘
 </pre>
@@ -378,10 +378,10 @@ USERLAND ADD-ONS (922 files) ── translators, media codecs, mail filters
 <p>No semantic change. The Linux function has identical purpose and argument structure.</p>
 
 <table class="data-table">
-  <tr><th>Haiku</th><th>Linux</th><th class="num">Hits</th><th class="num">Files</th><th>Validation</th></tr>
+  <tr><th>Kanso</th><th>Linux</th><th class="num">Hits</th><th class="num">Files</th><th>Validation</th></tr>
   <tr><td>snooze(usecs)</td><td>usleep(usecs)</td><td class="num">799</td><td class="num">298</td><td>Identical semantics, identical arg type</td></tr>
-  <tr><td>system_time()</td><td>renku_system_time() [inline wrapper]</td><td class="num">768</td><td class="num">341</td><td>clock_gettime(CLOCK_MONOTONIC) → usecs</td></tr>
-  <tr><td>debugger(msg)</td><td>renku_debugger(msg) [raise SIGTRAP]</td><td class="num">516</td><td class="num">219</td><td>Identical purpose</td></tr>
+  <tr><td>system_time()</td><td>kanso_system_time() [inline wrapper]</td><td class="num">768</td><td class="num">341</td><td>clock_gettime(CLOCK_MONOTONIC) → usecs</td></tr>
+  <tr><td>debugger(msg)</td><td>kanso_debugger(msg) [raise SIGTRAP]</td><td class="num">516</td><td class="num">219</td><td>Identical purpose</td></tr>
   <tr><td>find_thread(NULL)</td><td>gettid() / pthread_self()</td><td class="num">276</td><td class="num">122</td><td>Returns current thread ID</td></tr>
   <tr><td>kill_team(id)</td><td>kill(id, SIGKILL)</td><td class="num">26</td><td class="num">16</td><td>team_id = pid</td></tr>
   <tr><td>real_time_clock()</td><td>time(NULL)</td><td class="num">18</td><td class="num">17</td><td>Identical</td></tr>
@@ -394,7 +394,7 @@ USERLAND ADD-ONS (922 files) ── translators, media codecs, mail filters
 <p class="rule-stats">Total: ~2,707 call sites across ~900 files. Regression test: compile + run with compat header.</p>
 
 <h3>Rule Class 2: Pattern replacement <span class="tag tag-transform">semi-automatable</span></h3>
-<p>The Haiku construct maps to a Linux construct with structural changes. Automatable with contextual rules.</p>
+<p>The Kanso construct maps to a Linux construct with structural changes. Automatable with contextual rules.</p>
 
 <table class="data-table">
   <tr><th>Pattern</th><th>Replacement</th><th class="num">Sites</th><th>Detection</th></tr>
@@ -411,7 +411,7 @@ USERLAND ADD-ONS (922 files) ── translators, media codecs, mail filters
 </table>
 
 <h3>Rule Class 3: Per-call engineering <span class="tag tag-delete">manual</span></h3>
-<p>Haiku-specific operations with no direct Linux mapping. Each needs individual analysis.</p>
+<p>Kanso-specific operations with no direct Linux mapping. Each needs individual analysis.</p>
 
 <table class="data-table">
   <tr><th>Operation</th><th class="num">Hits</th><th class="num">Files</th><th>Proposed replacement</th></tr>
@@ -425,7 +425,7 @@ USERLAND ADD-ONS (922 files) ── translators, media codecs, mail filters
   <tr><td>_kern_start/stop_watching</td><td class="num">4</td><td class="num">2</td><td>inotify_add_watch</td></tr>
   <tr><td>_kern_register_messaging_service</td><td class="num">2</td><td class="num">2</td><td>Unix socket registration</td></tr>
   <tr><td>_kern_reserve_address_range</td><td class="num">6</td><td class="num">4</td><td>mmap(MAP_FIXED_NOREPLACE)</td></tr>
-  <tr><td>Other Haiku-specific _kern_</td><td class="num">~210</td><td class="num">~50</td><td>Mixed: some delete, some map</td></tr>
+  <tr><td>Other Kanso-specific _kern_</td><td class="num">~210</td><td class="num">~50</td><td>Mixed: some delete, some map</td></tr>
 </table>
 
 <hr>
@@ -447,7 +447,7 @@ USERLAND ADD-ONS (922 files) ── translators, media codecs, mail filters
   <tr><td style="font-weight:600">7</td><td>Registrar, media_server, input_server, debug_server</td><td class="num">~15</td><td class="num">All system</td><td>Phase 5</td></tr>
   <tr><td style="font-weight:600">8</td><td>Script-driven bulk transformation of remaining 438 files</td><td class="num">438</td><td class="num">438</td><td>Phase 1–4</td></tr>
   <tr><td style="font-weight:600">9</td><td>_kern_ syscall mapping for POSIX-equivalent calls</td><td class="num">~60</td><td class="num">~60</td><td>Phase 0</td></tr>
-  <tr><td style="font-weight:600">10</td><td>_kern_ Haiku-specific calls: per-call engineering</td><td class="num">~40</td><td class="num">~40</td><td>Phase 0</td></tr>
+  <tr><td style="font-weight:600">10</td><td>_kern_ Kanso-specific calls: per-call engineering</td><td class="num">~40</td><td class="num">~40</td><td>Phase 0</td></tr>
 </table>
 
 <div class="callout-good callout">
@@ -466,9 +466,9 @@ USERLAND ADD-ONS (922 files) ── translators, media codecs, mail filters
   <li><strong>app_server rendering pipeline:</strong> Currently uses clone_area for bitmap sharing between client and server. The shm_open + fd-passing replacement needs performance validation — bitmap operations are latency-sensitive.</li>
   <li><strong>Media buffer sharing:</strong> SharedBufferList.cpp and BufferManager.cpp use areas for zero-copy media buffer exchange. Same shm replacement, but with real-time constraints.</li>
   <li><strong>BLooper threading model:</strong> Each BLooper owns a message loop thread. This is architecturally fine on Linux, but the suspended-start pattern in BLooper::Run() is the most exercised deferred-resume site.</li>
-  <li><strong>wait_for_objects:</strong> Haiku's unified wait on FDs, semaphores, ports, and threads simultaneously (10 hits). Linux has poll/epoll for FDs but no equivalent for waiting on a pthread completion — may need an eventfd shim per waitable object.</li>
+  <li><strong>wait_for_objects:</strong> Kanso's unified wait on FDs, semaphores, ports, and threads simultaneously (10 hits). Linux has poll/epoll for FDs but no equivalent for waiting on a pthread completion — may need an eventfd shim per waitable object.</li>
   <li><strong>get_sem_count:</strong> 46 hits. POSIX sem_getvalue exists but is unreliable on some Linux implementations. Users of this call may need restructuring.</li>
-  <li><strong>set_sem_owner / set_port_owner:</strong> Haiku's per-team resource ownership. Linux doesn't track this. Calls may be deletable if ownership is not checked.</li>
+  <li><strong>set_sem_owner / set_port_owner:</strong> Kanso's per-team resource ownership. Linux doesn't track this. Calls may be deletable if ownership is not checked.</li>
 </ul>
 
 <hr>

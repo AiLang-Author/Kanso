@@ -8,7 +8,7 @@
 
 ## Problem
 
-Haiku's packagefs makes a package's files appear atomically when the package is activated. The files are inside the hpkg, and packagefs mounts them into the visible tree. Deactivation removes them atomically. A failed install leaves no half-visible files.
+Kanso's packagefs makes a package's files appear atomically when the package is activated. The files are inside the hpkg, and packagefs mounts them into the visible tree. Deactivation removes them atomically. A failed install leaves no half-visible files.
 
 Today, `packages` is a one-row catalog (`name`, `version`, `binary_path`, `installed`, `depends_on`). It records that a package exists. It does not record what files the package provides, and there is no atomic visibility boundary.
 
@@ -18,13 +18,13 @@ The VFS needs: (1) a record of which files belong to a package, and (2) a PG tra
 
 ### hpkg stays the download format
 
-The `.hpkg` file is what gets downloaded and what libsolv reasons about. libsolv (`src/kits/package/solver/libsolv` in the Haiku tree) stays the solver. It decides which packages to install/remove. The VFS does not become a solver.
+The `.hpkg` file is what gets downloaded and what libsolv reasons about. libsolv (`src/kits/package/solver/libsolv` in the Kanso tree) stays the solver. It decides which packages to install/remove. The VFS does not become a solver.
 
 ### Activation is a PG transaction
 
 When libsolv says "activate package X":
 
-1. Read the hpkg's file list (hpkg is a compressed archive with a TOC — this is existing code in the Haiku package kit)
+1. Read the hpkg's file list (hpkg is a compressed archive with a TOC — this is existing code in the Kanso package kit)
 2. In a single PG transaction:
    - Insert rows into `files` for each file/directory the package provides
    - Insert rows into `file_attributes` for each file's attributes (icons, MIME types, etc.)
@@ -46,7 +46,7 @@ If any step fails, ROLLBACK leaves no half-installed state.
 
 The hpkg payload (the actual binary, shared libraries, data files) lives on the host filesystem. These are not `files` rows with blobs in `/data/blobs/`. They are real files the kernel can `mmap`.
 
-The VFS entry is **metadata**: the name, the directory tree position, the attributes (icons, MIME type, app signature). The binary content lives at `packages.binary_path` on the host filesystem, inside the package's installed location (e.g., `/usr/lib/renku/apps/StyledEdit` or `/system/bin/Terminal`).
+The VFS entry is **metadata**: the name, the directory tree position, the attributes (icons, MIME type, app signature). The binary content lives at `packages.binary_path` on the host filesystem, inside the package's installed location (e.g., `/usr/lib/kanso/apps/StyledEdit` or `/system/bin/Terminal`).
 
 This is the doc/payload split from the VFS shortcomings document: user documents are rows and blobs. Package payloads and program-private caches stay real files.
 
@@ -149,7 +149,7 @@ Returns a PG result set.
 
 ## hpkg → file_entries conversion
 
-This is **not** implemented in this chunk. The hpkg reader is existing Haiku code (C++ in `src/kits/package/hpkg/`). Converting its output to the `file_entries` format that `FileTree_ActivatePackage` consumes is a Renku-side integration task. For testing, `TestPackageActivation.ailang` constructs file_entries manually.
+This is **not** implemented in this chunk. The hpkg reader is existing Kanso code (C++ in `src/kits/package/hpkg/`). Converting its output to the `file_entries` format that `FileTree_ActivatePackage` consumes is a Kanso-side integration task. For testing, `TestPackageActivation.ailang` constructs file_entries manually.
 
 What matters here is that the VFS side (the PG transaction, the files rows, the package_files mapping) works correctly.
 
@@ -184,7 +184,7 @@ The existing `packages` seed data (services table, applets, etc.) is not changed
 
 ## Not in scope
 
-- Reading hpkg files (Renku/C++ side)
-- libsolv integration (Renku/C++ side)
+- Reading hpkg files (Kanso/C++ side)
+- libsolv integration (Kanso/C++ side)
 - Downloading packages (network layer)
 - Package signing/verification (Phase 2 security)

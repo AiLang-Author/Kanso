@@ -1,1 +1,0 @@
-../../renku/storage/mime/SnifferRules.h

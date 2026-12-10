@@ -36,7 +36,7 @@ post EXTRACT
 
 echo "=== apply HaikuPorts patchset ==="
 cd "$SRC"
-if [ ! -f .haiku_patched ]; then
+if [ ! -f .kanso_patched ]; then
 	if git apply --check "$PATCH" 2>/tmp/apply_check.txt; then
 		git apply "$PATCH"
 	else
@@ -44,11 +44,11 @@ if [ ! -f .haiku_patched ]; then
 		# mailbox format: try git am in a throwaway repo
 		git init
 		git add -A
-		git -c user.email=pg@haiku -c user.name=pg commit -m base
+		git -c user.email=pg@kanso -c user.name=pg commit -m base
 		git am "$PATCH"
 	fi
-	touch src/template/haiku
-	touch .haiku_patched
+	touch src/template/kanso
+	touch .kanso_patched
 fi
 post PATCHED
 
@@ -68,7 +68,7 @@ CFLAGS="-D_BSD_SOURCE -O2" LDFLAGS="-lnetwork" \
 		--with-libxslt \
 		--with-openssl \
 		--with-pam \
-		--with-template=haiku \
+		--with-template=kanso \
 		--disable-static
 echo CONFIGURE_RC=$?
 post CONFIGURED

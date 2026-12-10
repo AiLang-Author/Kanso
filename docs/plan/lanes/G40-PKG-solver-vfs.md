@@ -13,7 +13,7 @@ main: the VFS tables live there until Phase 2 is merged). Commit to
 ## The user's decisions (binding, 2026-12-10)
 
 1. **hpkg stays.** Package files, `PROVIDES` / `REQUIRES` / `CONFLICTS` /
-   `REPLACES` / `SUPPLEMENTS`, versions and compatible versions are Haiku's.
+   `REPLACES` / `SUPPLEMENTS`, versions and compatible versions are Kanso's.
 2. **Installed state lives only in the VFS.** No parallel file-based
    record (no `/boot/system/packages` listing, no package_daemon state).
    Package payloads are stored so that **Phase 3 encryption can move them
@@ -39,13 +39,13 @@ main: the VFS tables live there until Phase 2 is merged). Commit to
 
 ### 1. The solver: libsolv, fed from the VFS
 
-- Haiku resolves hpkg dependencies with libsolv
+- Kanso resolves hpkg dependencies with libsolv
   (`src/haiku-upstream/src/kits/package/solver/`, the libsolv add-on).
-  Buildroot has libsolv. Upstream libsolv has a Haiku mode (an hpkg/hpkr
-  reader and Haiku's version comparison); **check first** whether it builds
+  Buildroot has libsolv. Upstream libsolv has a Kanso mode (an hpkg/hpkr
+  reader and Kanso's version comparison); **check first** whether it builds
   against Kanso's package kit, and say what is missing. Do not write a
   solver.
-- **Installed repository = the VFS.** Haiku builds its "installed" set from
+- **Installed repository = the VFS.** Kanso builds its "installed" set from
   the activated packages directory. Replace that one source with a query:
   a new table, filled at activation from each package's metadata:
   `package_resolvables(package_name, scope, kind, name, op, version,
@@ -80,8 +80,8 @@ main: the VFS tables live there until Phase 2 is merged). Commit to
   installing user, owned by their PG role, invisible to others through RLS
   and N's visibility rules) and **system** (visible to every user,
   writable only through the administrator).
-- The **install window** (a Haiku app, the same look as the package
-  installer in HaikuDepot) shows what will be installed or removed (the
+- The **install window** (a Kanso app, the same look as the package
+  installer in KansoDepot) shows what will be installed or removed (the
   solver's transaction), the trust state (below), and the choice **For me**
   / **For everyone**. "For everyone" asks for the administrator's password.
 - **Admin elevation**: a small privileged installer helper (root, started

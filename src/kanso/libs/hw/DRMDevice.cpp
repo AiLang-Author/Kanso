@@ -1,0 +1,660 @@
+#include "DRMDevice.h"
+
+#include <cerrno>
+#include <cstdio>
+#include <cstring>
+
+#include <fcntl.h>
+#include <poll.h>
+#include <pthread.h>
+#include <sys/mman.h>
+#include <unistd.h>
+
+#include <drm_fourcc.h>
+#include <xf86drm.h>
+#include <xf86drmMode.h>
+
+namespace kanso {
+namespace {
+
+const uint32_t kDpmsOn = 1u << 0;
+const uint32_t kDpmsStandBy = 1u << 1;
+const uint32_t kDpmsSuspend = 1u << 2;
+const uint32_t kDpmsOff = 1u << 3;
+
+DRMDisplayMode FromInfo(const drmModeModeInfo& info) {
+	DRMDisplayMode mode;
+	std::memset(&mode, 0, sizeof(mode));
+	mode.clock_khz = info.clock;
+	mode.h_display = info.hdisplay;
+	mode.h_sync_start = info.hsync_start;
+	mode.h_sync_end = info.hsync_end;
+	mode.h_total = info.htotal;
+	mode.v_display = info.vdisplay;
+	mode.v_sync_start = info.vsync_start;
+	mode.v_sync_end = info.vsync_end;
+	mode.v_total = info.vtotal;
+	mode.flags = info.flags;
+	mode.preferred = (info.type & DRM_MODE_TYPE_PREFERRED) != 0;
+	return mode;
+}
+
+drmModeModeInfo ToInfo(const DRMDisplayMode& mode) {
+	drmModeModeInfo info;
+	std::memset(&info, 0, sizeof(info));
+	info.clock = mode.clock_khz;
+	info.hdisplay = mode.h_display;
+	info.hsync_start = mode.h_sync_start;
+	info.hsync_end = mode.h_sync_end;
+	info.htotal = mode.h_total;
+	info.vdisplay = mode.v_display;
+	info.vsync_start = mode.v_sync_start;
+	info.vsync_end = mode.v_sync_end;
+	info.vtotal = mode.v_total;
+	info.flags = mode.flags;
+	if (mode.preferred)
+		info.type = DRM_MODE_TYPE_PREFERRED;
+	info.vrefresh = 0;
+	if (mode.h_total != 0 && mode.v_total != 0 && mode.clock_khz != 0) {
+		uint64_t den = (uint64_t)mode.h_total * (uint64_t)mode.v_total;
+		info.vrefresh = (uint32_t)(((uint64_t)mode.clock_khz * 1000ull) / den);
+	}
+	return info;
+}
+
+int ErrnoOf(int rc) {
+	if (rc < 0)
+		return rc;
+	return -errno;
+}
+
+void ReadConnectorDpms(int fd, drmModeConnector* conn, uint32_t* prop,
+	uint32_t* caps, uint32_t* dpms) {
+	*prop = 0;
+	*caps = 0;
+	for (int p = 0; p < conn->count_props; p++) {
+		drmModePropertyPtr propPtr = drmModeGetProperty(fd, conn->props[p]);
+		if (propPtr != nullptr && std::strcmp(propPtr->name, "DPMS") == 0) {
+			*prop = conn->props[p];
+			*caps = kDpmsOn | kDpmsStandBy | kDpmsSuspend | kDpmsOff;
+			uint64_t value = conn->prop_values[p];
+			if (value == DRM_MODE_DPMS_STANDBY)
+				*dpms = kDpmsStandBy;
+			else if (value == DRM_MODE_DPMS_SUSPEND)
+				*dpms = kDpmsSuspend;
+			else if (value == DRM_MODE_DPMS_OFF)
+				*dpms = kDpmsOff;
+			else
+				*dpms = kDpmsOn;
+		}
+		drmModeFreeProperty(propPtr);
+	}
+}
+
+}  // namespace
+
+void DRMDevice::FlipThunk(int fd, unsigned int sequence, unsigned int tvSec,
+	unsigned int tvUsec, void* data) {
+	(void)fd;
+	(void)sequence;
+	(void)tvSec;
+	(void)tvUsec;
+	if (data != nullptr)
+		static_cast<DRMDevice*>(data)->OnFlip();
+}
+
+DRMDevice::DRMDevice()
+	:
+	fd_(-1),
+	width_(0),
+	height_(0),
+	stride_(0),
+	crtcIndex_(0),
+	displayed_(0),
+	target_(0),
+	modeCount_(0),
+	crtcId_(0),
+	connId_(0),
+	dpmsProp_(0),
+	dpms_(kDpmsOn),
+	dpmsCaps_(0),
+	master_(false),
+	flipSupported_(false),
+	flipPending_(false),
+	flipIgnore_(false),
+	dirtyUnsupported_(false),
+	dirtyInvalidLogged_(false),
+	flipLogged_(false),
+	crtcIdCount_(0) {
+	pthread_mutex_init(&flipLock_, nullptr);
+	std::memset(driver_, 0, sizeof(driver_));
+	std::memset(buf_, 0, sizeof(buf_));
+	std::memset(crtcIds_, 0, sizeof(crtcIds_));
+	std::memset(&current_, 0, sizeof(current_));
+	std::memset(modes_, 0, sizeof(modes_));
+}
+
+DRMDevice::~DRMDevice() {
+	Close();
+	pthread_mutex_destroy(&flipLock_);
+}
+
+int DRMDevice::Open(const char* path) {
+	Close();
+	if (path == nullptr || path[0] == '\0')
+		return -EINVAL;
+	// Non-blocking so a second reader gets EAGAIN instead of sleeping in
+	// read() after the first reader took the flip event.
+	int fd = ::open(path, O_RDWR | O_CLOEXEC | O_NONBLOCK);
+	if (fd < 0)
+		return -errno;
+	fd_ = fd;
+	drmVersion* version = drmGetVersion(fd_);
+	if (version != nullptr) {
+		if (version->name != nullptr)
+			std::snprintf(driver_, sizeof(driver_), "%s", version->name);
+		drmFreeVersion(version);
+	}
+	if (driver_[0] == '\0')
+		std::snprintf(driver_, sizeof(driver_), "drm");
+	return 0;
+}
+
+void DRMDevice::Close() {
+	if (fd_ < 0)
+		return;
+	DrainFlip(200);
+	DestroyBuffers();
+	if (master_) {
+		drmDropMaster(fd_);
+		master_ = false;
+	}
+	::close(fd_);
+	fd_ = -1;
+	width_ = 0;
+	height_ = 0;
+	stride_ = 0;
+	modeCount_ = 0;
+	flipSupported_ = false;
+	flipPending_ = false;
+	flipIgnore_ = false;
+	dirtyUnsupported_ = false;
+	dirtyInvalidLogged_ = false;
+	std::memset(&current_, 0, sizeof(current_));
+}
+
+int DRMDevice::SetMaster() {
+	if (fd_ < 0)
+		return -EBADF;
+	int rc = drmSetMaster(fd_);
+	if (rc != 0)
+		return ErrnoOf(rc);
+	master_ = true;
+	return 0;
+}
+
+void DRMDevice::DestroyBuffers() {
+	for (int i = 0; i < 2; i++) {
+		if (buf_[i].map != nullptr && buf_[i].map != MAP_FAILED) {
+			munmap(buf_[i].map, (size_t)buf_[i].size);
+			buf_[i].map = nullptr;
+		}
+		if (fd_ >= 0 && buf_[i].fb != 0) {
+			drmModeRmFB(fd_, buf_[i].fb);
+			buf_[i].fb = 0;
+		}
+		if (fd_ >= 0 && buf_[i].handle != 0) {
+			drmModeDestroyDumbBuffer(fd_, buf_[i].handle);
+			buf_[i].handle = 0;
+		}
+		buf_[i].pitch = 0;
+		buf_[i].size = 0;
+	}
+}
+
+int DRMDevice::CreateBuffers(uint32_t width, uint32_t height) {
+	DestroyBuffers();
+	for (int i = 0; i < 2; i++) {
+		uint32_t handle = 0;
+		uint32_t pitch = 0;
+		uint64_t size = 0;
+		int rc = drmModeCreateDumbBuffer(fd_, width, height, 32, 0, &handle,
+			&pitch, &size);
+		if (rc != 0)
+			return ErrnoOf(rc);
+		buf_[i].handle = handle;
+		buf_[i].pitch = pitch;
+		buf_[i].size = size;
+		uint32_t handles[4] = { handle, 0, 0, 0 };
+		uint32_t pitches[4] = { pitch, 0, 0, 0 };
+		uint32_t offsets[4] = { 0, 0, 0, 0 };
+		uint32_t fb = 0;
+		rc = drmModeAddFB2(fd_, width, height, DRM_FORMAT_XRGB8888, handles,
+			pitches, offsets, &fb, 0);
+		if (rc != 0)
+			return ErrnoOf(rc);
+		buf_[i].fb = fb;
+		uint64_t mapOff = 0;
+		rc = drmModeMapDumbBuffer(fd_, handle, &mapOff);
+		if (rc != 0)
+			return ErrnoOf(rc);
+		void* map = mmap(nullptr, (size_t)size, PROT_READ | PROT_WRITE,
+			MAP_SHARED, fd_, (off_t)mapOff);
+		if (map == MAP_FAILED) {
+			buf_[i].map = nullptr;
+			return -errno;
+		}
+		buf_[i].map = map;
+		std::memset(map, 0, (size_t)size);
+	}
+	if (buf_[0].pitch != buf_[1].pitch || buf_[0].pitch == 0)
+		return -EINVAL;
+	stride_ = (int)buf_[0].pitch;
+	width_ = (int)width;
+	height_ = (int)height;
+	displayed_ = 0;
+	target_ = 1;
+	return 0;
+}
+
+int DRMDevice::ApplyMode(const DRMDisplayMode& mode, bool probeFlip) {
+	if (fd_ < 0)
+		return -EBADF;
+	if (mode.h_display == 0 || mode.v_display == 0)
+		return -EINVAL;
+
+	Buf saved[2];
+	std::memcpy(saved, buf_, sizeof(saved));
+	int savedW = width_;
+	int savedH = height_;
+	int savedStride = stride_;
+	std::memset(buf_, 0, sizeof(buf_));
+	int rc = CreateBuffers(mode.h_display, mode.v_display);
+	if (rc != 0) {
+		DestroyBuffers();
+		std::memcpy(buf_, saved, sizeof(saved));
+		width_ = savedW;
+		height_ = savedH;
+		stride_ = savedStride;
+		return rc;
+	}
+
+	drmModeModeInfo info = ToInfo(mode);
+	uint32_t conn = connId_;
+	rc = drmModeSetCrtc(fd_, crtcId_, buf_[0].fb, 0, 0, &conn, 1, &info);
+	if (rc != 0) {
+		DestroyBuffers();
+		std::memcpy(buf_, saved, sizeof(saved));
+		width_ = savedW;
+		height_ = savedH;
+		stride_ = savedStride;
+		return ErrnoOf(rc);
+	}
+
+	// The previous scanout buffers are no longer on the CRTC.
+	Buf drop[2];
+	std::memcpy(drop, saved, sizeof(saved));
+	std::memcpy(saved, buf_, sizeof(saved));
+	std::memcpy(buf_, drop, sizeof(drop));
+	DestroyBuffers();
+	std::memcpy(buf_, saved, sizeof(saved));
+
+	displayed_ = 0;
+	target_ = 1;
+	flipSupported_ = false;
+	flipPending_ = false;
+	current_ = mode;
+	if (!probeFlip)
+		return 0;
+
+	rc = drmModePageFlip(fd_, crtcId_, buf_[1].fb, DRM_MODE_PAGE_FLIP_EVENT,
+		this);
+	if (rc != 0) {
+		if (!flipLogged_) {
+			std::fprintf(stderr, "kms: page flip unavailable (%s); writing the displayed buffer\n",
+				std::strerror(-ErrnoOf(rc)));
+			flipLogged_ = true;
+		}
+		target_ = displayed_;
+		return 0;
+	}
+	flipPending_ = true;
+	flipIgnore_ = false;
+	DrainFlip(2000);
+	if (flipPending_) {
+		// The ioctl was accepted, so the CRTC is on buffer 1 (or will be).
+		// A late event must not swap again.
+		if (!flipLogged_) {
+			std::fprintf(stderr, "kms: page flip did not complete; writing the displayed buffer\n");
+			flipLogged_ = true;
+		}
+		flipIgnore_ = true;
+		flipPending_ = false;
+		flipSupported_ = false;
+		displayed_ = 1;
+		target_ = 1;
+		return 0;
+	}
+	flipSupported_ = true;
+	return 0;
+}
+
+int DRMDevice::Modeset() {
+	if (fd_ < 0)
+		return -EBADF;
+	drmModeRes* res = drmModeGetResources(fd_);
+	if (res == nullptr)
+		return -errno;
+
+	crtcIdCount_ = 0;
+	for (int i = 0; i < res->count_crtcs && crtcIdCount_ < 16; i++)
+		crtcIds_[crtcIdCount_++] = res->crtcs[i];
+
+	int chosen = -1;
+	DRMDisplayMode chosenMode;
+	std::memset(&chosenMode, 0, sizeof(chosenMode));
+	uint32_t chosenCrtc = 0;
+	uint32_t chosenConn = 0;
+	bool active = false;
+
+	for (int i = 0; i < res->count_connectors; i++) {
+		drmModeConnector* conn = drmModeGetConnector(fd_, res->connectors[i]);
+		if (conn == nullptr)
+			continue;
+		if (conn->connection != DRM_MODE_CONNECTED || conn->count_modes <= 0
+			|| conn->count_encoders <= 0) {
+			drmModeFreeConnector(conn);
+			continue;
+		}
+		uint32_t encId = conn->encoder_id != 0 ? conn->encoder_id
+			: conn->encoders[0];
+		drmModeEncoder* enc = drmModeGetEncoder(fd_, encId);
+		if (enc == nullptr) {
+			drmModeFreeConnector(conn);
+			continue;
+		}
+		if (enc->crtc_id != 0) {
+			drmModeCrtc* crtc = drmModeGetCrtc(fd_, enc->crtc_id);
+			if (crtc != nullptr && crtc->mode_valid) {
+				chosenMode = FromInfo(crtc->mode);
+				chosenCrtc = enc->crtc_id;
+				chosenConn = conn->connector_id;
+				active = true;
+				modeCount_ = 0;
+				for (int m = 0; m < conn->count_modes && modeCount_ < 64; m++)
+					modes_[modeCount_++] = FromInfo(conn->modes[m]);
+				ReadConnectorDpms(fd_, conn, &dpmsProp_, &dpmsCaps_, &dpms_);
+				drmModeFreeCrtc(crtc);
+				drmModeFreeEncoder(enc);
+				drmModeFreeConnector(conn);
+				chosen = i;
+				break;
+			}
+			drmModeFreeCrtc(crtc);
+		}
+		if (!active) {
+			int pref = 0;
+			for (int m = 0; m < conn->count_modes; m++) {
+				if (conn->modes[m].type & DRM_MODE_TYPE_PREFERRED) {
+					pref = m;
+					break;
+				}
+			}
+			uint32_t crtc = 0;
+			for (int c = 0; c < crtcIdCount_; c++) {
+				if (enc->possible_crtcs & (1u << c)) {
+					crtc = crtcIds_[c];
+					break;
+				}
+			}
+			// First connected output only. A later connector must not
+			// replace it. An already-active CRTC above still wins.
+			if (crtc != 0 && chosen < 0) {
+				chosenMode = FromInfo(conn->modes[pref]);
+				chosenCrtc = crtc;
+				chosenConn = conn->connector_id;
+				modeCount_ = 0;
+				for (int m = 0; m < conn->count_modes && modeCount_ < 64; m++)
+					modes_[modeCount_++] = FromInfo(conn->modes[m]);
+				ReadConnectorDpms(fd_, conn, &dpmsProp_, &dpmsCaps_, &dpms_);
+				chosen = i;
+			}
+		}
+		drmModeFreeEncoder(enc);
+		drmModeFreeConnector(conn);
+		if (active)
+			break;
+	}
+	drmModeFreeResources(res);
+	if (chosen < 0 || chosenCrtc == 0)
+		return -ENODEV;
+
+	connId_ = chosenConn;
+	crtcId_ = chosenCrtc;
+	crtcIndex_ = 0;
+	for (int i = 0; i < crtcIdCount_; i++) {
+		if (crtcIds_[i] == crtcId_) {
+			crtcIndex_ = i;
+			break;
+		}
+	}
+	return ApplyMode(chosenMode, true);
+}
+
+int DRMDevice::SetMode(uint16_t width, uint16_t height, uint32_t clockKhz) {
+	int match = -1;
+	uint32_t bestDelta = 0xffffffffu;
+	for (int i = 0; i < modeCount_; i++) {
+		if (modes_[i].h_display != width || modes_[i].v_display != height)
+			continue;
+		uint32_t delta = modes_[i].clock_khz > clockKhz
+			? modes_[i].clock_khz - clockKhz
+			: clockKhz - modes_[i].clock_khz;
+		if (clockKhz == 0)
+			delta = modes_[i].preferred ? 0 : 1;
+		if (match < 0 || delta < bestDelta) {
+			match = i;
+			bestDelta = delta;
+		}
+	}
+	if (match < 0)
+		return -EINVAL;
+	int oldW = width_;
+	int oldH = height_;
+	int oldStride = stride_;
+	int rc = ApplyMode(modes_[match], true);
+	if (rc != 0) {
+		width_ = oldW;
+		height_ = oldH;
+		stride_ = oldStride;
+	}
+	return rc;
+}
+
+void* DRMDevice::Displayed() const {
+	if (displayed_ < 0 || displayed_ > 1)
+		return nullptr;
+	return buf_[displayed_].map;
+}
+
+void* DRMDevice::Target() const {
+	int which = flipSupported_ ? target_ : displayed_;
+	if (which < 0 || which > 1)
+		return nullptr;
+	return buf_[which].map;
+}
+
+void DRMDevice::OnFlip() {
+	if (flipIgnore_) {
+		// A probe that timed out already chose the buffer the ioctl
+		// targeted. Do not swap again when that event finally arrives.
+		flipIgnore_ = false;
+		return;
+	}
+	flipPending_ = false;
+	int previous = displayed_;
+	displayed_ = target_;
+	target_ = previous;
+}
+
+void DRMDevice::DrainFlip(int timeoutMs) {
+	if (fd_ < 0)
+		return;
+	pthread_mutex_lock(&flipLock_);
+	if (!flipPending_ && !flipIgnore_) {
+		pthread_mutex_unlock(&flipLock_);
+		return;
+	}
+	struct pollfd pfd;
+	pfd.fd = fd_;
+	pfd.events = POLLIN;
+	pfd.revents = 0;
+	int rc = ::poll(&pfd, 1, timeoutMs);
+	if (rc > 0) {
+		drmEventContext ev;
+		std::memset(&ev, 0, sizeof(ev));
+		ev.version = 2;
+		ev.page_flip_handler = FlipThunk;
+		drmHandleEvent(fd_, &ev);
+	}
+	pthread_mutex_unlock(&flipLock_);
+}
+
+void DRMDevice::MarkDirty(int which, int x, int y, int right, int bottom) {
+	if (dirtyUnsupported_ || fd_ < 0 || which < 0 || which > 1)
+		return;
+	if (buf_[which].fb == 0)
+		return;
+	if (x < 0)
+		x = 0;
+	if (y < 0)
+		y = 0;
+	if (right >= width_)
+		right = width_ - 1;
+	if (bottom >= height_)
+		bottom = height_ - 1;
+	if (right < x || bottom < y)
+		return;
+	drmModeClip clip;
+	clip.x1 = (unsigned short)x;
+	clip.y1 = (unsigned short)y;
+	clip.x2 = (unsigned short)(right + 1);
+	clip.y2 = (unsigned short)(bottom + 1);
+	int rc = drmModeDirtyFB(fd_, buf_[which].fb, &clip, 1);
+	// EINVAL is a bad clip, not "this driver has no dirty ioctl". One bad
+	// request must not stop later updates on virtio-gpu.
+	if (rc == -ENOSYS || rc == -EOPNOTSUPP) {
+		dirtyUnsupported_ = true;
+		return;
+	}
+	if (rc == -EINVAL && !dirtyInvalidLogged_) {
+		std::fprintf(stderr, "kms: drmModeDirtyFB: %s\n", std::strerror(EINVAL));
+		dirtyInvalidLogged_ = true;
+	}
+}
+
+void DRMDevice::CopyBuffer(int from, int to) {
+	if (from == to || buf_[from].map == nullptr || buf_[to].map == nullptr)
+		return;
+	size_t n = (size_t)stride_ * (size_t)height_;
+	if (n > buf_[from].size || n > buf_[to].size)
+		return;
+	std::memcpy(buf_[to].map, buf_[from].map, n);
+}
+
+int DRMDevice::Publish(int x, int y, int right, int bottom) {
+	if (fd_ < 0)
+		return -EBADF;
+	int which = flipSupported_ ? target_ : displayed_;
+	MarkDirty(which, x, y, right, bottom);
+	if (!flipSupported_)
+		return 0;
+	if (flipPending_)
+		return -EBUSY;
+	int rc = drmModePageFlip(fd_, crtcId_, buf_[target_].fb,
+		DRM_MODE_PAGE_FLIP_EVENT, this);
+	if (rc == 0) {
+		flipPending_ = true;
+		return 0;
+	}
+	// EBUSY rejects this request. No flip-complete event is queued for it.
+	// The flip already in flight still owns the event; the caller keeps the
+	// damage and submits it when that event arrives.
+	if (rc == -EBUSY)
+		return -EBUSY;
+	if (rc == -EOPNOTSUPP || rc == -EINVAL || rc == -ENOSYS) {
+		if (!flipLogged_) {
+			std::fprintf(stderr, "kms: page flip rejected (%s); writing the displayed buffer\n",
+				std::strerror(-rc));
+			flipLogged_ = true;
+		}
+		flipSupported_ = false;
+		if (target_ != displayed_) {
+			CopyBuffer(target_, displayed_);
+			MarkDirty(displayed_, 0, 0, width_ - 1, height_ - 1);
+		}
+		target_ = displayed_;
+		return 0;
+	}
+	return rc;
+}
+
+int DRMDevice::WaitVBlank() {
+	if (fd_ < 0)
+		return -EBADF;
+	drmVBlank vbl;
+	std::memset(&vbl, 0, sizeof(vbl));
+	unsigned type = DRM_VBLANK_RELATIVE;
+	if (crtcIndex_ == 1)
+		type |= DRM_VBLANK_SECONDARY;
+	else if (crtcIndex_ >= 2)
+		type |= (unsigned)crtcIndex_ << DRM_VBLANK_HIGH_CRTC_SHIFT;
+	vbl.request.type = (drmVBlankSeqType)type;
+	vbl.request.sequence = 1;
+	int rc = drmWaitVBlank(fd_, &vbl);
+	if (rc != 0)
+		return ErrnoOf(rc);
+	return 0;
+}
+
+int DRMDevice::SetDPMS(uint32_t kansoBits) {
+	if (fd_ < 0)
+		return -EBADF;
+	if (dpmsProp_ == 0)
+		return -ENOTSUP;
+	uint64_t value = DRM_MODE_DPMS_ON;
+	if (kansoBits & kDpmsOff)
+		value = DRM_MODE_DPMS_OFF;
+	else if (kansoBits & kDpmsSuspend)
+		value = DRM_MODE_DPMS_SUSPEND;
+	else if (kansoBits & kDpmsStandBy)
+		value = DRM_MODE_DPMS_STANDBY;
+	int rc = drmModeConnectorSetProperty(fd_, connId_, dpmsProp_, value);
+	if (rc != 0)
+		return ErrnoOf(rc);
+	if (value == DRM_MODE_DPMS_OFF)
+		dpms_ = kDpmsOff;
+	else if (value == DRM_MODE_DPMS_SUSPEND)
+		dpms_ = kDpmsSuspend;
+	else if (value == DRM_MODE_DPMS_STANDBY)
+		dpms_ = kDpmsStandBy;
+	else
+		dpms_ = kDpmsOn;
+	return 0;
+}
+
+bool DRMDevice::ModeAt(int index, DRMDisplayMode* out) const {
+	if (out == nullptr || index < 0 || index >= modeCount_)
+		return false;
+	*out = modes_[index];
+	return true;
+}
+
+bool DRMDevice::CurrentMode(DRMDisplayMode* out) const {
+	if (out == nullptr || current_.h_display == 0 || current_.v_display == 0)
+		return false;
+	*out = current_;
+	return true;
+}
+
+}  // namespace kanso

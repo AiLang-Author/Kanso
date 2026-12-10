@@ -2,8 +2,8 @@
 
 **Depends on**: Nothing
 **Blocks**: B (file_attributes), and transitively D, E
-**Scope**: `src/renku/vfs/Library.PostgreSQL_Complete.ailang`
-**Test**: `src/renku/vfs/TestPGParams.ailang` (new)
+**Scope**: `src/kanso/vfs/Library.PostgreSQL_Complete.ailang`
+**Test**: `src/kanso/vfs/TestPGParams.ailang` (new)
 
 ---
 

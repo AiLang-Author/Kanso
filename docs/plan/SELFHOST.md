@@ -1,28 +1,28 @@
 # Native toolchain (SELFHOST)
 
-A Renku machine builds Renku software on itself. The normal image stays
+A Kanso machine builds Kanso software on itself. The normal image stays
 the lean defconfig. The toolchain, the SDK, Rust, and clang live on a
 second image built from that defconfig plus
-`config/buildroot/configs/renku_dev.fragment`.
+`config/buildroot/configs/kanso_dev.fragment`.
 
 Buildroot 2024.02 has no `BR2_PACKAGE_GCC_TARGET`. The gcc package is
 the cross compiler only (`gcc-initial` and `gcc-final`).
 
 ## Dev image
 
-`scripts/renku-buildroot-dev.sh` configures `~/renku-br-dev` from
-`renku_qemu_x86_64_defconfig`, merges the fragment with
+`scripts/kanso-buildroot-dev.sh` configures `~/kanso-br-dev` from
+`kanso_qemu_x86_64_defconfig`, merges the fragment with
 `merge_config.sh -m`, then runs `olddefconfig`. It refuses
 `savedefconfig`, so the lean defconfig is never rewritten. Download
 cache and ccache stay shared with the lean build (`~/buildroot/dl`,
-`~/.buildroot-ccache`). `~/renku-br` is not used.
+`~/.buildroot-ccache`). `~/kanso-br` is not used.
 
-The fragment turns on `BR2_PACKAGE_RENKU_DEV`, sets the rootfs to 8G
+The fragment turns on `BR2_PACKAGE_KANSO_DEV`, sets the rootfs to 8G
 (the lean image stays 2G), and sets `BR2_JLEVEL=2`. One package builds
 at a time. libLLVM's link is several gigabytes; two of those fit in
 this host's RAM.
 
-`BR2_PACKAGE_RENKU_DEV` selects the pieces. Packages Buildroot already
+`BR2_PACKAGE_KANSO_DEV` selects the pieces. Packages Buildroot already
 builds for the target are selected as-is: binutils (with the target
 binaries), bash 5.2.15 in `/bin/bash`, cmake and ctest, pkgconf, flex's libfl, libtool, make, perl,
 python3 and pip, git, patch, diffutils, tar, xz, zstd, gtest, clang
@@ -35,19 +35,19 @@ packages under `config/buildroot/package/`:
 
 | Package | Version | What it is |
 | --- | --- | --- |
-| renku-gcc | 12.3.0, same as the cross gcc | Native gcc and g++ |
-| renku-m4 | 1.4.19 | m4 |
-| renku-autoconf | 2.72 | autoconf |
-| renku-automake | 1.16.5 | automake |
-| renku-bison | 3.8.2 | bison, built with `make -j1` |
-| renku-flex | 2.6.4 | `/usr/bin/flex`. Buildroot's flex package is `--disable-program` |
-| renku-ninja | 1.11.1 Kitware jobserver fork | ninja |
-| renku-rust | 1.74.1 official tarball | rustc and cargo |
-| renku-sdk | — | headers, CMake package, wrappers |
+| kanso-gcc | 12.3.0, same as the cross gcc | Native gcc and g++ |
+| kanso-m4 | 1.4.19 | m4 |
+| kanso-autoconf | 2.72 | autoconf |
+| kanso-automake | 1.16.5 | automake |
+| kanso-bison | 3.8.2 | bison, built with `make -j1` |
+| kanso-flex | 2.6.4 | `/usr/bin/flex`. Buildroot's flex package is `--disable-program` |
+| kanso-ninja | 1.11.1 Kitware jobserver fork | ninja |
+| kanso-rust | 1.74.1 official tarball | rustc and cargo |
+| kanso-sdk | — | headers, CMake package, wrappers |
 
 ## Native gcc
 
-`renku-gcc` is a cross build of a native compiler: `--build` is the
+`kanso-gcc` is a cross build of a native compiler: `--build` is the
 host, `--host` and `--target` are `x86_64-buildroot-linux-gnu`. It is
 not a Canadian cross. Configure uses `--with-arch=x86-64
 --with-tune=generic`, `--enable-languages=c,c++`,
@@ -59,7 +59,7 @@ or libstdc++. Those already exist from the cross toolchain. The SDK
 copies the cross compiler's private directory
 (`crtbegin*`, `libgcc.a`, `libgcc_eh.a`) and the C++ headers onto the
 target. `--with-as` and `--with-ld` are not passed: those would bake
-the host cross-binutils path into the driver. On Renku, gcc finds
+the host cross-binutils path into the driver. On Kanso, gcc finds
 `/usr/bin/as` and `/usr/bin/ld`.
 
 cc1 links the target gmp, mpfr, and mpc (`libgmp.so.10`,
@@ -77,7 +77,7 @@ The SDK hook copies `clang-15` and the resource directory back before
 `fix-rpath` runs, and clears the host sysroot out of the driver's
 RPATH. The binary is the small driver linked to `libclang-cpp.so.15`
 and `libLLVM-15.so`, which stay on the target. The clang wrapper and
-`clang.renku.cfg` pass `-march=x86-64 -mtune=generic`. `clang++` is a
+`clang.kanso.cfg` pass `-march=x86-64 -mtune=generic`. `clang++` is a
 symlink to the wrapper; `exec -a` keeps argv0 so the language mode
 stays C++.
 
@@ -100,20 +100,20 @@ the page size, so the program header cannot be moved and stay
 mmap-congruent. glibc calls `DT_INIT` at the recorded address and
 executes those wrong bytes, and `rustc` SIGSEGVs before `main`.
 `fix-llvm-init.py` copies each of those sections onto the file offset
-the segment maps. It runs from `renku-rust.mk` after `install.sh`.
+the segment maps. It runs from `kanso-rust.mk` after `install.sh`.
 A second run sees that the start of `.text` already matches the mapped
 bytes and does nothing. `DT_INIT_ARRAY` is left alone. Only this
 BOLTed libLLVM is rewritten; `librustc_driver` is not.
 
 ## SDK
 
-`/usr/lib/cmake/Renku/RenkuConfig.cmake` defines `Renku::be`.
-`/usr/share/renku/renku-sdk.cmake` is the toolchain file. It does not
+`/usr/lib/cmake/Kanso/KansoConfig.cmake` defines `Kanso::be`.
+`/usr/share/kanso/kanso-sdk.cmake` is the toolchain file. It does not
 set `CMAKE_SYSTEM_NAME`. It sets `CMAKE_C_FLAGS_INIT` and
 `CMAKE_CXX_FLAGS_INIT` to `-march=x86-64 -mtune=generic`, and it sets
-`CMAKE_BUILD_PARALLEL_LEVEL` from `/usr/lib/renku/renku-jobs`.
+`CMAKE_BUILD_PARALLEL_LEVEL` from `/usr/lib/kanso/kanso-jobs`.
 
-`renku-jobs` is one compile job per 1.5 GiB of `MemTotal`
+`kanso-jobs` is one compile job per 1.5 GiB of `MemTotal`
 (1572864 KiB), at least 1, never more than `nproc`.
 
 | Machine | RAM | Cores | Jobs |
@@ -149,8 +149,8 @@ private directory.
 GTest's static libraries and its CMake package are copied too; the
 image build sets `FETCHCONTENT_FULLY_DISCONNECTED`, and an installed
 GTest wins over FetchContent. pkg-config files under `usr/lib/pkgconfig`
-are copied. `*.la` files are not. `RenkuConfig.cmake` and
-`renku-sdk.cmake` are installed again because the purge removes them.
+are copied. `*.la` files are not. `KansoConfig.cmake` and
+`kanso-sdk.cmake` are installed again because the purge removes them.
 
 Buildroot's cmake package deletes `/usr/bin/cmake` after install and
 keeps ctest. The cmake build directory's `bin/cmake` is the target
@@ -165,29 +165,29 @@ Autotools shebangs that captured the host perl or m4 are rewritten to
 `/etc/pip.conf` sets `no-index` and disables the version check. See
 `docs/plan/API_DIFFERENCES.md` (Native SDK).
 
-Examples are installed at `/usr/share/renku/examples/selfhost`: a C
-hello, a C++ hello, a small autotools project, and a CMake Haiku app.
+Examples are installed at `/usr/share/kanso/examples/selfhost`: a C
+hello, a C++ hello, a small autotools project, and a CMake Kanso app.
 
-## Building on Renku
+## Building on Kanso
 
 ```sh
 gcc -o hello hello.c
 g++ -o hello hello.cpp
 cd autotools && autoreconf -fi && ./configure && make
-cmake -B build -S hello-haiku && cmake --build build
+cmake -B build -S hello-kanso && cmake --build build
 ```
 
-The Haiku app is `application/x-vnd.renku-selfhost-hello`. It opens a
+The Kanso app is `application/x-vnd.kanso-selfhost-hello`. It opens a
 titled window and draws a yellow view. `Draw` writes
 `/tmp/selfhost-drawn` after the pixels are painted.
 
-librenku, without the kits and without Init:
+libkanso, without the kits and without Init:
 
 ```sh
 cmake -S . -B build \
-  -DRENKU_BUILD_KITS=OFF \
-  -DRENKU_LINK_PROGRAMS=OFF \
-  -DRENKU_BUILD_TESTS=ON \
+  -DKANSO_BUILD_KITS=OFF \
+  -DKANSO_LINK_PROGRAMS=OFF \
+  -DKANSO_BUILD_TESTS=ON \
   -DFETCHCONTENT_FULLY_DISCONNECTED=ON
 cmake --build build
 ctest --test-dir build
@@ -196,7 +196,7 @@ ctest --test-dir build
 Init is built when `AILANG_COMPILER` exists. The default path is
 `/home/bob/Ailang-Self-Hosting-/ailang.x`. `ailangc.sh` reads `Librarys`
 from the directory that contains that binary and replaces `Library.Hash`
-with `src/renku/init/ailang-lib/Library.Hash.ailang`, because the
+with `src/kanso/init/ailang-lib/Library.Hash.ailang`, because the
 upstream hash uses the SSE4.2 `crc32` instruction. The compiler in
 `~/Ailang-Self-Hosting-` is a static ELF with no dynamic linker. Copy
 `ailang.x` and `Librarys` together. The `Librarys/Ecu` symlink points
@@ -205,8 +205,8 @@ outside that tree and is not needed to compile Init.
 On the QEMU guest (`-cpu phenom`) `ailang.x --help` reports
 `ISA native level=0`. The same compiler compiled the stub in 4 s, the
 service daemon in 10 s, and `Init.ailang` in 10 s.
-`RENKU_INIT_TEST=1 RENKU_PG_EXTERNAL=1 RENKU_BOOTSTRAP_ONLY=1` ran the
-new `renku-init`, printed the schema bootstrap, and exited 0. A scan of
+`KANSO_INIT_TEST=1 KANSO_PG_EXTERNAL=1 KANSO_BOOTSTRAP_ONLY=1` ran the
+new `kanso-init`, printed the schema bootstrap, and exited 0. A scan of
 that ELF found no `crc32`, `pcmpestri`, or `pshufb` bytes. The stub
 printed `start unnamed uid=0` and kept running. `/sbin/init` on the
 image is still the host-cross-built binary.
@@ -224,8 +224,8 @@ The Phenom at `10.42.0.240` boots the lean 2G root. The dev toolchain
 lives on the 16G partition `sda3`. A chroot there sees `gcc -dM` define
 `__SSE__` and `__SSE2__` only. `ailangc.sh` passes `-march=sse2`, and
 rebuilding Init printed `[ISA] -march level=0`. The kits-on build with
-programs linked produced 109 apps under `renku-bin`, including Deskbar,
-plus `PoorMan.so` and `renku-rc`. The last resume, after the objects
+programs linked produced 109 apps under `kanso-bin`, including Deskbar,
+plus `PoorMan.so` and `kanso-rc`. The last resume, after the objects
 through the PoorMan link were already built, took 27 s. The lean root's
 `libc` was not replaced.
 
@@ -257,7 +257,7 @@ because a later copy must not leave the previous wrapper in place.
 
 ## Sizes
 
-Measured on the dev output `~/renku-br-dev` after the image build.
+Measured on the dev output `~/kanso-br-dev` after the image build.
 `du` reports disk use. The rootfs is an 8G sparse ext2; `stat` block
 count times 512 is the allocated size.
 
@@ -272,8 +272,8 @@ count times 512 is the allocated size.
 | `target/usr/lib` | 514M |
 | `target/usr/lib/rustlib` | 130M |
 | `target/usr/lib/libLLVM-17-rust-1.74.1-stable.so` | 119M |
-| `target/usr/bin/cargo.renku` | 25M |
-| `target/usr/bin/rustc.renku` | 476K |
+| `target/usr/bin/cargo.kanso` | 25M |
+| `target/usr/bin/rustc.kanso` | 476K |
 | `target/usr/lib/libLLVM-15.so` | 55M |
 | `target/usr/lib/libclang-cpp.so.15` | 53M |
 | `target/usr/libexec/gcc` | 65M |
@@ -293,31 +293,31 @@ Phenom: 7.8 GiB, 6 cpus, job cap 5. The clock is whole seconds, so a
 | clang hello | 6 s | <1 s |
 | rustc hello | 9 s | <1 s |
 | autotools | 119 s | 4 s |
-| Haiku app cmake | 69 s | 1 s |
-| librenku cmake | 55 s | 1 s |
-| librenku build | 1927 s | 20 s |
-| librenku ctest | 110.62 s, then Stress32x10k 182.83 s | 6 s |
+| Kanso app cmake | 69 s | 1 s |
+| libkanso cmake | 55 s | 1 s |
+| libkanso build | 1927 s | 20 s |
+| libkanso ctest | 110.62 s, then Stress32x10k 182.83 s | 6 s |
 
-The Phenom librenku cells are a clean configure, build, and ctest in
+The Phenom libkanso cells are a clean configure, build, and ctest in
 an empty directory: 138 of 138 passed. An earlier build had already
-linked `librenku.so` and then stopped because `/usr/bin/ar` was still
+linked `libkanso.so` and then stopped because `/usr/bin/ar` was still
 BusyBox and rejected `ar -q`. After GNU ar replaced that applet,
 resuming the same directory took 14 s and its ctest also passed 138
 of 138 in 6 s.
 
-The Haiku app painted. `/dev/fb0` contained the yellow pixel
+The Kanso app painted. `/dev/fb0` contained the yellow pixel
 (255, 220, 40) and `Draw` wrote `/tmp/selfhost-drawn`.
 
 `L3_Sem.Stress32x10k` arms a 10 second `SIGALRM`. Under TCG that
 32-by-10000 semaphore loop took 183 seconds, so the default scale
-killed it. `RENKU_TEST_TIME_SCALE=20` stretches the watchdog to 200
+killed it. `KANSO_TEST_TIME_SCALE=20` stretches the watchdog to 200
 seconds and the test passed. The other 137 tests passed at scale 1.
 On the Phenom, at the default scale, that test passed in 2.22 s on
 the clean tree and in 2.13 s on the resumed tree. The other 137 tests
 passed with it both times.
 
-`renku-rc` is compiled only when the kits are part of the build. The
-on-target librenku test passes `-DRENKU_BUILD_KITS=OFF`, and rc links
+`kanso-rc` is compiled only when the kits are part of the build. The
+on-target libkanso test passes `-DKANSO_BUILD_KITS=OFF`, and rc links
 interface and storage. Buildroot's target flex package is libfl only.
-`renku-flex` installs `/usr/bin/flex` for a native build that does
+`kanso-flex` installs `/usr/bin/flex` for a native build that does
 include the kits.

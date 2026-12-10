@@ -8,7 +8,7 @@ import sys
 import time
 
 SOCK_PATH = os.environ.get(
-    "QEMU_MONITOR_SOCK", "/home/bob/Haiku-Linux-bridge/qemu_monitor.sock"
+    "QEMU_MONITOR_SOCK", "/home/bob/Kanso-Linux-bridge/qemu_monitor.sock"
 )
 
 

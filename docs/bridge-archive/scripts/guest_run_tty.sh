@@ -1,5 +1,5 @@
 #!/bin/sh
-# Guest: Linux TTY ioctl onto Haiku tty (fd0) vs redirect (fd1).
+# Guest: Linux TTY ioctl onto Kanso tty (fd0) vs redirect (fd1).
 # Run as: sh /boot/home/run_tty.sh
 # Do not pipe this script into sh — that makes fd0 a pipe, not the Terminal.
 # License: Public Domain / CC0 1.0 Universal

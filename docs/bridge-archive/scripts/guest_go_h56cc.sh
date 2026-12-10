@@ -1,5 +1,5 @@
 #!/bin/sh
-# H56: git pull Ailang, compile cad_app.x, headless then --nohost for Haiku host.
+# H56: git pull Ailang, compile cad_app.x, headless then --nohost for Kanso host.
 # License: Public Domain / CC0 1.0 Universal
 set -x
 HOST="http://10.0.2.2:8083"

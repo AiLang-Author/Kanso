@@ -1,0 +1,10 @@
+/* Storage objects carry Kanso .symver nodes. A shared test library has to
+   declare them or ld refuses to set the dynamic section. The wildcard keeps
+   kanso_run_tests exported for the runner. */
+LIBBE_BASE {
+	global:
+		*;
+};
+
+LIBBE_1_ALPHA1 {
+} LIBBE_BASE;

@@ -1,0 +1,8 @@
+# Kanso development image. Merge onto kanso_qemu_x86_64_defconfig.
+# scripts/kanso-buildroot-dev.sh does that into ~/kanso-br-dev.
+# The normal image does not include this fragment.
+BR2_PACKAGE_KANSO_DEV=y
+BR2_TARGET_ROOTFS_EXT2_SIZE="8G"
+# One package-internal job slot per link. libLLVM is several GB; two
+# links fit in the host's RAM, four do not.
+BR2_JLEVEL=2

@@ -1,12 +1,12 @@
 #!/bin/sh
-# INIT-002: every SYS_* number in src/renku/init/Syscalls.ailang must match
+# INIT-002: every SYS_* number in src/kanso/init/Syscalls.ailang must match
 # the x86-64 table. ARM64 is not checked (INIT-011).
 set -eu
 cd "$(dirname "$0")/.."
-src=src/renku/init/Syscalls.ailang
+src=src/kanso/init/Syscalls.ailang
 tbl=src/linux-upstream/arch/x86/entry/syscalls/syscall_64.tbl
 if [ ! -f "$tbl" ]; then
-    tbl=/home/bob/RenkuLin/src/linux-upstream/arch/x86/entry/syscalls/syscall_64.tbl
+    tbl=/home/bob/Kanso/src/linux-upstream/arch/x86/entry/syscalls/syscall_64.tbl
 fi
 if [ ! -f "$tbl" ]; then
     echo "syscall table missing" >&2

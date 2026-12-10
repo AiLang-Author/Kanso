@@ -1,0 +1,5 @@
+config BR2_PACKAGE_KANSO_FONTS
+	bool "Kanso Noto fonts"
+	help
+	  The Noto files Kanso ships (KansoPorts noto and
+	  noto_sans_cjk_jp), installed under /usr/share/kanso/fonts.

@@ -1,1 +1,0 @@
-../renku/mail/MailSettingsView.h

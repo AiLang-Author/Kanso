@@ -1,14 +1,14 @@
 # IPC Transport: ports, messaging and cross-process memory
 
 Status: design, 2026-12-06. Owner of the decisions: Claude (review), user (approval).
-Implemented by lane L6 (`src/renku/libs/librenku/port/`). Read CLAUDE.md first.
+Implemented by lane L6 (`src/kanso/libs/libkanso/port/`). Read CLAUDE.md first.
 
 ## The rule
 
 The transport is centralized beneath `BMessenger`/`BMessage` and beneath
 `ServerLink` (`LinkSender`/`LinkReceiver`). Individual messaging consumers are
 **not** rewritten one by one. There is **no global, cross-process port
-namespace**: no Haiku kernel emulation. A `port_id` is a process-local handle;
+namespace**: no Kanso kernel emulation. A `port_id` is a process-local handle;
 it is only meaningful across processes together with its owning team, as the
 `(team, port)` pair that `BMessenger` already carries.
 
@@ -45,13 +45,13 @@ it is only meaningful across processes together with its owning team, as the
 `create_port` creates a `Port` in an `IdTable<Port>` (`core/IdTable.h`):
 
 - an in-memory queue of messages `{code, bytes, attached fds, sender team}`,
-  bounded by the Haiku `capacity` (writers block, honoring timeouts);
+  bounded by the Kanso `capacity` (writers block, honoring timeouts);
 - one `epoll` fd that becomes readable when the port has a message. It watches
   an `eventfd` doorbell for local writes plus the port's listening socket and
   accepted connections (section 2). Because that epoll fd is itself pollable,
   `wait_for_objects(B_OBJECT_TYPE_PORT)` can be built on it later.
 
-Process-local API semantics (exact Haiku behavior, tested):
+Process-local API semantics (exact Kanso behavior, tested):
 `create_port`, `delete_port`, `close_port` (reads drain, then `B_BAD_PORT_ID`;
 writes fail at once), `read_port(_etc)`, `write_port(_etc)` with
 `B_RELATIVE_TIMEOUT`/`B_ABSOLUTE_TIMEOUT`/`B_CAN_INTERRUPT`, `port_count`,
@@ -67,11 +67,11 @@ Port IDs start at a random offset per process (`getrandom`), so a stale
 ### 2. Cross-process: the `(team, port)` address
 
 Every port gets a listening `SOCK_SEQPACKET` Unix socket in the **abstract
-namespace** at `\0renku/<uid>/<pid>/<port_id>`. SEQPACKET keeps message
+namespace** at `\0kanso/<uid>/<pid>/<port_id>`. SEQPACKET keeps message
 boundaries, which is exactly the port model. Abstract names need no filesystem
 cleanup: the kernel drops them when the process exits.
 
-Send (`renku::ipc::SendToPort(team, port, code, data, size, timeout, fds)`):
+Send (`kanso::ipc::SendToPort(team, port, code, data, size, timeout, fds)`):
 - `team == current team` → local queue.
 - otherwise → connect (cached per `(team, port)`) to the abstract name, then
   `sendmsg` one packet: `{int32 code; uint32 flags;} + payload`, with fds as
@@ -99,9 +99,9 @@ unflattens. `_kern_transfer_area` disappears from the kits.
 ### 4. ServerLink and service discovery
 
 - **Discovery** uses well-known abstract names, not a port registry:
-  `\0renku/<uid>/service/<name>` (`app_server`, `registrar`, `launch_daemon`).
+  `\0kanso/<uid>/service/<name>` (`app_server`, `registrar`, `launch_daemon`).
   A server publishes a port under a service name with
-  `renku_publish_port(port_id, name)`, which binds an extra listening socket
+  `kanso_publish_port(port_id, name)`, which binds an extra listening socket
   that feeds the same port. `find_port(name)` connects to the service name and
   returns a local proxy port_id plus the server's team (from `SO_PEERCRED`) for
   published names. For any other name it returns `B_NAME_NOT_FOUND`.
@@ -120,7 +120,7 @@ Process-local areas are lane L4 (`memfd_create` + `mmap`, in an
 `IdTable<Area>`): `create_area`, `delete_area`, `area_for`, `find_area`,
 `set_area_protection`, `resize_area`, `_get_area_info`. Each area keeps its
 memfd. Cross-process sharing **never** goes by area_id. A memfd travels over a
-socket, and the receiver calls `renku_area_import(fd, ...)` to get a local
+socket, and the receiver calls `kanso_area_import(fd, ...)` to get a local
 area_id. `clone_area(id)` works for this process's areas and returns
 `B_BAD_VALUE` for others.
 
@@ -149,7 +149,7 @@ the thread before the app can register. There is no sleep. If the process
 exits first, `TeamWatch` drops the held messages, removes the pre-registered
 entry, and fails a waiting `IsAppRegistered` request.
 | `clone_area` of a foreign area_id | `B_BAD_VALUE` | memfd over a socket instead |
-| `_kern_register_messaging_service` | removed with its caller | Haiku kernel messaging |
+| `_kern_register_messaging_service` | removed with its caller | Kanso kernel messaging |
 
 ### 7. BMessenger fixes that come with this
 
@@ -161,9 +161,9 @@ entry, and fails a waiting `IsAppRegistered` request.
 
 ## Phases for lane L6
 
-- **A (now):** process-local ports (section 1) with full Haiku semantics and
+- **A (now):** process-local ports (section 1) with full Kanso semantics and
   unit tests. Then, once L1–L3 have landed, a BLooper test in a single
-  process: an app links `renku_app` + `renku_support` + librenku, runs a
+  process: an app links `kanso_app` + `kanso_support` + libkanso, runs a
   BLooper, posts and handles messages, and quits. That's IPC-001's first
   milestone.
 - **B:** cross-process `(team, port)` transport (sections 2, 3, 7), service

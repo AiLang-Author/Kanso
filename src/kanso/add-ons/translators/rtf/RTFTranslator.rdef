@@ -1,0 +1,15 @@
+/*
+ * RTFTranslator.rdef
+ */
+
+resource app_signature "application/x-vnd.Kanso-RTFTranslator";
+
+resource app_version {
+	major  = 0,
+	middle = 7,
+	minor  = 0,
+	variety = 0,
+	internal = 0,
+	short_info = "0.7.0",
+	long_info = "Kanso RTFTranslator Add-Ons."
+};

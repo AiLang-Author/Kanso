@@ -1,0 +1,14 @@
+// ServiceDaemonMain.ailang
+// Entry for /usr/sbin/kanso-svc. ServiceDaemon.ailang has no RunTask so it
+// can be imported; this file is the only daemon file that starts the task.
+
+Import.Syscalls
+Import.ServiceDaemon
+
+SubRoutine.Main {
+    Arena_Init()
+    rc = Svc_Main()
+    SystemCall(RkSys.SYS_EXIT, rc, 0, 0)
+}
+
+RunTask(Main)

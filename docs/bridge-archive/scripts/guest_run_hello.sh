@@ -1,5 +1,5 @@
 #!/bin/sh
-# Run hello_min via the Haiku loader. Safe to run from a Haiku shell:
+# Run hello_min via the Kanso loader. Safe to run from a Kanso shell:
 # the mark is a raw syscall inside sys_compat_run, not this shell.
 # Posts /tmp/hello.out back to the host even if the child is killed.
 # License: Public Domain / CC0 1.0 Universal

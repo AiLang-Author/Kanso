@@ -1,24 +1,24 @@
 # API differences
 
-Public Haiku APIs that Renku implements differently. Apps ported from Haiku
+Public Kanso APIs that Kanso implements differently. Apps ported from Kanso
 read this file. Other lanes append their own sections.
 
 ## Media transport
 
 `media_node`, `media_source`, and `media_destination` store the owning
-`team_id` in the first reserved word (`Team()` / `SetTeam()`). Haiku ports
+`team_id` in the first reserved word (`Team()` / `SetTeam()`). Kanso ports
 were process-global, so that word was unused. `0` means this team.
 `BMediaNode::Node()` and a node's own source or destination set it.
 
 `BPrivate::media::dataexchange::SendToPort(team, port, ...)` and the
-matching `QueryPort` send across processes with `renku::ipc::SendToPort`.
+matching `QueryPort` send across processes with `kanso::ipc::SendToPort`.
 A team of `0` or this team still uses `write_port`. The reply port of a
 query stays in the caller.
 
 Sample bytes for a connection are one memfd ring of fixed slots plus one
 eventfd. The producer returns `B_WOULD_BLOCK` when the ring is full. The
 consumer returns `B_CANCELED` when the peer's pidfd reports the process
-has exited. `SendBuffer` still posts the Haiku buffer-id command. The
+has exited. `SendBuffer` still posts the Kanso buffer-id command. The
 samples are not in that message.
 
 `mix_period` sums those slots into one int16 period. Gain is a Q16
@@ -52,7 +52,7 @@ not ask for `SCHED_FIFO`. `BMediaTrack` is unchanged.
 
 ### Link-level addresses
 
-Haiku's link family is `AF_LINK` / `sockaddr_dl` / `IFT_*`. Renku does not
+Kanso's link family is `AF_LINK` / `sockaddr_dl` / `IFT_*`. Kanso does not
 define those. `BNetworkAddress` stores a link address as `sockaddr_ll`
 (`AF_PACKET`).
 `Family()` of a link address is `AF_PACKET`. `LinkLevelType()` returns
@@ -118,7 +118,7 @@ falls through to the persistent `auto_config` setting.
 ### Wireless
 
 `IsWireless` is true when `/sys/class/net/<if>/wireless` or `phy80211`
-exists. Tests may also point `RENKU_WPA_CTRL_DIR` at a directory of
+exists. Tests may also point `KANSO_WPA_CTRL_DIR` at a directory of
 control sockets; a socket whose name matches the interface counts only
 when that variable is set. The production path is
 `/var/run/wpa_supplicant/<ifname>`.
@@ -139,7 +139,7 @@ events use opcode `B_NETWORK_INTERFACE_CHANGED` and a string field
 knows it.
 
 The watcher stores the `BMessenger` so start and stop still match.
-Delivery is `renku::NetworkEventSink` until lane L6 phase A can send
+Delivery is `kanso::NetworkEventSink` until lane L6 phase A can send
 on `BMessenger` (`TODO(L6-phase-A)` in `linux/NetworkSink.h`).
 
 ### TLS
@@ -156,14 +156,14 @@ bodies are unconditional.
 `net_server` is a native service on libnetapi, with its own socket
 thread. Kit calls try `BMessenger(kNetServerSignature)` when
 `be_roster` is set, and otherwise a `SOCK_SEQPACKET` abstract socket
-`\0renku/<uid>/service/net_server`. Message what-codes and fields are
+`\0kanso/<uid>/service/net_server`. Message what-codes and fields are
 the public `NetServer.h` set.
 
-Settings live under `RENKU_SETTINGS_DIRECTORY` when that variable is
+Settings live under `KANSO_SETTINGS_DIRECTORY` when that variable is
 set, otherwise `find_directory(B_SYSTEM_SETTINGS_DIRECTORY)` plus
 `network/`. Resolver output is that directory's `resolv.conf`.
 
-An interface with no settings and no IPv4 starts the Haiku DHCP
+An interface with no settings and no IPv4 starts the Kanso DHCP
 client. The client configures the address through `BNetworkInterface`.
 Discover and request are sent as IP source `0.0.0.0` on an
 `AF_PACKET` socket. A UDP `sendmsg` from an address-less interface is
@@ -173,11 +173,11 @@ UDP socket still uses `SO_REUSEADDR`, `SO_BROADCAST`,
 DHCP broadcast flag is set. IPv6 autoconfiguration is the kernel's
 `accept_ra`. Static IPv6 is `AddAddress`.
 
-`Run()` configures interfaces when `RENKU_NET_SERVER_CONFIGURE=1`,
+`Run()` configures interfaces when `KANSO_NET_SERVER_CONFIGURE=1`,
 or when this process's network namespace differs from pid 1.
 `StartService()` only publishes the socket. The AOS Init service
 table seeds `net_server` at `/usr/bin/net_server` with
-`RENKU_NET_SERVER_CONFIGURE=1`. `kMsgIsServiceRunning` replies `B_NOT_SUPPORTED`
+`KANSO_NET_SERVER_CONFIGURE=1`. `kMsgIsServiceRunning` replies `B_NOT_SUPPORTED`
 without a `running` field. The PPP server and the built-in telnet/ftp
 service are deleted.
 
@@ -191,7 +191,7 @@ inside user, so it is not added again. Ticks convert with
 
 `current_frequency` is hertz. `/sys/devices/system/cpu/cpuN/cpufreq/scaling_cur_freq`
 is kilohertz and is multiplied by 1000. If that file is absent (common
-on QEMU with no cpufreq driver), the frequency is 0. Renku does not
+on QEMU with no cpufreq driver), the frequency is 0. Kanso does not
 invent a clock.
 
 `enabled` is `cpuN/online`. A missing `online` file means the CPU is
@@ -203,19 +203,19 @@ pointer is `B_BAD_VALUE`. `cpuCount == 0` is `B_OK` and writes nothing.
 
 ## Resources in ELF files
 
-Haiku appends a resource container after the last ELF segment. Renku
+Kanso appends a resource container after the last ELF segment. Kanso
 does not. `strip` rewrites the file and drops those trailing bytes, and
 buildroot strips every target binary. Resources live in a non-allocated,
-read-only section named `.haiku.rsrc`, added after the link with
+read-only section named `.kanso.rsrc`, added after the link with
 `objcopy --add-section` with section flags `readonly,noload`.
 `strip --strip-unneeded` keeps that section. The section holds the x86 resource file
-`renku-rc` writes (`RS\0\0` plus the container). `ResourceFile` finds
+`kanso-rc` writes (`RS\0\0` plus the container). `ResourceFile` finds
 the section through the section headers and reads the container from
 that range. A leading `RS\0\0` is skipped. A section that does not start
 with that magic is the container itself. There is no appended-data path
 for ELF.
 
-An ELF with no `.haiku.rsrc` section, or a section of size 0, has no
+An ELF with no `.kanso.rsrc` section, or a section of size 0, has no
 resources and returns `B_OK`. `SHN_XINDEX` is honored. An index that
 cannot be resolved is treated as no section.
 
@@ -227,12 +227,12 @@ path would otherwise ignore the write status. Plain resource files
 `BApplication::AppResources()`, `BResources` on an image file, and
 `BTranslationUtils` / `BIconUtils` use that reader as before.
 
-`renku-rc` defines `HAIKU_TARGET_PLATFORM_HAIKU`, so `registrar.rdef`
-keeps its vector icon. `HAIKU_OFFICIAL_RELEASE` is not defined, so
+`kanso-rc` defines `KANSO_TARGET_PLATFORM_KANSO`, so `registrar.rdef`
+keeps its vector icon. `KANSO_OFFICIAL_RELEASE` is not defined, so
 `TrackerIcons.rdef` uses the development boot-volume icon. Both
 branches define `R_BootVolumeIcon`.
 
-These upstream resource files are not attached, because Renku does not
+These upstream resource files are not attached, because Kanso does not
 build the library or application they belong to: `libmedia.rdef`,
 `libtextencoding.rdef` (text encoding is folded into `libtranslation`;
 that kit does not open its own resources), `libmail.rdef`, the package
@@ -245,12 +245,12 @@ name (`B_USER_DESKBAR_DIRECTORY`) or that name plus a relative suffix
 (`B_USER_DATA_DIRECTORY/deskbar/menu`). `VirtualDirectoryManager` resolves
 it for the user who reads the file. An absolute path is unchanged. A
 token that does not resolve is skipped, so one bad line does not drop
-the rest of the menu. There is one code path. Renku does not write a
+the rest of the menu. There is one code path. Kanso does not write a
 per-user copy of the file at login.
 
 ## Roster launch
 
-A Renku port stays in the process that created it. `set_port_owner` of
+A Kanso port stays in the process that created it. `set_port_owner` of
 another team returns `B_NOT_SUPPORTED`. `BRoster::Launch` therefore does
 not install a registrar-created looper port. The new app keeps the port
 `BLooper` created and passes it to `CompleteRegistration`.
@@ -278,9 +278,9 @@ The preferences corner selector still sends `mini` when that mode is on.
 ## load_image children
 
 `load_image()` forks a child that waits for `resume_thread()`. Linux keeps an
-exited child as a zombie until its parent waits for it; Haiku drops a team
+exited child as a zombie until its parent waits for it; Kanso drops a team
 nobody waits for. Tracker and Deskbar launch apps and never wait, so after
-resume librenku watches the child's pidfd on one "image reaper" thread per
+resume libkanso watches the child's pidfd on one "image reaper" thread per
 process and collects it when it exits. `wait_for_thread()` and
 `kill_thread()` collect through the same code, so a child is reaped once.
 The exit status of the last 256 collected images is kept, so a
@@ -289,14 +289,14 @@ pidfd are closed at collection.
 
 ## App modules and load_add_on
 
-Every program `renku_port_program` builds is a shared module plus a thin
+Every program `kanso_port_program` builds is a shared module plus a thin
 executable.
 
-The module is `<name>.so` (that SONAME) at `/usr/lib/renku/apps/<name>.so`.
+The module is `<name>.so` (that SONAME) at `/usr/lib/kanso/apps/<name>.so`.
 The executable is `/usr/bin/<name>`. Its `DT_NEEDED` is that SONAME. Its
-`RUNPATH` is `$ORIGIN/../lib/renku/apps`, which is `/usr/lib/renku/apps`
+`RUNPATH` is `$ORIGIN/../lib/kanso/apps`, which is `/usr/lib/kanso/apps`
 for `/usr/bin/<name>` and the same relative directory in the build tree.
-Resources (`.haiku.rsrc`: signature, icons, app flags) stay on the
+Resources (`.kanso.rsrc`: signature, icons, app flags) stay on the
 executable. `BAppFileInfo`, Tracker, and Deskbar read that file.
 
 `load_add_on` of a position-independent executable (ELF `ET_DYN` with
@@ -305,7 +305,7 @@ executable. `BAppFileInfo`, Tracker, and Deskbar read that file.
 `DT_NEEDED` and `DT_RUNPATH` (`DT_RPATH` only when `DT_RUNPATH` is
 absent), expands `$ORIGIN` and `${ORIGIN}` against the executable's
 directory, and dlopens the one resolved regular file whose directory
-path ends in `lib/renku/apps`. The image's public name stays the path
+path ends in `lib/kanso/apps`. The image's public name stays the path
 the caller passed, so `get_image_info`, `our_image`, and `SetToImage`
 see the executable. Symbol bytes are read from the mapped module.
 
@@ -328,14 +328,14 @@ then opens the executable's resources.
 ## Translators
 
 Each translator is a loadable add-on under
-`/usr/lib/renku/add-ons/Translators/<Name>` with no `.so` suffix. The
+`/usr/lib/kanso/add-ons/Translators/<Name>` with no `.so` suffix. The
 names are the upstream package names (`STXTTranslator`, `PNGTranslator`,
 and the rest). `find_directory(B_SYSTEM_ADDONS_DIRECTORY)` is
-`/usr/lib/renku/add-ons`. `BTranslatorRoster` appends `Translators`, the
-same lookup Haiku does under `/system/add-ons/Translators`.
+`/usr/lib/kanso/add-ons`. `BTranslatorRoster` appends `Translators`, the
+same lookup Kanso does under `/system/add-ons/Translators`.
 
 `Identify`, `Translate`, and `make_nth_translator` behave as they do on
-Haiku. A tier-2 translator whose library pkg-config cannot find is left
+Kanso. A tier-2 translator whose library pkg-config cannot find is left
 out of the build. Nothing is installed in its place.
 
 Image init and term hooks (`initialize_before`, `initialize_after`,
@@ -378,11 +378,11 @@ few levels away from the source.
 
 PrintScreen with no modifiers is handled in `BWindow`
 (`kits/interface/Window.cpp`), not in input_server, app_server, or
-Shortcuts. It launches `application/x-vnd.haiku-screenshot-cli`, which
+Shortcuts. It launches `application/x-vnd.kanso-screenshot-cli`, which
 is `/usr/bin/screenshot`. Option launches the same CLI with `--area`.
 Control adds `--clipboard` and Shift adds `--silent`; those launch the
-GUI signature `application/x-vnd.haiku-screenshot`. The CLI then starts
-the GUI with `posix_spawn` and `--renku-capture <file>`. Roster
+GUI signature `application/x-vnd.kanso-screenshot`. The CLI then starts
+the GUI with `posix_spawn` and `--kanso-capture <file>`. Roster
 `Launch` of that GUI waits forever on `B_REG_QUEUE_LAUNCH_MESSAGES`
 while the new team's port is still -1, and a pre-registered app does
 not post its own `B_READY_TO_RUN`, so the window never opens.
@@ -392,7 +392,7 @@ platform. Names come from `pci.ids` / `usb.ids` when those files exist
 (`/usr/share/hwdata`, `/usr/share/misc`, or `/usr/share`). A missing id
 is printed in hex. A missing driver is "unknown". The block-driver
 control stays disabled and returns no success: Linux drivers are not
-unbound from this panel. There is no Haiku device manager.
+unbound from this panel. There is no Kanso device manager.
 
 `BVolume::KnowsQuery()` is false (`B_FS_HAS_QUERY` stays off until
 FS-007). MusicCollection lists files whose `BEOS:TYPE` attribute begins
@@ -420,7 +420,7 @@ has no screen_saver filter. Owner: GFX.
 `fs_create_index`, `fs_remove_index`, and `fs_stat_index` return
 `B_UNSUPPORTED` and set `errno` to that status. `L5_FsTest` expects
 the status itself, not `-1`. There is no on-disk index. `_kern_open_query`
-walks the volume and compares typed xattrs (`user.haiku.*`, the same
+walks the volume and compares typed xattrs (`user.kanso.*`, the same
 bytes `fs_write_attr` stores). `B_FS_HAS_QUERY` is set on filesystems
 that have user xattrs, so `BVolume::KnowsQuery` is true there. A live
 query does not push updates. `query` lists matches by scanning.
@@ -444,11 +444,11 @@ The tool prints `B_NOT_SUPPORTED` and does not create a directory.
 option prints `B_NOT_SUPPORTED`. The filesystem flag checks use
 `fs_stat_dev`.
 
-`shutdown -q` used `_kern_shutdown`. Renku has no such syscall. `-q`
+`shutdown -q` used `_kern_shutdown`. Kanso has no such syscall. `-q`
 prints `B_NOT_SUPPORTED` and returns 2. A shutdown without `-q` is
 `BRoster::Private::ShutDown`, the same call Deskbar's menu uses.
 
-`is_computer_on` returns 1. Haiku's `_user_is_computer_on` does the
+`is_computer_on` returns 1. Kanso's `_user_is_computer_on` does the
 same. `sysinfo` uses it as a gate and otherwise prints `get_system_info`.
 
 `hey` constructs `BServer` with `initGUI` false. It only sends
@@ -457,19 +457,19 @@ is absent, which a command-line tool must not do. The server still
 registers with the registrar.
 
 Attribute tools open the file with `_kern_open`. `fs_read_attr` looks
-the descriptor up in Renku's table, and a glibc `open` fd is not in
+the descriptor up in Kanso's table, and a glibc `open` fd is not in
 that table. There is no `fs_fopen_attr`: an attribute is an xattr, not
 a file descriptor. `mvattr` copies with `fs_read_attr` and
 `fs_write_attr`. `fs_write_attr` at offset 0 does not shorten a longer
 attribute, so a forced replace removes the destination attribute first
 when the name changes. `rmattr -p` matches with `fnmatch` and
 `fs_read_attr_dir`. The `DIR*` from `fs_open_attr_dir` is not a glibc
-`DIR`; `flat/dirent.h` uses Haiku's `d_name` offset, which breaks
+`DIR`; `flat/dirent.h` uses Kanso's `d_name` offset, which breaks
 `glob` `GLOB_ALTDIRFUNC`.
 
 `argv_save` is the same pointer as `__libc_argv`, captured from the
 `.init_array` argument. `spybmessage` prints it before calling an
-add-on's `main`. `trash` walks volumes with `next_dev(int32*)`. Renku's
+add-on's `main`. `trash` walks volumes with `next_dev(int32*)`. Kanso's
 `dev_t` is the Linux device number, so the cookie is not the device.
 
 `open` of a document whose preferred application is a signature uses
@@ -479,7 +479,7 @@ That resolves the signature from the MIME database app hint.
 `BEOS:APP_SIG` attribute (`AppMetaMimeCreator.cpp` reads that
 attribute, not the resource). With no hint, the roster queries.
 `query_for_app` skips any volume whose `BEOS:APP_SIG` index is missing,
-and Renku does not create indexes, so the call still returns
+and Kanso does not create indexes, so the call still returns
 `B_LAUNCH_FAILED_APP_NOT_FOUND` without a scan. A running app reached as
 `open <signature> <file>` is `GetAppList` plus `B_REFS_RECEIVED` and
 does not need a query. Loading an application replicant through
@@ -502,20 +502,20 @@ cleared.
 
 Decoded audio stays packed in the file's sample format unless the
 caller sets a different rate, channel count or sample format. That
-request is the only path that loads `librenku_resample.so`. Decoded
+request is the only path that loads `libkanso_resample.so`. Decoded
 video stays tightly packed I420 (`B_YUV420`) unless the caller sets
 another colorspace or the frame is not 4:2:0. That request loads
-`librenku_scale.so` and writes `B_RGB32` (`B,G,R,x`).
+`libkanso_scale.so` and writes `B_RGB32` (`B,G,R,x`).
 
 Plugin bases (`ReaderPlugin`, `DecoderPlugin`, `WriterPlugin`,
-`EncoderPlugin`, `MediaPlugin`) live in `librenku_media_plugin.so`.
+`EncoderPlugin`, `MediaPlugin`) live in `libkanso_media_plugin.so`.
 The app and the add-on share that typeinfo so `dynamic_cast` in
 `AddOnManager` sees one class. The static media archive does not
 contain a second copy.
 
 ## Kernel team
 
-`B_SYSTEM_TEAM` is 2, Linux `kthreadd`. Haiku's kernel team is 1. On
+`B_SYSTEM_TEAM` is 2, Linux `kthreadd`. Kanso's kernel team is 1. On
 Linux pid 1 is `/sbin/init`, a user process, so the constant cannot
 stay 1. Every caller rebuilds against the header.
 
@@ -565,18 +565,18 @@ characters.
 team 2 or of a kernel thread return `B_NOT_ALLOWED` and do not signal.
 `kill_team` checks before `pidfd_open` and again before
 `pidfd_send_signal`. `send_signal` is still `tgkill` inside this
-process. Haiku's `thread_check_permissions` refuses the same four
+process. Kanso's `thread_check_permissions` refuses the same four
 operations on the kernel team with `B_NOT_ALLOWED`.
 
 The reply team stored when `MessageAdapter` converts a `KMessage` is a
 marker. `BMessage::SendReply` connects to the abstract socket
-`renku/<uid>/<team>/<port>`. `kthreadd` does not listen, so the connect
+`kanso/<uid>/<team>/<port>`. `kthreadd` does not listen, so the connect
 fails and the reply is not delivered to pid 1. Shutdown keeps team 2 in
 the vital set (`TRoster::GetShutdownApps`). Other kernel threads are
 not teams, so the quit walk does not see them.
 
 ProcessController subtracts `get_thread_info(1 .. cpu_count)` from the
-kernel team's usage and treats that sum as idle time. On Haiku those
+kernel team's usage and treats that sum as idle time. On Kanso those
 ids are the per-CPU idle threads, and the CPU 0 idle thread is
 `B_SYSTEM_TEAM`. On Linux tid 1 is init's main thread and tid 2 is
 `kthreadd`. Their time is not idle time. The kernel row shows kernel
@@ -585,7 +585,7 @@ time outside those low tids.
 ## Mount server (MOUNT)
 
 `mount_server` lists partitions from `/sys/class/block` and libblkid. Directory
-names come from `getdents64`. The kit include path has Haiku's `dirent.h`,
+names come from `getdents64`. The kit include path has Kanso's `dirent.h`,
 whose `d_name` is not at glibc's offset, so `readdir` would see no names.
 It
 does not implement `BDiskDevice`, `BDiskDeviceRoster`, or `BPartition`,
@@ -598,7 +598,7 @@ holds a `partition` message for each block device the scan kept:
 `device` (path), `label`, `fs_type`, `size` (int64 bytes), `mounted`
 (bool), and `device_id` (int32) when that device is mounted. The int32
 is the same truncated wire as `BVolume::Device` /
-`RenkuDeviceFromWire`. Tracker's Mount menu lists unmounted rows from
+`KansoDeviceFromWire`. Tracker's Mount menu lists unmounted rows from
 this reply. It still uses `BVolumeRoster` only for a mounted desktop
 volume the scan did not already name.
 
@@ -614,7 +614,7 @@ does not handle it.
 automount is "Don't automount". A BFS-only boot choice is "Only the
 boot disk". Tracker greys those two radios. There is no BFS and no HFS.
 
-Mount options are `nosuid,nodev`. `noexec` is not set: a Haiku disk is
+Mount options are `nosuid,nodev`. `noexec` is not set: a Kanso disk is
 where its applications live. A device sysfs reports `ro`, and iso9660
 or udf, are mounted read-only. The mount point is `/media/<label>` (or
 the device name). `/run` is not used, because `classify_desktop_volumes`
@@ -672,11 +672,11 @@ was added to the default image for a mail server.
 `spamdbm` is the Bayesian server (`application/x-vnd.agmsmith.spamdbm`).
 The inbound `spam_filter` add-on does not link it. It scripts
 `SpamString`, `GenuineString`, and `EvaluateString`, and launches the
-binary from `B_SYSTEM_BIN_DIRECTORY` (`/usr/lib/renku/bin/spamdbm`, a
+binary from `B_SYSTEM_BIN_DIRECTORY` (`/usr/lib/kanso/bin/spamdbm`, a
 symlink to `/usr/bin/spamdbm`). Command-line mode trains and scores,
 then quits. A launch with no arguments is the long-running server and
 opens the database window. `InstallThings` asks `fs_stat_index` before it creates anything.
-Renku returns `B_UNSUPPORTED`, not `B_ENTRY_NOT_FOUND`, so the command
+Kanso returns `B_UNSUPPORTED`, not `B_ENTRY_NOT_FOUND`, so the command
 does not call `fs_create_index` and still returns success. The indexes
 are not created. The same command registers the `MAIL:classification`
 and `MAIL:ratio_spam` descriptions with the MIME database. Queries
@@ -686,7 +686,7 @@ unsigned on glibc, and `>= 0` never ends. The inbound
 filters that are built are `MatchHeader`, `NewMailNotification`, and
 `SpamFilter`. `Fortune` is built as a small outbound filter. The
 protocols are IMAP, POP3, and SMTP, as modules under
-`/usr/lib/renku/add-ons/mail_daemon/`. `mail_daemon` is an Init service
+`/usr/lib/kanso/add-ons/mail_daemon/`. `mail_daemon` is an Init service
 at priority 55, `depends_on` `app_server`, `run_as` root, restart
 `always`. Deskbar does not publish a service socket, so the daemon
 waits for `BDeskbar::IsRunning` before it adds the replicant.
@@ -694,14 +694,14 @@ waits for `BDeskbar::IsRunning` before it adds the replicant.
 ## Iceweasel
 
 Iceweasel ESR 153.5.1 is a Linux program (`OS_TARGET=Linux`, glibc, epoll,
-the Linux sandbox) whose widget toolkit is `haiku`. `XP_HAIKU` and
-`__HAIKU__` are not defined. Windows, views, clipboard, file panels, IME,
-cursors, and drag-and-drop are the Haiku widget in `widget/haiku`, linked
-against `libbe`. The fork's Haiku POSIX workarounds (libroot, missing
+the Linux sandbox) whose widget toolkit is `kanso`. `XP_KANSO` and
+`__KANSO__` are not defined. Windows, views, clipboard, file panels, IME,
+cursors, and drag-and-drop are the Kanso widget in `widget/kanso`, linked
+against `libbe`. The fork's Kanso POSIX workarounds (libroot, missing
 syscalls, BSD sockets) are not applied. They are kept under
-`src/renku/apps/iceweasel/patches/dropped/`.
+`src/kanso/apps/iceweasel/patches/dropped/`.
 
-`flat/dirent.h` is the Haiku `struct dirent`. Firefox compiles with
+`flat/dirent.h` is the Kanso `struct dirent`. Firefox compiles with
 `-I flat` and `-DMOZILLA_CLIENT`, and `system_wrappers/dirent.h` does
 `#include_next <dirent.h>`, so that layout was how `readdir` results were
 read. `d_name` is at a different offset than glibc's, directory names came
@@ -710,9 +710,9 @@ glibc when `MOZILLA_CLIENT` is set, and it does not define `_DIRENT_H` on
 that path. Tracker still sees `d_pdev` and `d_pino`.
 
 Audio is cubeb's ALSA backend and the image's libasound. The fork's
-`cubeb_haiku.cpp` is not built. WebGL uses EGL. `BGLView` is not in Renku,
+`cubeb_kanso.cpp` is not built. WebGL uses EGL. `BGLView` is not in Kanso,
 so the fork's BGL provider is not built. A second launch is a second
-process: the fork's single-instance code uses Haiku ports, and the Linux
+process: the fork's single-instance code uses Kanso ports, and the Linux
 remoting code is the GTK one. The widget includes `<game/WindowScreen.h>`.
 That header is the existing `set_mouse_position()` declaration.
 `BWindowScreen` is not declared.
@@ -727,7 +727,7 @@ parent fills that from `get_hinting_mode` and `get_subpixel_antialiasing`.
 
 The parent UI thread uses Chromium's `MessagePumpDefault`.
 `MessagePumpForUI` is the GTK glib loop and is not built. `BApplication`
-stays on its own thread. `nsAppShell` waits on a Haiku port, and the
+stays on its own thread. `nsAppShell` waits on a Kanso port, and the
 Gecko thread drains that port between tasks. Child processes use the
 Linux fork/exec launcher. `GTK_IM_MODULE` and `NO_AT_BRIDGE` are not set.
 Profile directories use the Linux XDG paths (`XDG_CONFIG_HOME`,
@@ -740,14 +740,14 @@ linked. Gamepad enumeration is libudev, loaded with `dlopen` of
 `libudev.so.0` or `libudev.so.1`. The image has no libudev and no udev
 daemon, so gamepads are not listed. Webserial scans `/dev` when that
 `dlopen` fails. Neckowifi is off: it needs DBus, and the image has none.
-`libxul` links `librenku` for the ports, semaphores, and threads the
+`libxul` links `libkanso` for the ports, semaphores, and threads the
 widget calls. `libbe` does not export those symbols. It also links glib
 for that gamepad and webserial code. Process and CPU time come from the
 Linux `/proc` reader. GPU time is not reported.
 
 WebGPU canvases present by readback. The DMA-BUF swapchain is the GTK
 widget's GBM path (`widget/gtk` dlopens `libgbm.so.1`). It is not built
-with the Haiku widget. The Linux wgpu entry points stay and report that
+with the Kanso widget. The Linux wgpu entry points stay and report that
 no DMA-BUF texture exists.
 
 ## OpenGL
@@ -774,7 +774,7 @@ app_server presents through DRM/KMS when `/dev/dri/cardN` is the device
 behind `/dev/fb0`. It scans out an XRGB8888 dumb buffer on that CRTC
 and page-flips when the driver accepts it. `drmModeDirtyFB` runs after
 each copy. `ENOSYS` and `EOPNOTSUPP` mean the driver does not need it.
-`EINVAL` is logged once and the next frame tries again. `RENKU_HW=fbdev`
+`EINVAL` is logged once and the next frame tries again. `KANSO_HW=fbdev`
 keeps the fbdev mapping. With no card, or if modeset fails, the desktop
 stays on `LinuxFBHWInterface`. Nothing listens for monitor hotplug: a
 display that goes away and comes back stays on the last mode until
@@ -783,10 +783,10 @@ app_server starts again.
 
 ## Native SDK
 
-The development image installs the flat Haiku headers at
-`/usr/include/renku`. They are not copied into `/usr/include`, so
-`<String.h>` does not shadow `<string.h>`. `find_package(Renku)`
-provides `Renku::be` (`/usr/lib/libbe.so`) and that include directory.
+The development image installs the flat Kanso headers at
+`/usr/include/kanso`. They are not copied into `/usr/include`, so
+`<String.h>` does not shadow `<string.h>`. `find_package(Kanso)`
+provides `Kanso::be` (`/usr/lib/libbe.so`) and that include directory.
 `cmake -B build -S .` needs no extra `-I`, `-L`, or
 `CMAKE_SYSTEM_NAME`. The toolchain file leaves the build native.
 
@@ -819,21 +819,21 @@ because a non-interactive ssh shell does not read `/etc/profile`.
 
 PipeWire is the desktop device. The presenter opens one playback stream
 and one capture stream. Exclusive ALSA is the other backend of that same
-presenter. `RENKU_AUDIO_BACKEND=alsa` forces it, `=pipewire` forces
+presenter. `KANSO_AUDIO_BACKEND=alsa` forces it, `=pipewire` forces
 PipeWire, and the default is PipeWire when `/run/user/0/pipewire-0`
 exists. They do not run at once. A failed PipeWire open does not then
 open the hardware.
 
-`renku-audio-policy` is the session policy. PipeWire is built with an
+`kanso-audio-policy` is the session policy. PipeWire is built with an
 empty session-manager list, so nothing else links streams. The policy
-reads jack sense and HDMI ELD, writes `/var/renku/audio/outputs`, and
-sets `default.audio.sink` to `renku-play-<card>-<device>` for the chosen
+reads jack sense and HDMI ELD, writes `/var/kanso/audio/outputs`, and
+sets `default.audio.sink` to `kanso-play-<card>-<device>` for the chosen
 output. Every other playback and capture device is its own node and
-stays usable. A saved id in `/var/renku/audio/override` wins while that
+stays usable. A saved id in `/var/kanso/audio/override` wins while that
 output is still listed. PipeWire restarts only when the device set
-changes. Per-output levels live in `/var/renku/audio/volumes` and are
+changes. Per-output levels live in `/var/kanso/audio/volumes` and are
 shown in Media preferences and the Deskbar volume window. The system
-Master stays the Haiku mix. WirePlumber is not installed.
+Master stays the Kanso mix. WirePlumber is not installed.
 
 `media_addon_server` is the same process as `media_server`. The signature
 is `application/x-vnd.Be.media-server`. `BMediaRoster::IsRunning()` checks

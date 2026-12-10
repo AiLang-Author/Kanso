@@ -1,0 +1,267 @@
+// Control.ailang
+// Kanso init control sockets.
+//
+// Public socket \0kanso/init/control (INIT-007). One line, then one reply:
+//   POWEROFF\n  or  REBOOT\n  ->  OK\n   (caller then stops services)
+//   anything else             ->  ERR <text>\n
+// Only uid 0 or the registrar uid may send, checked with SO_PEERCRED
+// before the command is parsed. Lane SRV speaks exactly this protocol.
+//
+// Private socket \0kanso/init/svcctl is not part of that protocol. Init
+// sends STOP\n so the service daemon can stop children in reverse order
+// before Init syncs and reboots. STOP on the public socket is "unknown".
+
+LibraryImport.Arena
+LibraryImport.Socket
+
+Import.Syscalls
+Import.Util
+
+Function.Ctrl_Write {
+    Input: fd: Integer
+    Input: text: Address
+    Body: {
+        n = StringLength(text)
+        SystemCall(RkSys.SYS_WRITE, fd, text, n)
+    }
+}
+
+Function.Ctrl_Poll {
+    Input: fd: Integer
+    Input: timeout_ms: Integer
+    Output: Integer
+    Body: {
+        IfCondition LessThan(fd, 0) ThenBlock: {
+            ReturnValue(0)
+        }
+        pfd = Allocate(8)
+        MemorySet(pfd, 0, 8)
+        WRMEM_32(pfd, 0, fd)
+        WRMEM_16(pfd, 4, 1)
+        rc = SystemCall(RkSys.SYS_POLL, pfd, 1, timeout_ms)
+        rev = RDMEM_16(pfd, 6)
+        Deallocate(pfd, 8)
+        IfCondition LessEqual(rc, 0) ThenBlock: {
+            ReturnValue(0)
+        }
+        IfCondition EqualTo(rev, 0) ThenBlock: {
+            ReturnValue(0)
+        }
+        ReturnValue(1)
+    }
+}
+
+// One command line, capped at 63 bytes. A stall returns 0 so PID 1
+// cannot block forever on a client that never sends a newline.
+Function.Ctrl_ReadLine {
+    Input: fd: Integer
+    Output: Address
+    Body: {
+        buf = Allocate(64)
+        MemorySet(buf, 0, 64)
+        i = 0
+        WhileLoop LessThan(i, 63) {
+            hit = Ctrl_Poll(fd, 500)
+            IfCondition EqualTo(hit, 0) ThenBlock: {
+                Deallocate(buf, 64)
+                ReturnValue(0)
+            }
+            one = Allocate(1)
+            n = SystemCall(RkSys.SYS_READ, fd, one, 1)
+            IfCondition LessEqual(n, 0) ThenBlock: {
+                Deallocate(one, 1)
+                Deallocate(buf, 64)
+                ReturnValue(0)
+            }
+            b = RDMEM_8(one, 0)
+            Deallocate(one, 1)
+            IfCondition EqualTo(b, 10) ThenBlock: {
+                WRMEM_8(buf, i, 0)
+                ReturnValue(buf)
+            }
+            IfCondition NotEqual(b, 13) ThenBlock: {
+                WRMEM_8(buf, i, b)
+                i = Add(i, 1)
+            }
+        }
+        Deallocate(buf, 64)
+        ReturnValue(0)
+    }
+}
+
+// SO_PEERCRED ucred is pid, uid, gid as three 32-bit fields. uid is at +4.
+// Returns -1 when the kernel will not say.
+Function.Ctrl_PeerUid {
+    Input: fd: Integer
+    Output: Integer
+    Body: {
+        buf = Allocate(16)
+        MemorySet(buf, 0, 16)
+        lenp = Allocate(8)
+        MemorySet(lenp, 0, 8)
+        WRMEM_32(lenp, 0, 12)
+        rc = SystemCall(RkSys.SYS_GETSOCKOPT, fd, RkConst.SOL_SOCKET, RkConst.SO_PEERCRED, buf, lenp)
+        uid = RDMEM_32(buf, 4)
+        Deallocate(buf, 16)
+        Deallocate(lenp, 8)
+        IfCondition LessThan(rc, 0) ThenBlock: {
+            ReturnValue(-1)
+        }
+        ReturnValue(uid)
+    }
+}
+
+Function.Ctrl_Allowed {
+    Input: peer: Integer
+    Input: registrar: Integer
+    Output: Integer
+    Body: {
+        IfCondition EqualTo(peer, 0) ThenBlock: {
+            ReturnValue(1)
+        }
+        IfCondition EqualTo(peer, registrar) ThenBlock: {
+            ReturnValue(1)
+        }
+        ReturnValue(0)
+    }
+}
+
+Function.Ctrl_Listen {
+    Input: path: Address
+    Output: Integer
+    Body: {
+        sock = Socket.Create(RkConst.AF_UNIX, RkConst.SOCK_STREAM)
+        IfCondition LessThan(sock, 0) ThenBlock: {
+            ReturnValue(-1)
+        }
+        rc = Socket.BindUnix(sock, path)
+        IfCondition LessThan(rc, 0) ThenBlock: {
+            SystemCall(RkSys.SYS_CLOSE, sock, 0, 0)
+            ReturnValue(-1)
+        }
+        rc = Socket.Listen(sock, 8)
+        IfCondition LessThan(rc, 0) ThenBlock: {
+            SystemCall(RkSys.SYS_CLOSE, sock, 0, 0)
+            ReturnValue(-1)
+        }
+        Socket.SetNonBlock(sock)
+        SystemCall(RkSys.SYS_FCNTL, sock, 2, 1)
+        ReturnValue(sock)
+    }
+}
+
+// Returns 0 (no action), 1 POWEROFF, 2 REBOOT.
+// OK is written before the return so the client sees it before shutdown.
+Function.Ctrl_Handle {
+    Input: listen_fd: Integer
+    Input: registrar: Integer
+    Output: Integer
+    Body: {
+        client = SystemCall(RkSys.SYS_ACCEPT, listen_fd, 0, 0)
+        IfCondition LessThan(client, 0) ThenBlock: {
+            ReturnValue(0)
+        }
+        Socket.SetNonBlock(client)
+        // Read the line before closing. kanso_ask_init sends first and
+        // treats EPIPE as failure, so a reply written before the send is
+        // lost. Permission is still decided before the text is parsed.
+        line = Ctrl_ReadLine(client)
+        peer = Ctrl_PeerUid(client)
+        allowed = Ctrl_Allowed(peer, registrar)
+        IfCondition EqualTo(allowed, 0) ThenBlock: {
+            Ctrl_Write(client, "ERR permission\n")
+            IfCondition NotEqual(line, 0) ThenBlock: {
+                Deallocate(line, 64)
+            }
+            SystemCall(RkSys.SYS_CLOSE, client, 0, 0)
+            ReturnValue(0)
+        }
+        IfCondition EqualTo(line, 0) ThenBlock: {
+            Ctrl_Write(client, "ERR bad request\n")
+            SystemCall(RkSys.SYS_CLOSE, client, 0, 0)
+            ReturnValue(0)
+        }
+        is_off = Rk_StrEq(line, "POWEROFF")
+        is_re = Rk_StrEq(line, "REBOOT")
+        act = 0
+        IfCondition EqualTo(is_off, 1) ThenBlock: {
+            act = 1
+        }
+        IfCondition EqualTo(is_re, 1) ThenBlock: {
+            act = 2
+        }
+        IfCondition EqualTo(act, 0) ThenBlock: {
+            Ctrl_Write(client, "ERR unknown command\n")
+            Deallocate(line, 64)
+            SystemCall(RkSys.SYS_CLOSE, client, 0, 0)
+            ReturnValue(0)
+        }
+        Ctrl_Write(client, "OK\n")
+        Deallocate(line, 64)
+        SystemCall(RkSys.SYS_CLOSE, client, 0, 0)
+        ReturnValue(act)
+    }
+}
+
+// Daemon side of \0kanso/init/svcctl. Allows uid 0 or this process's uid
+// so a same-user test can stop the daemon. The only command is STOP.
+Function.Svc_HandleCtl {
+    Input: listen_fd: Integer
+    Output: Integer
+    Body: {
+        client = SystemCall(RkSys.SYS_ACCEPT, listen_fd, 0, 0)
+        IfCondition LessThan(client, 0) ThenBlock: {
+            ReturnValue(0)
+        }
+        Socket.SetNonBlock(client)
+        peer = Ctrl_PeerUid(client)
+        me = SystemCall(RkSys.SYS_GETUID, 0, 0, 0)
+        allowed = Ctrl_Allowed(peer, me)
+        IfCondition EqualTo(allowed, 0) ThenBlock: {
+            Ctrl_Write(client, "ERR permission\n")
+            SystemCall(RkSys.SYS_CLOSE, client, 0, 0)
+            ReturnValue(0)
+        }
+        line = Ctrl_ReadLine(client)
+        IfCondition EqualTo(line, 0) ThenBlock: {
+            Ctrl_Write(client, "ERR bad request\n")
+            SystemCall(RkSys.SYS_CLOSE, client, 0, 0)
+            ReturnValue(0)
+        }
+        is_stop = Rk_StrEq(line, "STOP")
+        IfCondition EqualTo(is_stop, 0) ThenBlock: {
+            Ctrl_Write(client, "ERR unknown command\n")
+            Deallocate(line, 64)
+            SystemCall(RkSys.SYS_CLOSE, client, 0, 0)
+            ReturnValue(0)
+        }
+        Ctrl_Write(client, "OK\n")
+        Deallocate(line, 64)
+        SystemCall(RkSys.SYS_CLOSE, client, 0, 0)
+        ReturnValue(1)
+    }
+}
+
+Function.Ctrl_SendStop {
+    Output: Integer
+    Body: {
+        sock = Socket.Create(RkConst.AF_UNIX, RkConst.SOCK_STREAM)
+        IfCondition LessThan(sock, 0) ThenBlock: {
+            ReturnValue(0)
+        }
+        rc = Socket.ConnectUnix(sock, "@kanso/init/svcctl")
+        IfCondition LessThan(rc, 0) ThenBlock: {
+            SystemCall(RkSys.SYS_CLOSE, sock, 0, 0)
+            ReturnValue(0)
+        }
+        Ctrl_Write(sock, "STOP\n")
+        line = Ctrl_ReadLine(sock)
+        good = 0
+        IfCondition NotEqual(line, 0) ThenBlock: {
+            good = Rk_StrEq(line, "OK")
+            Deallocate(line, 64)
+        }
+        SystemCall(RkSys.SYS_CLOSE, sock, 0, 0)
+        ReturnValue(good)
+    }
+}

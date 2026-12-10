@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# HTTP server: push LTP binaries to the Haiku QEMU guest and collect results.
+# HTTP server: push LTP binaries to the Kanso QEMU guest and collect results.
 # Guest reaches the host at 10.0.2.2 (QEMU user-net gateway).
 # License: Public Domain / CC0 1.0 Universal
 
@@ -8,7 +8,7 @@ import os
 import sys
 from pathlib import Path
 
-BASE_DIR = Path("/home/bob/Haiku-Linux-bridge")
+BASE_DIR = Path("/home/bob/Kanso-Linux-bridge")
 RESULT_DIR = BASE_DIR / "results" / "ltp"
 LISTEN_HOST = os.environ.get("LTP_NET_HOST", "0.0.0.0")
 LISTEN_PORT = int(os.environ.get("LTP_NET_PORT", "8083"))

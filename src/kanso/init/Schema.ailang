@@ -1,0 +1,110 @@
+// Schema.ailang
+// Forked from AILang OS Schema.ailang.
+// Kanso keeps the service table only. AOS tables for the virtual file
+// store, login users, sessions, packages, sandboxes, and display settings
+// are not created: Kanso users are glibc/NSS and files are the Linux
+// filesystem. Display is app_server, not the AOS framebuffer server.
+// Copyright © 2025 Sean Collins, 2 Paws Machine and Engineering. All rights reserved. SCSL.
+
+LibraryImport.PostgreSQL_Complete
+LibraryImport.Arrays
+
+Function.Schema_Exec {
+    Input: conn: Integer
+    Input: sql: Address
+    Output: Integer
+    Body: {
+        r = PG_Query(conn, sql)
+        IfCondition EqualTo(r, 0) ThenBlock: {
+            PrintMessage("[SCHEMA] query failed: ")
+            PrintString(sql)
+            PrintMessage("\n")
+            ReturnValue(0)
+        }
+        PG_DestroyResult(r)
+        ReturnValue(1)
+    }
+}
+
+// Idempotent. Seed rows use ON CONFLICT DO NOTHING so a test can replace
+// the table after one bootstrap and a later daemon start will not put the
+// image rows back. Only Init calls this; the daemon does not.
+Function.Schema_Bootstrap {
+    Input: conn: Integer
+    Output: Integer
+    Body: {
+        PrintMessage("[SCHEMA] Bootstrapping Kanso service table\n")
+
+        Schema_Exec(conn, "CREATE TABLE IF NOT EXISTS services (id SERIAL PRIMARY KEY, name TEXT NOT NULL UNIQUE)")
+        Schema_Exec(conn, "ALTER TABLE services ADD COLUMN IF NOT EXISTS display_name TEXT")
+        Schema_Exec(conn, "ALTER TABLE services ADD COLUMN IF NOT EXISTS binary_path TEXT")
+        Schema_Exec(conn, "ALTER TABLE services ADD COLUMN IF NOT EXISTS args TEXT DEFAULT ''")
+        Schema_Exec(conn, "ALTER TABLE services ADD COLUMN IF NOT EXISTS autostart BOOLEAN DEFAULT false")
+        Schema_Exec(conn, "ALTER TABLE services ADD COLUMN IF NOT EXISTS restart_policy TEXT DEFAULT 'never'")
+        Schema_Exec(conn, "ALTER TABLE services ADD COLUMN IF NOT EXISTS depends_on TEXT DEFAULT ''")
+        Schema_Exec(conn, "ALTER TABLE services ADD COLUMN IF NOT EXISTS run_as TEXT DEFAULT 'root'")
+        Schema_Exec(conn, "ALTER TABLE services ADD COLUMN IF NOT EXISTS priority INTEGER DEFAULT 50")
+        Schema_Exec(conn, "ALTER TABLE services ADD COLUMN IF NOT EXISTS enabled BOOLEAN DEFAULT true")
+        Schema_Exec(conn, "ALTER TABLE services ADD COLUMN IF NOT EXISTS service_type TEXT DEFAULT 'daemon'")
+        Schema_Exec(conn, "ALTER TABLE services ADD COLUMN IF NOT EXISTS env_vars TEXT DEFAULT ''")
+
+        Schema_Exec(conn, "CREATE TABLE IF NOT EXISTS service_status (service_name TEXT PRIMARY KEY)")
+        Schema_Exec(conn, "ALTER TABLE service_status ADD COLUMN IF NOT EXISTS pid INTEGER DEFAULT 0")
+        Schema_Exec(conn, "ALTER TABLE service_status ADD COLUMN IF NOT EXISTS state TEXT DEFAULT 'stopped'")
+        Schema_Exec(conn, "ALTER TABLE service_status ADD COLUMN IF NOT EXISTS started_at BIGINT DEFAULT 0")
+        Schema_Exec(conn, "ALTER TABLE service_status ADD COLUMN IF NOT EXISTS exit_code INTEGER DEFAULT 0")
+        Schema_Exec(conn, "ALTER TABLE service_status ADD COLUMN IF NOT EXISTS restart_count INTEGER DEFAULT 0")
+
+        // postgresql is started by Init before this table can be read.
+        // autostart stays false so the daemon does not start a second one.
+        // registrar does not depend on postgresql: it uses the Linux user
+        // database through glibc/NSS. app_server has no database dependency.
+        // input_server waits until app_server's abstract socket accepts.
+        // net_server shares pid 1's network namespace, so the row sets
+        // KANSO_NET_SERVER_CONFIGURE=1. Its socket is
+        // \0kanso/<uid>/service/net_server.
+        // No service row names a virtio or QEMU-only device. input_server
+        // waits on app_server's socket, not on a device node. The USB
+        // grow and the hardware report are kanso-boot.sh, not rows here.
+        Schema_Exec(conn, "INSERT INTO services (name, display_name, binary_path, autostart, restart_policy, depends_on, run_as, priority, enabled, env_vars) VALUES ('postgresql', 'PostgreSQL', '/usr/bin/postgres', false, 'always', '', 'postgres', 10, true, '') ON CONFLICT (name) DO NOTHING")
+        Schema_Exec(conn, "INSERT INTO services (name, display_name, binary_path, autostart, restart_policy, depends_on, run_as, priority, enabled, env_vars) VALUES ('net_server', 'Network server', '/usr/bin/net_server', true, 'always', '', 'root', 15, true, 'KANSO_NET_SERVER_CONFIGURE=1') ON CONFLICT (name) DO NOTHING")
+        // PipeWire owns the playback device. The policy reads jack sense and
+        // ELD, writes the output list, and restarts PipeWire when the sink
+        // path changes. pipewire-alsa is the ALSA default. The old
+        // audio_route row wrote /etc/asound.conf and is removed on re-seed.
+        Schema_Exec(conn, "DELETE FROM services WHERE name = 'audio_route'")
+        Schema_Exec(conn, "INSERT INTO services (name, display_name, binary_path, autostart, restart_policy, depends_on, run_as, priority, enabled, env_vars) VALUES ('pipewire', 'PipeWire', '/usr/bin/kanso-pipewire', true, 'always', '', 'root', 16, true, 'XDG_RUNTIME_DIR=/run/user/0') ON CONFLICT (name) DO UPDATE SET binary_path = EXCLUDED.binary_path, env_vars = EXCLUDED.env_vars, depends_on = EXCLUDED.depends_on, priority = EXCLUDED.priority, restart_policy = EXCLUDED.restart_policy, autostart = EXCLUDED.autostart")
+        Schema_Exec(conn, "INSERT INTO services (name, display_name, binary_path, autostart, restart_policy, depends_on, run_as, priority, enabled, env_vars) VALUES ('kanso-audio-policy', 'Sound output', '/usr/bin/kanso-audio-policy', true, 'always', '', 'root', 17, true, 'XDG_RUNTIME_DIR=/run/user/0') ON CONFLICT (name) DO UPDATE SET binary_path = EXCLUDED.binary_path, env_vars = EXCLUDED.env_vars, depends_on = EXCLUDED.depends_on, priority = EXCLUDED.priority, restart_policy = EXCLUDED.restart_policy, autostart = EXCLUDED.autostart")
+        Schema_Exec(conn, "INSERT INTO services (name, display_name, binary_path, autostart, restart_policy, depends_on, run_as, priority, enabled, env_vars) VALUES ('registrar', 'Registrar', '/usr/bin/registrar', true, 'always', '', 'root', 20, true, '') ON CONFLICT (name) DO NOTHING")
+        Schema_Exec(conn, "INSERT INTO services (name, display_name, binary_path, autostart, restart_policy, depends_on, run_as, priority, enabled, env_vars) VALUES ('app_server', 'App server', '/usr/bin/app_server', true, 'always', '', 'root', 30, true, '') ON CONFLICT (name) DO NOTHING")
+        Schema_Exec(conn, "INSERT INTO services (name, display_name, binary_path, autostart, restart_policy, depends_on, run_as, priority, enabled, env_vars) VALUES ('input_server', 'Input server', '/usr/bin/input_server', true, 'always', 'app_server', 'root', 40, true, '') ON CONFLICT (name) DO NOTHING")
+        // media_server publishes \0kanso/<uid>/service/media_server. The
+        // presenter waits on that socket, then registers the mixer.
+        Schema_Exec(conn, "INSERT INTO services (name, display_name, binary_path, autostart, restart_policy, depends_on, run_as, priority, enabled, env_vars) VALUES ('media_server', 'Media server', '/usr/bin/media_server', true, 'always', 'app_server', 'root', 42, true, 'XDG_RUNTIME_DIR=/run/user/0') ON CONFLICT (name) DO UPDATE SET binary_path = EXCLUDED.binary_path, env_vars = EXCLUDED.env_vars, depends_on = EXCLUDED.depends_on, priority = EXCLUDED.priority, restart_policy = EXCLUDED.restart_policy, autostart = EXCLUDED.autostart")
+        Schema_Exec(conn, "INSERT INTO services (name, display_name, binary_path, autostart, restart_policy, depends_on, run_as, priority, enabled, env_vars) VALUES ('media_presenter', 'Media presenter', '/usr/bin/media_presenter', true, 'always', 'media_server', 'root', 43, true, 'XDG_RUNTIME_DIR=/run/user/0') ON CONFLICT (name) DO UPDATE SET binary_path = EXCLUDED.binary_path, env_vars = EXCLUDED.env_vars, depends_on = EXCLUDED.depends_on, priority = EXCLUDED.priority, restart_policy = EXCLUDED.restart_policy, autostart = EXCLUDED.autostart")
+        // mount_server mounts before Tracker (48) so boot volumes exist
+        // when the desktop is drawn. Alerts need app_server. The port
+        // transport already rejects a uid other than the server's euid.
+        Schema_Exec(conn, "INSERT INTO services (name, display_name, binary_path, autostart, restart_policy, depends_on, run_as, priority, enabled, env_vars) VALUES ('mount_server', 'Mount server', '/usr/bin/mount_server', true, 'always', 'app_server', 'root', 45, true, '') ON CONFLICT (name) DO NOTHING")
+        // The desktop session: Kanso's launch_daemon starts Tracker and
+        // Deskbar at login. depends_on names a published service socket;
+        // input_server has none. 'always' restarts the process if it exits.
+        Schema_Exec(conn, "INSERT INTO services (name, display_name, binary_path, autostart, restart_policy, depends_on, run_as, priority, enabled, env_vars) VALUES ('Tracker', 'Tracker', '/usr/bin/Tracker', true, 'always', 'app_server', 'root', 48, true, '') ON CONFLICT (name) DO NOTHING")
+        Schema_Exec(conn, "INSERT INTO services (name, display_name, binary_path, autostart, restart_policy, depends_on, run_as, priority, enabled, env_vars) VALUES ('Deskbar', 'Deskbar', '/usr/bin/Deskbar', true, 'always', 'app_server', 'root', 50, true, '') ON CONFLICT (name) DO UPDATE SET depends_on = EXCLUDED.depends_on")
+        // Mail daemon with the desktop session. Deskbar does not publish a
+        // service socket, so the dependency is app_server. Priority 55
+        // starts it after Deskbar; InstallDeskbarIcon waits for the shelf.
+        Schema_Exec(conn, "INSERT INTO services (name, display_name, binary_path, autostart, restart_policy, depends_on, run_as, priority, enabled, env_vars) VALUES ('mail_daemon', 'Mail daemon', '/usr/bin/mail_daemon', true, 'always', 'app_server', 'root', 55, true, '') ON CONFLICT (name) DO NOTHING")
+        // Kanso's first_login: Deskbar replicants (ProcessController,
+        // NetworkStatus, PowerStatus, volume) once per user. The script waits
+        // for Deskbar and records that it ran.
+        Schema_Exec(conn, "INSERT INTO services (name, display_name, binary_path, autostart, restart_policy, depends_on, run_as, priority, enabled, env_vars) VALUES ('first_login', 'First login', '/usr/lib/kanso/kanso-first-login', true, 'never', 'app_server', 'root', 60, true, '') ON CONFLICT (name) DO NOTHING")
+        // Iceweasel is a child of Deskbar. The runtime dir is how
+        // pipewire-alsa finds the socket. Leave a row that already has
+        // an environment alone.
+        Schema_Exec(conn, "UPDATE services SET env_vars = 'XDG_RUNTIME_DIR=/run/user/0' WHERE name IN ('Deskbar', 'Tracker') AND (env_vars IS NULL OR env_vars = '')")
+
+        PrintMessage("[SCHEMA] services seeded\n")
+        ReturnValue(1)
+    }
+}

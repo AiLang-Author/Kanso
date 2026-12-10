@@ -17,7 +17,7 @@ curl -s -o /boot/home/hello_date "$HOST/tests/hello_date"
 curl -s -o /boot/home/run_fcntl.sh "$HOST/scripts/guest_run_fcntl.sh"
 chmod 755 /boot/home/hello_min /boot/home/hello_fcntl /boot/home/hello_date /boot/home/run_fcntl.sh
 
-echo "[+] dump Haiku syscall numbers"
+echo "[+] dump Kanso syscall numbers"
 gcc -O2 dump_sc.c -o /tmp/dump_sc && /tmp/dump_sc | tee /tmp/dump_sc.out
 curl -s -X POST --data-binary @/tmp/dump_sc.out "$HOST/results/dump_sc_fcntl.txt" || true
 

@@ -1,8 +1,8 @@
 # Status for testers (2026-08-30, PR54s mmap worker)
 
-**Repo:** [https://github.com/AiLang-Author/Haiku-Linux-Bridge](https://github.com/AiLang-Author/Haiku-Linux-Bridge)
+**Repo:** [https://github.com/AiLang-Author/Kanso-Linux-Bridge](https://github.com/AiLang-Author/Kanso-Linux-Bridge)
 **License:** Public Domain / CC0 1.0 Universal
-**Banner:** `PR54s` — Linux `mmap(ANON)` is one Haiku area per call
+**Banner:** `PR54s` — Linux `mmap(ANON)` is one Kanso area per call
 (kernel worker + `create_area_etc`, demand-paged). No size cap. No
 multi-GB bump arena. `sys_compat_run` brk window is 32MB.
 
@@ -13,9 +13,9 @@ Pickup: [`CONTINUATION.md`](CONTINUATION.md).
 
 # Status for testers (2026-08-23, Day 58, parked)
 
-**Repo:** [https://github.com/AiLang-Author/Haiku-Linux-Bridge](https://github.com/AiLang-Author/Haiku-Linux-Bridge)
+**Repo:** [https://github.com/AiLang-Author/Kanso-Linux-Bridge](https://github.com/AiLang-Author/Kanso-Linux-Bridge)
 **License:** Public Domain / CC0 1.0 Universal
-**What this is:** an out-of-tree Linux ABI for Haiku. Unmodified 64-bit Linux ELFs run on Haiku by trapping `syscall` and translating to `_kern_*`. No binary patching. No Linux kernel. No Linux userspace rewrite.
+**What this is:** an out-of-tree Linux ABI for Kanso. Unmodified 64-bit Linux ELFs run on Kanso by trapping `syscall` and translating to `_kern_*`. No binary patching. No Linux kernel. No Linux userspace rewrite.
 
 This page is the short public snapshot. **Parked Day 58** — pickup is [`CONTINUATION.md`](CONTINUATION.md). Living plan: [`IMPLEMENTATION_PLAN.md`](IMPLEMENTATION_PLAN.md). Per-syscall table: [`SYSCALL_COVERAGE.md`](SYSCALL_COVERAGE.md). Latest wrap: [`STANDUP_DAY58.md`](STANDUP_DAY58.md). Punch-out: [`CLI_APPLET_PUNCHOUT.md`](CLI_APPLET_PUNCHOUT.md).
 
@@ -25,7 +25,7 @@ This page is the short public snapshot. **Parked Day 58** — pickup is [`CONTIN
 
 ## What you can expect today (`main`, Day 58, parked)
 
-The guest-proven path is **static 64-bit Linux ELFs** launched with `sys_compat_run`. The desktop and Haiku's own shell stay up if you do not mark a Haiku team as Linux.
+The guest-proven path is **static 64-bit Linux ELFs** launched with `sys_compat_run`. The desktop and Kanso's own shell stay up if you do not mark a Kanso team as Linux.
 
 | Works on the guest | How we know |
 |---|---|
@@ -38,10 +38,10 @@ The guest-proven path is **static 64-bit Linux ELFs** launched with `sys_compat_
 | `poll` / `ppoll` / `select` | `SELECTOK`. ELF `poll(nfds==1)` `hello_poll` **`POLLOK`**. Blocking ELF `poll(-1)` `hello_pollblk` **`POLLBLKOK`**. Stack pollfd `hello_pollstk` **`POLLSTKOK`** (Day 54). Ash fd 0 blocking still a tty stub |
 | file `mmap` | `hello_mmapf` → `MMAPFOK` (kernel `vm_map_file`, not `_user_map_file`) |
 | Combined `fork` + `execve` + `poll` | `hello_pipeline` → `PIPELINEOK` |
-| busybox **`sh -c`** (builtin + pipe) | `echo SHOK`; `echo HI \| cat` → `HI` (`SH_PIPE_RC=0`); same in a Haiku redirect (`HI` in the file, Day 49); `true; echo SHDONE`. All RC=0. |
+| busybox **`sh -c`** (builtin + pipe) | `echo SHOK`; `echo HI \| cat` → `HI` (`SH_PIPE_RC=0`); same in a Kanso redirect (`HI` in the file, Day 49); `true; echo SHDONE`. All RC=0. |
 | Interactive busybox **ash** | Terminal prompt, **`echo SHLIVE`** (Day 47–48). Stack pollfd **`POLLSTKOK`**. Ash fd 0 blocking still a tty stub |
 
-`uname` reports `Linux haiku 6.1.0 sys_compat x86_64`. That is the layer talking, not a Linux kernel.
+`uname` reports `Linux kanso 6.1.0 sys_compat x86_64`. That is the layer talking, not a Linux kernel.
 
 ### In the shop, not a tester target yet
 
@@ -59,9 +59,9 @@ Linux syscalls. `id` prints `groups=0(root)`. Tiny `hello_exit` is
 **`EXIT42_RC=42`**. busybox **`false` exits 1**, differing **`cmp`
 exits 1**. Raw `hello_wr` prints **`WRPROBE`** in a redirect.
 Redirected glibc `puts` prints **`PRINTF_OK`**. busybox **`date -u`**,
-**`md5sum`**, and **`nproc`** print in a Haiku redirect (Day 44: zero
+**`md5sum`**, and **`nproc`** print in a Kanso redirect (Day 44: zero
 `rdx` after mark so glibc `exit()` fflush runs). Guest scripts fetch
-and POST with **Haiku curl** (BSD sockets) to the host at
+and POST with **Kanso curl** (BSD sockets) to the host at
 `10.0.2.2:8083`. Desktop login starts one Terminal via `boot/launch`.
 One `sys_compat` addon only.
 
@@ -79,25 +79,25 @@ than Day 27.** A `.Lret` store into the rseq page under CLI KDLed
 ## What will not work (do not file as new)
 
 - **Dynamic glibc** (`ld-linux.so.2`) — not a supported target yet. Static first.
-- **Linux `ioctl`** — TTY onto Haiku tty. fbdev `/dev/fb0` onto Haiku VESA (1280x800x32, mmap). Other families `-ENOTTY`.
+- **Linux `ioctl`** — TTY onto Kanso tty. fbdev `/dev/fb0` onto Kanso VESA (1280x800x32, mmap). Other families `-ENOTTY`.
 - **`CLONE_VM` / pthreads** — flag word **`CLONEPTOK`**. `clone3` trampoline **`CLONE3FNOK`** (Day 58). glibc-static `pthread_create` still not `PTHREADOK` (`start_thread` `stopped_start` lock). See [`CONTINUATION.md`](CONTINUATION.md).
 - **Real signals** — `rt_sigaction` / `rt_sigprocmask` return 0 and do nothing. `rt_sigreturn` is `-ENOSYS`.
 - **Sockets, epoll, ptrace, namespaces, io_uring, bpf** — not implemented.
-- **Interactive TTY `sh`** — busybox ash on a Haiku Terminal: prompt + `echo SHLIVE`. Stack/ELF `nfds==1` pollfd is copied (`POLLSTKOK`). Ash fd 0 blocking still stubs so `read()` gets keystrokes.
-- **Marking a Haiku shell as Linux** — `echo LINUXABI > /dev/misc/sys_compat` from a Terminal you still want is a Kill Thread. That is expected.
+- **Interactive TTY `sh`** — busybox ash on a Kanso Terminal: prompt + `echo SHLIVE`. Stack/ELF `nfds==1` pollfd is copied (`POLLSTKOK`). Ash fd 0 blocking still stubs so `read()` gets keystrokes.
+- **Marking a Kanso shell as Linux** — `echo LINUXABI > /dev/misc/sys_compat` from a Terminal you still want is a Kill Thread. That is expected.
 
-A **Kill Thread** / “Oh no!” dialog on a Linux ELF is a layer bug (or an unmarked team). A **KDL** or silent reboot is a layer bug and a stop-the-line event. Haiku itself staying up is the contract.
+A **Kill Thread** / “Oh no!” dialog on a Linux ELF is a layer bug (or an unmarked team). A **KDL** or silent reboot is a layer bug and a stop-the-line event. Kanso itself staying up is the contract.
 
 ---
 
-## Quick test (Haiku guest or bare metal)
+## Quick test (Kanso guest or bare metal)
 
 QEMU first. Bare metal only if you accept that a bad syscall hook can panic the box.
 
 ```bash
 cd /boot/home
-git clone https://github.com/AiLang-Author/Haiku-Linux-Bridge.git
-cd Haiku-Linux-Bridge
+git clone https://github.com/AiLang-Author/Kanso-Linux-Bridge.git
+cd Kanso-Linux-Bridge
 
 make -f src/Makefile.driver
 make -f src/Makefile.driver driverinstall
@@ -142,20 +142,20 @@ Include:
 
 1. **Command line** — exact `sys_compat_run …` invocation.
 2. **Binary** — name, static vs dynamic (`file` output), where you got it, libc (musl / glibc-static). Attach the ELF if it is small and redistributable, or a link.
-3. **Expected vs actual** — stdout, exit code, and whether the Haiku desktop survived.
+3. **Expected vs actual** — stdout, exit code, and whether the Kanso desktop survived.
 4. **Failure class**
    - printed wrong / `-ENOSYS` / errno
    - Kill Thread / “Oh no!” / “Crashed program”
    - KDL (kernel debugger)
    - silent reboot (usually a triple fault)
-5. **Haiku revision** — `uname -a` from a **Haiku** shell, plus whether this is QEMU or hardware.
+5. **Kanso revision** — `uname -a` from a **Kanso** shell, plus whether this is QEMU or hardware.
 6. **`cat /dev/misc/sys_compat`** after the run (mark / hit counters).
-7. If you have COM1: the tail of `haiku_serial.log` around the failure. Letters like `F2` `F4` `5R` `S` `XEC` are the hook's breadcrumbs, not noise.
+7. If you have COM1: the tail of `kanso_serial.log` around the failure. Letters like `F2` `F4` `5R` `S` `XEC` are the hook's breadcrumbs, not noise.
 
-Haiku crash dialogs are scriptable. From another Terminal:
+Kanso crash dialogs are scriptable. From another Terminal:
 
 ```bash
-hey -o application/x-vnd.Haiku-debug_server quit of Window "Crashed program"
+hey -o application/x-vnd.Kanso-debug_server quit of Window "Crashed program"
 ```
 
 That dismisses the “Oh no!” window. It does not fix the underlying Kill Thread.
@@ -166,7 +166,7 @@ That dismisses the “Oh no!” window. It does not fix the underlying Kill Thre
 
 - **ENOSYS on a CLI-hot syscall** — add it, or document why it is deferred (ioctl).
 - **Wrong result, desktop up** — treat as a translate bug; those are the best reports.
-- **Kill Thread on a marked Linux ELF** — usually a missed remap (Linux `write`=1 is Haiku `_kern_generic_syscall` if the team is unmarked).
+- **Kill Thread on a marked Linux ELF** — usually a missed remap (Linux `write`=1 is Kanso `_kern_generic_syscall` if the team is unmarked).
 - **KDL / reboot** — we stop feature work and fix the hook. Attach syslog / previous_syslog if you have it.
 - **GUI Linux, Wine, browsers, games** — too early. The pyramid is syscall layer → CLI → later ioctl/drivers.
 

@@ -7,11 +7,11 @@
     "~/Ailang-OS/TestInit.ailang",
     "~/Ailang-OS/Schema.ailang",
     "~/Ailang-OS/config/ailang_boot.conf",
-    "~/Haiku-Linux-bridge/downloads/haiku_sources/src/servers/launch/*.cpp",
-    "~/Haiku-Linux-bridge/downloads/haiku_sources/src/servers/launch/*.h",
-    "~/Haiku-Linux-bridge/downloads/haiku_sources/data/launch/system",
-    "~/Haiku-Linux-bridge/downloads/haiku_sources/data/launch/user",
-    "~/Haiku-Linux-bridge/downloads/haiku_sources/headers/private/app/LaunchRoster.h",
+    "~/Kanso-Linux-bridge/downloads/kanso_sources/src/servers/launch/*.cpp",
+    "~/Kanso-Linux-bridge/downloads/kanso_sources/src/servers/launch/*.h",
+    "~/Kanso-Linux-bridge/downloads/kanso_sources/data/launch/system",
+    "~/Kanso-Linux-bridge/downloads/kanso_sources/data/launch/user",
+    "~/Kanso-Linux-bridge/downloads/kanso_sources/headers/private/app/LaunchRoster.h",
     "~/Ailang-Self-Hosting-/docs/compiler/03_EMIT_LAYER.md",
     "~/Ailang-Self-Hosting-/docs/compiler/EMIT_MIGRATION.md"
   ],
@@ -70,38 +70,38 @@
       "first-boot wizard (checked via PG settings table)"
     ],
     "pg_boot_timing": "PG starts at Step 3, ready by Step 4 (~3-5s). Services that need PG wait until Step 6. sshd is available within ~5s of kernel boot, well before PG.",
-    "pg_free_boot_recommendation": "Current architecture is already correct: Init directly launches pre-PG services (mounts, network, sshd), and the service daemon handles post-PG services. For Renku, add a 'static_services' list to boot config for critical services that must start without PG (e.g. a minimal display server for splash screen).",
-    "haiku_features_needed": {
+    "pg_free_boot_recommendation": "Current architecture is already correct: Init directly launches pre-PG services (mounts, network, sshd), and the service daemon handles post-PG services. For Kanso, add a 'static_services' list to boot config for critical services that must start without PG (e.g. a minimal display server for splash screen).",
+    "kanso_features_needed": {
       "on_demand": {
         "needed": false,
-        "rationale": "Only 3 Haiku services use on_demand: midi_server, print_server, notification_server. Renku can start notification_server normally. midi/print are low-priority phase 2."
+        "rationale": "Only 3 Kanso services use on_demand: midi_server, print_server, notification_server. Kanso can start notification_server normally. midi/print are low-priority phase 2."
       },
       "conditional_launch": {
         "needed": true,
-        "rationale": "Haiku's 'if file_exists', 'if setting' are useful. Renku needs: 'start mail daemon if user configured it', 'run first-boot wizard if setup_complete is false'. AOS already checks setup_complete via PG query in ServiceDaemon — this pattern just needs generalization.",
+        "rationale": "Kanso's 'if file_exists', 'if setting' are useful. Kanso needs: 'start mail daemon if user configured it', 'run first-boot wizard if setup_complete is false'. AOS already checks setup_complete via PG query in ServiceDaemon — this pattern just needs generalization.",
         "proposed": "Add a 'launch_condition' column to services table. Value is a SQL expression evaluated before launch. PG-native — just run SELECT (condition)."
       },
       "event_triggered": {
         "needed": false,
-        "rationale": "Haiku uses 'on volume_mounted' and 'on network_available'. Volume monitoring can be done via udev/inotify outside the service daemon. Network is already handled by Init before service daemon starts."
+        "rationale": "Kanso uses 'on volume_mounted' and 'on network_available'. Volume monitoring can be done via udev/inotify outside the service daemon. Network is already handled by Init before service daemon starts."
       },
       "targets": {
         "needed": false,
-        "rationale": "Haiku targets group services into boot phases (desktop, first_boot, installer). AOS priority ordering achieves the same effect more simply."
+        "rationale": "Kanso targets group services into boot phases (desktop, first_boot, installer). AOS priority ordering achieves the same effect more simply."
       }
     },
     "service_discovery_mechanism": {
-      "haiku_model": "BLaunchRoster::GetData(signature) and GetPort(name) — services ask the launch_daemon for their communication ports by app signature. 12 files use this. Key consumers: app_server (gets its request port), BApplication (gets port by signature), registrar.",
-      "renku_proposal": "Replace with PG-based discovery: services query 'SELECT endpoint FROM service_endpoints WHERE service_name = ?' to get Unix socket path or port. ServiceDaemon inserts endpoint rows when launching services. Alternative: well-known socket paths under /run/renku/ (e.g. /run/renku/app_server.sock) — simpler, no PG round-trip for discovery.",
+      "kanso_model": "BLaunchRoster::GetData(signature) and GetPort(name) — services ask the launch_daemon for their communication ports by app signature. 12 files use this. Key consumers: app_server (gets its request port), BApplication (gets port by signature), registrar.",
+      "kanso_proposal": "Replace with PG-based discovery: services query 'SELECT endpoint FROM service_endpoints WHERE service_name = ?' to get Unix socket path or port. ServiceDaemon inserts endpoint rows when launching services. Alternative: well-known socket paths under /run/kanso/ (e.g. /run/kanso/app_server.sock) — simpler, no PG round-trip for discovery.",
       "recommendation": "Use well-known socket paths for core services (app_server, registrar) and PG-based discovery for dynamic services. This avoids a launch_daemon-style broker entirely."
     },
-    "haiku_launch_daemon_verdict": "Delete entirely. 7,469 lines of Haiku-coupled C++ (BServer, BMessage, ports, teams). Zero reusable code for Linux. The useful features (service registry, restart policies, priority ordering) already exist in AOS ServiceDaemon. The only feature worth adding is conditional launch, which is ~30 lines of AILang."
+    "kanso_launch_daemon_verdict": "Delete entirely. 7,469 lines of Kanso-coupled C++ (BServer, BMessage, ports, teams). Zero reusable code for Linux. The useful features (service registry, restart policies, priority ordering) already exist in AOS ServiceDaemon. The only feature worth adding is conditional launch, which is ~30 lines of AILang."
   },
   "tasks": [
     {
       "id": "INIT-001",
-      "title": "Fork AOS init sources for Renku",
-      "description": "Copy Init.ailang, ServiceDaemon.ailang, Schema.ailang to ~/RenkuOS/init/. Remove AOS-specific paths (Chrome/Grok sandboxes, /data/sandboxes/*, hardcoded bob UID 1000). Update default paths for Renku layout (/system/servers/ instead of /system/bin/). Update PostgreSQL credentials.",
+      "title": "Fork AOS init sources for Kanso",
+      "description": "Copy Init.ailang, ServiceDaemon.ailang, Schema.ailang to ~/KansoOS/init/. Remove AOS-specific paths (Chrome/Grok sandboxes, /data/sandboxes/*, hardcoded bob UID 1000). Update default paths for Kanso layout (/system/servers/ instead of /system/bin/). Update PostgreSQL credentials.",
       "milestone": "M9",
       "prerequisites": [],
       "source_paths": [
@@ -113,8 +113,8 @@
       "modifications": [
         "Remove lines 669-688 (Chrome/Grok sandbox creation)",
         "Remove hardcoded UID 1000 references",
-        "Update InitPaths defaults for Renku directory layout",
-        "Update Schema_Bootstrap for Renku service definitions"
+        "Update InitPaths defaults for Kanso directory layout",
+        "Update Schema_Bootstrap for Kanso service definitions"
       ],
       "contracts_required": [],
       "acceptance_tests": [
@@ -122,7 +122,7 @@
         "Init boots in QEMU, mounts filesystems, sets up network",
         "No AOS-specific paths remain in source"
       ],
-      "completion_criteria": "Clean Init.ailang for Renku with no AOS artifacts",
+      "completion_criteria": "Clean Init.ailang for Kanso with no AOS artifacts",
       "rollback": "Revert to original AOS init files",
       "effort_days": 1,
       "files_delete": [],
@@ -137,8 +137,8 @@
       "milestone": "M9",
       "prerequisites": ["INIT-001"],
       "source_paths": [
-        "~/RenkuOS/init/Init.ailang",
-        "~/RenkuOS/init/ServiceDaemon.ailang"
+        "~/KansoOS/init/Init.ailang",
+        "~/KansoOS/init/ServiceDaemon.ailang"
       ],
       "modifications": [
         "Create FixedPool.LinuxSyscall with ALL syscall numbers (22 distinct x86-64 numbers)",
@@ -168,7 +168,7 @@
       "description": "The services table has a depends_on TEXT column but ServiceDaemon ignores it. Implement topological sort: parse depends_on as comma-separated service names, build adjacency list, topo-sort, detect cycles, launch in dependency order (overriding priority within dependency constraints).",
       "milestone": "M9",
       "prerequisites": ["INIT-001"],
-      "source_paths": ["~/RenkuOS/init/ServiceDaemon.ailang"],
+      "source_paths": ["~/KansoOS/init/ServiceDaemon.ailang"],
       "modifications": [
         "Add depends_on to SELECT query (line ~309)",
         "After query results: build adjacency list from depends_on fields",
@@ -199,7 +199,7 @@
       "description": "The services table has run_as TEXT DEFAULT 'root' but Svc_Launch doesn't use it. Add setgid/setuid calls in the child process before execve, matching the pattern Init already uses for PostgreSQL (lines 843-846).",
       "milestone": "M9",
       "prerequisites": ["INIT-001"],
-      "source_paths": ["~/RenkuOS/init/ServiceDaemon.ailang"],
+      "source_paths": ["~/KansoOS/init/ServiceDaemon.ailang"],
       "modifications": [
         "Add run_as to SELECT query",
         "In Svc_Launch child fork: if run_as != 'root', lookup uid/gid (hardcoded table or /etc/passwd parse)",
@@ -225,7 +225,7 @@
       "description": "The services table has env_vars TEXT DEFAULT '' but Svc_Launch passes an empty envp (just NULL). Parse env_vars as newline or comma-separated KEY=VALUE pairs, build envp array, pass to execve.",
       "milestone": "M9",
       "prerequisites": ["INIT-001"],
-      "source_paths": ["~/RenkuOS/init/ServiceDaemon.ailang"],
+      "source_paths": ["~/KansoOS/init/ServiceDaemon.ailang"],
       "modifications": [
         "Add env_vars to SELECT query",
         "In Svc_Launch: parse env_vars string into array of pointers",
@@ -250,21 +250,21 @@
     {
       "id": "INIT-006",
       "title": "Implement readiness notification protocol",
-      "description": "Currently a service is 'running' the instant fork returns, before it binds its socket. Add a readiness protocol: service writes 'READY' to a notification socket or touches /run/renku/<service>.ready. ServiceDaemon watches for readiness before marking service as running and unblocking dependents.",
+      "description": "Currently a service is 'running' the instant fork returns, before it binds its socket. Add a readiness protocol: service writes 'READY' to a notification socket or touches /run/kanso/<service>.ready. ServiceDaemon watches for readiness before marking service as running and unblocking dependents.",
       "milestone": "M9",
       "prerequisites": ["INIT-003"],
-      "source_paths": ["~/RenkuOS/init/ServiceDaemon.ailang"],
+      "source_paths": ["~/KansoOS/init/ServiceDaemon.ailang"],
       "modifications": [
         "Add readiness_type column to services table ('none', 'socket', 'file')",
-        "Create /run/renku/ directory at service daemon startup",
+        "Create /run/kanso/ directory at service daemon startup",
         "After fork: start a readiness timer (default 30s timeout)",
-        "For 'file' type: poll for /run/renku/<name>.ready",
-        "For 'socket' type: listen on /run/renku/<name>.notify for READY message",
+        "For 'file' type: poll for /run/kanso/<name>.ready",
+        "For 'socket' type: listen on /run/kanso/<name>.notify for READY message",
         "Update service_status state to 'starting' on fork, 'running' on readiness, 'failed' on timeout",
         "Dependent services wait for 'running' state, not just PID > 0"
       ],
       "contracts_required": [
-        "IPC-TRANSPORT: Every Renku service that accepts connections must signal readiness"
+        "IPC-TRANSPORT: Every Kanso service that accepts connections must signal readiness"
       ],
       "acceptance_tests": [
         "Service with readiness_type='file': state transitions starting->running when file appears",
@@ -286,7 +286,7 @@
       "description": "Init watchdog currently loops forever with no shutdown path. Add signal handling: SIGTERM/SIGINT sets running=0, then Init sends SIGTERM to children in reverse priority order, waits with timeout, SIGKILLs stragglers, calls sync(2), then exit or reboot.",
       "milestone": "M9",
       "prerequisites": ["INIT-001"],
-      "source_paths": ["~/RenkuOS/init/Init.ailang"],
+      "source_paths": ["~/KansoOS/init/Init.ailang"],
       "modifications": [
         "Add SYS_RT_SIGACTION to syscall pool",
         "Install SIGTERM handler that sets InitState.running = 0",
@@ -315,10 +315,10 @@
     {
       "id": "INIT-008",
       "title": "Add conditional launch to ServiceDaemon",
-      "description": "Add a launch_condition TEXT column to the services table. Before launching a service, evaluate the condition as a SQL expression via PG_Query('SELECT (' || condition || ')::boolean'). If false, skip the service. This replaces Haiku's 'if file_exists' and 'if setting' patterns.",
+      "description": "Add a launch_condition TEXT column to the services table. Before launching a service, evaluate the condition as a SQL expression via PG_Query('SELECT (' || condition || ')::boolean'). If false, skip the service. This replaces Kanso's 'if file_exists' and 'if setting' patterns.",
       "milestone": "M10",
       "prerequisites": ["INIT-001"],
-      "source_paths": ["~/RenkuOS/init/ServiceDaemon.ailang", "~/RenkuOS/init/Schema.ailang"],
+      "source_paths": ["~/KansoOS/init/ServiceDaemon.ailang", "~/KansoOS/init/Schema.ailang"],
       "modifications": [
         "Add launch_condition column to services table in Schema.ailang",
         "In ServiceDaemon launch loop: if launch_condition is non-empty, evaluate it",
@@ -341,11 +341,11 @@
     },
     {
       "id": "INIT-009",
-      "title": "Populate Renku services table with system service definitions",
-      "description": "INSERT rows into the services table for all Renku system services with correct priorities, dependencies, restart policies, run_as, and binary paths.",
+      "title": "Populate Kanso services table with system service definitions",
+      "description": "INSERT rows into the services table for all Kanso system services with correct priorities, dependencies, restart policies, run_as, and binary paths.",
       "milestone": "M9",
       "prerequisites": ["INIT-001", "INIT-003"],
-      "source_paths": ["~/RenkuOS/init/Schema.ailang"],
+      "source_paths": ["~/KansoOS/init/Schema.ailang"],
       "modifications": [
         "Add INSERT statements to Schema_Bootstrap for: registrar (priority 10, always), app_server/display (priority 20, always, depends_on registrar), notification_server (priority 40, on-failure), tracker (priority 60, always, depends_on display), deskbar (priority 60, always, depends_on display)"
       ],
@@ -354,11 +354,11 @@
         "GFX-INPUT: display server binary name and path"
       ],
       "acceptance_tests": [
-        "SELECT * FROM services returns all Renku system services",
+        "SELECT * FROM services returns all Kanso system services",
         "Priority ordering matches dependency graph",
         "No circular dependencies"
       ],
-      "completion_criteria": "All Renku system services registered in database",
+      "completion_criteria": "All Kanso system services registered in database",
       "rollback": "Delete service rows from schema bootstrap",
       "effort_days": 1,
       "files_delete": [],
@@ -369,24 +369,24 @@
     {
       "id": "INIT-010",
       "title": "Implement service discovery via well-known socket paths",
-      "description": "Define well-known Unix socket paths under /run/renku/ for core services. Create /run/renku/ at boot. Document /run/renku/<service_name>.sock. This replaces BLaunchRoster::GetPort() (12 files). These sockets are discovery and connection setup only. Message bytes use the eventfd + ring path.",
+      "description": "Define well-known Unix socket paths under /run/kanso/ for core services. Create /run/kanso/ at boot. Document /run/kanso/<service_name>.sock. This replaces BLaunchRoster::GetPort() (12 files). These sockets are discovery and connection setup only. Message bytes use the eventfd + ring path.",
       "milestone": "M5",
       "prerequisites": ["INIT-001"],
-      "source_paths": ["~/RenkuOS/init/Init.ailang"],
+      "source_paths": ["~/KansoOS/init/Init.ailang"],
       "modifications": [
-        "Add mkdir /run/renku to Init_MountAll (after /run tmpfs mount)",
+        "Add mkdir /run/kanso to Init_MountAll (after /run tmpfs mount)",
         "Document socket path convention in CONTRACTS.md"
       ],
       "contracts_required": [
-        "IPC-TRANSPORT: All Renku services must bind to /run/renku/<name>.sock"
+        "IPC-TRANSPORT: All Kanso services must bind to /run/kanso/<name>.sock"
       ],
       "acceptance_tests": [
-        "/run/renku/ directory exists after boot",
-        "app_server binds to /run/renku/app_server.sock",
+        "/run/kanso/ directory exists after boot",
+        "app_server binds to /run/kanso/app_server.sock",
         "Client applications connect to well-known paths"
       ],
       "completion_criteria": "Service discovery works without a broker process",
-      "rollback": "Remove /run/renku directory creation",
+      "rollback": "Remove /run/kanso directory creation",
       "effort_days": 0.5,
       "files_delete": [],
       "files_transform": ["Init.ailang"],
@@ -400,9 +400,9 @@
       "milestone": "M11",
       "prerequisites": ["INIT-002", "BUILD-ARM64-COMPILER"],
       "source_paths": [
-        "~/RenkuOS/init/LinuxSyscall.ailang",
-        "~/RenkuOS/init/Init.ailang",
-        "~/RenkuOS/init/ServiceDaemon.ailang"
+        "~/KansoOS/init/LinuxSyscall.ailang",
+        "~/KansoOS/init/Init.ailang",
+        "~/KansoOS/init/ServiceDaemon.ailang"
       ],
       "modifications": [
         "Create LinuxSyscall_ARM64.ailang with ARM64 syscall numbers",
@@ -435,8 +435,8 @@
     },
     {
       "id": "INIT-012",
-      "title": "Delete Haiku launch_daemon from Renku source tree",
-      "description": "Remove all Haiku launch_daemon files. Zero reusable code — entire server is built on BServer/BMessage/ports. The declarative config files (data/launch/*) are replaced by the services table.",
+      "title": "Delete Kanso launch_daemon from Kanso source tree",
+      "description": "Remove all Kanso launch_daemon files. Zero reusable code — entire server is built on BServer/BMessage/ports. The declarative config files (data/launch/*) are replaced by the services table.",
       "milestone": "M9",
       "prerequisites": ["INIT-009"],
       "source_paths": [
@@ -452,12 +452,12 @@
       "modifications": ["Delete all listed files and directories"],
       "contracts_required": [],
       "acceptance_tests": [
-        "No references to BLaunchRoster remain in Renku source (grep returns 0)",
+        "No references to BLaunchRoster remain in Kanso source (grep returns 0)",
         "No references to launch_daemon remain in build system",
         "Service startup works via AOS ServiceDaemon"
       ],
-      "completion_criteria": "Zero launch_daemon code in Renku tree",
-      "rollback": "Restore from Haiku source tree",
+      "completion_criteria": "Zero launch_daemon code in Kanso tree",
+      "rollback": "Restore from Kanso source tree",
       "effort_days": 0.5,
       "files_delete": [
         "src/servers/launch/AbstractEmptyDirectoryJob.cpp",
@@ -511,7 +511,7 @@
     {
       "id": "INIT-013",
       "title": "Replace BLaunchRoster consumers with socket-based discovery",
-      "description": "12 Haiku source files reference BLaunchRoster. Key consumers: BApplication (gets port by signature), app_server (gets request port), registrar, media_server, syslog_daemon, mount_server, login app, first boot prompt. Replace GetPort() calls with connect() to well-known socket paths. These sockets are discovery and connection setup. Message bytes use the eventfd + ring (IPC-003).",
+      "description": "12 Kanso source files reference BLaunchRoster. Key consumers: BApplication (gets port by signature), app_server (gets request port), registrar, media_server, syslog_daemon, mount_server, login app, first boot prompt. Replace GetPort() calls with connect() to well-known socket paths. These sockets are discovery and connection setup. Message bytes use the eventfd + ring (IPC-003).",
       "milestone": "M5",
       "prerequisites": ["INIT-010", "IPC-003"],
       "source_paths": [
@@ -527,8 +527,8 @@
         "src/apps/login/LoginApp.cpp"
       ],
       "modifications": [
-        "In BApplication constructor: replace BLaunchRoster().GetPort(signature) with connect to /run/renku/<name>.sock",
-        "In AppServer: replace BLaunchRoster().GetPort() with bind to /run/renku/app_server.sock",
+        "In BApplication constructor: replace BLaunchRoster().GetPort(signature) with connect to /run/kanso/<name>.sock",
+        "In AppServer: replace BLaunchRoster().GetPort() with bind to /run/kanso/app_server.sock",
         "Remove #include <LaunchRoster.h> from all files",
         "Adapt each consumer to socket-based discovery and connection setup. Message bytes stay on the eventfd + ring."
       ],
@@ -537,7 +537,7 @@
       ],
       "acceptance_tests": [
         "BApplication discovers app_server on its Unix socket, then exchanges bytes on the eventfd + ring",
-        "app_server binds and accepts connections on /run/renku/app_server.sock",
+        "app_server binds and accepts connections on /run/kanso/app_server.sock",
         "No BLaunchRoster references remain in compiled code"
       ],
       "completion_criteria": "All service discovery uses socket paths, not launch_daemon",
@@ -563,7 +563,7 @@
       "description": "ServiceDaemon currently restarts crashed services immediately (500ms monitor loop). Add exponential backoff: 1s, 2s, 4s, 8s, 16s, 30s cap. Reset backoff counter on successful run > 60s. This prevents CPU-spinning crash loops.",
       "milestone": "M10",
       "prerequisites": ["INIT-001"],
-      "source_paths": ["~/RenkuOS/init/ServiceDaemon.ailang"],
+      "source_paths": ["~/KansoOS/init/ServiceDaemon.ailang"],
       "modifications": [
         "Add restart_backoff field to tracking table entry (offset 32, currently 'restarts')",
         "On crash: sleep for min(2^restarts, 30) seconds before relaunch",
@@ -676,11 +676,11 @@
     ],
     "retain": [],
     "manual": [
-      "~/RenkuOS/init/Init.ailang",
-      "~/RenkuOS/init/ServiceDaemon.ailang",
-      "~/RenkuOS/init/Schema.ailang",
-      "~/RenkuOS/init/LinuxSyscall.ailang",
-      "~/RenkuOS/init/LinuxSyscall_ARM64.ailang"
+      "~/KansoOS/init/Init.ailang",
+      "~/KansoOS/init/ServiceDaemon.ailang",
+      "~/KansoOS/init/Schema.ailang",
+      "~/KansoOS/init/LinuxSyscall.ailang",
+      "~/KansoOS/init/LinuxSyscall_ARM64.ailang"
     ]
   },
   "total_effort_days": 23,
@@ -702,7 +702,7 @@
     },
     {
       "id": "RISK-INIT-003",
-      "description": "ServiceDaemon max 32 services. Renku may need more.",
+      "description": "ServiceDaemon max 32 services. Kanso may need more.",
       "mitigation": "Change MAX_SERVICES constant. Memory allocation is Multiply(count, ENTRY_SIZE) so it scales. Low risk.",
       "severity": "low",
       "probability": "unlikely"

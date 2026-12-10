@@ -1,6 +1,6 @@
 # Grok 5: L6 ports, phase A (process-local), then phase B (cross-process)
 
-Lane: `L6`. Directory: `librenku/port/`. Task IDs: IPC-001, IPC-002, IPC-003,
+Lane: `L6`. Directory: `libkanso/port/`. Task IDs: IPC-001, IPC-002, IPC-003,
 IPC-005. Read `COMMON.md` first, then **`docs/plan/IPC_TRANSPORT.md`**: it's the
 design, and this file only adds the work order. Don't deviate from it; if
 something in it is wrong or unclear, stop and report instead of improvising.
@@ -17,7 +17,7 @@ Design section 1. `IdTable<Port>`, IDs starting at a random offset per process.
   `_get_port_info`, `_get_next_port_info`, `_get_port_message_info_etc`,
   `set_port_owner` (same team → B_OK, other team → `B_NOT_SUPPORTED`, per design
   section 6).
-- Exact Haiku semantics from kernel `port.cpp`: capacity blocks writers;
+- Exact Kanso semantics from kernel `port.cpp`: capacity blocks writers;
   `B_RELATIVE_TIMEOUT` with 0 → `B_WOULD_BLOCK`; expired → `B_TIMED_OUT`;
   `B_CAN_INTERRUPT`; `close_port` lets readers drain and then fail, while writers
   fail at once; `delete_port` wakes all blocked readers/writers with
@@ -34,10 +34,10 @@ port with a timeout; 8 writers × 1 reader stress with message integrity checks.
 
 **Phase A milestone (IPC-001):** once lanes L1–L3 have landed on main (check
 the probe: L1, L2, L3 at 0), add `port/tests/LooperTest.cpp`: a test that links
-`renku_app` + `renku_support` + librenku (and what the linker then demands), runs
+`kanso_app` + `kanso_support` + libkanso (and what the linker then demands), runs
 a `BLooper` in this one process, posts messages from several threads, gets them
 handled in order, uses `BMessenger::SendMessage` with a synchronous reply
-between two loopers, and quits cleanly. That's the first real Haiku messaging on
+between two loopers, and quits cleanly. That's the first real Kanso messaging on
 Linux. If kit linking still fails on other lanes' symbols, land the test
 disabled with the exact missing list.
 
@@ -45,11 +45,11 @@ disabled with the exact missing list.
 
 Design sections 2, 3, 4 (discovery only, not ServerLink), 7.
 
-- Abstract `SOCK_SEQPACKET` listener per port at `\0renku/<uid>/<pid>/<port_id>`,
+- Abstract `SOCK_SEQPACKET` listener per port at `\0kanso/<uid>/<pid>/<port_id>`,
   feeding the same queue; `SO_PASSCRED` + `SCM_CREDENTIALS` for the sender's
   team; reject other uids.
-- `renku::ipc::SendToPort(team, port, code, data, size, flags, timeout, fds)`
-  in a Renku header under `port/`. Wire it into `BMessage::_SendMessage`'s remote
+- `kanso::ipc::SendToPort(team, port, code, data, size, flags, timeout, fds)`
+  in a Kanso header under `port/`. Wire it into `BMessage::_SendMessage`'s remote
   branch and the reply path (`kits/app/Message.cpp`), and `KMessage::SendTo` (gets
   a team parameter). Those are the only kit edits. Connection cache per design
   open question 1 (LRU, 64).
@@ -57,7 +57,7 @@ Design sections 2, 3, 4 (discovery only, not ServerLink), 7.
   memfd sent via `SCM_RIGHTS` (design section 3). On the receiving side,
   `BMessage` unflattens from the mapped memfd. `_kern_transfer_area` disappears.
 - `BMessenger::operator==` / `operator<` compare `fTeam` too (design section 7).
-- Service discovery: `renku_publish_port(port, name)`, `find_port(name)` for
+- Service discovery: `kanso_publish_port(port, name)`, `find_port(name)` for
   published names, `get_launch_daemon_port()`; everything else
   `B_NAME_NOT_FOUND` (design sections 4 and 6).
 - `_kern_reserve_address_range`, `_kern_register/unregister_messaging_service`:

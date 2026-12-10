@@ -1,4 +1,4 @@
-<title>Renku Init Evaluation</title>
+<title>Kanso Init Evaluation</title>
 <meta name="claude:viewport-fit-sides" content="cover">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=Inter:wght@400;500;600;700&display=swap">
 <style>
@@ -273,16 +273,16 @@ code {
 }
 </style>
 
-<h1>Renku Init &amp; Service Management</h1>
-<p class="subtitle">Evaluation of AOS Init as foundation for a Linux-native Haiku derivative &mdash; December 2026</p>
+<h1>Kanso Init &amp; Service Management</h1>
+<p class="subtitle">Evaluation of AOS Init as foundation for a Linux-native Kanso derivative &mdash; December 2026</p>
 
 <div class="toc">
 <ol>
   <li><a href="#summary">Executive Summary</a></li>
   <li><a href="#aos-audit">AOS Init System Audit</a></li>
-  <li><a href="#haiku-audit">Haiku launch_daemon Audit</a></li>
+  <li><a href="#kanso-audit">Kanso launch_daemon Audit</a></li>
   <li><a href="#comparison">Head-to-Head Comparison</a></li>
-  <li><a href="#renku-mapping">Renku Service Mapping</a></li>
+  <li><a href="#kanso-mapping">Kanso Service Mapping</a></li>
   <li><a href="#gaps">Gap Analysis &amp; Required Work</a></li>
   <li><a href="#plan">Implementation Sequence</a></li>
   <li><a href="#verdict">Verdict</a></li>
@@ -292,7 +292,7 @@ code {
 <h2 id="summary">1. Executive Summary</h2>
 
 <div class="verdict">
-  <strong>Recommendation: Use AOS Init as the Renku foundation.</strong> It is already Linux-native, 70% smaller than Haiku's launch_daemon, has zero Haiku kernel dependencies, and provides PID 1, service management, and child reaping out of the box. The gaps (dependency ordering, readiness notification, on-demand launch) are additive &mdash; small features bolted onto existing code, not a rewrite.
+  <strong>Recommendation: Use AOS Init as the Kanso foundation.</strong> It is already Linux-native, 70% smaller than Kanso's launch_daemon, has zero Kanso kernel dependencies, and provides PID 1, service management, and child reaping out of the box. The gaps (dependency ordering, readiness notification, on-demand launch) are additive &mdash; small features bolted onto existing code, not a rewrite.
 </div>
 
 <div class="metric-grid">
@@ -302,11 +302,11 @@ code {
   </div>
   <div class="metric">
     <div class="metric-value">7,469</div>
-    <div class="metric-label">Haiku launch_daemon lines</div>
+    <div class="metric-label">Kanso launch_daemon lines</div>
   </div>
   <div class="metric">
     <div class="metric-value">0</div>
-    <div class="metric-label">Haiku kernel API calls in AOS</div>
+    <div class="metric-label">Kanso kernel API calls in AOS</div>
   </div>
   <div class="metric">
     <div class="metric-value">~91 KB</div>
@@ -397,10 +397,10 @@ code {
 <h3>Test Coverage</h3>
 <p><code>TestInit.ailang</code> (171 lines) validates components without being PID 1: PG readiness check, schema bootstrap, table verification, fork/exec, and child wait. Login tested separately via <code>TestLogin.ailang</code>.</p>
 
-<h2 id="haiku-audit">3. Haiku launch_daemon Audit</h2>
+<h2 id="kanso-audit">3. Kanso launch_daemon Audit</h2>
 
 <h3>Architecture</h3>
-<p>Haiku's launch_daemon is a 7,469-line C++ server that inherits from <code>BServer</code> (port-based IPC). It is <strong>not</strong> PID 1 &mdash; Haiku's kernel boots its own init. It manages service definitions read from declarative config files at <code>/system/data/launch/</code>.</p>
+<p>Kanso's launch_daemon is a 7,469-line C++ server that inherits from <code>BServer</code> (port-based IPC). It is <strong>not</strong> PID 1 &mdash; Kanso's kernel boots its own init. It manages service definitions read from declarative config files at <code>/system/data/launch/</code>.</p>
 
 <div class="overflow-x">
 <table>
@@ -416,22 +416,22 @@ code {
 </table>
 </div>
 
-<h3>Haiku Kernel Dependencies in launch_daemon</h3>
-<p>The daemon is deeply coupled to Haiku's kernel and application framework:</p>
+<h3>Kanso Kernel Dependencies in launch_daemon</h3>
+<p>The daemon is deeply coupled to Kanso's kernel and application framework:</p>
 <div class="overflow-x">
 <table>
-  <tr><th>API</th><th>Usage</th><th>Renku Impact</th></tr>
+  <tr><th>API</th><th>Usage</th><th>Kanso Impact</th></tr>
   <tr><td><code>BServer</code> (BApplication subclass)</td><td>Base class — all IPC via BMessage/ports</td><td><span class="tag tag-bad">total rewrite</span></td></tr>
   <tr><td><code>BMessage</code> / <code>BMessenger</code></td><td>~60 references — config parsing, IPC, job control</td><td><span class="tag tag-bad">pervasive</span></td></tr>
   <tr><td><code>port_id</code> / port APIs</td><td>Port creation and transfer to launched services</td><td><span class="tag tag-bad">kernel-coupled</span></td></tr>
   <tr><td><code>team_id</code> / team APIs</td><td>Process tracking (<code>TeamMap</code>)</td><td><span class="tag tag-warn">remap to pid</span></td></tr>
   <tr><td><code>syscalls.h</code></td><td>Direct kernel calls</td><td><span class="tag tag-bad">private APIs</span></td></tr>
-  <tr><td><code>LaunchRosterPrivate</code></td><td>System service registry protocol</td><td><span class="tag tag-bad">Haiku-only</span></td></tr>
-  <tr><td><code>RosterPrivate</code></td><td>Application roster integration</td><td><span class="tag tag-bad">Haiku-only</span></td></tr>
+  <tr><td><code>LaunchRosterPrivate</code></td><td>System service registry protocol</td><td><span class="tag tag-bad">Kanso-only</span></td></tr>
+  <tr><td><code>RosterPrivate</code></td><td>Application roster integration</td><td><span class="tag tag-bad">Kanso-only</span></td></tr>
 </table>
 </div>
 
-<h3>Haiku Service Config Format</h3>
+<h3>Kanso Service Config Format</h3>
 <p>Declarative definitions with conditions, events, targets, and dependency chains:</p>
 <div class="overflow-x">
 <table>
@@ -457,7 +457,7 @@ code {
 
 <div class="overflow-x">
 <table>
-  <tr><th>Capability</th><th>AOS Init</th><th>Haiku launch_daemon</th><th>Renku Need</th></tr>
+  <tr><th>Capability</th><th>AOS Init</th><th>Kanso launch_daemon</th><th>Kanso Need</th></tr>
   <tr>
     <td>PID 1 responsibilities</td>
     <td><span class="tag tag-good">full</span> mount, reap, network, modules</td>
@@ -467,7 +467,7 @@ code {
   <tr>
     <td>Linux-native</td>
     <td><span class="tag tag-good">yes</span> direct syscalls</td>
-    <td><span class="tag tag-bad">no</span> Haiku kernel</td>
+    <td><span class="tag tag-bad">no</span> Kanso kernel</td>
     <td>Required</td>
   </tr>
   <tr>
@@ -545,22 +545,22 @@ code {
   <tr>
     <td>External dependencies</td>
     <td><span class="tag tag-warn">PostgreSQL</span> + AILang compiler</td>
-    <td><span class="tag tag-warn">Haiku kernel</span> + app framework</td>
+    <td><span class="tag tag-warn">Kanso kernel</span> + app framework</td>
     <td>&mdash;</td>
   </tr>
 </table>
 </div>
 
-<h2 id="renku-mapping">5. Renku Service Mapping</h2>
+<h2 id="kanso-mapping">5. Kanso Service Mapping</h2>
 
-<p>How Haiku's system services map to Renku, managed by the AOS service daemon:</p>
+<p>How Kanso's system services map to Kanso, managed by the AOS service daemon:</p>
 
 <div class="overflow-x">
 <table>
-  <tr><th>Haiku Service</th><th>Renku Equivalent</th><th>Priority</th><th>Restart</th><th>Notes</th></tr>
+  <tr><th>Kanso Service</th><th>Kanso Equivalent</th><th>Priority</th><th>Restart</th><th>Notes</th></tr>
   <tr>
     <td>registrar</td>
-    <td>Renku registrar (ported)</td>
+    <td>Kanso registrar (ported)</td>
     <td>10</td>
     <td>always</td>
     <td>MIME types, app roster; port&rarr;socket transport</td>
@@ -602,14 +602,14 @@ code {
   </tr>
   <tr>
     <td>media_server</td>
-    <td>Renku media_server or PipeWire</td>
+    <td>Kanso media_server or PipeWire</td>
     <td>30</td>
     <td>always</td>
     <td>Depends on audio strategy; ALSA direct is simplest</td>
   </tr>
   <tr>
     <td>notification_server</td>
-    <td>Renku notification server</td>
+    <td>Kanso notification server</td>
     <td>40</td>
     <td>on-failure</td>
     <td>Lightweight; can be on-demand once feature added</td>
@@ -705,7 +705,7 @@ code {
   <tr>
     <td>Multi-user sessions</td>
     <td><span class="tag tag-bad">large</span></td>
-    <td>Not needed for single-user Renku initially. Haiku's model is per-user launch_daemon instances.</td>
+    <td>Not needed for single-user Kanso initially. Kanso's model is per-user launch_daemon instances.</td>
   </tr>
   <tr>
     <td>Exponential backoff on restart</td>
@@ -718,29 +718,29 @@ code {
 <h2 id="plan">7. Implementation Sequence</h2>
 
 <ol class="seq-list">
-  <li><strong>Fork AOS init for Renku.</strong> Copy Init.ailang + ServiceDaemon.ailang + Schema.ailang to <code>~/RenkuOS/init/</code>. Remove AOS-specific paths (Chrome/Grok sandboxes). Update default paths for Renku layout.</li>
-  <li><strong>Wire dependency resolution.</strong> Parse <code>depends_on</code> in ServiceDaemon, topological sort the launch order, error on cycles. This is prerequisite for Renku services that depend on registrar/display.</li>
+  <li><strong>Fork AOS init for Kanso.</strong> Copy Init.ailang + ServiceDaemon.ailang + Schema.ailang to <code>~/KansoOS/init/</code>. Remove AOS-specific paths (Chrome/Grok sandboxes). Update default paths for Kanso layout.</li>
+  <li><strong>Wire dependency resolution.</strong> Parse <code>depends_on</code> in ServiceDaemon, topological sort the launch order, error on cycles. This is prerequisite for Kanso services that depend on registrar/display.</li>
   <li><strong>Add run_as + env_vars enforcement.</strong> Two small additions to <code>Svc_Launch</code>. Required for services that shouldn't run as root.</li>
-  <li><strong>Populate services table.</strong> INSERT rows for Renku system services (registrar, display, media, notification, package, tracker, deskbar) with correct priorities, dependencies, restart policies.</li>
+  <li><strong>Populate services table.</strong> INSERT rows for Kanso system services (registrar, display, media, notification, package, tracker, deskbar) with correct priorities, dependencies, restart policies.</li>
   <li><strong>Add readiness notification.</strong> Define readiness protocol (Unix socket write or PG row). Update ServiceDaemon to gate dependent launches on readiness, not just fork. Registrar and display server are the critical path.</li>
   <li><strong>Add shutdown sequencing.</strong> Handle SIGTERM/SIGINT in Init watchdog. Reverse-priority SIGTERM, timeout, SIGKILL, sync, reboot.</li>
-  <li><strong>Test in QEMU.</strong> Boot Renku with the new init, verify full service launch chain, kill services to test restart, test shutdown.</li>
+  <li><strong>Test in QEMU.</strong> Boot Kanso with the new init, verify full service launch chain, kill services to test restart, test shutdown.</li>
 </ol>
 
 <h2 id="verdict">8. Verdict</h2>
 
 <div class="verdict">
-<strong>AOS Init is the right foundation for Renku's init system.</strong>
+<strong>AOS Init is the right foundation for Kanso's init system.</strong>
 </div>
 
-<p>Porting Haiku's launch_daemon to Linux would require rewriting its entire IPC layer (BServer/BMessage/ports), its process model (teams &rarr; PIDs), and its kernel interface (private syscalls). That's effectively a full rewrite of 7,469 lines of C++ &mdash; and you'd still need to build PID 1 responsibilities from scratch because Haiku's launch_daemon doesn't handle them.</p>
+<p>Porting Kanso's launch_daemon to Linux would require rewriting its entire IPC layer (BServer/BMessage/ports), its process model (teams &rarr; PIDs), and its kernel interface (private syscalls). That's effectively a full rewrite of 7,469 lines of C++ &mdash; and you'd still need to build PID 1 responsibilities from scratch because Kanso's launch_daemon doesn't handle them.</p>
 
-<p>AOS Init already does everything PID 1 needs on Linux: filesystem mounts, kernel module loading, network setup, service supervision, and child reaping. The service daemon's PG-backed registry is more flexible than Haiku's static config files &mdash; services can be added, removed, and reconfigured at runtime via SQL, and status is queryable by any tool that speaks PostgreSQL.</p>
+<p>AOS Init already does everything PID 1 needs on Linux: filesystem mounts, kernel module loading, network setup, service supervision, and child reaping. The service daemon's PG-backed registry is more flexible than Kanso's static config files &mdash; services can be added, removed, and reconfigured at runtime via SQL, and status is queryable by any tool that speaks PostgreSQL.</p>
 
 <p>The five must-close gaps (dependency resolution, readiness notification, shutdown sequencing, run_as, env_vars) total roughly 280 lines of AILang. The schema columns for three of them already exist. This is a week of work, not a month.</p>
 
-<p>The PostgreSQL dependency is the one architectural tradeoff: services can't start before PG is ready (~3-5s into boot). For Renku this is acceptable because the display server and registrar are the critical path, and they need the schema anyway. If PG-free boot becomes a requirement later, Init's pre-PG service list (sshd, network) shows the pattern for a fallback static launch phase.</p>
+<p>The PostgreSQL dependency is the one architectural tradeoff: services can't start before PG is ready (~3-5s into boot). For Kanso this is acceptable because the display server and registrar are the critical path, and they need the schema anyway. If PG-free boot becomes a requirement later, Init's pre-PG service list (sshd, network) shows the pattern for a fallback static launch phase.</p>
 
 <div class="footnote">
-  Analysis date: December 2026. Source trees: <code>~/Ailang-OS/</code> (AOS init), <code>~/Haiku-Linux-bridge/downloads/haiku_sources/src/servers/launch/</code> (Haiku launch_daemon). All line counts from <code>wc -l</code> on source files.
+  Analysis date: December 2026. Source trees: <code>~/Ailang-OS/</code> (AOS init), <code>~/Kanso-Linux-bridge/downloads/kanso_sources/src/servers/launch/</code> (Kanso launch_daemon). All line counts from <code>wc -l</code> on source files.
 </div>

@@ -1,0 +1,1 @@
+../kanso/interface/ShapePrivate.h

@@ -1,8 +1,8 @@
 #!/bin/sh
-# Dismiss Haiku debug_server "Crashed program" / Oh no! dialogs.
+# Dismiss Kanso debug_server "Crashed program" / Oh no! dialogs.
 # Window title is hard-coded in DebugWindow.cpp. Oh no! sends B_QUIT_REQUESTED.
 # License: Public Domain / CC0 1.0 Universal
-SIG=application/x-vnd.Haiku-debug_server
+SIG=application/x-vnd.Kanso-debug_server
 # Window title is hard-coded in DebugWindow.cpp. hey looks up the
 # BHandler name; also try index 0 and the Oh no! button ("close").
 hey "$SIG" quit of Window "Crashed program" 2>/dev/null || true

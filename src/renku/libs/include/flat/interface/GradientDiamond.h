@@ -1,1 +1,0 @@
-../../renku/interface/GradientDiamond.h

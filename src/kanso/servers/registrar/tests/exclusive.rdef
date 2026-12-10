@@ -1,0 +1,2 @@
+resource app_signature "application/x-vnd.kanso-roster-exclusive";
+resource app_flags B_EXCLUSIVE_LAUNCH;

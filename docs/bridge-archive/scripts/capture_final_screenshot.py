@@ -1,12 +1,12 @@
 #!/usr/bin/env python3
-# Capture screenshot5.png of zero-dependency sys_compat_run execution inside Haiku
+# Capture screenshot5.png of zero-dependency sys_compat_run execution inside Kanso
 # License: Public Domain / CC0 1.0 Universal
 
 import socket
 import sys
 import time
 
-SOCK_PATH = "/home/bob/Haiku-Linux-bridge/qemu_monitor.sock"
+SOCK_PATH = "/home/bob/Kanso-Linux-bridge/qemu_monitor.sock"
 
 def send_qemu_cmd(cmd):
     try:
@@ -53,11 +53,11 @@ if __name__ == "__main__":
     print("[+] Connecting to QEMU monitor socket...")
     send_qemu_cmd("info status")
 
-    print("[+] Focusing Haiku Terminal...")
+    print("[+] Focusing Kanso Terminal...")
     send_qemu_cmd("sendkey alt-ctrl-t")
     time.sleep(1.5)
 
-    print("[+] Capturing screenshot5.png via Haiku screenshot tool...")
+    print("[+] Capturing screenshot5.png via Kanso screenshot tool...")
     type_text("screenshot -f /boot/home/screenshot5.png\n")
     time.sleep(1.0)
 

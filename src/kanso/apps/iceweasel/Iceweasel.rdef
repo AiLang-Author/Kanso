@@ -1,0 +1,15 @@
+resource app_signature "application/x-vnd.Kanso-Iceweasel";
+
+resource app_version {
+	major = 153,
+	middle = 5,
+	minor = 1,
+
+	variety = B_APPV_BETA,
+	internal = 0,
+
+	short_info = "Iceweasel",
+	long_info = "Iceweasel ESR 153.5.1 on Kanso."
+};
+
+resource app_flags B_SINGLE_LAUNCH;
