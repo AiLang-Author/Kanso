@@ -14,7 +14,7 @@ Kanso does not carry the distro middleware pile above Linux. It has no systemd, 
 
 - **Performance replacement work continues.** Targeted work is replacing bloated system components to improve performance, reduce memory consumption, and make Kanso lighter, snappier, and less resource-intensive while shipping modern OS features.
 
-- **Application expansion is under way.** A Thunderbird port is coming alongside Ice Weasel,
+- **Application expansion is under way.** Multiple ports underway at all time until the backlog is cleared.
 
 - **Many Linux applications already run on Kanso**  while others are being ported through HaikuPorts or replaced and pruned when redundant.
 
