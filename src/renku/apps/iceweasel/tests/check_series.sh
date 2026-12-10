@@ -57,4 +57,32 @@ if grep -q 'native' "$ROOT/mozconfig"; then
 fi
 grep -q 'alsa' "$ROOT/mozconfig"
 grep -q '^applications Iceweasel$' "$ROOT/../../data/deskbar/categories"
+grep -q '0007-haiku-exthandler.patch' "$ROOT/patches/series"
+test -f "$ROOT/patches/0007-haiku-exthandler.patch"
+grep -q 'nsMIMEInfoHaiku' "$ROOT/patches/0007-haiku-exthandler.patch"
+grep -q 'osdir = "haiku"' "$ROOT/patches/0007-haiku-exthandler.patch"
+grep -q 'be_roster->Launch' "$ROOT/patches/0007-haiku-exthandler.patch"
+grep -q '^-if CONFIG\["MOZ_WIDGET_TOOLKIT"\] in ("gtk", "haiku"):' \
+	"$ROOT/patches/0007-haiku-exthandler.patch"
+grep -q '^+if CONFIG\["MOZ_WIDGET_TOOLKIT"\] == "gtk":' \
+	"$ROOT/patches/0007-haiku-exthandler.patch"
+if grep -q 'XP_HAIKU' "$ROOT/patches/0007-haiku-exthandler.patch"; then
+	fail "haiku exthandler defines XP_HAIKU"
+fi
+if grep -q '^+.*"unix/nsGNOMERegistry.cpp"' \
+	"$ROOT/patches/0007-haiku-exthandler.patch"; then
+	fail "exthandler patch adds the GNOME registry"
+fi
+grep -q 'application/x-vnd.Be.URL.http' "$ROOT/Iceweasel.rdef"
+grep -q 'application/x-vnd.Be.URL.https' "$ROOT/Iceweasel.rdef"
+grep -q 'text/html' "$ROOT/Iceweasel.rdef"
+grep -q 'text/xml' "$ROOT/Iceweasel.rdef"
+grep -q 'application/xhtml+xml' "$ROOT/Iceweasel.rdef"
+grep -q 'ensure_browser' "$ROOT/../../../../scripts/renku-bootattrs.sh"
+grep -q 'application/x-vnd.Renku-Iceweasel' \
+	"$ROOT/../../../../scripts/renku-bootattrs.sh"
+grep -q 'application/x-vnd.Renku-Iceweasel' \
+	"$ROOT/../../data/mime_db/text/html"
+grep -q 'application/x-vnd.Renku-Iceweasel' \
+	"$ROOT/../../data/mime_db/application/x-vnd.be.url.https"
 echo PASS

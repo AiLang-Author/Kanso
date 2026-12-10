@@ -21,6 +21,34 @@ Single-instance remoting in the fork uses Haiku ports. It is not
 applied. The Linux remoting code is the GTK one, and this build is
 not GTK, so a second launch is a second process.
 
+External protocol and MIME lookup uses the Haiku handler in
+`uriloader/exthandler/haiku` (`nsOSHelperAppService`,
+`nsMIMEInfoHaiku`). `OS_TARGET` is Linux and the widget is haiku, so
+the Unix helper would ask GNOME GIO for a default application. Kanso
+has no GIO service (`@mozilla.org/gio-service;1` is not registered).
+The handler reads the preferred application with `BMimeType` and
+launches it with `BRoster::Launch` of
+`application/x-vnd.Be.URL.<scheme>`, passing the URL as the argument.
+`unix/nsGNOMERegistry.cpp` and `unix/nsMIMEInfoUnix.cpp` are not built
+for this widget. `toolkit/system/gnome` stays in the tree and is not
+registered.
+
+A scheme that has a preferred application does not show the Launch
+Application chooser. `SetProtocolHandlerDefaults` leaves always-ask
+off when the OS has a handler, and `ContentDispatchChooser` does not
+force it back on when the action is the system default and a handler
+exists. A choice already stored for that scheme is left as it was. A
+scheme with no preferred application still asks.
+
+The Deskbar launcher is `application/x-vnd.Renku-Iceweasel`. It
+accepts a `be:url` argument, a bare URL, and file refs, and gives them
+to the engine as `-new-tab`. The engine's application signature is
+`application/x-vnd.iceweasel`. When that application is already
+running, the launcher sends `B_ARGV_RECEIVED` to it. The MIME database
+defaults http, https, text/html, text/xml, and application/xhtml+xml
+to the launcher. A preferred application written later in FileTypes is
+kept across boot.
+
 WebGL uses the Linux EGL provider. `BGLView` is not in Renku. The
 fork's BGL provider is in `patches/needs-api` and is not built.
 
@@ -193,7 +221,7 @@ fork's BGL provider is in `patches/needs-api` and is not built.
 - `toolkit/moz.build` — ui. Haiku widget or the gfx glue that paints it
 - `toolkit/moz.configure` — dropped. Linux code stays; Haiku POSIX / libroot / BSD workaround comes out
 - `toolkit/system/gnome/moz.build` — dropped. Linux code stays; Haiku POSIX / libroot / BSD workaround comes out
-- `toolkit/system/gnome/nsGIOService.cpp` — dropped. Linux code stays; Haiku POSIX / libroot / BSD workaround comes out
+- `toolkit/system/gnome/nsGIOService.cpp` — dropped. Linux code stays; Haiku POSIX / libroot / BSD workaround comes out. This build does not compile it. The external handler also does not compile `unix/nsGNOMERegistry.cpp` for the haiku widget
 - `toolkit/system/haiku/moz.build` — dropped. Linux code stays; Haiku POSIX / libroot / BSD workaround comes out
 - `toolkit/system/haiku/nsAlertsIconListener.cpp` — dropped. Linux code stays; Haiku POSIX / libroot / BSD workaround comes out
 - `toolkit/system/haiku/nsAlertsIconListener.h` — dropped. Linux code stays; Haiku POSIX / libroot / BSD workaround comes out
@@ -205,7 +233,7 @@ fork's BGL provider is in `patches/needs-api` and is not built.
 - `toolkit/xre/nsSigHandlers.cpp` — dropped. Linux code stays; Haiku POSIX / libroot / BSD workaround comes out
 - `toolkit/xre/nsXREDirProvider.cpp` — dropped. Linux code stays; Haiku POSIX / libroot / BSD workaround comes out
 - `tools/profiler/core/ProfilerUtils.cpp` — dropped. Linux code stays; Haiku POSIX / libroot / BSD workaround comes out
-- `uriloader/exthandler/moz.build` — ui. Haiku widget or the gfx glue that paints it
+- `uriloader/exthandler/moz.build` — ui. The haiku widget uses `uriloader/exthandler/haiku` (`BMimeType` / `BRoster`) instead of the Unix GIO helper
 - `widget/GfxInfoOperatingSystemDefs.inc` — ui. Haiku widget or the gfx glue that paints it
 - `widget/ScrollbarDrawing.h` — ui. Haiku widget or the gfx glue that paints it
 - `widget/ScrollbarDrawingHaiku.cpp` — ui. Haiku widget or the gfx glue that paints it

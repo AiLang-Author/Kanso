@@ -26,6 +26,60 @@ ATTR=/usr/share/renku/directory_attrs-src
 DESK=/usr/share/renku/deskbar
 MENU=$DESK/menu
 STAMP=$DB/.renku-built
+BROWSER_SIG=application/x-vnd.Renku-Iceweasel
+# Shipped placeholders. They name apps this image does not install, so
+# they are not a FileTypes choice. Any other signature is kept.
+PLACEHOLDERS="application/x-vnd.Haiku-WebPositive application/x-vnd.beunited.pe"
+
+# text/html is the file text/html. URL types are stored lowercased.
+BROWSER_TYPES="
+application/x-vnd.be.url.http
+application/x-vnd.be.url.https
+text/html
+text/xml
+application/xhtml+xml
+"
+
+pref_sig() {
+	# catattr fails when the attribute is absent. set -e must not abort.
+	out=""
+	out=$(/usr/bin/catattr -d META:PREF_APP "$1" 2>/dev/null) || return 0
+	printf '%s' "$out" | tr -d '\000\n'
+}
+
+is_placeholder() {
+	for p in $PLACEHOLDERS; do
+		[ "$1" = "$p" ] && return 0
+	done
+	return 1
+}
+
+# Write Iceweasel only where the preferred app is empty or a placeholder.
+# A signature FileTypes wrote later stays.
+ensure_browser() {
+	root=$1
+	[ -d "$root" ] || return 0
+	for t in $BROWSER_TYPES; do
+		node=$root/$t
+		[ -e "$node" ] || continue
+		sig=$(pref_sig "$node")
+		if [ -n "$sig" ] && ! is_placeholder "$sig"; then
+			continue
+		fi
+		/usr/bin/addattr -c MSIG META:PREF_APP "$BROWSER_SIG" "$node"
+	done
+}
+
+# A rebuild replaces the database. Carry a preferred app forward first,
+# then ensure_browser replaces only the placeholders.
+copy_pref() {
+	old=$1
+	new=$2
+	[ -e "$old" ] && [ -e "$new" ] || return 0
+	sig=$(pref_sig "$old")
+	[ -n "$sig" ] || return 0
+	/usr/bin/addattr -c MSIG META:PREF_APP "$sig" "$new"
+}
 
 [ -d "$SRC" ] || [ -d "$ATTR" ] || exit 0
 
@@ -36,6 +90,7 @@ if [ "${1:-}" != "--force" ] && [ -f "$STAMP" ]; then
 	[ -d "$ATTR" ] && set -- "$@" "$ATTR"
 	[ -e "$DESK" ] && set -- "$@" "$DESK"
 	if [ $# -gt 0 ] && [ -z "$(find "$@" -newer "$STAMP" | head -n 1)" ]; then
+		ensure_browser "$DB"
 		exit 0
 	fi
 fi
@@ -60,6 +115,12 @@ if [ -d "$SRC" ]; then
 	if [ -d /usr/bin ]; then
 		mimeset --mimedb "$NEW" --all -f /usr/bin
 	fi
+	if [ -d "$DB" ]; then
+		for t in $BROWSER_TYPES; do
+			copy_pref "$DB/$t" "$NEW/$t"
+		done
+	fi
+	ensure_browser "$NEW"
 	rm -rf "$DB.old"
 	[ -d "$DB" ] && mv "$DB" "$DB.old"
 	mv "$NEW" "$DB"

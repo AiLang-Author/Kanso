@@ -1,9 +1,14 @@
 /*
- * Deskbar launcher. This process is a Haiku application so Tracker can
- * hand it refs. The engine is the Linux Iceweasel binary.
+ * Deskbar launcher. This process is a Haiku application so Tracker and
+ * BRoster can hand it URLs and refs. The engine is the Linux Iceweasel
+ * binary. A second launch of that binary does not remote (the GTK remote
+ * client is not built), so a URL for an engine that is already running is
+ * delivered as B_ARGV_RECEIVED to application/x-vnd.iceweasel. The widget
+ * turns that into a remote command line. -new-tab is the command.
  */
 
 #include <app/Application.h>
+#include <app/Messenger.h>
 #include <app/Roster.h>
 #include <image.h>
 #include <OS.h>
@@ -16,22 +21,27 @@
 
 #include <cstdio>
 #include <cstdlib>
+#include <cstring>
+#include <unistd.h>
 #include <vector>
 
 static const char* const kSignature = "application/x-vnd.Renku-Iceweasel";
+static const char* const kEngineSignature = "application/x-vnd.iceweasel";
 static const char* const kEngine = "/usr/lib/iceweasel/iceweasel";
 
 class Launcher : public BApplication {
 public:
 	Launcher()
-		: BApplication(kSignature)
+		: BApplication(kSignature),
+		  fReady(false)
 	{
 	}
 
 	void ArgvReceived(int32 argc, char** argv) override
 	{
-		for (int32 i = 1; i < argc; i++)
-			AddRefOrText(argv[i]);
+		TakeArgv(argc, argv);
+		if (fReady)
+			OpenCollected();
 	}
 
 	void RefsReceived(BMessage* message) override
@@ -41,48 +51,61 @@ public:
 			AddRef(ref);
 		BString url;
 		for (int32 i = 0; message->FindString("url", i, &url) == B_OK; i++)
-			Add(url.String());
+			AddUrl(url.String());
+		if (fReady)
+			OpenCollected();
 	}
 
 	void ReadyToRun() override
 	{
-		BString engine(kEngine);
-		if (!BEntry(engine.String()).Exists()) {
-			fprintf(stderr, "Iceweasel: %s is not installed\n", kEngine);
-			Quit();
-			return;
-		}
-		std::vector<const char*> args;
-		args.push_back(engine.String());
-		for (int32 i = 0; i < fArgs.CountStrings(); i++)
-			args.push_back(fArgs.StringAt(i).String());
-		args.push_back(nullptr);
-		thread_id thread = load_image(args.size() - 1, args.data(),
-			const_cast<const char**>(environ));
-		if (thread >= B_OK)
-			resume_thread(thread);
-		else
-			fprintf(stderr, "Iceweasel: could not start %s\n", kEngine);
+		fReady = true;
+		OpenCollected();
 		Quit();
 	}
 
 private:
-	void Add(const char* arg)
+	void AddUrl(const char* url)
 	{
-		if (arg && arg[0] != '\0')
-			fArgs.Add(BString(arg));
+		if (url != NULL && url[0] != '\0')
+			fUrls.Add(BString(url));
 	}
 
-	void AddRefOrText(const char* arg)
+	void AddPass(const char* arg)
 	{
-		BEntry entry(arg, true);
-		if (!entry.Exists()) {
-			Add(arg);
-			return;
+		if (arg != NULL && arg[0] != '\0')
+			fPass.Add(BString(arg));
+	}
+
+	void TakeArgv(int32 argc, char** argv)
+	{
+		for (int32 i = 1; i < argc; i++) {
+			const char* arg = argv[i];
+			if (arg == NULL || arg[0] == '\0')
+				continue;
+			// B_ARGV_RECEIVED "be:url" <url>, and the same pair on the
+			// command line. open(1) does not insert the token: BUrl hands
+			// the roster the URL alone.
+			if (strcmp(arg, "be:url") == 0 && i + 1 < argc) {
+				AddUrl(argv[++i]);
+				continue;
+			}
+			if (strcmp(arg, "-new-tab") == 0 && i + 1 < argc) {
+				AddUrl(argv[++i]);
+				continue;
+			}
+			BEntry entry(arg, true);
+			if (entry.Exists()) {
+				entry_ref ref;
+				if (entry.GetRef(&ref) == B_OK)
+					AddRef(ref);
+				continue;
+			}
+			if (arg[0] != '-' && strchr(arg, ':') != NULL) {
+				AddUrl(arg);
+				continue;
+			}
+			AddPass(arg);
 		}
-		entry_ref ref;
-		if (entry.GetRef(&ref) == B_OK)
-			AddRef(ref);
 	}
 
 	void AddRef(const entry_ref& ref)
@@ -94,7 +117,7 @@ private:
 				sizeof(url) - 1);
 			if (n > 0) {
 				url[n] = '\0';
-				Add(url);
+				AddUrl(url);
 				return;
 			}
 		}
@@ -103,10 +126,101 @@ private:
 			return;
 		BString file("file://");
 		file += path.Path();
-		Add(file.String());
+		AddUrl(file.String());
 	}
 
-	BStringList fArgs;
+	bool EngineRunning() const
+	{
+		return be_roster->IsRunning(kEngineSignature);
+	}
+
+	bool SendArgv(const std::vector<const char*>& argv) const
+	{
+		BMessenger messenger(kEngineSignature);
+		if (!messenger.IsValid())
+			return false;
+		BMessage message(B_ARGV_RECEIVED);
+		message.AddInt32("argc", (int32)argv.size());
+		for (const char* arg : argv)
+			message.AddString("argv", arg);
+		char cwd[B_PATH_NAME_LENGTH];
+		if (getcwd(cwd, sizeof(cwd)) != NULL)
+			message.AddString("cwd", cwd);
+		return messenger.SendMessage(&message) == B_OK;
+	}
+
+	void SendTabs() const
+	{
+		// The engine ignores its first B_ARGV_RECEIVED, because a
+		// roster launch repeats the process arguments. A load_image
+		// start has no first message, so a one-argument primer takes
+		// that skip. An engine that already consumed it ignores the
+		// primer (argc is 1) and opens the tab from the next message.
+		SendArgv({"iceweasel"});
+		for (int32 i = 0; i < fUrls.CountStrings(); i++) {
+			BString url = fUrls.StringAt(i);
+			fprintf(stderr, "Iceweasel: -new-tab %s\n", url.String());
+			SendArgv({"iceweasel", "-new-tab", url.String()});
+		}
+	}
+
+	void StartEngine()
+	{
+		if (!BEntry(kEngine).Exists()) {
+			fprintf(stderr, "Iceweasel: %s is not installed\n", kEngine);
+			return;
+		}
+		// StringAt() returns a temporary. Copy every argument before
+		// taking pointers, and do not grow those copies afterwards.
+		std::vector<BString> pass;
+		std::vector<BString> urls;
+		pass.reserve(fPass.CountStrings());
+		urls.reserve(fUrls.CountStrings());
+		for (int32 i = 0; i < fPass.CountStrings(); i++)
+			pass.push_back(fPass.StringAt(i));
+		for (int32 i = 0; i < fUrls.CountStrings(); i++)
+			urls.push_back(fUrls.StringAt(i));
+
+		std::vector<const char*> args;
+		args.push_back(kEngine);
+		for (const BString& arg : pass)
+			args.push_back(arg.String());
+		for (const BString& url : urls) {
+			args.push_back("-new-tab");
+			args.push_back(url.String());
+			fprintf(stderr, "Iceweasel: start -new-tab %s\n", url.String());
+		}
+		args.push_back(NULL);
+		thread_id thread = load_image((int32)args.size() - 1, args.data(),
+			const_cast<const char**>(environ));
+		if (thread >= B_OK)
+			resume_thread(thread);
+		else
+			fprintf(stderr, "Iceweasel: could not start %s\n", kEngine);
+	}
+
+	void OpenCollected()
+	{
+		if (fUrls.CountStrings() == 0 && fPass.CountStrings() == 0) {
+			if (EngineRunning()) {
+				BMessenger messenger(kEngineSignature);
+				if (messenger.IsValid())
+					messenger.SendMessage(B_SILENT_RELAUNCH);
+				return;
+			}
+			StartEngine();
+			return;
+		}
+		if (fPass.CountStrings() == 0 && EngineRunning()) {
+			SendTabs();
+			return;
+		}
+		StartEngine();
+	}
+
+	bool fReady;
+	BStringList fUrls;
+	BStringList fPass;
 };
 
 int main()

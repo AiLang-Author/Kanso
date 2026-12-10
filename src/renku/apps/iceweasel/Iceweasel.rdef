@@ -1,5 +1,13 @@
 resource app_signature "application/x-vnd.Renku-Iceweasel";
 
+resource(1, "BEOS:FILE_TYPES") message {
+	"types" = "application/x-vnd.Be.URL.http",
+	"types" = "application/x-vnd.Be.URL.https",
+	"types" = "text/html",
+	"types" = "text/xml",
+	"types" = "application/xhtml+xml"
+};
+
 resource app_version {
 	major = 153,
 	middle = 5,
