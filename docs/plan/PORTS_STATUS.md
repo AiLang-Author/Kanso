@@ -18,13 +18,13 @@ from these ports are modules. Image staging copies them to
 | red | Compile failed. The breakage cell is the first error. |
 | not started | Not attempted. |
 
-Counts: 73 green, 5 yellow, 27 red, 45 not started.
+Counts: 74 green, 5 yellow, 26 red, 45 not started.
 
-Triage of the 27 red rows. Leave a group alone until the missing piece exists.
+Triage of the 26 red rows. Leave a group alone until the missing piece exists.
 
 - Game kit, parked: babybe, bemines, bespider, bshisen, lightsoff, minesweeper, organizer, scoundrel, timebomb, wakeup.
 - Decorators, parked: hakidecors. The decorator add-on uses private app_server types.
-- Device publisher still to do: tolmach includes `KernelExport.h` and does not call it; that include comes out with the tried-again pile. drive_encryption is the disk locker (TrueCrypt), not the CD player. It stays skipped. Linux already opens those volumes with `cryptsetup --type tcrypt`.
+- Device publisher still to do: drive_encryption is the disk locker (TrueCrypt), not the CD player. It stays skipped. Linux already opens those volumes with `cryptsetup --type tcrypt`.
 - Tried again and still red: batchrename, betex, catkeyseditor, eventual, fontboy, functionplotter, jammin, mrpeeps, peek, querywatcher, stylededitplus, takenotes, taskmanager, thememanager. The note on the row is the first error.
 
 The not-started rows are media and network clients, screensavers, and the large applications, plus LnLauncher, which stays unported.
@@ -98,6 +98,7 @@ Depot: the green and yellow apps are the catalog. No package is published yet. T
 | taresizer | green | haiku-apps | 1000 | A tool to quickly manipulate images | No source change. Sources are in `src/renku/apps/taresizer`. |
 | timetracker | green | haiku-apps | 1000 | Keeps track of the time you spend on your various projects | `KernelKit.h` in this directory includes `OS.h` and `image.h`. Sources are in `src/renku/apps/timetracker`. |
 | tipster | green | haiku-apps | 100 | An application to display Haiku usage tips | Same AboutWindow include as 2Pow. Sources are in `src/renku/apps/tipster`. |
+| tolmach | green | haiku-apps | 1000 | A dictionary for Haiku | The unused `KernelExport.h` include is gone. Encode tables are in `tables.h`. Sources are in `src/renku/apps/tolmach`. |
 | transplus | green | haiku-apps | 1000 | Extension to the data-stream translation kit | `__declspec(dllexport)` was removed from `TranslatorWP`. `TransWP.cp` is built as `TransWP.cpp`. The output name is `libtransplus`. Sources are in `src/renku/apps/transplus`. |
 | unicode_input_method | green | haiku-misc | 1000 | Unicode input method for Haiku | The input method compiles. Sources are in `src/renku/apps/unicode_input_method`. |
 | universalscroller | green | haiku-misc | 1000 | Enhanced input methods for BeOS and Haiku | The preferences application and the filter compile. `be/support/TypeConstants.h` is `<TypeConstants.h>`. Sources are in `src/renku/apps/universalscroller`. |
@@ -138,7 +139,6 @@ Depot: the green and yellow apps are the catalog. No package is published yet. T
 | taskmanager | red | haiku-apps | 1000 | Cool NT-like system and process monitor | `NetPositive.h` is not in the tree. |
 | thememanager | red | haiku-apps | 1000 | A tool to manage Haiku themes | `make_color` is redefined in `UITheme.h`. The kit already has that function. |
 | timebomb | red | haiku-apps | 1000 | A loud digital alarm clock | `SimpleGameSound.h`. The game kit is not ported. `cd.h` also includes `scsi.h`, which is not in the tree. |
-| tolmach | red | haiku-apps | 1000 | A dictionary for Haiku | `KernelExport.h` is not in the tree. |
 | wakeup | red | haiku-apps | 1000 | An application that plays a sound after a given time | `FileGameSound.h`. The game kit is not ported. |
 | alivejournal | not started | haiku-apps | 100 | A client for the LiveJournal online journalling community |  |
 | amc | not started | media-sound | 1000 | A'dam Music Composer |  |

@@ -121,7 +121,7 @@ if(RENKU_BUILD_KITS)
         randomizer rawaes remember rename resedit resourceedit runprogram
         screenkeyboard screenshot serialconnect serviceswatcher shredder showimage
         simplebackup slayer snapshot stylededit sudoku superprefs switcher taresizer
-        text_search timetracker tipster transplus unicode_input_method universalscroller
+        text_search timetracker tipster tolmach transplus unicode_input_method universalscroller
         vcardpeople webwatch whereismymouse
         wordclock workspacenumber
         workspaces zookeeper
