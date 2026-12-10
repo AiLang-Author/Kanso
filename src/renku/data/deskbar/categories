@@ -88,7 +88,7 @@ demos Clock
 demos Cortex
 demos FontDemo
 demos GLTeapot
-demos Haiku3d
+demos Kanso3d
 demos Mandelbrot
 demos OverlayImage
 demos Pairs

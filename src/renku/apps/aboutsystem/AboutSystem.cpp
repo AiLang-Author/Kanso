@@ -434,15 +434,11 @@ LogoView::LogoView()
 {
 	SetDrawingMode(B_OP_OVER);
 
-#ifdef HAIKU_DISTRO_COMPATIBILITY_OFFICIAL
 	rgb_color bgColor = ui_color(B_DOCUMENT_BACKGROUND_COLOR);
 	if (bgColor.IsLight())
-		fLogo = BTranslationUtils::GetBitmap(B_PNG_FORMAT, "logo.png");
+		fLogo = BTranslationUtils::GetBitmap(B_PNG_FORMAT, "kanso_logo.png");
 	else
-		fLogo = BTranslationUtils::GetBitmap(B_PNG_FORMAT, "logo_dark.png");
-#else
-	fLogo = BTranslationUtils::GetBitmap(B_PNG_FORMAT, "walter_logo.png");
-#endif
+		fLogo = BTranslationUtils::GetBitmap(B_PNG_FORMAT, "kanso_logo_dark.png");
 
 	// Set view color to panel background color when fLogo is NULL
 	// to prevent a white pixel from being drawn.
@@ -1548,12 +1544,21 @@ AboutView::_CreateCreditsView()
 		fCreditsView, B_WILL_DRAW | B_FRAME_EVENTS, false, true,
 		B_PLAIN_BORDER);
 
-	// Haiku copyright
+	// Kanso is the product. The Haiku copyright and trademark lines stay.
 	BFont font(be_bold_font);
 	font.SetSize(font.Size() + 4);
 
 	fCreditsView->SetFontAndColor(&font, B_FONT_ALL, &fHaikuGreenColor);
-	fCreditsView->Insert("Haiku\n");
+	fCreditsView->Insert("Kanso\n");
+
+	fCreditsView->SetFontAndColor(be_plain_font, B_FONT_ALL, &fTextColor);
+	fCreditsView->Insert(B_TRANSLATE(
+		"Kanso is based on Haiku, but it is not the official distribution "
+		"from the Haiku Project. "));
+	fCreditsView->SetFontAndColor(be_plain_font, B_FONT_ALL, &fLinkColor);
+	fCreditsView->InsertHyperText("haiku-os.org",
+		new URLAction("https://www.haiku-os.org"));
+	fCreditsView->Insert("\n\n");
 
 	time_t time = ::time(NULL);
 	struct tm* tm = localtime(&time);
@@ -1575,14 +1580,6 @@ AboutView::_CreateCreditsView()
 		" and the HAIKU logo" B_UTF8_REGISTERED
 		" are registered trademarks of Haiku, Inc."
 		"\n\n"));
-
-	fCreditsView->SetFontAndColor(be_plain_font, B_FONT_ALL, &fLinkColor);
-	fCreditsView->InsertHyperText(B_TRANSLATE("Visit the Haiku website"),
-		new URLAction("https://www.haiku-os.org"));
-	fCreditsView->Insert("\n");
-	fCreditsView->InsertHyperText(B_TRANSLATE("Make a donation"),
-		new URLAction("https://www.haiku-inc.org/donate"));
-	fCreditsView->Insert("\n\n");
 
 	font.SetSize(be_bold_font->Size());
 	font.SetFace(B_BOLD_FACE | B_ITALIC_FACE);

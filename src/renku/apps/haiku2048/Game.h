@@ -12,7 +12,7 @@
 #include <SupportDefs.h>
 
 #define HIGHSCORE_FILENAME "Highscore"
-#define HAIKU2048_DIRECTORY "Haiku2048"
+#define HAIKU2048_DIRECTORY "Kanso2048"
 
 class BMessage;
 class BMessenger;

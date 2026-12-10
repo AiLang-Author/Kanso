@@ -26,7 +26,7 @@
 
 GameWindow::GameWindow(WindowBoard *master)
 	:
-	BWindow(BRect(100, 100, 500, 400), B_TRANSLATE_SYSTEM_NAME("Haiku2048"), B_TITLED_WINDOW, 0),
+	BWindow(BRect(100, 100, 500, 400), B_TRANSLATE_SYSTEM_NAME("Kanso2048"), B_TITLED_WINDOW, 0),
 	fMaster(master)
 {	
 	fIconUndo = initIcon("icon_undo.hvif");

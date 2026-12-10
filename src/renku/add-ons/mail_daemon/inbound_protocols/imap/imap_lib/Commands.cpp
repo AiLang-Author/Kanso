@@ -231,7 +231,7 @@ IDCommand::CommandString()
 {
 	BString command = "ID";
 	// Don't be shy, share some info about this IMAP client:
-	command << " (\"name\" \"IMAP mail_daemon add-on\" \"os\" \"Haiku\")";
+	command << " (\"name\" \"IMAP mail_daemon add-on\" \"os\" \"Kanso\")";
 	return command;
 }
 

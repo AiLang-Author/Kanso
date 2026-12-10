@@ -436,7 +436,7 @@ IconEditorApp::_InstallDocumentMimeType()
 			strerror(ret));
 
 	// set descriptions
-	ret = mime.SetShortDescription("Haiku Icon");
+	ret = mime.SetShortDescription("Kanso Icon");
 	if (ret < B_OK)
 		fprintf(stderr, "Could not set short description of mime type: %s\n",
 			strerror(ret));

@@ -1,4 +1,4 @@
-renku_port_program(Haiku3d OUTPUT_NAME Haiku3d
+renku_port_program(Haiku3d OUTPUT_NAME Kanso3d
 	LIBS renku_gl renku_glu_so renku_translation_so)
 # Haiku's Jamfile puts mesh/ and texture/ on SEARCH_SOURCE, so the sources
 # include "StaticMesh.h" and "BitmapTexture.h" by bare name.

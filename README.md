@@ -1,10 +1,12 @@
-# Renku OS
+# Kanso OS
 
-A Linux-native operating system with Haiku's userland UX. Renku keeps Haiku's application framework—kits, servers, and apps—while replacing kernel-level primitives with Linux/POSIX equivalents. The kernel is unmodified Linux, libc is glibc, and applications are standard x86-64 ELF binaries.
+Kanso is a Linux-native operating system. It keeps the Haiku application kits and stays out of the way. The kernel is unmodified Linux, libc is glibc, and applications are standard x86-64 ELF binaries.
+
+Kanso is based on Haiku, but it is not the official distribution from the Haiku Project. https://haiku-os.org
 
 ## Project status
 
-**Renku now boots.** Development is moving quickly, and the repository is an evolving snapshot of the implementation rather than a complete description of everything in progress.
+**Kanso boots.** Development is moving quickly, and the repository is an evolving snapshot of the implementation rather than a complete description of everything in progress.
 
 Current work focuses on media integration: connecting ALSA and PipeWire with Haiku's Media Kit using direct, maintainable mappings. The goal is to keep abstractions minimal and avoid unnecessary code and maintenance burden. More work is landing in the tree soon.
 
@@ -16,9 +18,9 @@ Current work focuses on media integration: connecting ALSA and PipeWire with Hai
 - **Target:** x86-64 (ARM64 deferred)
 - **Build system:** CMake
 
-Renku maps Haiku kernel-level primitives to Linux mechanisms rather than recreating Haiku's kernel API:
+Kanso maps those kernel-level primitives to Linux mechanisms rather than recreating the Haiku kernel API:
 
-| Haiku primitive | Renku/Linux mechanism |
+| Haiku primitive | Kanso mechanism |
 |---|---|
 | Ports (IPC) | `io_uring` or `eventfd` + `epoll` |
 | Semaphores | Linux futexes |

@@ -9,7 +9,7 @@ resource app_version {
 	internal = 0,
 
 	short_info = "Iceweasel",
-	long_info = "Iceweasel ESR 153.5.1, Haiku widget on Linux."
+	long_info = "Iceweasel ESR 153.5.1 on Kanso."
 };
 
 resource app_flags B_SINGLE_LAUNCH;
