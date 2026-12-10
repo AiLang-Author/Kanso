@@ -74,6 +74,16 @@ if [ -d "$BUILD/renku-addons/media/helpers" ]; then
 		put "$t" "/usr/lib/renku/${t##*/}"
 	done
 fi
+# Input-server add-ons. No suffix. AddOnManager scans
+# find_directory(B_SYSTEM_ADDONS_DIRECTORY)/input_server/<kind>
+# and classifies each file by that path.
+if [ -d "$BUILD/renku-addons/input_server" ]; then
+	find "$BUILD/renku-addons/input_server" -type f | while read -r t; do
+		rel=${t#"$BUILD/renku-addons/input_server/"}
+		put "$t" "/usr/lib/renku/add-ons/input_server/$rel"
+	done
+fi
+
 # Mail protocol and filter add-ons. No suffix. The daemon looks these up
 # under find_directory(B_SYSTEM_ADDONS_DIRECTORY)/mail_daemon/<kind>/.
 if [ -d "$BUILD/renku-addons/mail_daemon" ]; then
