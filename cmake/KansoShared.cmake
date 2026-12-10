@@ -24,6 +24,7 @@ pkg_check_modules(KANSO_ICU REQUIRED icu-uc icu-i18n)
 pkg_check_modules(KANSO_SSL REQUIRED openssl)
 pkg_check_modules(KANSO_FT REQUIRED freetype2)
 pkg_check_modules(KANSO_DRM REQUIRED libdrm)
+pkg_check_modules(KANSO_CURL REQUIRED libcurl)
 pkg_check_modules(KANSO_BLKID REQUIRED blkid)
 find_package(Threads REQUIRED)
 
@@ -116,8 +117,11 @@ target_link_libraries(kanso_translation_so PRIVATE
 
 kanso_shared_library(kanso_bnetapi bnetapi)
 kanso_whole_archive(kanso_bnetapi kanso_network)
+# Whole-archive names the .a, so kanso_network's CURL::libcurl does not
+# come along (same as libdrm for app_server).
 target_link_libraries(kanso_bnetapi PRIVATE
-	kanso_be kanso ${KANSO_SSL_LIBRARIES} ${KANSO_ICU_LIBRARIES})
+	kanso_be kanso ${KANSO_SSL_LIBRARIES} ${KANSO_ICU_LIBRARIES}
+	${KANSO_CURL_LIBRARIES})
 
 kanso_shared_library(kanso_tracker_so tracker)
 kanso_whole_archive(kanso_tracker_so kanso_tracker)

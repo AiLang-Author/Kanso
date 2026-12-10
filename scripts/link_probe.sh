@@ -65,7 +65,7 @@ bash "$ROOT/scripts/symbol_versions.sh" "$ROOT/src/kanso" >"$VERSCRIPT"
 # Third-party libraries the kits link (not Kanso work): ICU, zlib, zstd,
 # OpenSSL, FreeType, libdrm. app_server's font engine calls FT_*.
 # kanso_hw calls drmMode* for scanout. libdrm is the only DRM library.
-EXTRA_LIBS="$(pkg-config --libs icu-uc icu-i18n openssl freetype2 blkid libdrm alsa 2>/dev/null || true) -lz -lzstd -lm -lcrypt"
+EXTRA_LIBS="$(pkg-config --libs icu-uc icu-i18n openssl freetype2 blkid libdrm alsa libcurl 2>/dev/null || true) -lz -lzstd -lm -lcrypt"
 
 set +e
 # shellcheck disable=SC2086
