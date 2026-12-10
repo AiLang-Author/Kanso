@@ -30,4 +30,18 @@ int PickFramebuffer(const char* sysfsDir, FramebufferChoice* out);
 bool FramebufferShouldSwitch(const char* currentPath, const char* currentName,
 	int currentScore, const FramebufferChoice* next, bool currentNodeExists);
 
+// Size FBDevice asks for when the driver came up at the VGA fallback.
+struct FramebufferMode {
+	int width;
+	int height;
+};
+
+// 640x480 and anything smaller. An 800x600 mode the driver chose is kept.
+bool FramebufferModeIsFallback(int width, int height);
+
+// First detailed timing in a 128-byte EDID, or 1024x768 when the block
+// is missing, short, or has no preferred timing. edid may be null.
+void FramebufferPreferredMode(const unsigned char* edid, size_t length,
+	FramebufferMode* out);
+
 }

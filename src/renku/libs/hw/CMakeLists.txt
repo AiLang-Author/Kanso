@@ -18,6 +18,7 @@ set_target_properties(renku_hw PROPERTIES POSITION_INDEPENDENT_CODE ON)
 if(RENKU_BUILD_TESTS)
 	add_executable(renku_hw_tests
 		tests/PixelConvertTest.cpp
+		tests/FramebufferModeTest.cpp
 		tests/KeyMapTest.cpp
 		tests/EventAssemblerTest.cpp
 		tests/PointerTrackerTest.cpp

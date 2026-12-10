@@ -297,7 +297,10 @@ LinuxFBHWInterface::SetMode(const display_mode& mode)
 		_NotifyFrameBufferChanged();
 		return B_OK;
 	}
-	// fbdev mode switches are not reliable. KMS is GFX-012.
+	// FBDevice::Open already raised a 640x480 fallback through
+	// FramebufferPreferredMode (EDID detailed timing, else 1024x768)
+	// before this mode was adopted. A later size change is not reliable.
+	// KMS owns real mode switches (GFX-012).
 	return B_NOT_SUPPORTED;
 }
 

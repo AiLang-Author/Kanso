@@ -108,4 +108,31 @@ bool FramebufferShouldSwitch(const char* currentPath, const char* currentName,
 	return next->score > currentScore;
 }
 
+bool FramebufferModeIsFallback(int width, int height) {
+	return width > 0 && height > 0 && width <= 640 && height <= 480;
+}
+
+void FramebufferPreferredMode(const unsigned char* edid, size_t length,
+	FramebufferMode* out) {
+	static const unsigned char kHeader[8] = {
+		0x00, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0x00
+	};
+	out->width = 1024;
+	out->height = 768;
+	if (edid == nullptr || length < 128)
+		return;
+	if (std::memcmp(edid, kHeader, sizeof(kHeader)) != 0)
+		return;
+	const unsigned char* d = edid + 54;
+	unsigned clock = (unsigned)d[0] | ((unsigned)d[1] << 8);
+	if (clock == 0)
+		return;
+	int ha = (int)d[2] | ((int)(d[4] & 0xf0) << 4);
+	int va = (int)d[5] | ((int)(d[7] & 0xf0) << 4);
+	if (ha < 640 || va < 480 || ha > 7680 || va > 4320)
+		return;
+	out->width = ha;
+	out->height = va;
+}
+
 }  // namespace renku

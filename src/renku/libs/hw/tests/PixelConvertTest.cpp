@@ -105,15 +105,40 @@ TEST(PixelConvert, Rgb565) {
 }
 
 TEST(PixelConvert, UnsupportedBpp) {
+	// 32-bit channel offsets do not fit in an 8-bit pixel. A real 8-bit
+	// layout (RGB332 below) does convert. Planar 4-bit stays unsupported.
 	renku::NativePixelFormat fmt = Bgra32();
 	fmt.bitsPerPixel = 8;
 	uint8_t dst[4];
 	const uint32_t src = 0xffffffffu;
 	EXPECT_EQ(renku::ConvertRow(fmt, &src, dst, 1), -EOPNOTSUPP);
-	EXPECT_EQ(renku::BytesPerPixel(fmt), 0);
+	EXPECT_EQ(renku::BytesPerPixel(fmt), 1);
+	renku::NativePixelFormat planar = Bgra32();
+	planar.bitsPerPixel = 4;
+	EXPECT_EQ(renku::BytesPerPixel(planar), 0);
 	EXPECT_EQ(renku::BytesPerPixel(Rgb565()), 2);
 	EXPECT_EQ(renku::BytesPerPixel(Bgr24()), 3);
 	EXPECT_EQ(renku::BytesPerPixel(Bgra32()), 4);
+}
+
+TEST(PixelConvert, Rgb332) {
+	renku::NativePixelFormat fmt = Make(8, Ch(5, 3), Ch(2, 3), Ch(0, 2), Ch(0, 0));
+	const uint32_t src = 0xff102030u;
+	uint8_t dst = 0;
+	ASSERT_EQ(renku::ConvertRow(fmt, &src, &dst, 1), 0);
+	// r 0x10 -> 0, g 0x20 -> 1, b 0x30 -> 0. (0<<5)|(1<<2)|0 = 0x04
+	EXPECT_EQ(dst, 0x04);
+}
+
+TEST(PixelConvert, Rgb555) {
+	renku::NativePixelFormat fmt = Make(15, Ch(10, 5), Ch(5, 5), Ch(0, 5), Ch(0, 0));
+	const uint32_t src = 0xff102030u;
+	uint8_t dst[2];
+	ASSERT_EQ(renku::ConvertRow(fmt, &src, dst, 1), 0);
+	EXPECT_EQ(renku::BytesPerPixel(fmt), 2);
+	// r 0x10 -> 2, g 0x20 -> 4, b 0x30 -> 6. (2<<10)|(4<<5)|6 = 0x886
+	EXPECT_EQ(dst[0], 0x86);
+	EXPECT_EQ(dst[1], 0x08);
 }
 
 TEST(BlitRects, FastPathCopiesSpanOnly) {
