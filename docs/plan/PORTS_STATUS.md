@@ -16,13 +16,13 @@ are linked into an image yet.
 | red | Compile failed. The breakage cell is the first error. |
 | not started | Not attempted. |
 
-Counts: 72 green, 5 yellow, 28 red, 45 not started.
+Counts: 73 green, 5 yellow, 27 red, 45 not started.
 
-Triage of the 28 red rows. Leave a group alone until the missing piece exists.
+Triage of the 27 red rows. Leave a group alone until the missing piece exists.
 
 - Game kit, parked: babybe, bemines, bespider, bshisen, lightsoff, minesweeper, organizer, scoundrel, timebomb, wakeup.
 - Decorators, parked: hakidecors. The decorator add-on uses private app_server types.
-- Device publisher still to do: cdplayer calls Linux CD ioctls on `/dev/sr*`. drive_encryption calls dm-crypt. tolmach includes `KernelExport.h` and does not call it; that include comes out with the tried-again pile.
+- Device publisher still to do: tolmach includes `KernelExport.h` and does not call it; that include comes out with the tried-again pile. drive_encryption is the disk locker (TrueCrypt), not the CD player. It stays skipped. Linux already opens those volumes with `cryptsetup --type tcrypt`.
 - Tried again and still red: batchrename, betex, catkeyseditor, eventual, fontboy, functionplotter, jammin, mrpeeps, peek, querywatcher, stylededitplus, takenotes, taskmanager, thememanager. The note on the row is the first error.
 
 The not-started rows are media and network clients, screensavers, and the large applications, plus LnLauncher, which stays unported.
@@ -53,6 +53,7 @@ Depot: the green and yellow apps are the catalog. No package is published yet. T
 | bookmarkconverter | green | haiku-apps | 1000 | A tool to convert browser bookmarks | No source change. Sources are in `src/renku/apps/bookmarkconverter`, output name `bookmarkconverter`. |
 | bsnow | green | haiku-apps | 1000 | An app to make it snow | No source change. Sources are in `src/renku/apps/bsnow`. |
 | butterfly | green | haiku-apps | 1000 | A picture browser based on the translators | `B_BACKGROUND_ERASE_TEXT` is `B_BACKGROUND_TEXT_OUTLINE`. `oldPrefsView.cpp` is not in the makefile. Sources are in `src/renku/apps/butterfly`. |
+| cdplayer | green | haiku-apps | 1000 | A 'remote control' for the CD-ROM drive | Plays `/dev/sr*` through the Linux CDROM ioctls. Sources are in `src/renku/apps/cdplayer`. |
 | clipup | green | haiku-apps | 1000 | A tool to manage multiple clipboards | The application, both filters, and the device compile. `string` and `vector` are `std::string` and `std::vector`. The watcher thread returns `int32`. Sources are in `src/renku/apps/clipup`. |
 | colors | green | haiku-apps | 1000 | A color picker like that in Adobe Photoshop | The cursor hotspot is `0xFF`. An `unsigned char` cannot hold `-1`. Sources are in `src/renku/apps/colors`. |
 | commandtimer | green | haiku-apps | 1000 | Execute or repeat commands after a countdown | No source change. Sources are in `src/renku/apps/commandtimer`. |
@@ -116,7 +117,7 @@ Depot: the green and yellow apps are the catalog. No package is published yet. T
 | betex | red | haiku-apps | 1000 | A TeX source text graphical editor | `AboutWindow.cpp` includes `be/app/Roster.h`, which is not on the include path. |
 | bshisen | red | haiku-apps | 1000 | BeOS tile matching game | `SimpleGameSound.h` and `FileGameSound.h`. The game kit is not ported. `map` does not name a type. |
 | catkeyseditor | red | haiku-apps | 300 | A tool to translate catkeys used to localize Haiku apps | `CatKeyStore.h` and the translation widgets live in a sibling `shared/` directory. The Pootle client is a second program. Not built. |
-| cdplayer | red | haiku-apps | 1000 | A 'remote control' for the CD-ROM drive | `CDAudioDevice.cpp` includes `scsi.h`, which is not in the tree. |
+
 | drive_encryption | red | haiku-apps | 1000 | A tool to encrypt devices and file images | `DriveEncryption.cpp` includes `KernelExport.h`, which is not in the tree. Also provides an add-on. |
 | eventual | red | haiku-apps | 1000 | A time management system | `ostream.h` is not in the tree. The archive builds four programs. |
 | fontboy | red | haiku-apps | 1000 | A small application to show your installed fonts | `ColorPreview` does not name a type. `alien/FFont` includes `os/support/ByteOrder.h`. A SplitPane demo is a second program. |
