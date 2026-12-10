@@ -1,386 +1,141 @@
-/*
- * Copyright 2001-2023, Haiku, Inc. All rights reserved.
- * Copyright (c) 2003-4 Kian Duffy <myob@users.sourceforge.net>
- * Parts Copyright (C) 1998,99 Kazuho Okui and Takashi Murai.
- *
- * Distributed under the terms of the MIT license.
- * Authors:
- *		Stefano Ceccherini, stefano.ceccherini@gmail.com
- *		Kian Duffy, myob@users.sourceforge.net
- *		Simon South, simon@simonsouth.net
- *		Ingo Weinhold, ingo_weinhold@gmx.de
- *		Siarzhuk Zharski, zharik@gmx.li
- */
-#ifndef TERMVIEW_H
-#define TERMVIEW_H
+#ifndef TERM_VIEW_H
+#define TERM_VIEW_H
 
-
-#include <Autolock.h>
-#include <HashMap.h>
-#include <InterfaceDefs.h>
-#include <Messenger.h>
-#include <ObjectList.h>
 #include <String.h>
 #include <View.h>
+#include <deque>
+#include <vector>
+#include <pthread.h>
+#include <atomic>
 
-#include "TerminalLine.h"
-#include "TermPos.h"
-#include "TermViewHighlight.h"
+#include <vterm.h>
 
-
-class ActiveProcessInfo;
-class BClipboard;
 class BMessageRunner;
 class BScrollBar;
-class BScrollView;
-class BString;
-class BStringView;
-class BasicTerminalBuffer;
-class DefaultCharClassifier;
-class InlineInput;
-class ResizeWindow;
-class ShellInfo;
-class ShellParameters;
-class TermBuffer;
-class TerminalBuffer;
-class Shell;
 
 
-class TermView : public BView, private TermViewHighlighter {
+// Haiku window chrome around libvterm. VTE is a GTK widget and needs an
+// X11 parent, which app_server does not provide.
+class TermView : public BView {
 public:
-			class Listener;
+								TermView();
+	virtual						~TermView();
 
-			typedef TermViewHighlighter Highlighter;
-			typedef TermViewHighlight Highlight;
+	virtual	void				AttachedToWindow();
+	virtual	void				Draw(BRect updateRect);
+	virtual	void				FrameResized(float newWidth, float newHeight);
+	virtual	void				KeyDown(const char* bytes, int32 numBytes);
+	virtual	void				MouseDown(BPoint where);
+	virtual	void				MouseMoved(BPoint where, uint32 transit,
+									const BMessage* message);
+	virtual	void				MouseUp(BPoint where);
+	virtual	void				MessageReceived(BMessage* message);
+	virtual	void				WindowActivated(bool active);
 
-public:
-								TermView(BRect frame,
-									const ShellParameters& shellParameters,
-									int32 historySize);
-								TermView(int rows, int columns,
-									const ShellParameters& shellParameters,
-									int32 historySize);
-								TermView(BMessage* archive);
-								~TermView();
+			void				SetScrollBar(BScrollBar* bar);
+			void				PushBytes(const void* data, size_t length);
+			void				ShellExited();
 
-	static	BArchivable*		Instantiate(BMessage* data);
-	virtual status_t			Archive(BMessage* data, bool deep = true) const;
-
-	virtual void				GetPreferredSize(float* _width, float* _height);
-
-			bool				IsShellBusy() const;
-			bool				GetActiveProcessInfo(
-									ActiveProcessInfo& _info) const;
-			bool				GetShellInfo(ShellInfo& _info) const;
-
-			const char*			TerminalName() const;
-
-	inline	TerminalBuffer*		TextBuffer() const	{ return fTextBuffer; }
-
-			void				GetTermFont(BFont* font) const;
-			void				SetTermFont(const BFont* font);
-
-			void				GetFontSize(float* width, float* height) const;
-			int					Rows() const;
-			int					Columns() const;
-			BRect				SetTermSize(int rows, int columns,
-									bool notifyShell);
-			void				SetTermSize(BRect rect,
-									bool notifyShell = false);
-			void				GetTermSizeFromRect(const BRect &rect,
-									int *rows, int *columns) const;
-
-			void				SetTextColor(rgb_color fore, rgb_color back);
-			void				SetCursorColor(rgb_color fore, rgb_color back);
-			void				SetSelectColor(rgb_color fore, rgb_color back);
-			void				SetTermColor(uint index, rgb_color color,
-									bool dynamic = false);
-			status_t			GetTermColor(uint index, rgb_color* color) const;
-
-			int					Encoding() const;
-			void				SetEncoding(int encoding);
-
-			void				SetScrollBar(BScrollBar* scrollBar);
-			BScrollBar*			ScrollBar() const { return fScrollBar; };
-
-			void				SetKeymap(const key_map* keymap,
-									const char* chars);
-			void				SetUseOptionAsMetaKey(bool enable);
-
-			void				SetMouseClipboard(BClipboard *);
-
-			void				MakeDebugSnapshots();
-			void				StartStopDebugCapture();
-
-			void				SwitchCursorBlinking();
-			void				SwitchCursorBlinking(bool blinkingOn);
-
-			// edit functions
-			void				Copy(BClipboard* clipboard);
-			void				Paste(BClipboard* clipboard);
-			void				SyncClipboard();
+			void				Copy();
+			void				Paste();
 			void				SelectAll();
 			void				Clear();
+			bool				Find(const char* query, bool forward);
+			void				Zoom(int direction);
 
-			// Other
-			void				GetFrameSize(float* width, float* height) const;
-			bool				Find(const BString& str, bool forwardSearch,
-									bool matchCase, bool matchWord);
-			void				GetSelection(BString& string) const;
-
-			bool				CheckShellGone() const;
-
-			void				InitiateDrag();
-
-			void				DisableResizeView(int32 disableCount = 1);
-
-			void				SetListener(Listener* listener)
-									{ fListener = listener; }
-
-protected:
-	virtual void				AttachedToWindow();
-	virtual void				DetachedFromWindow();
-	virtual void				Draw(BRect updateRect);
-	virtual void				WindowActivated(bool active);
-	virtual void				MakeFocus(bool focusState = true);
-	virtual void				KeyDown(const char* bytes, int32 numBytes);
-
-	virtual void				MouseDown(BPoint where);
-	virtual void				MouseMoved(BPoint where, uint32 transit,
-									const BMessage* message);
-	virtual void				MouseUp(BPoint where);
-
-	virtual void				FrameResized(float width, float height);
-	virtual void				MessageReceived(BMessage* message);
-
-	virtual void				ScrollTo(BPoint where);
-	virtual void				TargetedByScrollView(BScrollView *scrollView);
-
-	virtual status_t			GetSupportedSuites(BMessage* message);
-	virtual BHandler*			ResolveSpecifier(BMessage* message, int32 index,
-									BMessage* specifier, int32 form,
-									const char* property);
+			const char*			Title() const { return fTitle.String(); }
 
 private:
-			class TextBufferSyncLocker;
-			friend class TextBufferSyncLocker;
+			struct SavedLine {
+				std::vector<VTermScreenCell> cells;
+			};
 
-			class State;
-			class StandardBaseState;
-			class DefaultState;
-			class SelectState;
-			class HyperLinkState;
-			class HyperLinkMenuState;
+			void				_Spawn();
+			void				_Stop();
+			void				_MeasureFont();
+			void				_ApplySize();
+			void				_WritePty(const char* bytes, size_t length);
+			void				_SyncScroll();
+			void				_ScrollBy(int lines);
+			void				_ScrollToAbs(int abs);
+			void				_InvalidateCell(int screenRow, int col);
+			bool				_CellAt(BPoint where, int* abs, int* col) const;
+			bool				_GetCell(int abs, int col, VTermScreenCell* cell) const;
+			int					_LineCols(int abs) const;
+			void				_LineText(int abs, BString* text,
+									std::vector<int>* colAtByte) const;
+			void				_SelectRange(int abs1, int col1, int abs2, int col2);
+			void				_SelectWord(int abs, int col);
+			void				_SelectLine(int abs);
+			bool				_Selected(int abs, int col) const;
+			void				_CopySelection();
+			VTermModifier		_Modifier(int32 mods) const;
+			void				_PostTitle();
+			void				_Damage(VTermRect rect);
+			void				_MoveCursor(VTermPos pos, VTermPos oldPos);
+			void				_PushLine(int cols, const VTermScreenCell* cells);
+			int					_PopLine(int cols, VTermScreenCell* cells);
+			void				_ClearScrollback();
+			int					_SetTermProp(VTermProp prop, VTermValue* val);
+			void				_Bell();
 
-			friend class State;
-			friend class StandardBaseState;
-			friend class DefaultState;
-			friend class SelectState;
-			friend class HyperLinkState;
-			friend class HyperLinkMenuState;
-
-			typedef BObjectList<Highlight> HighlightList;
-
-private:
-			// TermViewHighlighter
-	virtual	rgb_color			ForegroundColor();
-	virtual	rgb_color			BackgroundColor();
-
-private:
-			// point and text offset conversion
-			int32				_LineAt(float y) const;
-	inline	float				_LineOffset(int32 index) const;
-			TermPos				_ConvertToTerminal(const BPoint& point) const;
-	inline	BPoint				_ConvertFromTerminal(const TermPos& pos) const;
-
-	inline	void				_InvalidateTextRect(int32 x1, int32 y1,
-									int32 x2, int32 y2);
-
-			status_t			_InitObject(
-									const ShellParameters& shellParameters);
-
-			void				_GetArgumentsFromMessage(const BMessage* message,
-									const char**& argv, int32& argc);
-
-			status_t			_AttachShell(Shell* shell, const ShellParameters& shellParameters);
-			Shell*				_DetachShell();
-
-			void				_Activate();
-			void				_Deactivate();
-
-			void				_DrawLinePart(float x1, float y1, Attributes attr,
-									char* buffer, int32 width,
-									Highlight* highlight, bool cursor,
-									BView* inView);
-			void				_DrawCursor();
-			void				_InvalidateTextRange(TermPos start,
-									TermPos end);
-
-			bool				_IsCursorVisible() const;
-			void				_BlinkCursor();
-			void				_ActivateCursor(bool invalidate);
-
-			void				_DoPrint(BRect updateRect);
-			void				_UpdateScrollBarRange();
-			void				_SecondaryMouseButtonDropped(BMessage* message);
-			void				_DoSecondaryMouseDropAction(BMessage* message);
-			void				_DoFileDrop(entry_ref &ref);
-
-			void				_SynchronizeWithTextBuffer(
-									int32 visibleDirtyTop,
-									int32 visibleDirtyBottom);
-			void				_VisibleTextBufferChanged();
-
-			void				_WritePTY(const char* text, int32 numBytes);
-
-			// selection
-			float				_MouseDistanceSinceLastClick(BPoint where);
-			void				_Select(TermPos start, TermPos end,
-									bool inclusive, bool setInitialSelection);
-			void				_ExtendSelection(TermPos, bool inclusive,
-									bool useInitialSelection);
-			void				_Deselect();
-			bool				_HasSelection() const;
-			void				_SelectWord(BPoint where, bool extend,
-									bool useInitialSelection);
-			void				_SelectLine(BPoint where, bool extend,
-									bool useInitialSelection);
-
-			void				_AddHighlight(Highlight* highlight);
-			void				_RemoveHighlight(Highlight* highlight);
-			bool				_ClearHighlight(Highlight* highlight);
-
-			Highlight*			_CheckHighlightRegion(const TermPos& pos) const;
-			Highlight*			_CheckHighlightRegion(int32 row,
-									int32 firstColumn, int32& lastColumn) const;
-
-			void				_UpdateSIGWINCH();
-
-			void				_ScrollTo(float y, bool scrollGfx);
-			void				_ScrollToRange(TermPos start, TermPos end);
-
-			void				_SendMouseEvent(int32 button, int32 modifiers,
-									int32 x, int32 y, bool motion,
-									bool upEvent, int wheelButtons = 0);
-
-			void				_DrawInlineMethodString();
-			void				_HandleInputMethodChanged(BMessage* message);
-			void				_HandleInputMethodLocationRequest();
-			void				_CancelInputMethod();
-
-			void				_UpdateModifiers();
-
-			void				_NextState(State* state);
+	static	void				_Output(const char* bytes, size_t length, void* user);
+	static	void*				_Reader(void* user);
+	static	int					_DamageThunk(VTermRect rect, void* user);
+	static	int					_MoveCursorThunk(VTermPos pos, VTermPos oldPos,
+									int visible, void* user);
+	static	int					_SetTermPropThunk(VTermProp prop, VTermValue* val,
+									void* user);
+	static	int					_BellThunk(void* user);
+	static	int					_PushLineThunk(int cols, const VTermScreenCell* cells,
+									void* user);
+	static	int					_PopLineThunk(int cols, VTermScreenCell* cells,
+									void* user);
+	static	int					_ClearThunk(void* user);
 
 private:
-			Listener*			fListener;
-			Shell*				fShell;
-
-			BMessageRunner*		fWinchRunner;
-			BMessageRunner*		fCursorBlinkRunner;
-			BMessageRunner*		fAutoScrollRunner;
-			BMessageRunner*		fResizeRunner;
-			BStringView*		fResizeView;
-			DefaultCharClassifier* fCharClassifier;
-
-			// Font and Width
-			BFont				fHalfFont;
-			BFont				fBoldFont;
-			float					fFontWidth;
-			int					fFontHeight;
-			int					fFontAscent;
-			struct escapement_delta fEscapement;
-			int					fBoldStyle;
-			bool				fBrightenAnsi;
-
-			// frame resized flag.
-			bool				fFrameResized;
-			int32				fResizeViewDisableCount;
-
-			// Cursor Blinking, draw flag.
-			bigtime_t			fLastActivityTime;
-			int32				fCursorState;
-
-			// Cursor position.
-			TermPos				fCursor;
-
-			// Terminal rows and columns.
-			int					fColumns;
+			VTerm*				fTerm;
+			VTermScreen*		fScreen;
+			std::deque<SavedLine> fScrollback;
+			int					fScroll;
 			int					fRows;
-
-			int					fEncoding;
+			int					fCols;
+			float				fCellWidth;
+			float				fCellHeight;
+			float				fAscent;
+			float				fFontSize;
+			rgb_color			fFg;
+			rgb_color			fBg;
+			bool				fAltScreen;
+			int					fMouseMode;
+			int					fCursorShape;
+			bool				fCursorVisible;
+			bool				fCursorBlink;
+			bool				fCursorOn;
 			bool				fActive;
-
-			// Object pointer.
-			TerminalBuffer*		fTextBuffer;
-			BasicTerminalBuffer* fVisibleTextBuffer;
-			bool				fVisibleTextBufferChanged;
+			bool				fUpdatingScroll;
 			BScrollBar*			fScrollBar;
-			InlineInput*		fInline;
+			BMessageRunner*		fBlink;
 
-			// Color and Attributes.
-			rgb_color			fTextForeColor;
-			rgb_color			fTextBackColor;
-			rgb_color			fCursorForeColor;
-			rgb_color			fCursorBackColor;
-			rgb_color			fSelectForeColor;
-			rgb_color			fSelectBackColor;
+			int					fFd;
+			pid_t				fPid;
+			pthread_t			fReader;
+			bool				fReaderRunning;
+			std::atomic<bool>	fStop;
+			BString				fError;
+			BString				fTitle;
 
-			// Scroll Region
-			float				fScrollOffset;
-			int32				fScrBufSize;
-				// TODO: That's the history capacity -- only needed
-				// until the text buffer is created.
-			float				fAutoScrollSpeed;
+			bool				fSelecting;
+			bool				fSelActive;
+			int					fSelAbs1;
+			int					fSelCol1;
+			int					fSelAbs2;
+			int					fSelCol2;
 
-			// redraw management
-			bigtime_t			fLastSyncTime;
-			int32				fScrolledSinceLastSync;
-			BMessageRunner*		fSyncRunner;
-			bool				fConsiderClockedSync;
-
-			// selection
-			Highlight			fSelection;
-			TermPos				fInitialSelectionStart;
-			TermPos				fInitialSelectionEnd;
-			BPoint				fLastClickPoint;
-
-			HighlightList		fHighlights;
-
-			// keyboard
-			const key_map*		fKeymap;
-			const char*			fKeymapChars;
-			HashMap<HashKey32<int32>, const int32(*)[128]>
-								fKeymapTableForModifiers;
-			bool				fUseOptionAsMetaKey;
-
-			// mouse
-			int32				fMouseButtons;
-			int32				fModifiers;
-			TermPos				fPrevPos;
-			BClipboard*			fMouseClipboard;
-
-			// states
-			DefaultState*		fDefaultState;
-			SelectState*		fSelectState;
-			HyperLinkState*		fHyperLinkState;
-			HyperLinkMenuState*	fHyperLinkMenuState;
-			State*				fActiveState;
+			static const int	kScrollbackLimit = 10000;
+			static constexpr float	kMinFont = 8.0f;
+			static constexpr float	kMaxFont = 28.0f;
+			static constexpr float	kDefaultFont = 12.0f;
 };
 
-
-class TermView::Listener {
-public:
-	virtual						~Listener();
-
-	// all hooks called in the window thread
-	virtual	void				NotifyTermViewQuit(TermView* view,
-									int32 reason);
-	virtual	void				SetTermViewTitle(TermView* view,
-									const char* title);
-	virtual	void				PreviousTermView(TermView* view);
-	virtual	void				NextTermView(TermView* view);
-};
-
-
-#endif // TERMVIEW_H
+#endif
