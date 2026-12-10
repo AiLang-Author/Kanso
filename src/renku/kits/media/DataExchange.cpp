@@ -31,6 +31,30 @@ static BMessenger sMediaServerMessenger;
 static BMessenger sMediaRosterMessenger;
 static port_id sMediaServerPort;
 static port_id sMediaAddonServerPort;
+static thread_local team_id sReplyTeam = -1;
+
+void
+SetReplyTeam(team_id team)
+{
+	sReplyTeam = team;
+}
+
+team_id
+ReplyTeam()
+{
+	return sReplyTeam;
+}
+
+static bool
+port_is_remote(port_id port, team_id* team)
+{
+	port_info info;
+	if (get_port_info(port, &info) != B_OK || info.team <= 0
+		|| info.team == BPrivate::current_team())
+		return false;
+	*team = info.team;
+	return true;
+}
 
 static void find_media_server_port();
 static void find_media_addon_server_port();
@@ -156,6 +180,10 @@ QueryAddOnServer(int32 msgCode, request_data* request, size_t requestSize,
 status_t
 SendToPort(port_id sendPort, int32 msgCode, command_data* msg, size_t size)
 {
+	team_id team = 0;
+	if (port_is_remote(sendPort, &team))
+		return SendToPort(team, sendPort, msgCode, msg, size);
+
 	status_t status = write_port_etc(sendPort, msgCode, msg, size,
 		B_RELATIVE_TIMEOUT, TIMEOUT);
 	if (status != B_OK) {
@@ -201,6 +229,12 @@ status_t
 QueryPort(port_id requestPort, int32 msgCode, request_data* request,
 	size_t requestSize, reply_data* reply, size_t replySize)
 {
+	team_id team = 0;
+	if (port_is_remote(requestPort, &team)) {
+		return QueryPort(team, requestPort, msgCode, request, requestSize,
+			reply, replySize);
+	}
+
 	status_t status = write_port_etc(requestPort, msgCode, request, requestSize,
 		B_RELATIVE_TIMEOUT, TIMEOUT);
 	if (status != B_OK) {

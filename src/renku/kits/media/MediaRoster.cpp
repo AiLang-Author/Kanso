@@ -3379,8 +3379,9 @@ BMediaRoster::GetInstancesFor(media_addon_id addon, int32 flavor,
 bool
 BMediaRoster::IsRunning()
 {
-	return be_roster->IsRunning(B_MEDIA_SERVER_SIGNATURE)
-		&& be_roster->IsRunning(B_MEDIA_ADDON_SERVER_SIGNATURE);
+	// The add-on server is this same process (one signature). The old
+	// check stayed false after the merge, so Deskbar volume never connected.
+	return be_roster->IsRunning(B_MEDIA_SERVER_SIGNATURE);
 }
 
 

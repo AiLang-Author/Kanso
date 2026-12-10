@@ -50,6 +50,11 @@ status_t QueryPort(team_id team, port_id requestPort, int32 msgCode,
 	request_data* request, size_t requestSize, reply_data* reply,
 	size_t replySize);
 
+// The team that sent the message the current thread is handling.
+// SendReply uses it so a reply reaches the other process. -1 means local.
+void SetReplyTeam(team_id team);
+team_id ReplyTeam();
+
 
 }	// namespace dataexchange
 }	// namespace media

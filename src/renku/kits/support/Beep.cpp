@@ -16,7 +16,8 @@
 status_t
 system_beep(const char* eventName)
 {
-	BMessenger messenger("application/x-vnd.Be.addon-host");
+	// The add-on server is media_server. One process, one signature.
+	BMessenger messenger("application/x-vnd.Be.media-server");
 	if (!messenger.IsValid())
 		return B_ERROR;
 

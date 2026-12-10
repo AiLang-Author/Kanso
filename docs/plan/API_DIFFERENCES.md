@@ -793,3 +793,41 @@ Compile jobs default to one per 1.5 GiB of `MemTotal`, at least 1,
 never more than `nproc`. An 8 GB machine with 6 cores gets 5. A 4 GB
 guest gets 2. The make, cmake, and ninja wrappers apply that cap,
 because a non-interactive ssh shell does not read `/etc/profile`.
+
+## Sound (AUD-001)
+
+PipeWire is the desktop device. The presenter opens one playback stream
+and one capture stream. Exclusive ALSA is the other backend of that same
+presenter. `RENKU_AUDIO_BACKEND=alsa` forces it, `=pipewire` forces
+PipeWire, and the default is PipeWire when `/run/user/0/pipewire-0`
+exists. They do not run at once. A failed PipeWire open does not then
+open the hardware.
+
+`renku-audio-policy` is the session policy. PipeWire is built with an
+empty session-manager list, so nothing else links streams. The policy
+reads jack sense and HDMI ELD, writes `/var/renku/audio/outputs`, and
+sets `default.audio.sink` to `renku-play-<card>-<device>` for the chosen
+output. Every other playback and capture device is its own node and
+stays usable. A saved id in `/var/renku/audio/override` wins while that
+output is still listed. PipeWire restarts only when the device set
+changes. Per-output levels live in `/var/renku/audio/volumes` and are
+shown in Media preferences and the Deskbar volume window. The system
+Master stays the Haiku mix. WirePlumber is not installed.
+
+`media_addon_server` is the same process as `media_server`. The signature
+is `application/x-vnd.Be.media-server`. `BMediaRoster::IsRunning()` checks
+that signature only. The add-on port is still published as
+`__media_addon_server_port`. Instantiating a dormant node returns
+`B_NOT_SUPPORTED`. `system_beep` and `add_system_beep_event` message
+`application/x-vnd.Be.media-server`.
+
+A time source in another team imports the performance page from the
+abstract service `timesource-<id>`. The message is the four bytes
+`0x54535243` plus the memfd. Areas are process-local, so
+`SERVER_GET_SHARED_BUFFER_AREA` answers `area = -1` and each team keeps a
+private buffer list. `SendBuffer` copies samples into the connection ring
+and, when the destination team is a different team, recycles the buffer
+in the producer. `play_sound` sends the path to the media server.
+`stop_sound` sends `stop`. `wait_for_sound` returns `B_OK` without waiting
+for the last sample. A system sound that is not 16-bit PCM plays a short
+440 Hz tone.

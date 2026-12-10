@@ -35,6 +35,7 @@
 #include <FileInterface.h>
 
 #include <AppMisc.h>
+#include <DataExchange.h>
 #include <MediaRoster.h>
 #include <MediaNode.h>
 #include <SupportDefs.h>
@@ -383,11 +384,23 @@ BMediaNode::WaitForMessage(bigtime_t waitUntil, uint32 flags,
 	ssize_t size;
 
 	while (true) {
+		// One reader. Peek records the sender, then the read takes the
+		// message. SendReply uses that team for a cross-process answer.
+		port_message_info info;
+		status_t peeked = _get_port_message_info_etc(ControlPort(), &info,
+			sizeof(info), B_ABSOLUTE_TIMEOUT, waitUntil);
+		if (peeked == B_INTERRUPTED)
+			continue;
+		if (peeked != B_OK)
+			return peeked;
+		SetReplyTeam(info.sender_team);
+
 		size = read_port_etc(ControlPort(), &message, data,
-			sizeof(data), B_ABSOLUTE_TIMEOUT, waitUntil);
+			sizeof(data), B_RELATIVE_TIMEOUT, 1000000);
 
 		if (size >= 0)
 			break;
+		SetReplyTeam(-1);
 
 		status_t error = (status_t)size;
 		if (error == B_INTERRUPTED)
@@ -400,6 +413,10 @@ BMediaNode::WaitForMessage(bigtime_t waitUntil, uint32 flags,
 
 		return error;
 	}
+
+	struct ClearReplyTeam {
+		~ClearReplyTeam() { SetReplyTeam(-1); }
+	} clearReplyTeam;
 
 	TRACE("BMediaNode::WaitForMessage request is: %#" B_PRIx32 ", node %"
 		B_PRId32 ", this %p\n", message, fNodeID, this);

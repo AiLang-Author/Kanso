@@ -31,6 +31,20 @@ status_t ring_create(uint32_t slots, uint32_t stride, ConnectionRing* out);
 // Takes ownership of neither fd. The ring dups both.
 status_t ring_import(int memfd, int eventfd, ConnectionRing* out);
 
+// Header on the media_rings service. The payload is one 1920-byte slot
+// (480 frames, stereo, int16). magic is 0x52494e47 ("RING").
+constexpr uint32_t kRingMagic = 0x52494e47;
+constexpr uint32_t kRingStride = 1920;
+
+struct RingHello {
+	uint32_t	magic;
+	int32_t		source;
+	uint32_t	stride;
+	uint32_t	slots;
+	uint32_t	rate;
+	uint32_t	channels;
+};
+
 // pidfd_open. -1 leaves the ring without a death watch.
 status_t ring_watch_peer(ConnectionRing* ring, pid_t peer);
 
