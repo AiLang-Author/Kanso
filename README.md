@@ -30,7 +30,7 @@ Kanso does not carry the distro middleware pile above Linux. It has no systemd, 
 - `input_server` reads `evdev` directly; `app_server` owns the display glass.
 - PipeWire and ALSA provide HDMI and jack-sense audio through `media_server`.
 - PostgreSQL-backed VFS handles transactional metadata, attributes, and indexes.
-- Native Iceweasel runs Gecko with Haiku-native widget integration and streams HD YouTube over multiple processes.
+- FireFox/Iceweasel runs Gecko with Haiku-native widget integration and streams HD YouTube over multiple processes.
 - The live desktop footprint stays under 1 GB RAM: `app_server` is roughly 65 MB and the entire base OS plus desktop is roughly 250 MB.
 
 ## Architecture at a Glance
