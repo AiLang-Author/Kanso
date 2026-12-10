@@ -103,7 +103,9 @@ new file mode 100644
 +#include <Errors.h>
 +#include <app/Application.h>
 +#include <app/Roster.h>
-+#include <storage/Mime.h>
++// storage/Mime.h includes <MimeType.h>, which resolves to Gecko's
++// dom/base/MimeType.h. The class lives in storage/MimeType.h.
++#include <storage/MimeType.h>
 +#pragma GCC visibility pop
 +
 +#include <cstring>
@@ -343,7 +345,9 @@ new file mode 100644
 +#include <Errors.h>
 +#include <app/Roster.h>
 +#include <storage/Entry.h>
-+#include <storage/Mime.h>
++// storage/Mime.h includes <MimeType.h>, which resolves to Gecko's
++// dom/base/MimeType.h. The class lives in storage/MimeType.h.
++#include <storage/MimeType.h>
 +#include <storage/Path.h>
 +#pragma GCC visibility pop
 +
