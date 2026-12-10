@@ -10,6 +10,13 @@
 
 Kanso does not carry the distro middleware pile above Linux. It has no systemd, no udev, no D-Bus system bus, no X11, no Wayland compositor, and no `/etc` config sprawl. Native C++17 kits retain the desktop behavior and application model of Haiku, while Linux mechanisms replace the primitives underneath.
 
+- **Development is moving quickly.** Work on a capability-based multi-user system and a new, low-bloat package-management VFS is in final verification and edge-case testing, with changes landing over the next few days.
+- **Performance replacement work continues.** Targeted work is replacing bloated system components to improve performance, reduce memory consumption, and make Kanso lighter, snappier, and less resource-intensive while shipping modern OS features.
+- **Application expansion is under way.** A Thunderbird port is coming alongside Ice Weasel, and native desktop mail will be represented by Many Linux applications already run on Kanso, while others are being ported through HaikuPorts or replaced and pruned when redundant.
+
+- **Mail Hound is planned as the native mail** application, as a  Thunderbird port and the existing Iceweasel browser.
+
+- **Many Linux applications already run on Kanso** while others are being ported through HaikuPorts or replaced and pruned when redundant.
 ## Current Status
 
 - Boots on real bare-metal hardware: AMD Phenom II plain x86-64 with a Radeon R9 290X.
