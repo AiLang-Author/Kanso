@@ -20,7 +20,7 @@ Kanso does not carry the distro middleware pile above Linux. It has no systemd, 
 
 - **Mail Hound is planned as the native mail** application, as a  Thunderbird port deleting the broken and unreliable Mail daemon. 
 
-- **Base Package install aims to be under 2gb, full drive load out** no having to sudo for wifi, video audio drivers etc and includes a minimal set of useful applications with more growing through the repo rapidly over time. 
+- **Base Package install aims to be under 2gb, full driver load with firmware** no having to sudo for wifi, video audio drivers etc and includes a minimal set of useful applications with more growing through the repo rapidly over time. 
 
 ## Current Status
 
