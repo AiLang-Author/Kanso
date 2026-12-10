@@ -17,6 +17,9 @@
 #include "MixerControl.h"
 
 
+class BBox;
+class BMessageRunner;
+class BSlider;
 class VolumeControl;
 
 class VolumeWindow : public BWindow {
@@ -26,11 +29,24 @@ public:
 
 			VolumeControl*	VolumeSlider() const { return fVolumeSlider; };
 
+	virtual	void			Show();
+
 protected:
 	virtual	void			MessageReceived(BMessage* message);
 
 private:
+			void			LoadOutputs();
+			void			Fit();
+			void			WriteOutputVolume(const char* id, int percent);
+
+			BBox*			fPanel;
 			VolumeControl*	fVolumeSlider;
+			BSlider*		fOutSlider[64];
+			char			fOutId[64][96];
+			int				fShown[64];
+			int				fOutCount;
+			bool			fLoading;
+			BMessageRunner*	fRunner;
 
 			int32			fUpdatedCount;
 };

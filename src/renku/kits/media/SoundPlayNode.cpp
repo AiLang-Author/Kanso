@@ -750,6 +750,10 @@ SoundPlayNode::HandleStart(const media_timed_event* event, bigtime_t lateness,
 
 		fFramesSent = 0;
 		fStartTime = event->event_time;
+		// The paced loop sends one buffer per period. Queue eight periods
+		// first (about 42 ms, half of the 16-slot ring) so a late wakeup
+		// plays buffered audio instead of a silent quantum.
+		QueueAhead();
 		media_timed_event firstBufferEvent(event->event_time,
 			SEND_NEW_BUFFER_EVENT);
 
@@ -832,6 +836,24 @@ SoundPlayNode::AllocateBuffers()
 	}
 
 	return fBufferGroup->InitCheck();
+}
+
+
+void
+SoundPlayNode::QueueAhead()
+{
+	if (!fOutputEnabled || fBufferGroup == NULL
+		|| fOutput.destination == media_destination::null)
+		return;
+	for (int i = 0; i < 8; i++) {
+		BBuffer* buffer = FillNextBuffer(fStartTime);
+		if (buffer == NULL)
+			return;
+		if (SendBuffer(buffer, fOutput.source, fOutput.destination) != B_OK) {
+			buffer->Recycle();
+			return;
+		}
+	}
 }
 
 

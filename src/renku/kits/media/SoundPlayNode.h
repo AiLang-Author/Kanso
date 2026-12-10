@@ -130,6 +130,7 @@ protected:
 
 			status_t 			AllocateBuffers();
 			BBuffer*			FillNextBuffer(bigtime_t eventTime);
+			void				QueueAhead();
 
 private:
 			BSoundPlayer*		fPlayer;

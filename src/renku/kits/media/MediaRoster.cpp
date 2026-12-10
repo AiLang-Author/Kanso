@@ -57,6 +57,7 @@ char __dont_remove_copyright_from_binary[] = "Copyright (c) 2002-2006 Marcus "
 #include <locks.h>
 
 #include <new>
+#include <string.h>
 
 #include <AppMisc.h>
 #include <DataExchange.h>
@@ -71,6 +72,7 @@ char __dont_remove_copyright_from_binary[] = "Copyright (c) 2002-2006 Marcus "
 
 #include "PortPool.h"
 #include "TimeSourceObjectManager.h"
+#include "area/renku_area.h"
 
 
 namespace BPrivate {
@@ -697,6 +699,14 @@ BTimeSource*
 BMediaRosterEx::MakeTimeSourceObject(media_node_id timeSourceID)
 {
 	media_node clone;
+	if (timeSourceID == NODE_SYSTEM_TIMESOURCE_ID) {
+		// Id 1 is the realtime clock. The server does not keep a node for
+		// it, so GetNodeFor cannot find it. The shadow object is realtime.
+		memset(&clone, 0, sizeof(clone));
+		clone.node = NODE_SYSTEM_TIMESOURCE_ID;
+		clone.kind = B_TIME_SOURCE;
+		return gTimeSourceObjectManager->GetTimeSource(clone);
+	}
 	status_t status = GetNodeFor(timeSourceID, &clone);
 	if (status != B_OK) {
 		ERROR("BMediaRosterEx::MakeTimeSourceObject: GetNodeFor failed: %s\n",
@@ -2442,8 +2452,9 @@ BMediaRoster::GetParameterWebFor(const media_node& node, BParameterWeb** _web)
 		}
 		request.max_size = size;
 		request.area = area;
-		rv = QueryPort(node.Team(), node.port, CONTROLLABLE_GET_PARAMETER_WEB, &request,
-			sizeof(request), &reply, sizeof(reply));
+		int areaFd = renku_area_fd(area);
+		rv = QueryPort(node.Team(), node.port, CONTROLLABLE_GET_PARAMETER_WEB,
+			&request, sizeof(request), &reply, sizeof(reply), areaFd);
 		if (rv != B_OK) {
 			ERROR("BMediaRoster::GetParameterWebFor "
 				"CONTROLLABLE_GET_PARAMETER_WEB failed\n");
@@ -3379,8 +3390,9 @@ BMediaRoster::GetInstancesFor(media_addon_id addon, int32 flavor,
 bool
 BMediaRoster::IsRunning()
 {
-	return be_roster->IsRunning(B_MEDIA_SERVER_SIGNATURE)
-		&& be_roster->IsRunning(B_MEDIA_ADDON_SERVER_SIGNATURE);
+	// The add-on server is this same process (one signature). The old
+	// check stayed false after the merge, so Deskbar volume never connected.
+	return be_roster->IsRunning(B_MEDIA_SERVER_SIGNATURE);
 }
 
 

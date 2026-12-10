@@ -24,12 +24,27 @@ struct ConnectionRing {
 	uint32_t stride;
 };
 
-// slots * stride must fit in one page after the header. stride is the
-// payload bytes per slot.
+// stride is the payload bytes per slot. The mapping is as many pages as
+// the header and the slots need.
 status_t ring_create(uint32_t slots, uint32_t stride, ConnectionRing* out);
 
 // Takes ownership of neither fd. The ring dups both.
 status_t ring_import(int memfd, int eventfd, ConnectionRing* out);
+
+// Header on the media_rings service. The payload is one 1024-byte slot
+// (256 frames, stereo, int16). That is the ALSA period. magic is
+// 0x52494e47 ("RING").
+constexpr uint32_t kRingMagic = 0x52494e47;
+constexpr uint32_t kRingStride = 1024;
+
+struct RingHello {
+	uint32_t	magic;
+	int32_t		source;
+	uint32_t	stride;
+	uint32_t	slots;
+	uint32_t	rate;
+	uint32_t	channels;
+};
 
 // pidfd_open. -1 leaves the ring without a death watch.
 status_t ring_watch_peer(ConnectionRing* ring, pid_t peer);

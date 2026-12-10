@@ -86,8 +86,10 @@ BR2_PACKAGE_RENKU_KITS=y
 # does not install S50postgresql).
 BR2_PACKAGE_POSTGRESQL=y
 
-# ALSA for the QEMU HDA presenter. PipeWire is not in this image.
+# ALSA and PipeWire. spa-alsa is forced on in external.mk: this image
+# has no udev, and PipeWire's package disables the hardware plugin then.
 BR2_PACKAGE_ALSA_LIB=y
+BR2_PACKAGE_PIPEWIRE=y
 
 # Dev access and debugging
 BR2_PACKAGE_DROPBEAR=y

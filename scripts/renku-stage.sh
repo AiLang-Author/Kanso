@@ -97,7 +97,6 @@ for t in renku-fbtest renku-evtest renku-hwdemo; do
 	put "$BUILD/src/renku/tools/$t" "/usr/bin/$t"
 done
 put "$BUILD/src/renku/tools/renku-coldplug" /usr/lib/renku/renku-coldplug
-put "$BUILD/src/renku/tools/renku-audio-route" /usr/lib/renku/renku-audio-route
 put "$BUILD/src/renku/kits/media/media_tone" /usr/bin/media_tone
 
 # Iceweasel ESR (G33). The engine is built outside cmake, into

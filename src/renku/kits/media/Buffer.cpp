@@ -243,6 +243,12 @@ BBuffer::BBuffer(const buffer_clone_info& info)
 
 	fArea = clone_area("a cloned BBuffer", &fData, B_ANY_ADDRESS,
 		B_READ_AREA | B_WRITE_AREA, reply.info.area);
+	// The server echoes this team's area id. If that clone fails, the
+	// area the caller already created is still in this process.
+	if (fArea < 0 && info.area > 0 && info.area != reply.info.area) {
+		fArea = clone_area("a cloned BBuffer", &fData, B_ANY_ADDRESS,
+			B_READ_AREA | B_WRITE_AREA, info.area);
+	}
 	if (fArea < 0) {
 		ERROR("BBuffer::BBuffer: buffer cloning failed"
 			", unregistering buffer\n");

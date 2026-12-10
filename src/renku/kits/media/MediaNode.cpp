@@ -35,18 +35,22 @@
 #include <FileInterface.h>
 
 #include <AppMisc.h>
+#include <DataExchange.h>
 #include <MediaRoster.h>
 #include <MediaNode.h>
 #include <SupportDefs.h>
 #include <TimeSource.h>
 
 #include <string.h>
+#include <unistd.h>
 
 #include "DataExchange.h"
 #include "MediaDebug.h"
 #include "MediaMisc.h"
 #include "MediaRosterEx.h"
 #include "Notifications.h"
+#include "area/renku_area.h"
+#include "port/Port.h"
 #include "ServerInterface.h"
 #include "TimeSourceObject.h"
 #include "TimeSourceObjectManager.h"
@@ -368,6 +372,53 @@ BMediaNode::BMediaNode(const char* name)
 }
 
 
+namespace {
+
+// The request carries the sender's area id. Areas are process-local, so
+// that id is not this process's area. The memfd arrived with the message.
+// Import it and rewrite the id before clone_area. Closes fd. Returns the
+// imported area, which the caller deletes after the handler returns.
+area_id
+ImportControlArea(int32 message, void* data, ssize_t size, int fd)
+{
+	if (fd < 0)
+		return -1;
+	bool carriesArea = message == CONTROLLABLE_GET_PARAMETER_WEB
+		|| message == CONTROLLABLE_GET_PARAMETER_DATA
+		|| message == CONTROLLABLE_SET_PARAMETER_DATA;
+	if (!carriesArea || data == NULL
+		|| size < static_cast<ssize_t>(sizeof(area_request_data))) {
+		close(fd);
+		return -1;
+	}
+
+	void* address = NULL;
+	area_id local = renku_area_import(fd, "control area", &address,
+		B_ANY_ADDRESS, B_READ_AREA | B_WRITE_AREA);
+	close(fd);
+	if (local < B_OK)
+		return -1;
+
+	static_cast<area_request_data*>(data)->area = local;
+	return local;
+}
+
+class DropImportedArea {
+public:
+	explicit DropImportedArea(area_id id) : fId(id) {}
+	~DropImportedArea()
+	{
+		if (fId >= 0)
+			delete_area(fId);
+	}
+
+private:
+	area_id fId;
+};
+
+}  // namespace
+
+
 status_t
 BMediaNode::WaitForMessage(bigtime_t waitUntil, uint32 flags,
 	void* _reserved_)
@@ -381,13 +432,32 @@ BMediaNode::WaitForMessage(bigtime_t waitUntil, uint32 flags,
 	char data[B_MEDIA_MESSAGE_SIZE];
 	int32 message;
 	ssize_t size;
+	area_id imported = -1;
 
 	while (true) {
-		size = read_port_etc(ControlPort(), &message, data,
-			sizeof(data), B_ABSOLUTE_TIMEOUT, waitUntil);
+		// One reader. Peek records the sender, then the read takes the
+		// message. SendReply uses that team for a cross-process answer.
+		port_message_info info;
+		status_t peeked = _get_port_message_info_etc(ControlPort(), &info,
+			sizeof(info), B_ABSOLUTE_TIMEOUT, waitUntil);
+		if (peeked == B_INTERRUPTED)
+			continue;
+		if (peeked != B_OK)
+			return peeked;
+		SetReplyTeam(info.sender_team);
 
-		if (size >= 0)
+		int extraFd = -1;
+		size_t fdCount = 0;
+		size = renku::ipc::ReadPortWithFds(ControlPort(), &message, data,
+			sizeof(data), B_RELATIVE_TIMEOUT, 1000000, &extraFd, 1, &fdCount);
+		if (size >= 0) {
+			if (fdCount > 0)
+				imported = ImportControlArea(message, data, size, extraFd);
 			break;
+		}
+		if (extraFd >= 0)
+			close(extraFd);
+		SetReplyTeam(-1);
 
 		status_t error = (status_t)size;
 		if (error == B_INTERRUPTED)
@@ -400,6 +470,11 @@ BMediaNode::WaitForMessage(bigtime_t waitUntil, uint32 flags,
 
 		return error;
 	}
+
+	struct ClearReplyTeam {
+		~ClearReplyTeam() { SetReplyTeam(-1); }
+	} clearReplyTeam;
+	DropImportedArea dropImported(imported);
 
 	TRACE("BMediaNode::WaitForMessage request is: %#" B_PRIx32 ", node %"
 		B_PRId32 ", this %p\n", message, fNodeID, this);

@@ -13,7 +13,12 @@
 #include <Autolock.h>
 
 #include <cfloat>
+#include <stdio.h>
 #include <string.h>
+#include <unistd.h>
+
+#include "ServiceFd.h"
+#include "area/renku_area.h"
 
 #include "MediaDebug.h"
 #include "DataExchange.h"
@@ -458,15 +463,42 @@ BTimeSource::BTimeSource(media_node_id id)
 	char name[32];
 	sprintf(name, "__timesource_buf_%" B_PRId32, id);
 	area_id area = find_area(name);
+	void** buf = reinterpret_cast<void**>
+		(const_cast<BPrivate::media::TimeSourceTransmit**>(&fBuf));
+
 	if (area <= 0) {
-		ERROR("BTimeSource::BTimeSource couldn't find area, node %" B_PRId32
-			"\n", id);
+		// The page lives in the presenter. Areas are process-local, so
+		// import the memfd the presenter publishes as timesource-<id>.
+		char service[64];
+		snprintf(service, sizeof(service), "timesource-%" B_PRId32, id);
+		int memfd = -1;
+		for (int attempt = 0; attempt < 50 && memfd < 0; attempt++) {
+			int conn = renku::media::service_connect(service);
+			if (conn >= 0) {
+				uint32_t magic = 0;
+				int got = renku::media::service_recv_fds(conn, &magic,
+					sizeof(magic), &memfd, 1);
+				close(conn);
+				if (got < 1 || magic != 0x54535243)
+					memfd = -1;
+			}
+			if (memfd < 0)
+				snooze(20000);
+		}
+		if (memfd >= 0) {
+			fArea = renku_area_import(memfd, name, buf, B_ANY_ADDRESS,
+				B_READ_AREA | B_WRITE_AREA);
+			close(memfd);
+		}
+		if (fArea <= 0) {
+			ERROR("BTimeSource::BTimeSource couldn't find area, node %"
+				B_PRId32 "\n", id);
+			fBuf = NULL;
+			return;
+		}
 		return;
 	}
 	sprintf(name, "__cloned_timesource_buf_%" B_PRId32, id);
-
-	void** buf = reinterpret_cast<void**>
-		(const_cast<BPrivate::media::TimeSourceTransmit**>(&fBuf));
 
 	fArea = clone_area(name, buf, B_ANY_ADDRESS,
 		B_READ_AREA | B_WRITE_AREA, area);

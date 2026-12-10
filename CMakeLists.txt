@@ -93,6 +93,7 @@ if(RENKU_BUILD_KITS)
     add_subdirectory(src/renku/servers/input_server)
     add_subdirectory(src/renku/servers/net_server)
     add_subdirectory(src/renku/servers/mount)
+    add_subdirectory(src/renku/servers/media)
 
     # Tracker kit before the Tracker and Deskbar archives that link it.
     add_subdirectory(src/renku/kits/tracker)
@@ -121,8 +122,8 @@ if(RENKU_BUILD_KITS)
     endforeach()
     set(RENKU_TIER1_PREFS
         appearance backgrounds datatranslations deskbar filetypes input keymap
-        locale network notifications screen shortcuts time tracker
-        virtualmemory mail)
+        locale media network notifications screen shortcuts sounds time
+        tracker virtualmemory mail)
     foreach(pref IN LISTS RENKU_TIER1_PREFS)
         add_subdirectory(src/renku/preferences/${pref})
     endforeach()

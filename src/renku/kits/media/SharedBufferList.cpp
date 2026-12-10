@@ -55,6 +55,8 @@ SharedBufferList::Create(SharedBufferList** _list)
 		return status;
 	}
 
+	if (_list != NULL)
+		*_list = list;
 	return area;
 }
 
@@ -69,23 +71,31 @@ SharedBufferList::Get()
 	if (atomic_add(&sRefCount, 1) > 0 && sList != NULL)
 		return sList;
 
-	// ask media_server to get the area_id of the shared buffer list
+	// Areas are process-local. A server area id cannot be cloned here.
+	// area < 0, a failed query, or a failed clone means a private list.
 	server_get_shared_buffer_area_request areaRequest;
 	server_get_shared_buffer_area_reply areaReply;
+	memset(&areaReply, 0, sizeof(areaReply));
+	areaReply.area = -1;
 	if (QueryServer(SERVER_GET_SHARED_BUFFER_AREA, &areaRequest,
-			sizeof(areaRequest), &areaReply, sizeof(areaReply)) != B_OK) {
-		ERROR("SharedBufferList::Get() SERVER_GET_SHARED_BUFFER_AREA failed\n");
-		return NULL;
-	}
-
-	sArea = clone_area("shared buffer list clone", (void**)&sList,
-		B_ANY_ADDRESS, B_READ_AREA | B_WRITE_AREA, areaReply.area);
-	if (sArea < 0) {
+			sizeof(areaRequest), &areaReply, sizeof(areaReply)) == B_OK
+		&& areaReply.area >= 0) {
+		sArea = clone_area("shared buffer list clone", (void**)&sList,
+			B_ANY_ADDRESS, B_READ_AREA | B_WRITE_AREA, areaReply.area);
+		if (sArea >= 0)
+			return sList;
 		ERROR("SharedBufferList::Get() clone area %" B_PRId32 ": %s\n",
 			areaReply.area, strerror(sArea));
-		return NULL;
 	}
 
+	SharedBufferList* created = NULL;
+	area_id area = Create(&created);
+	if (area < 0 || created == NULL) {
+		atomic_add(&sRefCount, -1);
+		return NULL;
+	}
+	sArea = area;
+	sList = created;
 	return sList;
 }
 

@@ -188,6 +188,63 @@ renku_whole_archive(mount_server renku_mount)
 target_link_libraries(mount_server PRIVATE
 	renku_be renku ${RENKU_BLKID_LIBRARIES} Threads::Threads)
 
+if(TARGET media_server)
+	renku_program(media_server)
+	renku_adopt_build(media_server renku_media_server)
+	renku_whole_archive(media_server renku_media_server)
+	target_link_libraries(media_server PRIVATE
+		renku_media renku_be renku Threads::Threads)
+endif()
+
+# ALSA and PipeWire stay in these executables. A static archive that
+# referenced them would fail the link probe.
+find_package(PkgConfig QUIET)
+if(PkgConfig_FOUND)
+	pkg_check_modules(RENKU_AUDIO_ALSA alsa)
+	pkg_check_modules(RENKU_AUDIO_PW libpipewire-0.3)
+endif()
+if(TARGET media_presenter)
+	renku_program(media_presenter)
+	target_include_directories(media_presenter PRIVATE
+		${RENKU_AUDIO_ALSA_INCLUDE_DIRS})
+	target_link_directories(media_presenter PRIVATE
+		${RENKU_AUDIO_ALSA_LIBRARY_DIRS})
+	target_link_libraries(media_presenter PRIVATE
+		renku_media renku_be renku ${RENKU_AUDIO_ALSA_LIBRARIES}
+		m Threads::Threads)
+	if(RENKU_AUDIO_PW_FOUND)
+		target_compile_definitions(media_presenter PRIVATE RENKU_HAVE_PIPEWIRE)
+		target_include_directories(media_presenter PRIVATE
+			${RENKU_AUDIO_PW_INCLUDE_DIRS})
+		target_link_directories(media_presenter PRIVATE
+			${RENKU_AUDIO_PW_LIBRARY_DIRS})
+		target_link_libraries(media_presenter PRIVATE
+			${RENKU_AUDIO_PW_LIBRARIES})
+	endif()
+endif()
+if(TARGET media_check AND RENKU_AUDIO_ALSA_FOUND)
+	renku_program(media_check)
+	target_include_directories(media_check PRIVATE
+		${RENKU_AUDIO_ALSA_INCLUDE_DIRS})
+	target_link_directories(media_check PRIVATE
+		${RENKU_AUDIO_ALSA_LIBRARY_DIRS})
+	target_link_libraries(media_check PRIVATE
+		renku_media renku_be renku ${RENKU_AUDIO_ALSA_LIBRARIES}
+		m Threads::Threads)
+endif()
+if(TARGET renku-audio-policy AND RENKU_AUDIO_ALSA_FOUND)
+	set_target_properties(renku-audio-policy PROPERTIES
+		RUNTIME_OUTPUT_DIRECTORY "${RENKU_BIN_DIR}")
+	target_include_directories(renku-audio-policy PRIVATE
+		${RENKU_AUDIO_ALSA_INCLUDE_DIRS})
+	target_link_directories(renku-audio-policy PRIVATE
+		${RENKU_AUDIO_ALSA_LIBRARY_DIRS})
+	target_link_options(renku-audio-policy PRIVATE "-Wl,-z,defs")
+	target_compile_options(renku-audio-policy PRIVATE -Wall -Wextra)
+	target_link_libraries(renku-audio-policy PRIVATE
+		${RENKU_AUDIO_ALSA_LIBRARIES})
+endif()
+
 if(TARGET mail_daemon)
 	# The module, not the thin executable, owns the mail archives.
 	# renku_finish_ported_apps() links the kits and the stub exe.

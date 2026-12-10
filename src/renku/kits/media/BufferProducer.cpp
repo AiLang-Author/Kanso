@@ -13,6 +13,15 @@
 #include "MediaDebug.h"
 #include "DataExchange.h"
 #include "MediaMisc.h"
+#include "ConnectionRing.h"
+#include "ServiceFd.h"
+
+#include <AppMisc.h>
+#include <OS.h>
+
+#include <pthread.h>
+#include <string.h>
+#include <unistd.h>
 
 
 // #pragma mark - protected BBufferProducer
@@ -422,6 +431,88 @@ BBufferProducer::LatencyChanged(const media_source& source,
 }
 
 
+namespace {
+
+constexpr uint32_t kRingStride = 1024;
+constexpr uint32_t kRingMagic = 0x52494e47;
+
+struct RingHello {
+	uint32_t	magic;
+	int32_t		source;
+	uint32_t	stride;
+	uint32_t	slots;
+	uint32_t	rate;
+	uint32_t	channels;
+};
+
+struct PublishedRing {
+	int32				sourceId;
+	renku::media::ConnectionRing ring;
+	bool				sent;
+};
+
+pthread_mutex_t gRingLock = PTHREAD_MUTEX_INITIALIZER;
+PublishedRing gRings[32];
+int gRingCount = 0;
+
+void
+publish_samples(const media_source& source, const void* data, size_t size)
+{
+	if (data == nullptr || size == 0)
+		return;
+	pthread_mutex_lock(&gRingLock);
+	PublishedRing* slot = nullptr;
+	for (int i = 0; i < gRingCount; i++) {
+		if (gRings[i].sourceId == source.id) {
+			slot = &gRings[i];
+			break;
+		}
+	}
+	if (slot == nullptr && gRingCount < 32) {
+		slot = &gRings[gRingCount];
+		// 256 frames is 5.3 ms. Two slots are smaller than the guest's
+		// schedule jitter, so the player drops buffers and the mixer plays
+		// silence. 16 slots is about 85 ms.
+		if (renku::media::ring_create(16, kRingStride, &slot->ring) != B_OK) {
+			pthread_mutex_unlock(&gRingLock);
+			return;
+		}
+		slot->sourceId = source.id;
+		slot->sent = false;
+		gRingCount++;
+	}
+	if (slot == nullptr) {
+		pthread_mutex_unlock(&gRingLock);
+		return;
+	}
+	uint8_t padded[kRingStride];
+	memset(padded, 0, sizeof(padded));
+	size_t copy = size < kRingStride ? size : kRingStride;
+	memcpy(padded, data, copy);
+	renku::media::ring_publish(&slot->ring, padded, kRingStride);
+	if (!slot->sent) {
+		int conn = renku::media::service_connect("media_rings");
+		if (conn >= 0) {
+			RingHello hello;
+			memset(&hello, 0, sizeof(hello));
+			hello.magic = kRingMagic;
+			hello.source = source.id;
+			hello.stride = kRingStride;
+			hello.slots = 16;
+			hello.rate = 48000;
+			hello.channels = 2;
+			int fds[2] = { slot->ring.memfd, slot->ring.eventfd };
+			if (renku::media::service_send_fds(conn, &hello, sizeof(hello),
+					fds, 2) == 0)
+				slot->sent = true;
+			close(conn);
+		}
+	}
+	pthread_mutex_unlock(&gRingLock);
+}
+
+}  // namespace
+
 status_t
 BBufferProducer::SendBuffer(BBuffer* buffer, const media_source& source,
 	const media_destination& destination)
@@ -433,6 +524,9 @@ BBufferProducer::SendBuffer(BBuffer* buffer, const media_source& source,
 		return B_MEDIA_BAD_SOURCE;
 	if (buffer == NULL)
 		return B_BAD_VALUE;
+
+	if (buffer->Header()->type == B_MEDIA_RAW_AUDIO)
+		publish_samples(source, buffer->Data(), buffer->SizeUsed());
 
 	consumer_buffer_received_command command;
 	command.buffer = buffer->ID();
@@ -447,8 +541,23 @@ BBufferProducer::SendBuffer(BBuffer* buffer, const media_source& source,
 
 	//printf("BBufferProducer::SendBuffer     node %2ld, buffer %2ld, start_time %12Ld with lateness %6Ld\n", ID(), buffer->Header()->buffer, command.header.start_time, TimeSource()->Now() - command.header.start_time);
 
-	return SendToPort(destination.Team(), destination.port, CONSUMER_BUFFER_RECEIVED, &command,
-		sizeof(command));
+	status_t sent = SendToPort(destination.Team(), destination.port,
+		CONSUMER_BUFFER_RECEIVED, &command, sizeof(command));
+	// The bytes are already in the ring. Semaphores are process-local, so
+	// the other team cannot recycle this buffer. Recycle it here.
+	// get_port_info only sees this team's ports. A remote port id is either
+	// missing or collides with a local one, so the team on the destination
+	// is the one the message was addressed to.
+	team_id destTeam = destination.Team();
+	if (destTeam <= 0) {
+		port_info info;
+		if (get_port_info(destination.port, &info) == B_OK)
+			destTeam = info.team;
+	}
+	bool remote = destTeam > 0 && destTeam != BPrivate::current_team();
+	if (sent == B_OK && remote)
+		buffer->Recycle();
+	return sent;
 }
 
 

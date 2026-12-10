@@ -1733,9 +1733,11 @@ BParameter::BParameter(int32 id, media_type mediaType,
 {
 	CALLED();
 
-	fName = strndup(name, 255);
-	fKind = strndup(kind, 255);
-	fUnit = strndup(unit, 255);
+	// glibc strndup faults on a null pointer. Discrete, text, and null
+	// parameters are constructed with no unit.
+	fName = name != NULL ? strndup(name, 255) : NULL;
+	fKind = kind != NULL ? strndup(kind, 255) : NULL;
+	fUnit = unit != NULL ? strndup(unit, 255) : NULL;
 
 	// create empty input/output lists
 	fInputs = new BList();

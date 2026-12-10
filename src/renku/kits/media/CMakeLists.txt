@@ -26,6 +26,9 @@ target_link_libraries(renku_media_plugin PRIVATE renku)
 
 list(FILTER SOURCES EXCLUDE REGEX "/tests/")
 list(FILTER SOURCES EXCLUDE REGEX "/tools/")
+# The presenter executable owns the device. Its sources stay out of this
+# archive so a sound library is not a link-probe dependency.
+list(FILTER SOURCES EXCLUDE REGEX "/presenter/")
 add_library(renku_media STATIC ${SOURCES})
 target_include_directories(renku_media PRIVATE
 	${RENKU_SOURCE_DIR}/libs/include/flat

@@ -53,3 +53,11 @@ LINUX_FIRMWARE_FILES += \
 endif
 
 include $(BR2_EXTERNAL_RENKU_PATH)/board/renku/pc-x86_64/extra-firmware.mk
+
+# PipeWire's spa ALSA sink is what opens the hardware. The package
+# disables it unless udev is on. This image has no udev, no system
+# D-Bus, and no systemd. The static context.objects path in
+# renku-pipewire is how the daemon finds the card.
+ifeq ($(BR2_PACKAGE_PIPEWIRE),y)
+PIPEWIRE_CONF_OPTS := $(filter-out -Dalsa=disabled,$(PIPEWIRE_CONF_OPTS)) -Dalsa=enabled
+endif

@@ -995,3 +995,39 @@ back. That is the same failure the design already accepts for a
 `media_server` crash. When a third-party add-on shows up, a
 pidfd-watched scanner can come back without carrying Haiku's second
 port protocol until then.
+
+## Policy choice (AUD-001)
+
+Renku's own policy, `renku-audio-policy`, not WirePlumber.
+
+The product rule is jack sense and ELD: a live analog output, else USB
+audio, else an HDMI or DisplayPort jack whose display takes audio, else
+the built-in analog card. WirePlumber's default policy does not read
+those HDA controls. It also pulls glib and Lua, and this image has no
+logind, no system D-Bus, and no rtkit. PipeWire 0.3.81 is configured
+with `-Dsession-managers=[]`, so a stream's autoconnect flag has nobody
+to ask. The policy puts every playback and capture PCM in the graph
+as its own node (`renku-play-<card>-<device>`, `renku-cap-<card>-<device>`),
+with `node.suspend-on-idle` so an idle card can be opened by a DAW.
+The routing rule only chooses the default. `default.audio.sink` names
+that node. The system mix (`renku-playback`) and a PipeWire ALSA client
+that is unlinked, or still linked to the previous default, follow it.
+A stream linked to some other node is left there. Restarting PipeWire
+drops those links, so the policy restarts it only when the set of
+devices changes, not when the default moves. `/var/renku/audio/sink`
+is the exclusive-ALSA fallback path, not the only device.
+
+Each listed output has a level in `/var/renku/audio/volumes`. The Media
+window and the Deskbar volume window show a slider for each one, beside
+the system Master. The card's Master control stays at least as high as
+the loudest output on that card. Channel counts above two are named on
+the output (`(N ports)`) and listed as `port` lines the catalog reader
+ignores. The image does not install WirePlumber. PipeWire 0.3.81 makes libudev
+required whenever spa-alsa is on, and this image has no udev. A patch
+drops that requirement and leaves out the udev card factory. The static
+node list loads `api.alsa.pcm.sink`, which does not use it.
+
+Host package sizes are not a Renku measurement. The guest measurement
+of the installed PipeWire tree and of idle CPU is recorded with the
+QEMU run. Until that run, the numbers are not taken.
+

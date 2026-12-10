@@ -110,9 +110,9 @@ CONFIG_KEYBOARD_ATKBD=y
 CONFIG_INPUT_MOUSE=y
 CONFIG_MOUSE_PS2=y
 
-# HDA audio, kernel only. G26 owns the audio software.
-# The generic parser binds QEMU's codec (vendor 0x1af4). Realtek and HDMI
-# cover a PC, including the R9 290X HDMI audio.
+# HDA plus USB audio. The generic parser binds QEMU's codec (vendor
+# 0x1af4). Realtek and HDMI cover a PC, including the R9 290X HDMI audio.
+# USB audio is a headset on the real machine. The image has no udev.
 CONFIG_SOUND=y
 CONFIG_SND=y
 CONFIG_SND_PCI=y
@@ -120,6 +120,8 @@ CONFIG_SND_HDA_INTEL=y
 CONFIG_SND_HDA_CODEC_REALTEK=y
 CONFIG_SND_HDA_GENERIC=y
 CONFIG_SND_HDA_CODEC_HDMI=y
+CONFIG_SND_USB=y
+CONFIG_SND_USB_AUDIO=y
 
 # PC CMOS RTC. Microcode itself is def_bool y; do not enable late loading.
 CONFIG_RTC_CLASS=y

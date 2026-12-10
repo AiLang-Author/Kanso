@@ -107,14 +107,16 @@ ring_create(uint32_t slots, uint32_t stride, ConnectionRing* out)
 {
 	if (out == nullptr || slots == 0 || stride == 0)
 		return B_BAD_VALUE;
-	if (kHeaderBytes + slots * slot_bytes(stride) > kPage)
+	size_t bytes = kHeaderBytes + static_cast<size_t>(slots) * slot_bytes(stride);
+	if (bytes > 256 * 1024)
 		return B_BAD_VALUE;
+	size_t mapBytes = (bytes + kPage - 1) & ~(kPage - 1);
 
 	clear(out);
 	int memfd = memfd_create("renku-ring", MFD_CLOEXEC);
 	if (memfd < 0)
 		return B_FROM_POSIX_ERROR(errno);
-	if (ftruncate(memfd, static_cast<off_t>(kPage)) != 0) {
+	if (ftruncate(memfd, static_cast<off_t>(mapBytes)) != 0) {
 		status_t error = B_FROM_POSIX_ERROR(errno);
 		close(memfd);
 		return error;
