@@ -7,6 +7,15 @@ fail() { echo "FAIL: $*" >&2; exit 1; }
 
 grep -q '0001-haiku-widget.patch' "$ROOT/patches/series"
 grep -q '0002-linux-toolkit.patch' "$ROOT/patches/series"
+grep -q '0003-wheel-fraction.patch' "$ROOT/patches/series"
+grep -q '0004-wheel-ticks.patch' "$ROOT/patches/series"
+grep -q '^+.*mWheelTicksY(aWheelEvent.mWheelTicksY)' \
+	"$ROOT/patches/0004-wheel-ticks.patch"
+if grep -q '^+.*mWheelTicksY(aWheelEvent.mWheelTicksX)' \
+	"$ROOT/patches/0004-wheel-ticks.patch"; then
+	fail "vertical wheel ticks still copy the horizontal delta"
+fi
+grep -q 'mIsNoLineOrPageDelta' "$ROOT/patches/0003-wheel-fraction.patch"
 test -f "$ROOT/patches/0001-haiku-widget.patch"
 test -f "$ROOT/patches/0002-linux-toolkit.patch"
 test -f "$ROOT/patches/dropped/haiku-posix-workarounds.patch"
