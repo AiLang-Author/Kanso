@@ -84,6 +84,9 @@ if(RENKU_BUILD_KITS)
     # --- Network Kit (placeholder; another task fills it) ---
     add_subdirectory(src/renku/kits/network)
 
+    # MIDI roster. The sequencer is PipeWire or ALSA. Drivers stay in Linux.
+    add_subdirectory(src/renku/kits/midi)
+
     # --- Servers ---
     add_subdirectory(src/renku/servers/app_server)
     add_subdirectory(src/renku/servers/registrar)
