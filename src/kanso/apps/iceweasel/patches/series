@@ -2,3 +2,6 @@
 0002-linux-toolkit.patch
 0003-wheel-fraction.patch
 0004-wheel-ticks.patch
+0005-drm-app-debug.patch
+0006-videoplayback-log.patch
+0007-haiku-exthandler.patch

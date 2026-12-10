@@ -1,0 +1,497 @@
+--- a/dom/media/eme/AppDebugLog.h
++++ b/dom/media/eme/AppDebugLog.h
+@@ -0,0 +1,82 @@
++/* Renku: fprintf + full call stack for DRM / playback-verification diagnosis.
++ * The content sandbox may write this path only when it already exists and
++ * security.sandbox.content.write_path_whitelist names it. Open without
++ * O_CREAT so that write permission is enough. */
++
++#ifndef dom_media_eme_AppDebugLog_h
++#define dom_media_eme_AppDebugLog_h
++
++#include <errno.h>
++#include <execinfo.h>
++#include <fcntl.h>
++#include <pthread.h>
++#include <stdio.h>
++#include <string.h>
++#include <time.h>
++#include <unistd.h>
++
++#include <sys/file.h>
++
++inline pthread_mutex_t& RenkuAppDebugMutex() {
++  static pthread_mutex_t mu = PTHREAD_MUTEX_INITIALIZER;
++  return mu;
++}
++
++inline void RenkuAppDebug(const char* aWhere, const char* aDetail,
++                          bool aStack = true) {
++  pthread_mutex_lock(&RenkuAppDebugMutex());
++
++  char stamp[32];
++  time_t now = time(nullptr);
++  struct tm tm;
++  localtime_r(&now, &tm);
++  strftime(stamp, sizeof(stamp), "%Y-%m-%d %H:%M:%S", &tm);
++
++  char head[1800];
++  int headLen = snprintf(
++      head, sizeof(head),
++      "\n==== %s pid=%d ====\n%s\n%s\n", stamp, static_cast<int>(getpid()),
++      aWhere ? aWhere : "", aDetail ? aDetail : "");
++  if (headLen < 0) {
++    headLen = 0;
++  }
++  if (static_cast<size_t>(headLen) >= sizeof(head)) {
++    headLen = static_cast<int>(sizeof(head) - 1);
++  }
++
++  if (headLen > 0) {
++    ssize_t wrote = write(STDERR_FILENO, head, static_cast<size_t>(headLen));
++    (void)wrote;
++  }
++
++  int fd = open("/tmp/iceweasel-app-debug.log",
++                O_WRONLY | O_APPEND | O_CLOEXEC);
++  if (fd < 0) {
++    fd = open("/tmp/iceweasel-app-debug.log",
++              O_WRONLY | O_CREAT | O_APPEND | O_CLOEXEC, 0644);
++  }
++  if (fd >= 0) {
++    flock(fd, LOCK_EX);
++    if (headLen > 0) {
++      ssize_t wrote = write(fd, head, static_cast<size_t>(headLen));
++      (void)wrote;
++    }
++  }
++
++  if (aStack) {
++    void* frames[64];
++    int n = backtrace(frames, 64);
++    backtrace_symbols_fd(frames, n, STDERR_FILENO);
++    if (fd >= 0) {
++      backtrace_symbols_fd(frames, n, fd);
++    }
++  }
++
++  if (fd >= 0) {
++    flock(fd, LOCK_UN);
++    close(fd);
++  }
++  pthread_mutex_unlock(&RenkuAppDebugMutex());
++}
++
++#endif
+--- a/dom/media/eme/MediaKeySystemAccessManager.cpp
++++ b/dom/media/eme/MediaKeySystemAccessManager.cpp
+@@ -22,6 +22,7 @@
+ #include "nsPrintfCString.h"
+ #include "nsServiceManagerUtils.h"
+ #include "nsTHashMap.h"
++#include "AppDebugLog.h"
+ 
+ namespace mozilla::dom {
+ 
+@@ -149,6 +150,11 @@
+     DetailedPromise* aPromise, const nsAString& aKeySystem,
+     const Sequence<MediaKeySystemConfiguration>& aConfigs) {
+   MOZ_ASSERT(NS_IsMainThread());
++  char detail[256];
++  snprintf(detail, sizeof(detail), "keySystem=%s configs=%u",
++           NS_ConvertUTF16toUTF8(aKeySystem).get(),
++           static_cast<unsigned>(aConfigs.Length()));
++  RenkuAppDebug("MediaKeySystemAccessManager::Request", detail);
+   CheckDoesWindowSupportProtectedMedia(
+       MakeUnique<PendingRequest>(aPromise, aKeySystem, aConfigs));
+ }
+@@ -161,6 +167,11 @@
+   auto request = MakeUnique<PendingRequestWithMozPromise>(aKeySystem, aConfigs);
+   RefPtr<MediaKeySystemAccessPromise> promise =
+       request->mAccessPromise.Ensure(__func__);
++  char detail[256];
++  snprintf(detail, sizeof(detail), "keySystem=%s configs=%u",
++           NS_ConvertUTF16toUTF8(aKeySystem).get(),
++           static_cast<unsigned>(aConfigs.Length()));
++  RenkuAppDebug("MediaKeySystemAccessManager::Request(promise)", detail);
+   CheckDoesWindowSupportProtectedMedia(std::move(request));
+   return promise;
+ }
+@@ -220,9 +231,17 @@
+ 
+ #else
+   // Non-Windows OS windows always support protected media.
++  // Renku is in this branch: HDMI and HDCP are not consulted.
+   MKSAM_LOG_DEBUG(
+       "Allowing protected media because all non-Windows OS windows support "
+       "protected media.");
++  {
++    char detail[256];
++    snprintf(detail, sizeof(detail),
++             "keySystem=%s hdmi=not-consulted hdcp=not-consulted result=allow",
++             NS_ConvertUTF16toUTF8(aRequest->mKeySystem).get());
++    RenkuAppDebug("CheckDoesWindowSupportProtectedMedia", detail);
++  }
+   OnDoesWindowSupportProtectedMedia(true, std::move(aRequest));
+ #endif
+ }
+@@ -234,6 +253,13 @@
+   MKSAM_LOG_DEBUG("aIsSupportedInWindow={} aRequest->mKeySystem={}",
+                   aIsSupportedInWindow ? "true" : "false",
+                   NS_ConvertUTF16toUTF8(aRequest->mKeySystem).get());
++  {
++    char detail[256];
++    snprintf(detail, sizeof(detail), "supported=%s keySystem=%s",
++             aIsSupportedInWindow ? "true" : "false",
++             NS_ConvertUTF16toUTF8(aRequest->mKeySystem).get());
++    RenkuAppDebug("OnDoesWindowSupportProtectedMedia", detail);
++  }
+ 
+   if (!aIsSupportedInWindow) {
+     aRequest->RejectPromiseWithNotSupportedError(
+@@ -363,6 +389,13 @@
+   MKSAM_LOG_DEBUG("aIsAllowed={} aRequest->mKeySystem={}",
+                   aIsAllowed ? "true" : "false",
+                   NS_ConvertUTF16toUTF8(aRequest->mKeySystem).get());
++  {
++    char detail[256];
++    snprintf(detail, sizeof(detail), "allowed=%s keySystem=%s",
++             aIsAllowed ? "true" : "false",
++             NS_ConvertUTF16toUTF8(aRequest->mKeySystem).get());
++    RenkuAppDebug("OnDoesAppAllowProtectedMedia", detail);
++  }
+   if (!aIsAllowed) {
+     aRequest->RejectPromiseWithNotSupportedError(
+         nsLiteralCString("The application embedding this user agent has "
+@@ -383,6 +416,7 @@
+   // 1. If keySystem is the empty string, return a promise rejected with a newly
+   // created TypeError.
+   if (aRequest->mKeySystem.IsEmpty()) {
++    RenkuAppDebug("RequestMediaKeySystemAccess", "reject: empty key system");
+     aRequest->RejectPromiseWithTypeError("Key system string is empty"_ns);
+     // Don't notify DecoderDoctor, as there's nothing we or the user can
+     // do to fix this situation; the site is using the API wrong.
+@@ -391,6 +425,7 @@
+   // 2. If supportedConfigurations is empty, return a promise rejected with a
+   // newly created TypeError.
+   if (aRequest->mConfigs.IsEmpty()) {
++    RenkuAppDebug("RequestMediaKeySystemAccess", "reject: empty configs");
+     aRequest->RejectPromiseWithTypeError(
+         "Candidate MediaKeySystemConfigs is empty"_ns);
+     // Don't notify DecoderDoctor, as there's nothing we or the user can
+@@ -414,6 +449,12 @@
+       !IsClearkeyKeySystem(aRequest->mKeySystem)) {
+     // Not to inform user, because nothing to do if the keySystem is not
+     // supported.
++    {
++      char detail[256];
++      snprintf(detail, sizeof(detail), "reject: unsupported keySystem=%s",
++               NS_ConvertUTF16toUTF8(aRequest->mKeySystem).get());
++      RenkuAppDebug("RequestMediaKeySystemAccess", detail);
++    }
+     aRequest->RejectPromiseWithNotSupportedError(
+         "Key system is unsupported"_ns);
+     aRequest->mDiagnostics.StoreMediaKeySystemAccess(
+@@ -431,6 +472,7 @@
+       MediaKeySystemAccess::NotifyObservers(mWindow, aRequest->mKeySystem,
+                                             MediaKeySystemStatus::Api_disabled);
+     }
++    RenkuAppDebug("RequestMediaKeySystemAccess", "reject: media.eme.enabled is off");
+     aRequest->RejectPromiseWithNotSupportedError("EME has been preffed off"_ns);
+     aRequest->mDiagnostics.StoreMediaKeySystemAccess(
+         mWindow->GetExtantDoc(), aRequest->mKeySystem, false, __func__);
+@@ -448,6 +490,7 @@
+       GetEnumString(status).get(), message.get());
+   LogToBrowserConsole(NS_ConvertUTF8toUTF16(msg));
+   EME_LOG("{}", msg.get());
++  RenkuAppDebug("GetKeySystemStatus", msg.get());
+ 
+   // We may need to install Widevine CDM to continue.
+   if (status == MediaKeySystemStatus::Cdm_not_installed &&
+@@ -470,6 +513,8 @@
+       // CDM is not installed, but this is a subsequent request. We've waited,
+       // but can't service this request! Give up. Chrome will still be showing a
+       // "I can't play, updating" notification.
++      RenkuAppDebug("RequestMediaKeySystemAccess",
++                    "reject: timed out waiting for a CDM update");
+       aRequest->RejectPromiseWithNotSupportedError(
+           "Timed out while waiting for a CDM update"_ns);
+       aRequest->mDiagnostics.StoreMediaKeySystemAccess(
+@@ -505,6 +550,7 @@
+     // the situation.
+     EME_LOG("Notify CDM failure for {} and reject the promise",
+             NS_ConvertUTF16toUTF8(aRequest->mKeySystem).get());
++    RenkuAppDebug("RequestMediaKeySystemAccess", msg.get());
+     MediaKeySystemAccess::NotifyObservers(mWindow, aRequest->mKeySystem,
+                                           status);
+     aRequest->RejectPromiseWithNotSupportedError(message);
+@@ -544,6 +590,13 @@
+                  // 4. Reject promise with a NotSupportedError.
+                  // Not to inform user, because nothing to do if the
+                  // corresponding keySystem configuration is not supported.
++                 {
++                   char detail[256];
++                   snprintf(detail, sizeof(detail),
++                            "reject: configuration not supported keySystem=%s",
++                            NS_ConvertUTF16toUTF8(request->mKeySystem).get());
++                   RenkuAppDebug("RequestMediaKeySystemAccess", detail);
++                 }
+                  request->RejectPromiseWithNotSupportedError(
+                      "Key system configuration is not supported"_ns);
+                  request->mDiagnostics.StoreMediaKeySystemAccess(
+--- a/dom/media/eme/MediaKeys.cpp
++++ b/dom/media/eme/MediaKeys.cpp
+@@ -26,6 +26,7 @@
+ #include "nsIScriptObjectPrincipal.h"
+ #include "nsPrintfCString.h"
+ #include "nsServiceManagerUtils.h"
++#include "AppDebugLog.h"
+ 
+ #ifdef MOZ_WIDGET_ANDROID
+ #  include "AndroidDecoderModule.h"
+@@ -165,6 +166,7 @@
+ 
+ void MediaKeys::Terminated() {
+   EME_LOG("MediaKeys[{}] CDM crashed unexpectedly", fmt::ptr(this));
++  RenkuAppDebug("MediaKeys::Terminated", "CDM terminated");
+ 
+   KeySessionHashMap keySessions;
+   // Remove entries during iteration will screw it. Make a copy first.
+@@ -833,12 +835,15 @@
+   // 1. If policy has no present members, return a promise rejected with a newly
+   // created TypeError.
+   if (!aPolicy.mMinHdcpVersion.WasPassed()) {
++    RenkuAppDebug("MediaKeys::GetStatusForPolicy",
++                  "reject: no minHdcpVersion");
+     promise->MaybeRejectWithTypeError("No minHdcpVersion in MediaKeysPolicy");
+     return promise.forget();
+   }
+ 
+   if (!mProxy) {
+     NS_WARNING("Tried to use a MediaKeys without a CDM");
++    RenkuAppDebug("MediaKeys::GetStatusForPolicy", "reject: null CDM");
+     promise->MaybeRejectWithInvalidStateError(
+         "Null CDM in MediaKeys.GetStatusForPolicy()");
+     return promise.forget();
+@@ -846,6 +851,12 @@
+ 
+   EME_LOG("GetStatusForPolicy minHdcpVersion = {}.",
+           GetEnumString(aPolicy.mMinHdcpVersion.Value()).get());
++  {
++    char detail[128];
++    snprintf(detail, sizeof(detail), "minHdcpVersion=%s",
++             GetEnumString(aPolicy.mMinHdcpVersion.Value()).get());
++    RenkuAppDebug("MediaKeys::GetStatusForPolicy", detail);
++  }
+   mProxy->GetStatusForPolicy(StorePromise(promise),
+                              aPolicy.mMinHdcpVersion.Value());
+   return promise.forget();
+@@ -862,6 +873,13 @@
+       "MediaKeys[{}]::ResolvePromiseWithKeyStatus() resolve promise id={}, "
+       "keystatus={}",
+       fmt::ptr(this), aId, static_cast<uint8_t>(aMediaKeyStatus));
++  {
++    char detail[128];
++    snprintf(detail, sizeof(detail), "promise=%u keyStatus=%u",
++             static_cast<unsigned>(aId),
++             static_cast<unsigned>(aMediaKeyStatus));
++    RenkuAppDebug("MediaKeys::ResolvePromiseWithKeyStatus", detail);
++  }
+   promise->MaybeResolve(aMediaKeyStatus);
+ }
+ 
+--- a/dom/media/mediaelement/HTMLMediaElement.cpp
++++ b/dom/media/mediaelement/HTMLMediaElement.cpp
+@@ -3,6 +3,7 @@
+  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
+ 
+ #include "mozilla/dom/HTMLMediaElement.h"
++#include "../eme/AppDebugLog.h"
+ 
+ #include <algorithm>
+ #include <cmath>
+@@ -2773,6 +2774,14 @@
+ }
+ 
+ void HTMLMediaElement::Load() {
++  {
++    nsAutoString src;
++    GetCurrentSrc(src);
++    char detail[512];
++    snprintf(detail, sizeof(detail), "src=%s",
++             NS_ConvertUTF16toUTF8(src).get());
++    RenkuAppDebug("HTMLMediaElement::Load", detail, false);
++  }
+   LOG(LogLevel::Debug,
+       ("{} Load() hasSrcAttrStream={} hasSrcAttr={} hasSourceChildren={} "
+        "handlingInput={} hasAutoplayAttr={} AllowedToPlay={} "
+@@ -6245,6 +6254,11 @@
+ }
+ 
+ void HTMLMediaElement::NetworkError(const MediaResult& aError) {
++  {
++    char detail[512];
++    snprintf(detail, sizeof(detail), "error=%s", aError.Description().get());
++    RenkuAppDebug("HTMLMediaElement::NetworkError", detail);
++  }
+   if (mReadyState == HAVE_NOTHING) {
+     NoSupportedMediaSourceError(aError.Description());
+   } else {
+@@ -6255,6 +6269,12 @@
+ void HTMLMediaElement::DecodeError(const MediaResult& aError) {
+   nsAutoString src;
+   GetCurrentSrc(src);
++  {
++    char detail[768];
++    snprintf(detail, sizeof(detail), "error=%s src=%s",
++             aError.Description().get(), NS_ConvertUTF16toUTF8(src).get());
++    RenkuAppDebug("HTMLMediaElement::DecodeError", detail);
++  }
+   AutoTArray<nsString, 1> params = {src};
+   ReportLoadError("MediaLoadDecodeError", params);
+ 
+@@ -6292,6 +6312,13 @@
+ 
+ void HTMLMediaElement::Error(uint16_t aErrorCode,
+                              const Maybe<MediaResult>& aResult) {
++  {
++    char detail[768];
++    snprintf(detail, sizeof(detail), "code=%u result=%s",
++             static_cast<unsigned>(aErrorCode),
++             aResult ? aResult->Description().get() : "");
++    RenkuAppDebug("HTMLMediaElement::Error", detail);
++  }
+   mErrorSink->SetError(aErrorCode, aResult);
+   ChangeDelayLoadStatus(false);
+   UpdateAudioChannelPlayingState();
+@@ -7997,6 +8024,14 @@
+ 
+ void HTMLMediaElement::DispatchEncrypted(const nsTArray<uint8_t>& aInitData,
+                                          const nsAString& aInitDataType) {
++  {
++    char detail[256];
++    snprintf(detail, sizeof(detail), "initDataType=%s bytes=%u readyState=%u",
++             NS_ConvertUTF16toUTF8(aInitDataType).get(),
++             static_cast<unsigned>(aInitData.Length()),
++             static_cast<unsigned>(mReadyState));
++    RenkuAppDebug("HTMLMediaElement::DispatchEncrypted", detail);
++  }
+   LOG(LogLevel::Debug,
+       ("{} DispatchEncrypted initDataType='{}'", fmt::ptr(this),
+        NS_ConvertUTF16toUTF8(aInitDataType).get()));
+@@ -8037,6 +8072,8 @@
+   // 1. Let the media element be the specified HTMLMediaElement object.
+   // 2. If the media element's waiting for key value is true, abort these steps.
+   if (mWaitingForKey == NOT_WAITING_FOR_KEY) {
++    RenkuAppDebug("HTMLMediaElement::NotifyWaitingForKey",
++                  "playback is waiting for a media key");
+     // 3. Set the media element's waiting for key value to true.
+     // Note: algorithm continues in UpdateReadyStateInternal() when all decoded
+     // data enqueued in the MDSM is consumed.
+--- a/dom/media/mediasource/SourceBuffer.cpp
++++ b/dom/media/mediasource/SourceBuffer.cpp
+@@ -3,6 +3,7 @@
+  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
+ 
+ #include "SourceBuffer.h"
++#include "../eme/AppDebugLog.h"
+ 
+ #include <time.h>
+ 
+@@ -664,6 +665,12 @@
+ 
+ void SourceBuffer::AppendError(const MediaResult& aDecodeError) {
+   MOZ_ASSERT(NS_IsMainThread());
++  {
++    char detail[512];
++    snprintf(detail, sizeof(detail), "error=%s",
++             aDecodeError.Description().get());
++    RenkuAppDebug("SourceBuffer::AppendError", detail);
++  }
+ 
+   ResetParserState();
+ 
+--- a/dom/media/mediasource/MediaSource.cpp
++++ b/dom/media/mediasource/MediaSource.cpp
+@@ -3,6 +3,7 @@
+  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
+ 
+ #include "MediaSource.h"
++#include "../eme/AppDebugLog.h"
+ 
+ #include "AsyncEventRunner.h"
+ #include "DecoderDoctorDiagnostics.h"
+@@ -380,6 +381,12 @@
+ void MediaSource::EndOfStream(
+     const Optional<MediaSourceEndOfStreamError>& aError, ErrorResult& aRv) {
+   MOZ_ASSERT(NS_IsMainThread());
++  {
++    char detail[128];
++    snprintf(detail, sizeof(detail), "error=%d",
++             aError.WasPassed() ? static_cast<int>(aError.Value()) : -1);
++    RenkuAppDebug("MediaSource::EndOfStream", detail);
++  }
+   MSE_API("EndOfStream(aError=%d)",
+           aError.WasPassed() ? uint32_t(aError.Value()) : 0);
+   if (mReadyState != MediaSourceReadyState::Open ||
+@@ -413,6 +420,11 @@
+ 
+ void MediaSource::EndOfStream(const MediaResult& aError) {
+   MOZ_ASSERT(NS_IsMainThread());
++  {
++    char detail[512];
++    snprintf(detail, sizeof(detail), "error=%s", aError.Description().get());
++    RenkuAppDebug("MediaSource::EndOfStream", detail);
++  }
+   MSE_API("EndOfStream(aError=%s)", aError.ErrorName().get());
+ 
+   SetReadyState(MediaSourceReadyState::Ended);
+--- a/dom/media/gmp/ChromiumCDMParent.cpp
++++ b/dom/media/gmp/ChromiumCDMParent.cpp
+@@ -3,6 +3,7 @@
+  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
+ 
+ #include "ChromiumCDMParent.h"
++#include "../eme/AppDebugLog.h"
+ 
+ #include "AnnexB.h"
+ #include "ChromiumCDMCallback.h"
+@@ -314,10 +315,23 @@
+   GMP_LOG_DEBUG("ChromiumCDMParent::GetStatusForPolicy(this={})",
+                 fmt::ptr(this));
+   if (mIsShutdown) {
++    RenkuAppDebug("ChromiumCDMParent::GetStatusForPolicy",
++                  "reject: CDM parent shut down");
+     RejectPromiseShutdown(aPromiseId);
+     return;
+   }
+-  if (!SendGetStatusForPolicy(aPromiseId, ToCDMHdcpVersion(aMinHdcpVersion))) {
++  bool sent =
++      SendGetStatusForPolicy(aPromiseId, ToCDMHdcpVersion(aMinHdcpVersion));
++  {
++    char detail[160];
++    snprintf(detail, sizeof(detail),
++             "promise=%u minHdcpVersion=%u cdmHdcp=%u send=%s",
++             aPromiseId, static_cast<unsigned>(aMinHdcpVersion),
++             static_cast<unsigned>(ToCDMHdcpVersion(aMinHdcpVersion)),
++             sent ? "ok" : "failed");
++    RenkuAppDebug("ChromiumCDMParent::GetStatusForPolicy", detail);
++  }
++  if (!sent) {
+     RejectPromiseWithStateError(
+         aPromiseId, "Failed to send getStatusForPolicy to CDM process"_ns);
+   }
+@@ -433,6 +447,13 @@
+       "ChromiumCDMParent::RecvOnResolvePromiseWithKeyStatus(this={}, "
+       "pid={}, keystatus={})",
+       fmt::ptr(this), aPromiseId, static_cast<int>(aKeyStatus));
++  {
++    char detail[128];
++    snprintf(detail, sizeof(detail), "promise=%u cdmKeyStatus=%d", aPromiseId,
++             static_cast<int>(aKeyStatus));
++    RenkuAppDebug("ChromiumCDMParent::RecvOnResolvePromiseWithKeyStatus",
++                  detail);
++  }
+   if (!mCDMCallback || mIsShutdown) {
+     return IPC_OK();
+   }

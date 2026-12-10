@@ -136,6 +136,20 @@ if(KANSO_BUILD_TESTS)
     include(${CMAKE_SOURCE_DIR}/cmake/KansoTesting.cmake)
 endif()
 
+# The app directories are added above, before enable_testing(), so a
+# test registered there is ignored. These scripts do not need a built target.
+if(KANSO_BUILD_TESTS AND NOT CMAKE_CROSSCOMPILING)
+    add_test(NAME iceweasel_series
+        COMMAND ${CMAKE_SOURCE_DIR}/src/kanso/apps/iceweasel/tests/check_series.sh)
+    # Mailhound's widget patches stay with the untracked scaffold. Register
+    # the series check only when that scaffold is present.
+    if(EXISTS ${CMAKE_SOURCE_DIR}/src/kanso/apps/mailhound/patches/0001-haiku-widget.patch
+        AND EXISTS ${CMAKE_SOURCE_DIR}/src/kanso/apps/mailhound/tests/check_series.sh)
+        add_test(NAME mailhound_series
+            COMMAND ${CMAKE_SOURCE_DIR}/src/kanso/apps/mailhound/tests/check_series.sh)
+    endif()
+endif()
+
 # Network tests need GTest, which KansoTesting defines above. The kit
 # itself is configured earlier, before that target exists.
 if(KANSO_BUILD_TESTS AND KANSO_BUILD_KITS AND TARGET kanso_network AND TARGET GTest::gtest_main)

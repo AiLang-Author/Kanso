@@ -14,4 +14,4 @@ resource(3, "META:EXTENS") message(234) {
 	"type" = "text/xml"
 };
 
-resource(4, "META:PREF_APP") #'MSIG' "application/x-vnd.beunited.pe";
+resource(4, "META:PREF_APP") #'MSIG' "application/x-vnd.Kanso-Iceweasel";

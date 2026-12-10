@@ -1,0 +1,142 @@
+--- a/netwerk/protocol/http/HttpChannelChild.cpp
++++ b/netwerk/protocol/http/HttpChannelChild.cpp
+@@ -4,6 +4,7 @@
+ 
+ // HttpLog.h should generally be included first
+ #include "HttpLog.h"
++#include "../../../dom/media/eme/AppDebugLog.h"
+ 
+ #include "nsError.h"
+ #include "nsHttp.h"
+@@ -380,6 +381,84 @@
+   aTimings.transactionPending = aArgs.transactionPending();
+ }
+ 
++static bool RenkuIsVideoPlayback(const nsACString& aSpec) {
++  return aSpec.Find("videoplayback") != kNotFound;
++}
++
++static void RenkuQueryValue(const nsACString& aSpec, const char* aKey,
++                            nsACString& aOut) {
++  nsAutoCString key(aKey);
++  if (key.IsEmpty() || key.Last() != '=') {
++    key.Append('=');
++  }
++  nsAutoCString q("?");
++  q.Append(key);
++  int32_t at = aSpec.Find(q);
++  uint32_t skip = q.Length();
++  if (at == kNotFound) {
++    nsAutoCString amp("&");
++    amp.Append(key);
++    at = aSpec.Find(amp);
++    skip = amp.Length();
++  }
++  if (at == kNotFound) {
++    return;
++  }
++  int32_t start = at + static_cast<int32_t>(skip);
++  int32_t end = aSpec.FindChar('&', start);
++  if (end == kNotFound) {
++    end = static_cast<int32_t>(aSpec.Length());
++  }
++  if (end - start > 24) {
++    end = start + 24;
++  }
++  if (end > start) {
++    aOut.Assign(Substring(aSpec, start, end - start));
++  }
++}
++
++static bool RenkuHasQuery(const nsACString& aSpec, const char* aKey) {
++  nsAutoCString value;
++  RenkuQueryValue(aSpec, aKey, value);
++  return !value.IsEmpty();
++}
++
++// YouTube hands the first media window out, then gates the next videoplayback
++// chunk. Log the status, the protocol, and whether the poToken is present.
++// Stack only when the response is a rejection or the channel fails.
++static void RenkuLogVideoPlayback(const char* aWhere, const nsACString& aSpec,
++                                  const char* aProtocol, uint32_t aHttpStatus,
++                                  nsresult aChannelStatus,
++                                  const nsACString& aContentRange,
++                                  const nsACString& aContentType,
++                                  bool aStack) {
++  if (!RenkuIsVideoPlayback(aSpec)) {
++    return;
++  }
++  int32_t q = aSpec.FindChar('?');
++  nsAutoCString path;
++  if (q > 0) {
++    path.Assign(Substring(aSpec, 0, q));
++  } else {
++    path.Assign(aSpec);
++  }
++  nsAutoCString itag, range, mime;
++  RenkuQueryValue(aSpec, "itag", itag);
++  RenkuQueryValue(aSpec, "range", range);
++  RenkuQueryValue(aSpec, "mime", mime);
++  char detail[900];
++  snprintf(detail, sizeof(detail),
++           "http=%u channel=0x%08x proto=%s pot=%s n=%s itag=%s mime=%s "
++           "urlRange=%s contentRange=%s type=%s path=%.220s",
++           aHttpStatus, static_cast<unsigned>(aChannelStatus),
++           aProtocol ? aProtocol : "",
++           RenkuHasQuery(aSpec, "pot") ? "yes" : "no",
++           RenkuHasQuery(aSpec, "n") ? "yes" : "no", itag.get(), mime.get(),
++           range.get(), nsCString(aContentRange).get(),
++           nsCString(aContentType).get(), path.get());
++  RenkuAppDebug(aWhere, detail, aStack);
++}
++
+ void HttpChannelChild::OnStartRequest(
+     const nsHttpResponseHead& aResponseHead, const bool& aUseResponseHead,
+     const nsHttpHeaderArray& aRequestHeaders,
+@@ -522,6 +601,20 @@
+         nsHttpHandler::IsHttp3SupportedByServer(mResponseHead.get());
+   }
+ 
++  {
++    nsAutoCString contentType, contentRange;
++    uint32_t httpStatus = 0;
++    if (mResponseHead) {
++      httpStatus = mResponseHead->Status();
++      mResponseHead->ContentType(contentType);
++      (void)mResponseHead->GetHeader(nsHttp::Content_Range, contentRange);
++    }
++    RenkuLogVideoPlayback(
++        "HttpChannelChild::OnStartRequest", mSpec, mProtocolVersion.get(),
++        httpStatus, mStatus, contentRange, contentType,
++        httpStatus >= 400 || NS_FAILED(mStatus));
++  }
++
+   DoOnStartRequest(this);
+ }
+ 
+@@ -946,6 +1039,13 @@
+   LOG(("HttpChannelChild::OnStopRequest [this=%p status=%" PRIx32 "]\n", this,
+        static_cast<uint32_t>(aChannelStatus)));
+   MOZ_ASSERT(NS_IsMainThread());
++  if (NS_FAILED(aChannelStatus) || !mResponseHead) {
++    nsAutoCString empty;
++    RenkuLogVideoPlayback("HttpChannelChild::OnStopRequest", mSpec,
++                          mProtocolVersion.get(),
++                          mResponseHead ? mResponseHead->Status() : 0,
++                          aChannelStatus, empty, empty, true);
++  }
+ 
+   // If this channel was aborted by ActorDestroy, then there may be other
+   // OnStartRequest/OnStopRequest/OnDataAvailable IPC messages that need to
+@@ -2277,6 +2377,11 @@
+ 
+   AUTO_PROFILER_LABEL("HttpChannelChild::AsyncOpen", NETWORK);
+   LOG(("HttpChannelChild::AsyncOpen [this=%p uri=%s]\n", this, mSpec.get()));
++  {
++    nsAutoCString empty;
++    RenkuLogVideoPlayback("HttpChannelChild::AsyncOpen", mSpec, "", 0, NS_OK,
++                          empty, empty, false);
++  }
+ 
+   nsresult rv = AsyncOpenInternal(aListener);
+   if (NS_FAILED(rv)) {

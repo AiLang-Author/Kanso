@@ -19,7 +19,38 @@ call it.
 
 Single-instance remoting in the fork uses Kanso ports. It is not
 applied. The Linux remoting code is the GTK one, and this build is
-not GTK, so a second launch is a second process.
+not GTK, so a second launch of the engine is a second process. The
+Deskbar launcher does not start that second process. It sends
+`B_ARGV_RECEIVED` to `application/x-vnd.iceweasel`.
+
+External protocol and MIME lookup uses the Haiku handler in
+`uriloader/exthandler/haiku` (`nsOSHelperAppService`,
+`nsMIMEInfoHaiku`). `OS_TARGET` is Linux and the widget is kanso, so
+the Unix helper would ask GNOME GIO for a default application. Kanso
+has no GIO service (`@mozilla.org/gio-service;1` is not registered).
+The handler reads the preferred application with `BMimeType` and
+launches it with `BRoster::Launch` of
+`application/x-vnd.Be.URL.<scheme>`, passing the URL as the argument.
+`unix/nsGNOMERegistry.cpp` and `unix/nsMIMEInfoUnix.cpp` are not built
+for this widget. `toolkit/system/gnome` stays in the tree and is not
+registered.
+
+A scheme that has a preferred application does not show the Launch
+Application chooser. `SetProtocolHandlerDefaults` leaves always-ask
+off when the OS has a handler, and `ContentDispatchChooser` does not
+force it back on when the action is the system default and a handler
+exists. A choice already stored for that scheme is left as it was. A
+scheme with no preferred application still asks.
+
+The Deskbar launcher is `application/x-vnd.Kanso-Iceweasel`. It
+accepts a `be:url` argument, a bare URL, and file refs, and gives them
+to the engine as `-new-tab`. The engine's application signature is
+`application/x-vnd.iceweasel`. When that application is already
+running, the launcher sends `B_ARGV_RECEIVED` to it. The MIME database
+defaults http, https, text/html, text/xml, and application/xhtml+xml
+to the launcher. A preferred application written later in FileTypes is
+kept across boot. Empty, WebPositive, and pe preferences are the
+shipped placeholders and are set back to Iceweasel.
 
 WebGL uses the Linux EGL provider. `BGLView` is not in Kanso. The
 fork's BGL provider is in `patches/needs-api` and is not built.

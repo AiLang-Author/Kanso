@@ -50,4 +50,48 @@ if grep -q 'native' "$ROOT/mozconfig"; then
 fi
 grep -q 'alsa' "$ROOT/mozconfig"
 grep -q '^applications Iceweasel$' "$ROOT/../../data/deskbar/categories"
+grep -q '0005-drm-app-debug.patch' "$ROOT/patches/series"
+grep -q 'RenkuAppDebug' "$ROOT/patches/0005-drm-app-debug.patch"
+grep -q '/tmp/iceweasel-app-debug.log' "$ROOT/patches/0005-drm-app-debug.patch"
+grep -q 'hdmi=not-consulted' "$ROOT/patches/0005-drm-app-debug.patch"
+grep -q '0006-videoplayback-log.patch' "$ROOT/patches/series"
+grep -q 'RenkuLogVideoPlayback' "$ROOT/patches/0006-videoplayback-log.patch"
+grep -q 'videoplayback' "$ROOT/patches/0006-videoplayback-log.patch"
+grep -q '0007-haiku-exthandler.patch' "$ROOT/patches/series"
+test -f "$ROOT/patches/0007-haiku-exthandler.patch"
+grep -q 'nsMIMEInfoHaiku' "$ROOT/patches/0007-haiku-exthandler.patch"
+grep -q 'osdir = "haiku"' "$ROOT/patches/0007-haiku-exthandler.patch"
+grep -q 'be_roster->Launch' "$ROOT/patches/0007-haiku-exthandler.patch"
+grep -q 'storage/MimeType.h' "$ROOT/patches/0007-haiku-exthandler.patch"
+grep -q '^-if CONFIG\["MOZ_WIDGET_TOOLKIT"\] in ("gtk", "kanso"):' \
+	"$ROOT/patches/0007-haiku-exthandler.patch"
+grep -q '^+if CONFIG\["MOZ_WIDGET_TOOLKIT"\] == "gtk":' \
+	"$ROOT/patches/0007-haiku-exthandler.patch"
+grep -q '^+elif CONFIG\["MOZ_WIDGET_TOOLKIT"\] == "kanso":' \
+	"$ROOT/patches/0007-haiku-exthandler.patch"
+if grep -q 'MOZ_WIDGET_TOOLKIT"\] == "haiku"' \
+	"$ROOT/patches/0007-haiku-exthandler.patch"; then
+	fail "exthandler still keys off the haiku toolkit name"
+fi
+if grep -q 'XP_HAIKU\|XP_KANSO' "$ROOT/patches/0007-haiku-exthandler.patch"; then
+	fail "haiku exthandler defines an OS target"
+fi
+if grep -q '^+.*"unix/nsGNOMERegistry.cpp"' \
+	"$ROOT/patches/0007-haiku-exthandler.patch"; then
+	fail "exthandler patch adds the GNOME registry"
+fi
+grep -q 'application/x-vnd.Be.URL.http' "$ROOT/Iceweasel.rdef"
+grep -q 'application/x-vnd.Be.URL.https' "$ROOT/Iceweasel.rdef"
+grep -q 'text/html' "$ROOT/Iceweasel.rdef"
+grep -q 'text/xml' "$ROOT/Iceweasel.rdef"
+grep -q 'application/xhtml+xml' "$ROOT/Iceweasel.rdef"
+grep -q 'ensure_browser' "$ROOT/../../../../scripts/kanso-bootattrs.sh"
+grep -q 'application/x-vnd.Kanso-Iceweasel' \
+	"$ROOT/../../../../scripts/kanso-bootattrs.sh"
+grep -q 'application/x-vnd.Kanso-Iceweasel' \
+	"$ROOT/../../data/mime_db/text/html"
+grep -q 'application/x-vnd.Kanso-Iceweasel' \
+	"$ROOT/../../data/mime_db/text/xml"
+grep -q 'application/x-vnd.Kanso-Iceweasel' \
+	"$ROOT/../../data/mime_db/application/x-vnd.be.url.https"
 echo PASS
