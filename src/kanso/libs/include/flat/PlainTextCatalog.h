@@ -1,0 +1,1 @@
+../kanso/locale/PlainTextCatalog.h

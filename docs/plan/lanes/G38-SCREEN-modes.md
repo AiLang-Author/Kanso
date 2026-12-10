@@ -1,13 +1,13 @@
 # Grok 38: the Screen preferences on DRM/KMS (lane SCREEN)
 
 Lane: `SCREEN`. Task IDs: GFX-013 and up.
-Directories: `src/renku/servers/app_server/LinuxKMSHWInterface.*` and the
+Directories: `src/kanso/servers/app_server/LinuxKMSHWInterface.*` and the
 app_server screen-configuration code it needs (`ScreenManager`,
 `ScreenConfigurations`, `DesktopSettings`, `Workspace` where it stores modes),
-`src/renku/libs/hw/DRMDevice.*`, `src/renku/preferences/screen/` (only where
+`src/kanso/libs/hw/DRMDevice.*`, `src/kanso/preferences/screen/` (only where
 it assumes something KMS cannot do), their tests and
 `docs/plan/API_DIFFERENCES.md`.
-Work in `~/renku-wt/SCREEN` on branch `lane/SCREEN`, from current main
+Work in `~/kanso-wt/SCREEN` on branch `lane/SCREEN`, from current main
 (`26ac25f` or later, which has G37's KMS scanout).
 Read `COMMON.md` (section 4b: the real PC is off limits), CLAUDE.md
 ("Display and input"), and `docs/plan/lanes/G37-KMS-drm.md`.
@@ -15,7 +15,7 @@ Commit to `lane/SCREEN` only. Push nothing.
 
 ## Goal
 
-The Screen preferences work on a KMS desktop the way they do on Haiku: the
+The Screen preferences work on a KMS desktop the way they do on Kanso: the
 list shows the modes the monitor offers, by resolution and refresh rate;
 picking one switches the screen, asks "keep these settings?" and reverts by
 itself if nobody answers; the choice is saved and comes back at the next
@@ -34,12 +34,12 @@ allocated). Startup keeps the mode the CRTC already had. Gaps:
    sizes, sync positions and flags (`B_TIMING_INTERLACED`, sync polarity),
    and fill those flags in `FillTiming` from `DRM_MODE_FLAG_*`.
 2. **`ProposeMode` ignores the candidate** and returns the current mode.
-   Implement it the way Haiku's accelerants do: find the connector mode that
+   Implement it the way Kanso's accelerants do: find the connector mode that
    fits the candidate within `low`/`high`, return `B_OK` with that mode, or
    `B_BAD_VALUE`/`B_ERROR` as upstream does. `GetPixelClockLimits` and
    `GetTimingConstraints` return real limits from the connector's mode list
    (or a documented "list only" answer the Screen panel accepts).
-3. **The choice is not remembered.** Find where Haiku's app_server stores a
+3. **The choice is not remembered.** Find where Kanso's app_server stores a
    workspace's screen configuration (`ScreenConfigurations`, the
    `workspaces` settings) and make the KMS path use it: at startup, if a
    saved mode for this monitor (match on the EDID vendor, product and

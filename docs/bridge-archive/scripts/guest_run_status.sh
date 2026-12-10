@@ -1,6 +1,6 @@
 #!/bin/sh
 # Guest: punch-out proof — exit status + stdout after teardown.
-# Fetch/POST is Haiku curl (BSD sockets), not the Linux ABI.
+# Fetch/POST is Kanso curl (BSD sockets), not the Linux ABI.
 # License: Public Domain / CC0 1.0 Universal
 set -x
 HOST="http://10.0.2.2:8083"

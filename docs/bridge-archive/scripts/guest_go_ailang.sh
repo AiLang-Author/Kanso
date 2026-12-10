@@ -1,5 +1,5 @@
 #!/bin/sh
-# PR54: 768MB arena + /proc/self/exe; run ailang.x on Haiku.
+# PR54: 768MB arena + /proc/self/exe; run ailang.x on Kanso.
 # License: Public Domain / CC0 1.0 Universal
 set -x
 HOST="http://10.0.2.2:8083"

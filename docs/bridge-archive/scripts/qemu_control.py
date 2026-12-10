@@ -1,12 +1,12 @@
 #!/usr/bin/env python3
-# QEMU Monitor Automation Helper for Haiku sys_compat
+# QEMU Monitor Automation Helper for Kanso sys_compat
 # License: Public Domain / CC0 1.0 Universal
 
 import socket
 import sys
 import time
 
-SOCK_PATH = "/home/bob/Haiku-Linux-bridge/qemu_monitor.sock"
+SOCK_PATH = "/home/bob/Kanso-Linux-bridge/qemu_monitor.sock"
 
 def send_qemu_cmd(cmd):
     try:

@@ -1,25 +1,25 @@
 #!/bin/sh
-# pr56n: compact RibChip chrome. Unique name — Haiku curl cache.
+# pr56n: compact RibChip chrome. Unique name — Kanso curl cache.
 HOST="http://10.0.2.2:8083"
 cd /boot/home
 echo GO_PR56N_GO
 
-curl -fsS --max-time 30 -o /boot/home/cad_shell_haiku_pr56n.cxx \
-  "$HOST/src/cad_shell_haiku_pr56n.cxx"
+curl -fsS --max-time 30 -o /boot/home/cad_shell_kanso_pr56n.cxx \
+  "$HOST/src/cad_shell_kanso_pr56n.cxx"
 echo CURL_RC=$?
-wc -l /boot/home/cad_shell_haiku_pr56n.cxx
-grep -n 'class RibChip' /boot/home/cad_shell_haiku_pr56n.cxx | head
+wc -l /boot/home/cad_shell_kanso_pr56n.cxx
+grep -n 'class RibChip' /boot/home/cad_shell_kanso_pr56n.cxx | head
 
-ps | grep cad_shell_haiku | grep -v grep | awk '{print $1}' | while read pid; do
+ps | grep cad_shell_kanso | grep -v grep | awk '{print $1}' | while read pid; do
   echo KILL_HOST=$pid
   kill -TERM "$pid" 2>/dev/null || true
 done
 sleep 1
 
-g++ -O2 -o /boot/home/cad_shell_haiku /boot/home/cad_shell_haiku_pr56n.cxx -lbe
+g++ -O2 -o /boot/home/cad_shell_kanso /boot/home/cad_shell_kanso_pr56n.cxx -lbe
 echo HOSTCC_RC=$?
-ls -l /boot/home/cad_shell_haiku
-if [ ! -x /boot/home/cad_shell_haiku ]; then
+ls -l /boot/home/cad_shell_kanso
+if [ ! -x /boot/home/cad_shell_kanso ]; then
   echo HOST_BUILD_FAIL
   exit 1
 fi
@@ -45,8 +45,8 @@ done
 tail -8 /tmp/cadk_pr56n.log 2>/dev/null || true
 ps | grep -E 'cad_app|sys_compat_run' | grep -v grep || true
 
-open /boot/home/cad_shell_haiku
+open /boot/home/cad_shell_kanso
 echo OPEN_RC=$?
 sleep 2
-ps | grep cad_shell_haiku | grep -v grep || true
+ps | grep cad_shell_kanso | grep -v grep || true
 echo GO_PR56N_DONE

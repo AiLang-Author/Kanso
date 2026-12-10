@@ -1,2 +1,0 @@
-resource app_signature "application/x-vnd.renku-roster-single";
-resource app_flags B_SINGLE_LAUNCH;

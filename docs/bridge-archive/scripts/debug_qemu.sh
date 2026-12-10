@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Dedicated Serial Debugging Runner for Haiku sys_compat in QEMU
+# Dedicated Serial Debugging Runner for Kanso sys_compat in QEMU
 # License: Public Domain / CC0 1.0 Universal
 
 set -euo pipefail
@@ -7,16 +7,16 @@ set -euo pipefail
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 BASE_DIR="$(dirname "$SCRIPT_DIR")"
 DOWNLOAD_DIR="${BASE_DIR}/downloads"
-ISO_IMAGE="${DOWNLOAD_DIR}/haiku-r1beta5-x86_64-anyboot.iso"
-DISK_IMAGE="${BASE_DIR}/haiku_qemu_disk.qcow2"
+ISO_IMAGE="${DOWNLOAD_DIR}/kanso-r1beta5-x86_64-anyboot.iso"
+DISK_IMAGE="${BASE_DIR}/kanso_qemu_disk.qcow2"
 PAYLOAD_DIR="${BASE_DIR}/payload"
-SERIAL_LOG="${BASE_DIR}/haiku_serial.log"
+SERIAL_LOG="${BASE_DIR}/kanso_serial.log"
 
 RAM_SIZE="${RAM_SIZE:-3072M}"
 CPU_CORES="${CPU_CORES:-4}"
 
 echo "=================================================================="
-echo " Haiku sys_compat Serial Debugging Runner"
+echo " Kanso sys_compat Serial Debugging Runner"
 echo " Serial Log Output: ${SERIAL_LOG}"
 echo "=================================================================="
 
@@ -62,7 +62,7 @@ QEMU_CMD="qemu-system-x86_64 \
     -drive file=fat:rw:${PAYLOAD_DIR},format=raw \
     -boot order=c,menu=on"
 
-echo "[+] Booting directly from installed Haiku hard drive (${DISK_IMAGE})..."
+echo "[+] Booting directly from installed Kanso hard drive (${DISK_IMAGE})..."
 
 echo "Executing:"
 echo "${QEMU_CMD}"

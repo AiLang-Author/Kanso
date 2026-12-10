@@ -1,5 +1,5 @@
 #!/bin/sh
-# Full AILang + HalCode deploy on Haiku via sys_compat bridge.
+# Full AILang + HalCode deploy on Kanso via sys_compat bridge.
 # Builds driver, deploys compiler + full Librarys, compiles HalCode.
 # License: Public Domain / CC0 1.0 Universal
 set -x
@@ -49,7 +49,7 @@ rm -rf Librarys
 tar xzf Librarys.tgz
 rm -f Librarys.tgz
 echo "LIBRARYS_COUNT=$(find Librarys -name '*.ailang' | wc -l)"
-curl -s -o test_haiku.ailang "$HOST/payload/ailang/test_haiku.ailang"
+curl -s -o test_kanso.ailang "$HOST/payload/ailang/test_kanso.ailang"
 echo AILANG_DEPLOYED
 
 # === 3. Test: ailang --help ===
@@ -58,20 +58,20 @@ echo "=== TEST: ailang --help ==="
 echo AILANG_HELP_RC=$?
 
 # === 4. Test: compile test program ===
-echo "=== TEST: compile test_haiku.ailang ==="
+echo "=== TEST: compile test_kanso.ailang ==="
 cd "$AILANG_HOME"
-/boot/home/sys_compat_run "$AILANG_HOME/ailang.x" test_haiku.ailang test_haiku
+/boot/home/sys_compat_run "$AILANG_HOME/ailang.x" test_kanso.ailang test_kanso
 echo AILANG_CC_RC=$?
-ls -l test_haiku.x 2>/dev/null || echo NO_TEST_HAIKU_X
+ls -l test_kanso.x 2>/dev/null || echo NO_TEST_KANSO_X
 
-if [ -f test_haiku.x ]; then
+if [ -f test_kanso.x ]; then
     echo "=== TEST: run compiled binary ==="
-    chmod 755 test_haiku.x
-    /boot/home/sys_compat_run test_haiku.x
+    chmod 755 test_kanso.x
+    /boot/home/sys_compat_run test_kanso.x
     echo AILANG_RUN_RC=$?
 fi
 
-# === 5. Deploy and compile HalCode-Haiku ===
+# === 5. Deploy and compile HalCode-Kanso ===
 mkdir -p "$HALCODE_HOME"
 cd "$HALCODE_HOME"
 curl -s -o halcode.tgz "$HOST/payload/halcode.tgz"
@@ -99,7 +99,7 @@ REPORT="/tmp/go_ailang2_results.txt"
 {
     echo "BRIDGE_BUILT=YES"
     echo "AILANG_DEPLOYED=YES"
-    [ -f "$AILANG_HOME/test_haiku.x" ] && echo "AILANG_COMPILE=YES" || echo "AILANG_COMPILE=NO"
+    [ -f "$AILANG_HOME/test_kanso.x" ] && echo "AILANG_COMPILE=YES" || echo "AILANG_COMPILE=NO"
     [ -f "$HALCODE_HOME/HalCode9000.x" ] && echo "HALCODE_COMPILE=YES" || echo "HALCODE_COMPILE=NO"
 } > "$REPORT"
 cat "$REPORT"

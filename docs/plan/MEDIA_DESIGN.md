@@ -6,14 +6,14 @@ start from that section. Playback in that lane waits on this one.
 
 The recommendation, argued below and repeated at the end: carry `(team, port)`
 on every media control port; move buffer bytes on a memfd ring with an eventfd
-doorbell; keep Haiku's node graph, and put only the device edge on PipeWire
+doorbell; keep Kanso's node graph, and put only the device edge on PipeWire
 or straight on ALSA, one backend at a time; take the master clock from that
 device's position; split playback ffmpeg into demux, decode and resample
-workers. Do not make every Haiku node a PipeWire node.
+workers. Do not make every Kanso node a PipeWire node.
 
 ## What was measured
 
-Prototype: `src/renku/tools/media-proto/` (`buffer_bench.c`, `Makefile`,
+Prototype: `src/kanso/tools/media-proto/` (`buffer_bench.c`, `Makefile`,
 `run_matrix.sh`, raw log `RESULTS.txt`). Two processes, one memfd, 48 kHz
 stereo float, 8 slots. The producer is paced with `clock_nanosleep` on
 `CLOCK_MONOTONIC`. The stamp is taken immediately before the publish; the
@@ -29,7 +29,7 @@ Paths:
 
 | Name | What it is |
 |---|---|
-| `msg` | Question 2 (a). Samples live in the memfd. One `SOCK_SEQPACKET` message per buffer carries the slot index. That is the steady state of `renku::ipc::SendToPort` on a cached connection, not a copy of the audio. |
+| `msg` | Question 2 (a). Samples live in the memfd. One `SOCK_SEQPACKET` message per buffer carries the slot index. That is the steady state of `kanso::ipc::SendToPort` on a cached connection, not a copy of the audio. |
 | `eventfd` | Question 2 (b). SPSC slot ring, release store of the write index, `eventfd` doorbell. |
 | `futex` | Same ring, `FUTEX_WAKE` instead of eventfd. |
 | `poll` | The AOS codec-worker wait. Consumer `nanosleep`s 1 ms while the ring is empty (`mp3_worker.c`). Producer full-wait is 0.5 ms (`demux_worker.c`). Indices here are atomics; the AOS header uses plain `uint64` stores. |
@@ -58,7 +58,7 @@ starts inside the window). Exit status 0.
   stopped. They are not a quiet CPU comparison.
 - The load is a parallel `gcc -O2` of 16 synthetic translation units
   (4000 functions each, `make -j8` clean rebuild loop under
-  `/tmp/renku-media-proto-load`). It is not a Renku tree build. It did
+  `/tmp/kanso-media-proto-load`). It is not a Kanso tree build. It did
   saturate the machine: every `--load` run reports `machine_busy_pct=100`
   and `load_alive_at_end=1`, loadavg about 25.
 - No PipeWire, no ALSA, no real codec in the timed path. This measures
@@ -142,15 +142,15 @@ Checked in the tree, not assumed:
 - The kit's `SendToPort` in `DataExchange.cpp` calls `write_port_etc`.
   `write_port_etc` returns `B_BAD_PORT_ID` for an unknown id and for a
   `find_port` proxy (`port.cpp`). Cross-process send is
-  `renku::ipc::SendToPort(team, port, ...)`, a cached `SOCK_SEQPACKET` to
-  `\0renku/<uid>/<pid>/<port>`. There is no global port namespace
+  `kanso::ipc::SendToPort(team, port, ...)`, a cached `SOCK_SEQPACKET` to
+  `\0kanso/<uid>/<pid>/<port>`. There is no global port namespace
   (`IPC_TRANSPORT.md` sections 1 and 6).
 - `find_port` of a published name installs a local proxy whose
   `get_port_info.team` is the server pid. Writing that proxy still returns
   `B_BAD_PORT_ID`. So today's kit cannot reach `media_server` either.
 - `clone_area` of an id this process does not own returns `B_BAD_VALUE`.
   `find_area` searches this process only. Sharing is `memfd` plus
-  `renku_area_import`. `BBuffer`'s register path asks media_server for an
+  `kanso_area_import`. `BBuffer`'s register path asks media_server for an
   area id and then `clone_area`s it (`Buffer.cpp`). `BTimeSource`'s client
   constructor `find_area`s `__timesource_buf_<id>` and clones it
   (`TimeSource.cpp`). Both fail across processes today.
@@ -190,9 +190,9 @@ Checked in the tree, not assumed:
   in-process via `PluginManager::load_add_on`. G27 part A is that plugin,
   plus `raw_decoder` and `au_reader`, and it is on hold.
 - Host desktop PipeWire, from `pw-metadata -n settings` on this machine,
-  not from Renku: rate 48000, quantum 1024, min-quantum 32, max-quantum
+  not from Kanso: rate 48000, quantum 1024, min-quantum 32, max-quantum
   2048, force-quantum 0. 1024 frames is 21.3 ms. That is the host's
-  current quantum, not a measured Renku latency. Device delay on top of
+  current quantum, not a measured Kanso latency. Device delay on top of
   the quantum was not measured.
 - Package sizes below are `dpkg` installed-size on this Ubuntu host, in
   KiB. They are not the buildroot image. They are an order of magnitude.
@@ -203,7 +203,7 @@ Read as a primary design, from
 `~/Ailang-Self-Hosting-/MediaCenter/Codec/` and
 `~/Ailang-Self-Hosting-/Librarys/Media/`.
 
-What it gets right, and what Renku should take:
+What it gets right, and what Kanso should take:
 
 - One process per decoder, linking upstream `libavcodec` and nothing else
   of ffmpeg's pipeline. About 260 lines each, the same loop copied.
@@ -223,7 +223,7 @@ What it gets right, and what Renku should take:
 What it gets wrong, checked in the sources:
 
 - Rings are `/dev/shm/ailang_codec_<id>_{pkt,frm}`, mode `0666`. CLAUDE.md
-  forbids a filesystem name for shared memory. Renku rings are
+  forbids a filesystem name for shared memory. Kanso rings are
   `memfd_create`, sealed against grow/shrink (`F_SEAL_GROW|F_SEAL_SHRINK`,
   not `F_SEAL_WRITE` — both sides write the header), passed once with
   `SCM_RIGHTS` on the control socket. No unlink, no world-readable name,
@@ -264,20 +264,20 @@ What it gets wrong, checked in the sources:
   ahead of the DAC by the buffer delay. The master position should be
   the hardware pointer (`snd_pcm_status`, frames written minus
   `snd_pcm_delay`), so a change in buffer depth does not move the
-  picture. A constant delay is the node's latency, which Haiku already
+  picture. A constant delay is the node's latency, which Kanso already
   has a field for.
 
-### How Haiku objects map
+### How Kanso objects map
 
-| Haiku | Proposed |
+| Kanso | Proposed |
 |---|---|
 | `BMediaRoster` connection | One memfd ring for the bytes, plus the two control ports as `(team, port)`. Not a PipeWire link for an internal edge. |
 | `BBufferGroup` | The slots of that ring, for fixed-size audio. For video, a pool of memfds indexed from the ring. The group is created when the roster connects, and the fds move once, not per buffer. |
 | `BBufferProducer::SendBuffer` / `CONSUMER_BUFFER_RECEIVED` | Publish a slot and write the eventfd. The control port does not carry the buffer. |
-| `BTimeSource` | The existing `TimeSourceTransmit` page, filled by the presenter from the device position. Clients map it with `renku_area_import`, not `find_area`. |
-| `BMediaNode` control port | Stays a port, with a team. Codec workers do not grow a Haiku port. The decoder node in front of them does, and it owns their pidfds. |
+| `BTimeSource` | The existing `TimeSourceTransmit` page, filled by the presenter from the device position. Clients map it with `kanso_area_import`, not `find_area`. |
+| `BMediaNode` control port | Stays a port, with a team. Codec workers do not grow a Kanso port. The decoder node in front of them does, and it owns their pidfds. |
 | `BMediaFile` / `BMediaTrack` | Stay in-process for convert, metadata and a single frame. Playback does not go through them. |
-| System mixer, output | Services. The mixer is a Haiku node. The output is the presenter backend. |
+| System mixer, output | Services. The mixer is a Kanso node. The output is the presenter backend. |
 | App nodes (`BSoundPlayer`, `GameProducer`) | Stay in the app. They connect to the mixer as they do now. |
 
 PipeWire sits as one presenter backend, beside an ALSA backend. It does
@@ -295,7 +295,7 @@ words (`_reserved_[3]`, `_reserved_media_source_[2]`,
 word. Struct sizes stay the same, so flattened commands do not move.
 `live_node_info` embeds `media_node`, so it comes along.
 
-Files: `libs/include/renku/media/MediaNode.h`, `MediaDefs.h`; the kit
+Files: `libs/include/kanso/media/MediaNode.h`, `MediaDefs.h`; the kit
 wrapper in `kits/media/DataExchange.cpp`; the call sites that only have a
 port today. Counted: the wrapper plus about 30 `SendToPort(...)` call
 sites in `BufferProducer.cpp`, `BufferConsumer.cpp`, `MediaRoster.cpp`,
@@ -358,7 +358,7 @@ Cost: an extra hop on every control message (two socket crossings instead
 of one). For connect/start that is noise. For a buffer message it is the
 data path, and the prototype says a hop is ~50 µs quiet and up to about
 a millisecond at p99 under load, per hop. One process also becomes the
-failure domain for a graph that Haiku deliberately made peer-to-peer.
+failure domain for a graph that Kanso deliberately made peer-to-peer.
 CPU concentrates on the server.
 
 CLAUDE.md: legal, but it builds a broker the transport doc avoided.
@@ -371,7 +371,7 @@ Recommendation: no for peer traffic. Yes, unchanged, for roster RPCs.
 
 Making each node a `BLooper` and using `BMessenger` reuses (a), because a
 messenger is already `(team, port, token)`. It also pulls `BMessage`
-flattening onto the realtime thread. Haiku used raw ports to avoid that.
+flattening onto the realtime thread. Kanso used raw ports to avoid that.
 Keep raw `SendToPort` for node control. `BMessage` stays the roster API,
 which is already how `QueryServer` works.
 
@@ -379,7 +379,7 @@ which is already how `QueryServer` works.
 
 ### (a) Memfd buffers and a message per buffer
 
-Haiku's model with the area id replaced by a memfd. media_server (or the
+Kanso's model with the area id replaced by a memfd. media_server (or the
 producer, once) passes the memfd. Each buffer is still a
 `consumer_buffer_received_command`: a `media_buffer_id` plus a
 `media_header`, on the consumer's control port.
@@ -396,7 +396,7 @@ of a core. Under the compile, p99 962 µs, max 5.5 ms. The audio bytes are
 not copied; the message is a few hundred bytes (`media_header` is the
 bulk). The cost is the wake-up and, worse, sharing the control port with
 the data path. A format change sits behind a buffer, or a buffer sits
-behind a slow control handler. Haiku has this inversion already.
+behind a slow control handler. Kanso has this inversion already.
 Complexity is the lowest of the three, because it is the upstream shape.
 Risk is the tail under load, and the port queue as a hidden buffer.
 
@@ -417,7 +417,7 @@ Fixed audio uses a slot ring (the prototype). Variable compressed packets
 use a byte ring with the same doorbell and with release/acquire indices,
 which is the AOS layout repaired.
 
-Files: a small ring helper next to the media kit (not a new public Haiku
+Files: a small ring helper next to the media kit (not a new public Kanso
 class); `SendBuffer` and the consumer's buffer handler stop using
 `CONSUMER_BUFFER_RECEIVED` for the bytes; connect-time still negotiates
 the format and passes the memfd and the eventfd once. `BBuffer` can stay
@@ -437,7 +437,7 @@ and for a buffer with one `epoll_wait`. A futex is not pollable
 
 Complexity is higher than (a) because of the recycle adapter and the
 memory-ordering rules. Risk is a missed wake or a recycle race, which the
-prototype does not cover (it has no Haiku node, only a consumer that
+prototype does not cover (it has no Kanso node, only a consumer that
 returns the slot). The give-up in the bench exists because a consumer
 that exits while slots are held blocks the producer; a real node that
 dies is the same bug, and question 6's pidfd has to break the ring, not
@@ -462,7 +462,7 @@ It does not mean compiling those workers unchanged.
 
 ## 3. Who mixes, and who owns the device
 
-Image, host `dpkg` installed-size, KiB, not the Renku image:
+Image, host `dpkg` installed-size, KiB, not the Kanso image:
 
 - ALSA: `libasound2t64` 1171, `libasound2-data` 197. About 1.4 MB.
 - PipeWire as a session, the pieces a desktop backend needs:
@@ -471,7 +471,7 @@ Image, host `dpkg` installed-size, KiB, not the Renku image:
   `libspa-0.2-modules` 4153, `wireplumber` 687. Sum 13484 KiB, about
   13 MB. JACK compat adds `pipewire-jack` 654 and `libspa-0.2-jack` 198.
   Bluetooth adds `libspa-0.2-bluetooth` 1519. None of this is in the
-  Renku defconfig today. `CONFIG_SND` is off. There is no ALSA in the
+  Kanso defconfig today. `CONFIG_SND` is off. There is no ALSA in the
   image and no audio device in QEMU.
 - ffmpeg, either way: `libavcodec60` 16237, `libavformat60` 2848,
   `libavutil58` 1152, `libswresample4` 197. About 20 MB. Workers do not
@@ -479,7 +479,7 @@ Image, host `dpkg` installed-size, KiB, not the Renku image:
   main do not move the image. One binary with the codec name on argv is
   still the right packaging, so a bug fix in the loop is one file.
 
-### (a) Haiku mixer plus exclusive ALSA
+### (a) Kanso mixer plus exclusive ALSA
 
 The presenter opens `hw:` the way app_server opens the framebuffer.
 Nobody else plays. Linux apps get `EBUSY`.
@@ -534,7 +534,7 @@ Recommendation: no.
 
 PipeWire owns the device. Our presenter is one playback stream and one
 capture stream. PipeWire mixes that stream with Firefox, a DAW, a
-Bluetooth headset. Our mixer still mixes Haiku nodes into the one stream
+Bluetooth headset. Our mixer still mixes Kanso nodes into the one stream
 we send. Two mixers. Cortex shows only ours.
 
 Files: the presenter talks `pw_stream` instead of `snd_pcm`. Buildroot
@@ -562,15 +562,15 @@ daemons (no udev, no libinput). Audio is not that paragraph. PipeWire is
 the native Linux API for the thing we want, which is the opposite of
 shoehorning. Running it is a product choice, not a shim.
 
-### (d) Haiku nodes on the PipeWire graph
+### (d) Kanso nodes on the PipeWire graph
 
-Literal reading: each Haiku node is a PipeWire node, and a roster
+Literal reading: each Kanso node is a PipeWire node, and a roster
 connection is a PipeWire link.
 
 Two shapes, both looked at:
 
 - In-process filter loaded into the pipewire daemon. The process callback
-  may not block, allocate, or read a port. Haiku nodes do all three
+  may not block, allocate, or read a port. Kanso nodes do all three
   (`BMediaEventLooper` waits on its port; decoders do file I/O). A crashed
   add-on takes down every client's audio. media_addon_server exists so
   that does not happen. This shape is a no.
@@ -587,17 +587,17 @@ audio ports that exist on both sides. File readers, offline nodes,
 PipeWire port. Maintaining both graphs and trying to keep them equal is
 two designs.
 
-What a Haiku node would look like as a PipeWire node, if we forced it:
+What a Kanso node would look like as a PipeWire node, if we forced it:
 an in-process `pw_filter` only for code we trust and that finishes inside
 a quantum; a client per node otherwise, with `spa` buffers instead of
-`BBuffer`s. Node latency in Haiku is a microsecond field
+`BBuffer`s. Node latency in Kanso is a microsecond field
 (`SetEventLatency` plus scheduling latency). PipeWire latency is
 `quantum * n + driver delay`. They are the same idea and not the same
 number. Publishing PipeWire's `spa_io_clock` (`nsec`, `position`, `rate`,
 `delay`, `rate_diff`) through `PublishTime` is straightforward.
 Pretending every roster edge is a link is not.
 
-CLAUDE.md: putting Haiku's model inside PipeWire's callback is
+CLAUDE.md: putting Kanso's model inside PipeWire's callback is
 shoehorning in the other direction. Port the device edge to PipeWire.
 Don't port the node model.
 
@@ -645,7 +645,7 @@ What that does to G27:
 - Part B's MediaPlayer connects nodes. It does not pull frames on its
   own thread and sleep until the PTS. Sync is the presenter's comparison
   of `pts_ns` with the device clock. SoundRecorder reads the capture
-  backend. Cortex shows the Haiku roster graph, not the PipeWire graph.
+  backend. Cortex shows the Kanso roster graph, not the PipeWire graph.
   MidiPlayer is unchanged at the audio edge: `BSoundPlayer` into the mixer.
 - The image still needs libavcodec, libavformat, libswresample, and
   libswscale for video. The win is not size. The win is that a decoder
@@ -673,7 +673,7 @@ What that does to G27:
 - Linux apps: (a) locks them out. That is the whole cost, and it is the
   cost the leaning is trying to avoid. A DAW that speaks JACK, a browser,
   a Bluetooth headset, an NLE's monitor bus: all `EBUSY` or silent.
-  Renku's purpose includes those programs. app_server can own the glass
+  Kanso's purpose includes those programs. app_server can own the glass
   because we do not promise Wayland at the same time. We would be
   promising PipeWire and then taking the device.
 
@@ -693,9 +693,9 @@ These are not three interchangeable clocks. One of them is the transport.
 
 This is how a clock is published. Clients call `PerformanceTimeFor` with
 no syscall. The page already has the right layout, and it is already
-`B_FULL_LOCK` at creation. On Renku the client cannot `find_area` it.
+`B_FULL_LOCK` at creation. On Kanso the client cannot `find_area` it.
 The presenter (or media_server, once, at `MakeTimeSourceFor`) passes the
-memfd, and the client `renku_area_import`s it. `PublishTime` stays the
+memfd, and the client `kanso_area_import`s it. `PublishTime` stays the
 writer. One writer, many readers; the existing atomic indices are the
 protocol.
 
@@ -711,7 +711,7 @@ the triple".
 ### Device position as the master
 
 `performance_time` advances with frames the device has consumed:
-`hw_ptr * 1000000 / rate` microseconds, which is Haiku's `bigtime_t`.
+`hw_ptr * 1000000 / rate` microseconds, which is Kanso's `bigtime_t`.
 `real_time` is `CLOCK_MONOTONIC` at the moment of that reading, because
 that is the clock `SnoozeUntil` and `system_time` already sleep on.
 `drift` is the ratio of performance elapsed to real elapsed since the
@@ -721,7 +721,7 @@ period, from the presenter only.
 `PerformanceTimeFor(real)` and `RealTimeFor(perf)` keep their current
 extrapolation. Between publishes (one period, 5–21 ms) clients
 extrapolate. That is what the 128-deep log is for. A discontinuity
-(xrun, device switch, seek) is `BroadcastTimeWarp`, which Haiku already
+(xrun, device switch, seek) is `BroadcastTimeWarp`, which Kanso already
 sends to slaves. Slave ports need the team from question 1.
 
 `CLOCK_MONOTONIC_RAW` is the AOS drift diagnostic and nothing else. Do
@@ -730,7 +730,7 @@ two diverge under NTP slew, and `SnoozeUntil` would aim at the wrong
 instant. NTP slew of `CLOCK_MONOTONIC` is parts per million and shows up
 as drift, which is the field's job.
 
-Haiku's default system time source is the OS clock, not the DAC. This is
+Kanso's default system time source is the OS clock, not the DAC. This is
 a deliberate change, and it is the right one for picture sync: video
 waits on the clock of what the listener hears. When the backend is
 PipeWire, the position is the driver clock PipeWire reports, including a
@@ -746,7 +746,7 @@ testable now.
 
 ### `CLOCK_MONOTONIC` plus drift correction, as the master
 
-This is Haiku's system time source. Audio is then a slave and has to
+This is Kanso's system time source. Audio is then a slave and has to
 resample, or it drifts and the picture (if locked to monotonic) leaves
 the sound. The prototype's own jitter under the compile is several
 milliseconds at p99 on `SCHED_OTHER`. A monotonic master does not remove
@@ -770,7 +770,7 @@ and `SoundPlayNode`, becomes min+10. Video's suggested priority (20)
 does not enter FIFO. That split is worth keeping: the thread that feeds
 the DAC is the realtime thread; a decoder is not.
 
-`SCHED_RR` would time-slice realtime threads. Haiku's realtime threads
+`SCHED_RR` would time-slice realtime threads. Kanso's realtime threads
 run until they block. FIFO matches. The code uses FIFO. Leave it.
 
 On this host the call fails. `RLIMIT_RTPRIO` is 0, the comment in
@@ -785,7 +785,7 @@ Who grants it. Not rtkit. rtkit is a D-Bus service with polkit, and we
 have neither, and a daemon that hands FIFO to whoever asks is the wrong
 shape. AOS Init is pid 1. It sets `RLIMIT_RTPRIO` and `RLIMIT_MEMLOCK`
 on the desktop session and on the presenter before exec, then the rlimit
-is inherited. Cap rtprio at 50. That covers every Haiku realtime level we
+is inherited. Cap rtprio at 50. That covers every Kanso realtime level we
 map (the highest, 120, maps to about 21) and refuses a thread that wants
 99. Do not give `CAP_SYS_NICE` to apps.
 
@@ -823,7 +823,7 @@ Two roles, plus workers:
 
 Codec workers are not Init services. The decoder node `posix_spawn`s
 them, passes the memfds, and holds a pidfd. The worker ABI is the rings,
-not a Haiku port.
+not a Kanso port.
 
 Dead clients. Don't wait for `B_SOME_APP_QUIT`. That message only arrives
 for teams the registrar knows, and a node can be registered by a team
@@ -876,7 +876,7 @@ events are the control-port rule without the ring. No third audio stack.
 ## Recommended combination
 
 1. Control: question 1 (a). `team_id` in the existing reserved word.
-   `renku::ipc::SendToPort`. Roster RPCs still go to media_server. Peer
+   `kanso::ipc::SendToPort`. Roster RPCs still go to media_server. Peer
    control does not.
 2. Bytes: question 2 (b), eventfd, one memfd ring per connection.
    Atomics with release/acquire. Video frames by reference, not inline.
@@ -914,7 +914,7 @@ These were the open questions. The choices are in the next section.
    Bluetooth, against a 5.3 ms period we control and about 13 MB less
    image.
 3. G27 playback: workers, or the monolithic ffmpeg plugin? Isolation and
-   a real graph, against a straight port of Haiku's add-on and in-process
+   a real graph, against a straight port of Kanso's add-on and in-process
    tests that already match upstream.
 4. `BMediaTrack`: in-process libavcodec, or a worker for every decode?
    MediaConverter stays a function call, against a single code path.
@@ -930,7 +930,7 @@ These were the open questions. The choices are in the next section.
 
 Picked 2026-12-08.
 
-1. **PipeWire is the device backend.** A Haiku node is not a PipeWire
+1. **PipeWire is the device backend.** A Kanso node is not a PipeWire
    node. The presenter is one playback stream and one capture stream.
 2. **The desktop default is PipeWire.** Exclusive ALSA stays the other
    backend of the same presenter, for the QEMU wav test and for a mode
@@ -939,7 +939,7 @@ Picked 2026-12-08.
    playback path. It is large, it runs in the app, and a bug in it is
    hard to separate from the mixer. Demux, one codec worker, and the
    mixer's ring stay the graph.
-4. **`BMediaTrack` stays the Haiku API.** Upstream, `BMediaFile` /
+4. **`BMediaTrack` stays the Kanso API.** Upstream, `BMediaFile` /
    `BMediaTrack` load a `Decoder` add-on in the caller's team and
    `Decode()` runs on the caller's thread. A file convert has no clock
    and no graph. The playback worker and `BMediaTrack` call the same
@@ -950,7 +950,7 @@ Picked 2026-12-08.
    device rate is an input to that worker. A rate change (a new
    headset, a new quantum) restarts it with the new rate. `BMediaTrack`
    does not resample unless the caller sets an output format. The file's
-   native format is what Haiku returns.
+   native format is what Kanso returns.
 6. **Realtime is opt-in.** `Thread.cpp` already maps priority `>= 100`
    to `SCHED_FIFO` and leaves `B_VIDEO_PLAYBACK` (20) on `SCHED_OTHER`.
    Keep that. The presenter device thread is realtime because it owns
@@ -993,12 +993,12 @@ If the merged scan crashes, Init restarts `media_server`. Nodes that
 already hold rings keep them. New connects fail until the roster is
 back. That is the same failure the design already accepts for a
 `media_server` crash. When a third-party add-on shows up, a
-pidfd-watched scanner can come back without carrying Haiku's second
+pidfd-watched scanner can come back without carrying Kanso's second
 port protocol until then.
 
 ## Policy choice (AUD-001)
 
-Renku's own policy, `renku-audio-policy`, not WirePlumber.
+Kanso's own policy, `kanso-audio-policy`, not WirePlumber.
 
 The product rule is jack sense and ELD: a live analog output, else USB
 audio, else an HDMI or DisplayPort jack whose display takes audio, else
@@ -1007,17 +1007,17 @@ those HDA controls. It also pulls glib and Lua, and this image has no
 logind, no system D-Bus, and no rtkit. PipeWire 0.3.81 is configured
 with `-Dsession-managers=[]`, so a stream's autoconnect flag has nobody
 to ask. The policy puts every playback and capture PCM in the graph
-as its own node (`renku-play-<card>-<device>`, `renku-cap-<card>-<device>`),
+as its own node (`kanso-play-<card>-<device>`, `kanso-cap-<card>-<device>`),
 with `node.suspend-on-idle` so an idle card can be opened by a DAW.
 The routing rule only chooses the default. `default.audio.sink` names
-that node. The system mix (`renku-playback`) and a PipeWire ALSA client
+that node. The system mix (`kanso-playback`) and a PipeWire ALSA client
 that is unlinked, or still linked to the previous default, follow it.
 A stream linked to some other node is left there. Restarting PipeWire
 drops those links, so the policy restarts it only when the set of
-devices changes, not when the default moves. `/var/renku/audio/sink`
+devices changes, not when the default moves. `/var/kanso/audio/sink`
 is the exclusive-ALSA fallback path, not the only device.
 
-Each listed output has a level in `/var/renku/audio/volumes`. The Media
+Each listed output has a level in `/var/kanso/audio/volumes`. The Media
 window and the Deskbar volume window show a slider for each one, beside
 the system Master. The card's Master control stays at least as high as
 the loudest output on that card. Channel counts above two are named on
@@ -1027,7 +1027,7 @@ required whenever spa-alsa is on, and this image has no udev. A patch
 drops that requirement and leaves out the udev card factory. The static
 node list loads `api.alsa.pcm.sink`, which does not use it.
 
-Host package sizes are not a Renku measurement. The guest measurement
+Host package sizes are not a Kanso measurement. The guest measurement
 of the installed PipeWire tree and of idle CPU is recorded with the
 QEMU run. Until that run, the numbers are not taken.
 

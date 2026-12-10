@@ -1,0 +1,24 @@
+# Iceweasel ESR for Kanso. OS_TARGET is Linux. The widget toolkit is kanso.
+# Flags that name the sysroot, the compiler, and the Kanso libraries are
+# exported by build.sh. This file is copied onto the Gecko tree.
+
+ac_add_options --enable-application=browser
+ac_add_options --enable-default-toolkit=cairo-kanso
+ac_add_options --with-app-name=iceweasel
+ac_add_options --enable-release
+ac_add_options --disable-updater
+ac_add_options --disable-tests
+ac_add_options --disable-debug
+ac_add_options --disable-debug-symbols
+ac_add_options --disable-crashreporter
+ac_add_options --disable-webrtc
+ac_add_options --without-wasm-sandboxed-libraries
+ac_add_options --enable-audio-backends=alsa
+ac_add_options --disable-necko-wifi
+ac_add_options --with-system-zlib
+ac_add_options --with-system-jpeg
+ac_add_options --enable-optimize="-O2 -march=x86-64 -mtune=generic"
+
+# Plain x86-64. The host has AVX. Do not let the build pick the host CPU.
+mk_add_options MOZ_MAKE_FLAGS="-j4"
+mk_add_options AUTOCLOBBER=1

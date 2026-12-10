@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Script to run Haiku OS inside QEMU with sys_compat test module support
+# Script to run Kanso OS inside QEMU with sys_compat test module support
 # License: Public Domain / CC0 1.0 Universal
 
 set -euo pipefail
@@ -7,17 +7,17 @@ set -euo pipefail
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 BASE_DIR="$(dirname "$SCRIPT_DIR")"
 DOWNLOAD_DIR="${BASE_DIR}/downloads"
-ISO_IMAGE="${DOWNLOAD_DIR}/haiku-r1beta5-x86_64-anyboot.iso"
-# Default boot disk is the Renku overlay. haiku_qemu_disk.qcow2 is the
-# pre-Renku snapshot and the backing file of that overlay. Do not delete it.
+ISO_IMAGE="${DOWNLOAD_DIR}/kanso-r1beta5-x86_64-anyboot.iso"
+# Default boot disk is the Kanso overlay. kanso_qemu_disk.qcow2 is the
+# pre-Kanso snapshot and the backing file of that overlay. Do not delete it.
 # DISK_IMAGE still overrides the boot disk.
-DISK_IMAGE="${DISK_IMAGE:-${BASE_DIR}/haiku_qemu_disk.renku.qcow2}"
+DISK_IMAGE="${DISK_IMAGE:-${BASE_DIR}/kanso_qemu_disk.kanso.qcow2}"
 
 RAM_SIZE="${RAM_SIZE:-3072M}"
 CPU_CORES="${CPU_CORES:-4}"
 
 echo "=================================================================="
-echo " Launching QEMU for Haiku OS"
+echo " Launching QEMU for Kanso OS"
 echo " Memory: ${RAM_SIZE} | Cores: ${CPU_CORES}"
 echo "=================================================================="
 
@@ -59,10 +59,10 @@ else
     DISPLAY_FLAGS="-vga std"
 fi
 
-# Host mixer (Pulse/PipeWire). Guest Haiku talks to its own media_server;
+# Host mixer (Pulse/PipeWire). Guest Kanso talks to its own media_server;
 # this AC97 is just the emulated card that reaches the host speakers.
 AUDIO_FLAGS=""
-if [ "${HAIKU_QEMU_AUDIO:-1}" != "0" ]; then
+if [ "${KANSO_QEMU_AUDIO:-1}" != "0" ]; then
     PA_SOCK="${PULSE_SERVER:-}"
     if [ -z "${PA_SOCK}" ] && [ -S "${XDG_RUNTIME_DIR:-/run/user/$(id -u)}/pulse/native" ]; then
         PA_SOCK="unix:${XDG_RUNTIME_DIR:-/run/user/$(id -u)}/pulse/native"
@@ -89,10 +89,10 @@ QEMU_CMD="qemu-system-x86_64 \
     -netdev user,id=net0,hostfwd=tcp::2222-:22,hostfwd=tcp::8080-:80 \
     -drive file=${DISK_IMAGE},format=qcow2,if=ide \
     -drive file=fat:rw:${PAYLOAD_DIR},format=raw \
-    -serial file:${BASE_DIR}/haiku_serial.log \
+    -serial file:${BASE_DIR}/kanso_serial.log \
     -boot order=c,menu=off"
 
-echo "Booting directly from installed Haiku hard drive (${DISK_IMAGE})..."
+echo "Booting directly from installed Kanso hard drive (${DISK_IMAGE})..."
 
 echo "Executing command:"
 echo "${QEMU_CMD}"

@@ -1,0 +1,15 @@
+file(GLOB_RECURSE SOURCES CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/*.cpp")
+add_library(kanso_support STATIC ${SOURCES})
+target_include_directories(kanso_support PRIVATE
+	${KANSO_SOURCE_DIR}/libs/include/flat
+	${CMAKE_CURRENT_SOURCE_DIR}
+	${KANSO_SOURCE_DIR}/kits/support
+	${KANSO_SOURCE_DIR}/kits/app
+)
+kanso_configure_kit(kanso_support)
+
+find_package(PkgConfig REQUIRED)
+pkg_check_modules(ICU REQUIRED icu-uc icu-i18n)
+if(ICU_INCLUDE_DIRS)
+	target_include_directories(kanso_support PRIVATE ${ICU_INCLUDE_DIRS})
+endif()

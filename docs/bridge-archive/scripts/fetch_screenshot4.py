@@ -1,12 +1,12 @@
 #!/usr/bin/env python3
-# Fetch screenshot4.png from Haiku OS to Host Linux via HTTP upload server (8082)
+# Fetch screenshot4.png from Kanso OS to Host Linux via HTTP upload server (8082)
 # License: Public Domain / CC0 1.0 Universal
 
 import socket
 import sys
 import time
 
-SOCK_PATH = "/home/bob/Haiku-Linux-bridge/qemu_monitor.sock"
+SOCK_PATH = "/home/bob/Kanso-Linux-bridge/qemu_monitor.sock"
 
 def send_qemu_cmd(cmd):
     try:
@@ -53,15 +53,15 @@ if __name__ == "__main__":
     print("[+] Connecting to QEMU monitor socket...")
     send_qemu_cmd("info status")
 
-    print("[+] Focusing Haiku Terminal...")
+    print("[+] Focusing Kanso Terminal...")
     send_qemu_cmd("sendkey alt-ctrl-t")
     time.sleep(1.5)
 
-    print("[+] Uploading screenshot4.png from Haiku to host upload server (10.0.2.2:8082)...")
+    print("[+] Uploading screenshot4.png from Kanso to host upload server (10.0.2.2:8082)...")
     type_text("curl -X POST --data-binary @/boot/home/screenshot4.png http://10.0.2.2:8082/screenshot4.png\n")
     time.sleep(1.5)
 
     type_text("curl -X POST --data-binary @/boot/home/Desktop/screenshot4.png http://10.0.2.2:8082/screenshot4.png\n")
     time.sleep(1.5)
 
-    print("[+] Upload commands sent to Haiku Terminal.")
+    print("[+] Upload commands sent to Kanso Terminal.")

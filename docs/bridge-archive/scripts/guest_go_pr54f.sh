@@ -1,5 +1,5 @@
 #!/bin/sh
-# PR54f: recycle ANON mmap via free-list; compile ailang_cli.ailang on Haiku.
+# PR54f: recycle ANON mmap via free-list; compile ailang_cli.ailang on Kanso.
 # License: Public Domain / CC0 1.0 Universal
 set -x
 HOST="http://10.0.2.2:8083"

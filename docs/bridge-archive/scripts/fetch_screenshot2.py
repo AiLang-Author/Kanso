@@ -1,12 +1,12 @@
 #!/usr/bin/env python3
-# Fetch screenshot2.png from Haiku OS to Host Linux
+# Fetch screenshot2.png from Kanso OS to Host Linux
 # License: Public Domain / CC0 1.0 Universal
 
 import socket
 import sys
 import time
 
-SOCK_PATH = "/home/bob/Haiku-Linux-bridge/qemu_monitor.sock"
+SOCK_PATH = "/home/bob/Kanso-Linux-bridge/qemu_monitor.sock"
 
 def send_qemu_cmd(cmd):
     try:
@@ -51,7 +51,7 @@ if __name__ == "__main__":
     print("[+] Connecting to QEMU monitor socket...")
     send_qemu_cmd("info status")
 
-    print("[+] Focusing Haiku Terminal...")
+    print("[+] Focusing Kanso Terminal...")
     send_qemu_cmd("sendkey alt-ctrl-t")
     time.sleep(1.5)
 
@@ -59,4 +59,4 @@ if __name__ == "__main__":
     type_text("cp /boot/home/screenshot2.png /payload/screenshot2.png 2>/dev/null || cp /boot/home/Desktop/screenshot2.png /payload/screenshot2.png 2>/dev/null || cp ~/screenshot2.png /payload/ 2>/dev/null\n")
     time.sleep(1.5)
 
-    print("[+] Command sent to Haiku Terminal.")
+    print("[+] Command sent to Kanso Terminal.")

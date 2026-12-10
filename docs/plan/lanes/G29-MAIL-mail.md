@@ -1,20 +1,20 @@
 # Grok 29: mail kit, mail_daemon, Mail and its preference (lane MAIL)
 
-Lane: `MAIL`. Directories: `src/renku/kits/mail/` (empty today), new
-`src/renku/servers/mail/`, new `src/renku/add-ons/mail_daemon/`, new
-`src/renku/apps/mail/` and `src/renku/preferences/mail/`, the mail service rows in
-`src/renku/init/`, the defconfig and `config/buildroot/package/renku/` (only for a
-test mail server, see below), `scripts/renku-stage.sh`,
-`src/renku/data/deskbar/categories`, their tests and `docs/plan/API_DIFFERENCES.md`.
+Lane: `MAIL`. Directories: `src/kanso/kits/mail/` (empty today), new
+`src/kanso/servers/mail/`, new `src/kanso/add-ons/mail_daemon/`, new
+`src/kanso/apps/mail/` and `src/kanso/preferences/mail/`, the mail service rows in
+`src/kanso/init/`, the defconfig and `config/buildroot/package/kanso/` (only for a
+test mail server, see below), `scripts/kanso-stage.sh`,
+`src/kanso/data/deskbar/categories`, their tests and `docs/plan/API_DIFFERENCES.md`.
 Task IDs: APP-050 and up.
-Work in `~/renku-wt/MAIL` on branch `lane/MAIL`, from current main.
+Work in `~/kanso-wt/MAIL` on branch `lane/MAIL`, from current main.
 Read `COMMON.md` and CLAUDE.md. G26 and G28 also edit the defconfig. Keep your rows
 together. The mail daemon's Deskbar icon is a replicant, so it needs G22 (test it
 after G22 lands or report that it is waiting).
 
 ## The problem
 
-Haiku's mail system is not ported at all:
+Kanso's mail system is not ported at all:
 - the mail kit (`libmail`, `src/haiku-upstream/src/kits/mail`);
 - `mail_daemon` (`src/servers/mail`);
 - its protocol add-ons (`src/add-ons/mail_daemon/`: IMAP and POP3 in, SMTP out, plus
@@ -25,9 +25,9 @@ Haiku's mail system is not ported at all:
 The network kit already has `BSecureSocket` on OpenSSL
 (`kits/network/libnetapi/SecureSocket.cpp`), and OpenSSL is in the image.
 
-Haiku stores each message as a file with typed attributes (`MAIL:subject`,
-`MAIL:from`, `MAIL:status` ...) and finds mail with queries over indexes. On Renku,
-attributes are xattrs and queries run in `librenku/fs/index_query.cpp`. Mail is a
+Kanso stores each message as a file with typed attributes (`MAIL:subject`,
+`MAIL:from`, `MAIL:status` ...) and finds mail with queries over indexes. On Kanso,
+attributes are xattrs and queries run in `libkanso/fs/index_query.cpp`. Mail is a
 real test of both.
 
 ## What to build
@@ -39,14 +39,14 @@ real test of both.
 2. **mail_daemon**, supervised by AOS Init with the desktop session, plus the IMAP,
    POP3 and SMTP add-ons and the inbound filters (`match_header`, `spam_filter` only
    if its dependency `spamdbm` ports cleanly, `notifier`). Add-ons are shared
-   modules in `/usr/lib/renku/add-ons/mail_daemon/...`, built like the translators
+   modules in `/usr/lib/kanso/add-ons/mail_daemon/...`, built like the translators
    (G21: `MODULE`, `-z defs`).
 3. **Mail app and E-mail preference.** Compose, send, receive, reply, attachments,
    the account wizard (AutoConfig: it does DNS lookups, so check them on the guest).
    Saved mail lands in `~/mail/` as files with `MAIL:*` attributes. Tracker shows
    those columns, and a query for unread mail finds them.
 4. **Indexes.** Mail expects indexes on `MAIL:*` attributes. Check what
-   `index_query.cpp` does with them: created at first run like Haiku, or matched by
+   `index_query.cpp` does with them: created at first run like Kanso, or matched by
    scan. Report the query speed on 1,000 messages.
 5. **Test mail server, testing only.** Use a local server inside your guest, never
    the internet, never the host's real accounts. Buildroot has `dovecot` (IMAP/POP3)

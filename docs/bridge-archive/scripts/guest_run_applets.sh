@@ -1,6 +1,6 @@
 #!/bin/sh
 # Guest: busybox applets via sys_compat_run.
-# Fetch/POST with Haiku curl (BSD sockets). --max-time so a stuck
+# Fetch/POST with Kanso curl (BSD sockets). --max-time so a stuck
 # POST cannot hang the script.
 # License: Public Domain / CC0 1.0 Universal
 set -x

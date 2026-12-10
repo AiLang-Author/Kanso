@@ -26,7 +26,7 @@ printf '%s\n' \
 
 PREFIX="$SRC/tmp_install/boot/home/pg-prefix"
 export PATH="$PREFIX/bin:$REGRESSDIR:$PATH"
-# Haiku ignores LD_LIBRARY_PATH; setting LIBRARY_PATH replaces the default
+# Kanso ignores LD_LIBRARY_PATH; setting LIBRARY_PATH replaces the default
 # search, so keep the system dirs or gcc/psql cannot find libroot/libnetwork.
 export LIBRARY_PATH="$PREFIX/lib:$SRC/src/interfaces/libpq:/boot/home/config/non-packaged/lib:/boot/home/config/lib:/boot/system/non-packaged/lib:/boot/system/lib"
 export LD_LIBRARY_PATH="$PREFIX/lib${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"

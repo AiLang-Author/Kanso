@@ -1,5 +1,5 @@
 #!/bin/sh
-# PR54e: 2GB arena; compile ailang_cli.ailang on Haiku (PR54e C-open + self-compile).
+# PR54e: 2GB arena; compile ailang_cli.ailang on Kanso (PR54e C-open + self-compile).
 # License: Public Domain / CC0 1.0 Universal
 set -x
 HOST="http://10.0.2.2:8083"

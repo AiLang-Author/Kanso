@@ -1,5 +1,5 @@
 #!/bin/sh
-# Rebuild driver with Haiku-safe SET_FS and arm hello_min+hello_fs.
+# Rebuild driver with Kanso-safe SET_FS and arm hello_min+hello_fs.
 # License: Public Domain / CC0 1.0 Universal
 set -x
 HOST="http://10.0.2.2:8083"

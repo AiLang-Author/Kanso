@@ -1,1 +1,0 @@
-../../../renku/posix/compat/sys/stat.h

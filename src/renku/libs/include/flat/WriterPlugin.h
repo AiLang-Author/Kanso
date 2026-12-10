@@ -1,1 +1,0 @@
-../renku/media/WriterPlugin.h

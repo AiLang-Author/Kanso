@@ -1,6 +1,0 @@
-config BR2_PACKAGE_RENKU_BISON
-	bool "bison (target)"
-	select BR2_PACKAGE_RENKU_M4
-	help
-	  GNU bison for the Renku development image. Buildroot 2024.02
-	  ships bison as a host tool only.

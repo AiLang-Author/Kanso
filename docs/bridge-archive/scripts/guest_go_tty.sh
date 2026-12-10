@@ -56,4 +56,4 @@ echo GO_TTY_DONE | tee /tmp/go_tty_done.txt
 curl -s --max-time 8 -X POST --data-binary @/tmp/go_tty_done.txt "$HOST/results/go_tty_done.txt" || true
 echo GO_TTY_DONE
 echo "[+] driverinstall already re-hooks LSTAR; reboot only if an old addon is still last"
-# Haiku has no reboot(1). Use: shutdown -r
+# Kanso has no reboot(1). Use: shutdown -r

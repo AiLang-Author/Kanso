@@ -1,12 +1,12 @@
 #!/usr/bin/env python3
-# Upload latest screenshot6.png from Haiku OS to Host Linux
+# Upload latest screenshot6.png from Kanso OS to Host Linux
 # License: Public Domain / CC0 1.0 Universal
 
 import socket
 import sys
 import time
 
-SOCK_PATH = "/home/bob/Haiku-Linux-bridge/qemu_monitor.sock"
+SOCK_PATH = "/home/bob/Kanso-Linux-bridge/qemu_monitor.sock"
 
 def send_qemu_cmd(cmd):
     try:
@@ -55,7 +55,7 @@ if __name__ == "__main__":
     print("[+] Connecting to QEMU monitor socket...")
     send_qemu_cmd("info status")
 
-    print("[+] Focusing Haiku Terminal...")
+    print("[+] Focusing Kanso Terminal...")
     send_qemu_cmd("sendkey alt-ctrl-t")
     time.sleep(1.5)
 

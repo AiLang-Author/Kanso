@@ -1,5 +1,5 @@
 #!/bin/sh
-# Guest: Linux /dev/fb0 onto Haiku VESA. Run: sh /boot/home/run_fb.sh
+# Guest: Linux /dev/fb0 onto Kanso VESA. Run: sh /boot/home/run_fb.sh
 # License: Public Domain / CC0 1.0 Universal
 set -x
 HOST="http://10.0.2.2:8083"

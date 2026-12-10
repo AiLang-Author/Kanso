@@ -1,7 +1,7 @@
 {
   "version": "1.0",
   "generated": "2026-12-05",
-  "project": "renku-linux-migration",
+  "project": "kanso-linux-migration",
   "total_tasks": 91,
   "total_effort_days": 309.5,
   "critical_path_days": 37.0,
@@ -196,14 +196,14 @@
       "files_transform": [],
       "files_manual": [],
       "effort_days": 1,
-      "acceptance": "Renku links against glibc; all POSIX symbols resolve",
+      "acceptance": "Kanso links against glibc; all POSIX symbols resolve",
       "rollback": "git revert"
     },
     "RT-002": {
       "id": "RT-002",
       "agent": "runtime-libc",
       "title": "Delete libroot kernel stubs",
-      "description": "Remove 11 os/ kernel files + 82 os/arch/ + 4 os/locks/. All implement Haiku kernel ABI.",
+      "description": "Remove 11 os/ kernel files + 82 os/arch/ + 4 os/locks/. All implement Kanso kernel ABI.",
       "milestone": "M1",
       "prerequisites": [
         "RT-001"
@@ -247,8 +247,8 @@
     "RT-004": {
       "id": "RT-004",
       "agent": "runtime-libc",
-      "title": "Create Renku compat headers",
-      "description": "Create headers/renku/compat/ with SupportDefs.h, OS.h, Errors.h, TypeConstants.h, ByteOrder.h. Provide Haiku type aliases and constants over glibc/stdint.h.",
+      "title": "Create Kanso compat headers",
+      "description": "Create headers/kanso/compat/ with SupportDefs.h, OS.h, Errors.h, TypeConstants.h, ByteOrder.h. Provide Kanso type aliases and constants over glibc/stdint.h.",
       "milestone": "M1",
       "prerequisites": [],
       "source_paths": [
@@ -259,14 +259,14 @@
       "files_delete": [],
       "files_transform": [],
       "files_manual": [
-        "headers/renku/compat/SupportDefs.h",
-        "headers/renku/compat/OS.h",
-        "headers/renku/compat/Errors.h",
-        "headers/renku/compat/TypeConstants.h",
-        "headers/renku/compat/ByteOrder.h"
+        "headers/kanso/compat/SupportDefs.h",
+        "headers/kanso/compat/OS.h",
+        "headers/kanso/compat/Errors.h",
+        "headers/kanso/compat/TypeConstants.h",
+        "headers/kanso/compat/ByteOrder.h"
       ],
       "effort_days": 3,
-      "acceptance": "types_test passes: int8..int64 and the unsigned forms, status_t 4, bigtime_t and nanotime_t 8, addr_t == sizeof(void*), phys_addr_t 8, area/port/sem/thread/team ids 4, B_PRId64 round trip, B_HAIKU_64_BIT and __HAIKU_ARCH_64_BIT==1, off_t 8, dev_t 4, ino_t 8.",
+      "acceptance": "types_test passes: int8..int64 and the unsigned forms, status_t 4, bigtime_t and nanotime_t 8, addr_t == sizeof(void*), phys_addr_t 8, area/port/sem/thread/team ids 4, B_PRId64 round trip, B_KANSO_64_BIT and __KANSO_ARCH_64_BIT==1, off_t 8, dev_t 4, ino_t 8.",
       "rollback": "git revert",
       "status": "done"
     },
@@ -287,7 +287,7 @@
       ],
       "files_transform": [],
       "files_manual": [
-        "src/system/librenku/time.cpp"
+        "src/system/libkanso/time.cpp"
       ],
       "effort_days": 1,
       "acceptance": "system_time() returns monotonic microseconds",
@@ -310,7 +310,7 @@
       ],
       "files_transform": [],
       "files_manual": [
-        "src/system/librenku/image.cpp"
+        "src/system/libkanso/image.cpp"
       ],
       "effort_days": 3,
       "acceptance": "load_add_on succeeds; get_image_symbol finds exported symbol",
@@ -335,7 +335,7 @@
       ],
       "files_transform": [],
       "files_manual": [
-        "src/system/librenku/system_info.cpp"
+        "src/system/libkanso/system_info.cpp"
       ],
       "effort_days": 2,
       "acceptance": "get_system_info returns correct CPU count and memory size",
@@ -358,7 +358,7 @@
       ],
       "files_transform": [],
       "files_manual": [
-        "src/system/librenku/debug.c"
+        "src/system/libkanso/debug.c"
       ],
       "effort_days": 1,
       "acceptance": "debugger() raises SIGTRAP",
@@ -383,7 +383,7 @@
       ],
       "files_transform": [],
       "files_manual": [
-        "src/system/librenku/find_directory.cpp"
+        "src/system/libkanso/find_directory.cpp"
       ],
       "effort_days": 3,
       "acceptance": "find_directory(B_USER_SETTINGS_DIRECTORY) returns ~/.config",
@@ -393,7 +393,7 @@
       "id": "RT-010",
       "agent": "runtime-libc",
       "title": "Implement fs_attr via xattr",
-      "description": "Replace os/fs_attr.cpp. Map to setxattr/getxattr/listxattr/removexattr with user.haiku. prefix.",
+      "description": "Replace os/fs_attr.cpp. Map to setxattr/getxattr/listxattr/removexattr with user.kanso. prefix.",
       "milestone": "M2",
       "prerequisites": [
         "RT-004"
@@ -406,7 +406,7 @@
       ],
       "files_transform": [],
       "files_manual": [
-        "src/system/librenku/fs_attr.cpp"
+        "src/system/libkanso/fs_attr.cpp"
       ],
       "effort_days": 2,
       "acceptance": "fs_write_attr stores data retrievable by fs_read_attr and getxattr(2)",
@@ -437,8 +437,8 @@
       ],
       "files_transform": [],
       "files_manual": [
-        "src/system/librenku/fs_query_stub.cpp",
-        "src/system/librenku/fs_volume.cpp"
+        "src/system/libkanso/fs_query_stub.cpp",
+        "src/system/libkanso/fs_volume.cpp"
       ],
       "effort_days": 2,
       "acceptance": "fs_open_query returns B_UNSUPPORTED; fs_stat_dev returns correct info via statfs",
@@ -462,7 +462,7 @@
       ],
       "files_transform": [],
       "files_manual": [
-        "src/system/librenku/launch.cpp"
+        "src/system/libkanso/launch.cpp"
       ],
       "effort_days": 2,
       "acceptance": "BLaunchRoster::GetData retrieves service info from running service daemon",
@@ -472,7 +472,7 @@
       "id": "RT-013",
       "agent": "runtime-libc",
       "title": "POSIX-equivalent B_* codes are -errno",
-      "description": "Done (02bb38a). POSIX-equivalent B_* codes are -errno. E* stay glibc's values. Call sites return B_FROM_POSIX_ERROR(errno), never bare errno. Haiku-only codes stay outside the errno range. Test is src/renku/libs/tests/errors_test.cpp.",
+      "description": "Done (02bb38a). POSIX-equivalent B_* codes are -errno. E* stay glibc's values. Call sites return B_FROM_POSIX_ERROR(errno), never bare errno. Kanso-only codes stay outside the errno range. Test is src/kanso/libs/tests/errors_test.cpp.",
       "milestone": "M1",
       "prerequisites": [
         "RT-004"
@@ -481,18 +481,18 @@
       "files_delete": [],
       "files_transform": [],
       "files_manual": [
-        "src/system/librenku/errno_map.cpp",
-        "headers/renku/compat/errno_map.h"
+        "src/system/libkanso/errno_map.cpp",
+        "headers/kanso/compat/errno_map.h"
       ],
       "effort_days": 2,
-      "acceptance": "errors_test passes: errno_to_haiku(ENOMEM)==B_NO_MEMORY and the reverse, B_ENTRY_NOT_FOUND==-ENOENT, B_FROM_POSIX_ERROR(errno) on a real failing call.",
+      "acceptance": "errors_test passes: errno_to_kanso(ENOMEM)==B_NO_MEMORY and the reverse, B_ENTRY_NOT_FOUND==-ENOENT, B_FROM_POSIX_ERROR(errno) on a real failing call.",
       "rollback": "git revert",
       "status": "done"
     },
     "TX-001": {
       "id": "TX-001",
       "agent": "source-transform",
-      "title": "Create renku/compat headers with type mappings",
+      "title": "Create kanso/compat headers with type mappings",
       "description": "",
       "milestone": "M1",
       "prerequisites": [
@@ -811,7 +811,7 @@
     "TX-017": {
       "id": "TX-017",
       "agent": "source-transform",
-      "title": "Private _kern_ syscall replacement (Haiku-specific calls)",
+      "title": "Private _kern_ syscall replacement (Kanso-specific calls)",
       "description": "",
       "milestone": "M8",
       "prerequisites": [
@@ -820,13 +820,13 @@
         "FS-001"
       ],
       "source_paths": [
-        "~40 files using Haiku-specific _kern_ calls"
+        "~40 files using Kanso-specific _kern_ calls"
       ],
       "files_delete": [],
       "files_transform": [],
       "files_manual": [],
       "effort_days": 10,
-      "acceptance": "Each Haiku-specific _kern_ call replaced with Linux equivalent or removed. _kern_transfer_area -> fd passing. _kern_generic_syscall -> ioctl. fs_attr calls -> xattr.",
+      "acceptance": "Each Kanso-specific _kern_ call replaced with Linux equivalent or removed. _kern_transfer_area -> fd passing. _kern_generic_syscall -> ioctl. fs_attr calls -> xattr.",
       "rollback": "git revert"
     },
     "TX-018": {
@@ -843,7 +843,7 @@
       "files_transform": [],
       "files_manual": [],
       "effort_days": 1,
-      "acceptance": "All kernel add-on source removed from Renku tree. Verified no userland code depends on deleted headers. Build system updated.",
+      "acceptance": "All kernel add-on source removed from Kanso tree. Verified no userland code depends on deleted headers. Build system updated.",
       "rollback": "git revert"
     },
     "TX-019": {
@@ -986,7 +986,7 @@
       "id": "IPC-004",
       "agent": "messaging-ipc",
       "title": "LinkSender/LinkReceiver on eventfd + shared ring",
-      "description": "LinkSender::Flush and LinkReceiver::ReadFromPort move bytes on the shared ring and wake an eventfd. Batching stays. connect() to /run/renku/app_server.sock is connection setup and passes the ring fd. Not sendmsg/recvmsg per link message.",
+      "description": "LinkSender::Flush and LinkReceiver::ReadFromPort move bytes on the shared ring and wake an eventfd. Batching stays. connect() to /run/kanso/app_server.sock is connection setup and passes the ring fd. Not sendmsg/recvmsg per link message.",
       "milestone": "M5",
       "prerequisites": [
         "IPC-001"
@@ -1006,7 +1006,7 @@
       "id": "IPC-005",
       "agent": "messaging-ipc",
       "title": "Implement endpoint discovery service",
-      "description": "Discovery stays on Unix sockets. Replace find_port(SERVER_PORT_NAME), find_port(B_REGISTRAR_PORT_NAME), find_port(B_LAUNCH_DAEMON_PORT_NAME) with well-known paths under /run/renku/. AppMisc.cpp connects to /run/renku/app_server.sock. Roster.cpp uses /run/renku/registrar.sock. Per-application endpoints register with the registrar on BApplication construction. Message bytes stay on the eventfd + ring path (IPC-001).",
+      "description": "Discovery stays on Unix sockets. Replace find_port(SERVER_PORT_NAME), find_port(B_REGISTRAR_PORT_NAME), find_port(B_LAUNCH_DAEMON_PORT_NAME) with well-known paths under /run/kanso/. AppMisc.cpp connects to /run/kanso/app_server.sock. Roster.cpp uses /run/kanso/registrar.sock. Per-application endpoints register with the registrar on BApplication construction. Message bytes stay on the eventfd + ring path (IPC-001).",
       "milestone": "M3",
       "prerequisites": [
         "IPC-003"
@@ -1051,7 +1051,7 @@
       "id": "IPC-007",
       "agent": "messaging-ipc",
       "title": "Port removal from registrar",
-      "description": "The registrar listens on /run/renku/registrar.sock for discovery and connection setup. Registration records the ring endpoint. Authentication replies travel the eventfd + ring, not write_port and not a socket byte stream.",
+      "description": "The registrar listens on /run/kanso/registrar.sock for discovery and connection setup. Registration records the ring endpoint. Authentication replies travel the eventfd + ring, not write_port and not a socket byte stream.",
       "milestone": "M7",
       "prerequisites": [
         "IPC-003",
@@ -1073,7 +1073,7 @@
       "id": "IPC-008",
       "agent": "messaging-ipc",
       "title": "Delete debug infrastructure port consumers",
-      "description": "Delete entire Haiku debug infrastructure (6 files, plus debug server). Linux ptrace/coredumps/GDB replace it.",
+      "description": "Delete entire Kanso debug infrastructure (6 files, plus debug server). Linux ptrace/coredumps/GDB replace it.",
       "milestone": "M8",
       "prerequisites": [],
       "source_paths": [
@@ -1138,7 +1138,7 @@
       "id": "IPC-011",
       "agent": "messaging-ipc",
       "title": "Replace input_server port communication",
-      "description": "InputServer uses ports for wakeup and app_server traffic. Bring-up evdev is renku_hw (GFX-002). If InputServer stays, replace wakeup with eventfd and app_server traffic with the shared ring, not a socket byte stream. Whether InputServer is deleted is GFX-008 and is not decided here.",
+      "description": "InputServer uses ports for wakeup and app_server traffic. Bring-up evdev is kanso_hw (GFX-002). If InputServer stays, replace wakeup with eventfd and app_server traffic with the shared ring, not a socket byte stream. Whether InputServer is deleted is GFX-008 and is not decided here.",
       "milestone": "M6",
       "prerequisites": [
         "IPC-004"
@@ -1156,7 +1156,7 @@
     "GFX-001": {
       "id": "GFX-001",
       "agent": "graphics-input",
-      "title": "renku_hw fbdev bring-up (/dev/fb0)",
+      "title": "kanso_hw fbdev bring-up (/dev/fb0)",
       "description": "",
       "milestone": "M6",
       "prerequisites": [
@@ -1169,7 +1169,7 @@
       "files_transform": [],
       "files_manual": [],
       "effort_days": 2,
-      "acceptance": "In progress as renku_hw (FBDevice, renku-fbtest), not yet the app_server class. Still required: LinuxFBHWInterface (GFX-004) and a solid color fill on QEMU. fbdev FBIOGET/FBIOPUT, mmap, back buffer; do not assume BGRA.",
+      "acceptance": "In progress as kanso_hw (FBDevice, kanso-fbtest), not yet the app_server class. Still required: LinuxFBHWInterface (GFX-004) and a solid color fill on QEMU. fbdev FBIOGET/FBIOPUT, mmap, back buffer; do not assume BGRA.",
       "rollback": "Revert new files. ScreenManager can fall back to BitmapHWInterface for headless.",
       "status": "in_progress"
     },
@@ -1187,7 +1187,7 @@
       "files_transform": [],
       "files_manual": [],
       "effort_days": 3,
-      "acceptance": "In progress as renku_hw evdev (EvdevDevice, InputManager, renku-evtest). Still required: keyboard and mouse through the app_server event path on QEMU. EVIOCGRAB is not done.",
+      "acceptance": "In progress as kanso_hw evdev (EvdevDevice, InputManager, kanso-evtest). Still required: keyboard and mouse through the app_server event path on QEMU. EVIOCGRAB is not done.",
       "rollback": "Revert new files.",
       "status": "in_progress"
     },
@@ -1216,7 +1216,7 @@
       "id": "GFX-004",
       "agent": "graphics-input",
       "title": "Wire LinuxFBHWInterface into ScreenManager",
-      "description": "ScreenManager creates the app_server class LinuxFBHWInterface. renku_hw is the fbdev bring-up library, not this class.",
+      "description": "ScreenManager creates the app_server class LinuxFBHWInterface. kanso_hw is the fbdev bring-up library, not this class.",
       "milestone": "M6",
       "prerequisites": [
         "GFX-001"
@@ -1234,7 +1234,7 @@
     "GFX-005": {
       "id": "GFX-005",
       "agent": "graphics-input",
-      "title": "Strip Haiku app framework from AppServer main()",
+      "title": "Strip Kanso app framework from AppServer main()",
       "description": "",
       "milestone": "M5",
       "prerequisites": [
@@ -1269,13 +1269,13 @@
       "files_transform": [],
       "files_manual": [],
       "effort_days": 4,
-      "acceptance": "MessageLooper waits with epoll on eventfds and reads the shared ring, not a Unix socket byte stream and not a Haiku port. Desktop, ServerApp, and ServerWindow inherit and work. The listening socket is connection setup only.",
+      "acceptance": "MessageLooper waits with epoll on eventfds and reads the shared ring, not a Unix socket byte stream and not a Kanso port. Desktop, ServerApp, and ServerWindow inherit and work. The listening socket is connection setup only.",
       "rollback": "Revert files."
     },
     "GFX-007": {
       "id": "GFX-007",
       "agent": "graphics-input",
-      "title": "Port MultiLocker from Haiku semaphores to pthreads",
+      "title": "Port MultiLocker from Kanso semaphores to pthreads",
       "description": "",
       "milestone": "M2",
       "prerequisites": [
@@ -1328,7 +1328,7 @@
       "files_transform": [],
       "files_manual": [],
       "effort_days": 2,
-      "acceptance": "Interface kit semaphores become futex, not pthread_mutex+condvar. BLocker call sites stay pthread_mutex (TX-003). snooze becomes clock_nanosleep. find_thread(NULL) becomes pthread_self. No _kern_ or Haiku semaphore calls remain.",
+      "acceptance": "Interface kit semaphores become futex, not pthread_mutex+condvar. BLocker call sites stay pthread_mutex (TX-003). snooze becomes clock_nanosleep. find_thread(NULL) becomes pthread_self. No _kern_ or Kanso semaphore calls remain.",
       "rollback": "Revert all 18 files."
     },
     "GFX-010": {
@@ -1354,7 +1354,7 @@
     "GFX-011": {
       "id": "GFX-011",
       "agent": "graphics-input",
-      "title": "Delete AccelerantHWInterface and Haiku-specific backends",
+      "title": "Delete AccelerantHWInterface and Kanso-specific backends",
       "description": "",
       "milestone": "M6",
       "prerequisites": [
@@ -1394,7 +1394,7 @@
     "GFX-013": {
       "id": "GFX-013",
       "agent": "graphics-input",
-      "title": "Delete Overlay support (Haiku video overlay)",
+      "title": "Delete Overlay support (Kanso video overlay)",
       "description": "",
       "milestone": "M6",
       "prerequisites": [],
@@ -1431,8 +1431,8 @@
     "INIT-001": {
       "id": "INIT-001",
       "agent": "init-services",
-      "title": "Fork AOS init sources for Renku",
-      "description": "Copy Init.ailang, ServiceDaemon.ailang, Schema.ailang to ~/RenkuOS/init/. Remove AOS-specific paths (Chrome/Grok sandboxes, /data/sandboxes/*, hardcoded bob UID 1000). Update default paths for Renku layout (/system/servers/ instead of /system/bin/). Update PostgreSQL credentials.",
+      "title": "Fork AOS init sources for Kanso",
+      "description": "Copy Init.ailang, ServiceDaemon.ailang, Schema.ailang to ~/KansoOS/init/. Remove AOS-specific paths (Chrome/Grok sandboxes, /data/sandboxes/*, hardcoded bob UID 1000). Update default paths for Kanso layout (/system/servers/ instead of /system/bin/). Update PostgreSQL credentials.",
       "milestone": "M9",
       "prerequisites": [],
       "source_paths": [
@@ -1462,8 +1462,8 @@
         "INIT-001"
       ],
       "source_paths": [
-        "~/RenkuOS/init/Init.ailang",
-        "~/RenkuOS/init/ServiceDaemon.ailang"
+        "~/KansoOS/init/Init.ailang",
+        "~/KansoOS/init/ServiceDaemon.ailang"
       ],
       "files_delete": [],
       "files_transform": [
@@ -1487,7 +1487,7 @@
         "INIT-001"
       ],
       "source_paths": [
-        "~/RenkuOS/init/ServiceDaemon.ailang"
+        "~/KansoOS/init/ServiceDaemon.ailang"
       ],
       "files_delete": [],
       "files_transform": [
@@ -1508,7 +1508,7 @@
         "INIT-001"
       ],
       "source_paths": [
-        "~/RenkuOS/init/ServiceDaemon.ailang"
+        "~/KansoOS/init/ServiceDaemon.ailang"
       ],
       "files_delete": [],
       "files_transform": [
@@ -1529,7 +1529,7 @@
         "INIT-001"
       ],
       "source_paths": [
-        "~/RenkuOS/init/ServiceDaemon.ailang"
+        "~/KansoOS/init/ServiceDaemon.ailang"
       ],
       "files_delete": [],
       "files_transform": [
@@ -1544,13 +1544,13 @@
       "id": "INIT-006",
       "agent": "init-services",
       "title": "Implement readiness notification protocol",
-      "description": "Currently a service is 'running' the instant fork returns, before it binds its socket. Add a readiness protocol: service writes 'READY' to a notification socket or touches /run/renku/<service>.ready. ServiceDaemon watches for readiness before marking service as running and unblocking dependents.",
+      "description": "Currently a service is 'running' the instant fork returns, before it binds its socket. Add a readiness protocol: service writes 'READY' to a notification socket or touches /run/kanso/<service>.ready. ServiceDaemon watches for readiness before marking service as running and unblocking dependents.",
       "milestone": "M9",
       "prerequisites": [
         "INIT-003"
       ],
       "source_paths": [
-        "~/RenkuOS/init/ServiceDaemon.ailang"
+        "~/KansoOS/init/ServiceDaemon.ailang"
       ],
       "files_delete": [],
       "files_transform": [
@@ -1572,7 +1572,7 @@
         "INIT-001"
       ],
       "source_paths": [
-        "~/RenkuOS/init/Init.ailang"
+        "~/KansoOS/init/Init.ailang"
       ],
       "files_delete": [],
       "files_transform": [
@@ -1587,14 +1587,14 @@
       "id": "INIT-008",
       "agent": "init-services",
       "title": "Add conditional launch to ServiceDaemon",
-      "description": "Add a launch_condition TEXT column to the services table. Before launching a service, evaluate the condition as a SQL expression via PG_Query('SELECT (' || condition || ')::boolean'). If false, skip the service. This replaces Haiku's 'if file_exists' and 'if setting' patterns.",
+      "description": "Add a launch_condition TEXT column to the services table. Before launching a service, evaluate the condition as a SQL expression via PG_Query('SELECT (' || condition || ')::boolean'). If false, skip the service. This replaces Kanso's 'if file_exists' and 'if setting' patterns.",
       "milestone": "M10",
       "prerequisites": [
         "INIT-001"
       ],
       "source_paths": [
-        "~/RenkuOS/init/ServiceDaemon.ailang",
-        "~/RenkuOS/init/Schema.ailang"
+        "~/KansoOS/init/ServiceDaemon.ailang",
+        "~/KansoOS/init/Schema.ailang"
       ],
       "files_delete": [],
       "files_transform": [
@@ -1609,8 +1609,8 @@
     "INIT-009": {
       "id": "INIT-009",
       "agent": "init-services",
-      "title": "Populate Renku services table with system service definitions",
-      "description": "INSERT rows into the services table for all Renku system services with correct priorities, dependencies, restart policies, run_as, and binary paths.",
+      "title": "Populate Kanso services table with system service definitions",
+      "description": "INSERT rows into the services table for all Kanso system services with correct priorities, dependencies, restart policies, run_as, and binary paths.",
       "milestone": "M9",
       "prerequisites": [
         "INIT-001",
@@ -1618,7 +1618,7 @@
         "BUILD-001"
       ],
       "source_paths": [
-        "~/RenkuOS/init/Schema.ailang"
+        "~/KansoOS/init/Schema.ailang"
       ],
       "files_delete": [],
       "files_transform": [
@@ -1633,13 +1633,13 @@
       "id": "INIT-010",
       "agent": "init-services",
       "title": "Implement service discovery via well-known socket paths",
-      "description": "Define well-known Unix socket paths under /run/renku/ for core services. Create /run/renku/ at boot. Document /run/renku/<service_name>.sock. This replaces BLaunchRoster::GetPort() (12 files). These sockets are discovery and connection setup only. Message bytes use the eventfd + ring path.",
+      "description": "Define well-known Unix socket paths under /run/kanso/ for core services. Create /run/kanso/ at boot. Document /run/kanso/<service_name>.sock. This replaces BLaunchRoster::GetPort() (12 files). These sockets are discovery and connection setup only. Message bytes use the eventfd + ring path.",
       "milestone": "M5",
       "prerequisites": [
         "INIT-001"
       ],
       "source_paths": [
-        "~/RenkuOS/init/Init.ailang"
+        "~/KansoOS/init/Init.ailang"
       ],
       "files_delete": [],
       "files_transform": [
@@ -1650,7 +1650,7 @@
       ],
       "effort_days": 0.5,
       "acceptance": "",
-      "rollback": "Remove /run/renku directory creation"
+      "rollback": "Remove /run/kanso directory creation"
     },
     "INIT-011": {
       "id": "INIT-011",
@@ -1663,9 +1663,9 @@
         "BUILD-008"
       ],
       "source_paths": [
-        "~/RenkuOS/init/LinuxSyscall.ailang",
-        "~/RenkuOS/init/Init.ailang",
-        "~/RenkuOS/init/ServiceDaemon.ailang"
+        "~/KansoOS/init/LinuxSyscall.ailang",
+        "~/KansoOS/init/Init.ailang",
+        "~/KansoOS/init/ServiceDaemon.ailang"
       ],
       "files_delete": [],
       "files_transform": [
@@ -1682,8 +1682,8 @@
     "INIT-012": {
       "id": "INIT-012",
       "agent": "init-services",
-      "title": "Delete Haiku launch_daemon from Renku source tree",
-      "description": "Remove all Haiku launch_daemon files. Zero reusable code \u2014 entire server is built on BServer/BMessage/ports. The declarative config files (data/launch/*) are replaced by the services table.",
+      "title": "Delete Kanso launch_daemon from Kanso source tree",
+      "description": "Remove all Kanso launch_daemon files. Zero reusable code \u2014 entire server is built on BServer/BMessage/ports. The declarative config files (data/launch/*) are replaced by the services table.",
       "milestone": "M9",
       "prerequisites": [
         "INIT-009"
@@ -1747,13 +1747,13 @@
       "files_manual": [],
       "effort_days": 0.5,
       "acceptance": "",
-      "rollback": "Restore from Haiku source tree"
+      "rollback": "Restore from Kanso source tree"
     },
     "INIT-013": {
       "id": "INIT-013",
       "agent": "init-services",
       "title": "Replace BLaunchRoster consumers with socket-based discovery",
-      "description": "12 Haiku source files reference BLaunchRoster. Key consumers: BApplication (gets port by signature), app_server (gets request port), registrar, media_server, syslog_daemon, mount_server, login app, first boot prompt. Replace GetPort() calls with connect() to well-known socket paths. These sockets are discovery and connection setup. Message bytes use the eventfd + ring (IPC-003).",
+      "description": "12 Kanso source files reference BLaunchRoster. Key consumers: BApplication (gets port by signature), app_server (gets request port), registrar, media_server, syslog_daemon, mount_server, login app, first boot prompt. Replace GetPort() calls with connect() to well-known socket paths. These sockets are discovery and connection setup. Message bytes use the eventfd + ring (IPC-003).",
       "milestone": "M5",
       "prerequisites": [
         "INIT-010",
@@ -1797,7 +1797,7 @@
         "INIT-001"
       ],
       "source_paths": [
-        "~/RenkuOS/init/ServiceDaemon.ailang"
+        "~/KansoOS/init/ServiceDaemon.ailang"
       ],
       "files_delete": [],
       "files_transform": [
@@ -1812,7 +1812,7 @@
       "id": "FS-001",
       "agent": "filesystem-storage",
       "title": "Reimplement fs_attr.cpp for Linux xattr backend",
-      "description": "Replace 6 _kern_* attribute syscall wrappers in fs_attr.cpp with Linux setxattr/getxattr/listxattr/removexattr calls. Encode Haiku type_code as 4-byte prefix in xattr value. Use 'user.haiku.' namespace prefix.",
+      "description": "Replace 6 _kern_* attribute syscall wrappers in fs_attr.cpp with Linux setxattr/getxattr/listxattr/removexattr calls. Encode Kanso type_code as 4-byte prefix in xattr value. Use 'user.kanso.' namespace prefix.",
       "milestone": "M2",
       "prerequisites": [
         "RT-001",
@@ -1892,7 +1892,7 @@
       "id": "FS-005",
       "agent": "filesystem-storage",
       "title": "Reimplement BMimeType for shared-mime-info",
-      "description": "BMimeType reads from /usr/share/mime/ (shared-mime-info database). File type detection uses libmagic or xdg-mime. Per-file MIME stored as user.haiku.BEOS:TYPE xattr (depends on FS-001). Registrar MIME management wraps update-mime-database.",
+      "description": "BMimeType reads from /usr/share/mime/ (shared-mime-info database). File type detection uses libmagic or xdg-mime. Per-file MIME stored as user.kanso.BEOS:TYPE xattr (depends on FS-001). Registrar MIME management wraps update-mime-database.",
       "milestone": "M6",
       "prerequisites": [
         "FS-001",
@@ -1955,7 +1955,7 @@
     "FS-008": {
       "id": "FS-008",
       "agent": "filesystem-storage",
-      "title": "Delete Haiku package filesystem infrastructure",
+      "title": "Delete Kanso package filesystem infrastructure",
       "description": "Remove packagefs, hpkg tools, BPackageKit library, package_daemon server. Replace with native Linux package management. AOS PostgreSQL schema already has packages/applets tables for package tracking.",
       "milestone": "M8",
       "prerequisites": [],
@@ -1976,13 +1976,13 @@
     "BUILD-001": {
       "id": "BUILD-001",
       "agent": "build-deployment",
-      "title": "Establish Renku source tree and directory structure",
-      "description": "Create ~/RenkuOS/src/ with subdirectories: kits/, servers/, apps/, init/, build/. Copy retained Haiku sources per DELETE/RETAIN manifests. Copy AOS init sources. Initialize git repo.",
+      "title": "Establish Kanso source tree and directory structure",
+      "description": "Create ~/KansoOS/src/ with subdirectories: kits/, servers/, apps/, init/, build/. Copy retained Kanso sources per DELETE/RETAIN manifests. Copy AOS init sources. Initialize git repo.",
       "milestone": "M0",
       "prerequisites": [],
       "source_paths": [
-        "/home/bob/Haiku-Linux-bridge/downloads/haiku_sources/src/kits/",
-        "/home/bob/Haiku-Linux-bridge/downloads/haiku_sources/src/servers/",
+        "/home/bob/Kanso-Linux-bridge/downloads/kanso_sources/src/kits/",
+        "/home/bob/Kanso-Linux-bridge/downloads/kanso_sources/src/servers/",
         "/home/bob/Ailang-OS/"
       ],
       "files_delete": [],
@@ -1990,14 +1990,14 @@
       "files_manual": [],
       "effort_days": 1,
       "acceptance": "Directory tree exists, git initialized, all retained source files present, no deleted files included.",
-      "rollback": "rm -rf ~/RenkuOS (fresh start)",
+      "rollback": "rm -rf ~/KansoOS (fresh start)",
       "status": "done"
     },
     "BUILD-002": {
       "id": "BUILD-002",
       "agent": "build-deployment",
       "title": "Create CMake build system for retained C++ sources",
-      "description": "Done (594bdb3). Static libraries renku_support, renku_app, renku_storage, renku_interface, renku_media, renku_locale, renku_translation. Object counts 27, 36, 39, 116, 61, 27, 5 (311). textencoding is headers only. sniffer headers live under storage. mime, shared, libnetapi, and tracker have no .cpp on main. Shared libraries are later. network/, servers, and apps are still empty placeholders.",
+      "description": "Done (594bdb3). Static libraries kanso_support, kanso_app, kanso_storage, kanso_interface, kanso_media, kanso_locale, kanso_translation. Object counts 27, 36, 39, 116, 61, 27, 5 (311). textencoding is headers only. sniffer headers live under storage. mime, shared, libnetapi, and tracker have no .cpp on main. Shared libraries are later. network/, servers, and apps are still empty placeholders.",
       "milestone": "M0",
       "prerequisites": [
         "BUILD-001"
@@ -2009,37 +2009,37 @@
       "files_transform": [],
       "files_manual": [],
       "effort_days": 3,
-      "acceptance": "cmake --build produces the seven static librenku_*.a archives. ctest runs errors_test and types_test. Shared .so files are not this task.",
+      "acceptance": "cmake --build produces the seven static libkanso_*.a archives. ctest runs errors_test and types_test. Shared .so files are not this task.",
       "rollback": "Delete CMakeLists.txt files, restore to BUILD-001 state",
       "status": "done"
     },
     "BUILD-003": {
       "id": "BUILD-003",
       "agent": "build-deployment",
-      "title": "Create Renku compat header set",
-      "description": "Write minimal Renku headers that provide the type definitions (status_t, bigtime_t, area_id, etc.) and function declarations needed by retained kit code. These headers typedef to native Linux types and declare the Renku runtime functions. This replaces headers/os/kernel/OS.h and related.",
+      "title": "Create Kanso compat header set",
+      "description": "Write minimal Kanso headers that provide the type definitions (status_t, bigtime_t, area_id, etc.) and function declarations needed by retained kit code. These headers typedef to native Linux types and declare the Kanso runtime functions. This replaces headers/os/kernel/OS.h and related.",
       "milestone": "M1",
       "prerequisites": [
         "BUILD-002",
         "RT-001"
       ],
       "source_paths": [
-        "renku/headers/"
+        "kanso/headers/"
       ],
       "files_delete": [],
       "files_transform": [],
       "files_manual": [],
       "effort_days": 2,
-      "acceptance": "Retained kit sources compile with Renku headers. No #include of Haiku kernel headers remains.",
-      "rollback": "Delete renku/headers/, revert CMakeLists.txt include paths",
+      "acceptance": "Retained kit sources compile with Kanso headers. No #include of Kanso kernel headers remains.",
+      "rollback": "Delete kanso/headers/, revert CMakeLists.txt include paths",
       "status": "merged",
       "merged_into": "RT-004"
     },
     "BUILD-004": {
       "id": "BUILD-004",
       "agent": "build-deployment",
-      "title": "First native Renku executable linked against glibc",
-      "description": "Compile a minimal test program that includes Renku Support Kit headers, creates a BString, creates a BLocker (using the new pthread_mutex implementation), and exits. Link against glibc and the Renku runtime library. This is the M1 gate: proof that Haiku-derived C++ code runs on Linux.",
+      "title": "First native Kanso executable linked against glibc",
+      "description": "Compile a minimal test program that includes Kanso Support Kit headers, creates a BString, creates a BLocker (using the new pthread_mutex implementation), and exits. Link against glibc and the Kanso runtime library. This is the M1 gate: proof that Kanso-derived C++ code runs on Linux.",
       "milestone": "M1",
       "prerequisites": [
         "BUILD-003"
@@ -2057,8 +2057,8 @@
     "BUILD-005": {
       "id": "BUILD-005",
       "agent": "build-deployment",
-      "title": "Adapt build_image.sh for Renku",
-      "description": "Fork AOS build_image.sh for Renku. Remove AOS-specific application list. Add CMake-built Renku C++ binaries to rootfs overlay. Retain Buildroot base, PostgreSQL, OpenSSH, kernel config. Update PARTUUID and hostname.",
+      "title": "Adapt build_image.sh for Kanso",
+      "description": "Fork AOS build_image.sh for Kanso. Remove AOS-specific application list. Add CMake-built Kanso C++ binaries to rootfs overlay. Retain Buildroot base, PostgreSQL, OpenSSH, kernel config. Update PARTUUID and hostname.",
       "milestone": "M9",
       "prerequisites": [
         "BUILD-002",
@@ -2071,14 +2071,14 @@
       "files_transform": [],
       "files_manual": [],
       "effort_days": 2,
-      "acceptance": "build_image.sh produces bootable Renku QEMU image. Init boots, services start, display server renders.",
+      "acceptance": "build_image.sh produces bootable Kanso QEMU image. Init boots, services start, display server renders.",
       "rollback": "Restore original build_image.sh from AOS"
     },
     "BUILD-006": {
       "id": "BUILD-006",
       "agent": "build-deployment",
-      "title": "Buildroot defconfig for Renku x86-64",
-      "description": "Create Renku-specific Buildroot defconfig. Start from AOS defconfig. Add packages needed by Renku C++ components: libstdc++, agg (if not statically linked), freetype, fontconfig. Remove AOS-only packages if any.",
+      "title": "Buildroot defconfig for Kanso x86-64",
+      "description": "Create Kanso-specific Buildroot defconfig. Start from AOS defconfig. Add packages needed by Kanso C++ components: libstdc++, agg (if not statically linked), freetype, fontconfig. Remove AOS-only packages if any.",
       "milestone": "M0",
       "prerequisites": [],
       "source_paths": [
@@ -2088,14 +2088,14 @@
       "files_transform": [],
       "files_manual": [],
       "effort_days": 1,
-      "acceptance": "make with Renku defconfig produces rootfs with glibc, PostgreSQL, OpenSSH, required dev libraries.",
+      "acceptance": "make with Kanso defconfig produces rootfs with glibc, PostgreSQL, OpenSSH, required dev libraries.",
       "rollback": "Restore original AOS defconfig"
     },
     "BUILD-007": {
       "id": "BUILD-007",
       "agent": "build-deployment",
       "title": "ARM64 Buildroot defconfig",
-      "description": "Create ARM64 Buildroot defconfig targeting aarch64 with Cortex-A72 (QEMU virt) or Raspberry Pi 4. Cross-compile all C++ Renku components. This does NOT cover AILang binaries (blocked on AILang ARM64 backend).",
+      "description": "Create ARM64 Buildroot defconfig targeting aarch64 with Cortex-A72 (QEMU virt) or Raspberry Pi 4. Cross-compile all C++ Kanso components. This does NOT cover AILang binaries (blocked on AILang ARM64 backend).",
       "milestone": "M11",
       "prerequisites": [
         "BUILD-006"
@@ -2105,7 +2105,7 @@
       "files_transform": [],
       "files_manual": [],
       "effort_days": 2,
-      "acceptance": "ARM64 rootfs builds. C++ Renku test program runs on qemu-system-aarch64.",
+      "acceptance": "ARM64 rootfs builds. C++ Kanso test program runs on qemu-system-aarch64.",
       "rollback": "Delete ARM64 defconfig"
     },
     "BUILD-008": {
@@ -2128,7 +2128,7 @@
     "BUILD-009": {
       "id": "BUILD-009",
       "agent": "build-deployment",
-      "title": "CI/CD pipeline for Renku builds",
+      "title": "CI/CD pipeline for Kanso builds",
       "description": "GitHub Actions or local script: compile AILang binaries, cmake build C++ components, Buildroot image, QEMU boot test (serial console check for '[INIT] AILang OS is running').",
       "milestone": "M9",
       "prerequisites": [
@@ -2145,8 +2145,8 @@
     "BUILD-010": {
       "id": "BUILD-010",
       "agent": "build-deployment",
-      "title": "Delete Haiku-only build infrastructure from Renku tree",
-      "description": "Remove all Jamfile/Jamrules/*.jam (1342 files), all .rdef resource files (340), all linker scripts in src/system/ldscripts/ (32), build/config_headers/. These are Haiku build artifacts with no Renku use.",
+      "title": "Delete Kanso-only build infrastructure from Kanso tree",
+      "description": "Remove all Jamfile/Jamrules/*.jam (1342 files), all .rdef resource files (340), all linker scripts in src/system/ldscripts/ (32), build/config_headers/. These are Kanso build artifacts with no Kanso use.",
       "milestone": "M0",
       "prerequisites": [
         "BUILD-001"
@@ -2156,26 +2156,26 @@
       "files_transform": [],
       "files_manual": [],
       "effort_days": 0.5,
-      "acceptance": "find -name Jamfile -o -name '*.jam' -o -name '*.rdef' -o -name '*.ld' returns nothing in Renku tree.",
-      "rollback": "Re-copy from Haiku source tree"
+      "acceptance": "find -name Jamfile -o -name '*.jam' -o -name '*.rdef' -o -name '*.ld' returns nothing in Kanso tree.",
+      "rollback": "Re-copy from Kanso source tree"
     },
     "RT-014": {
       "id": "RT-014",
       "agent": "runtime-libc",
       "title": "strerror wrapper for status_t",
-      "description": "Follow-up from STUB_AUDIT after RT-013. Haiku call sites pass status_t to strerror. glibc prints \"Unknown error\" for -errno codes. Add a Renku strerror wrapper that negates -errno codes and names Haiku-only codes, and route those call sites to it.",
+      "description": "Follow-up from STUB_AUDIT after RT-013. Kanso call sites pass status_t to strerror. glibc prints \"Unknown error\" for -errno codes. Add a Kanso strerror wrapper that negates -errno codes and names Kanso-only codes, and route those call sites to it.",
       "milestone": "M1",
       "prerequisites": [
         "RT-013"
       ],
       "source_paths": [
-        "src/renku/libs/include/renku/support/Errors.h"
+        "src/kanso/libs/include/kanso/support/Errors.h"
       ],
       "files_delete": [],
       "files_transform": [],
       "files_manual": [],
       "effort_days": 1,
-      "acceptance": "strerror of a -errno code names the error. Haiku-only codes get a stable name. A unit test covers both. Call sites stop passing status_t to glibc strerror.",
+      "acceptance": "strerror of a -errno code names the error. Kanso-only codes get a stable name. A unit test covers both. Call sites stop passing status_t to glibc strerror.",
       "rollback": "git revert",
       "status": "not_started"
     },
@@ -2189,13 +2189,13 @@
         "BUILD-002"
       ],
       "source_paths": [
-        "src/renku/kits/tracker/"
+        "src/kanso/kits/tracker/"
       ],
       "files_delete": [],
       "files_transform": [],
       "files_manual": [],
       "effort_days": 2,
-      "acceptance": "cmake builds librenku_tracker.a. The object count matches the imported .cpp files.",
+      "acceptance": "cmake builds libkanso_tracker.a. The object count matches the imported .cpp files.",
       "rollback": "git revert",
       "status": "not_started"
     },
@@ -2203,11 +2203,11 @@
       "id": "TX-023",
       "agent": "source-transform",
       "title": "Review network BSD sockets against Linux",
-      "description": "After libnetapi compiles, review Haiku BSD networking against Linux: sockaddr_dl becomes sockaddr_ll, and ifreq/ioctl differences. src/renku/kits/network is an empty placeholder, so this cannot start yet. Placed in M10 because the first desktop does not need libnetapi. No separate compile-task id exists yet.",
+      "description": "After libnetapi compiles, review Kanso BSD networking against Linux: sockaddr_dl becomes sockaddr_ll, and ifreq/ioctl differences. src/kanso/kits/network is an empty placeholder, so this cannot start yet. Placed in M10 because the first desktop does not need libnetapi. No separate compile-task id exists yet.",
       "milestone": "M10",
       "prerequisites": [],
       "source_paths": [
-        "src/renku/kits/network/"
+        "src/kanso/kits/network/"
       ],
       "files_delete": [],
       "files_transform": [],
@@ -2231,12 +2231,12 @@
     {
       "risk": "ARM64 AILang compiler backend is a project-sized effort, not a task. It requires register allocator, instruction selector, ABI implementation, and testing infrastructure. No one has started it.",
       "severity": "high",
-      "mitigation": "M11 should be gated on a separate ARM64 compiler project. Consider cross-compilation (compile on x86-64, deploy to ARM64 QEMU) for testing Renku C++ components independently of AILang."
+      "mitigation": "M11 should be gated on a separate ARM64 compiler project. Consider cross-compilation (compile on x86-64, deploy to ARM64 QEMU) for testing Kanso C++ components independently of AILang."
     },
     {
       "risk": "BLooper eventfd + ring replacement is on the critical path for M3-M7. If it has subtle bugs (message ordering, lock contention, reply deadlocks), every downstream milestone slips.",
       "severity": "high",
-      "mitigation": "Build a standalone BLooper test harness before integrating. Run Haiku's existing BLooper unit tests (if any) against the eventfd + ring implementation."
+      "mitigation": "Build a standalone BLooper test harness before integrating. Run Kanso's existing BLooper unit tests (if any) against the eventfd + ring implementation."
     },
     {
       "risk": "Port consumer count is higher than any agent estimated (76 actual vs 46-65 claimed). The 15 media kit files and 8 app_server files are on the M5-M6 path and need careful enumeration.",
@@ -2249,7 +2249,7 @@
       "mitigation": "Split semaphore transformation into: (1) BLocker/BAutolock stays pthread_mutex, (2) direct create_sem users become futex after manual classification, (3) acquire_sem_etc deadlines reviewed (FUTEX_WAIT_BITSET, not condvar)."
     },
     {
-      "risk": "PostgreSQL dependency in AOS init means Renku can't start services before PG is ready (~3-5s). If PG fails to start, only sshd and network are available.",
+      "risk": "PostgreSQL dependency in AOS init means Kanso can't start services before PG is ready (~3-5s). If PG fails to start, only sshd and network are available.",
       "severity": "medium",
       "mitigation": "Agent 5 proposed static_services boot config option. Implement this: pre-PG services listed in /etc/ailang_boot.conf, PG-dependent services in the database."
     },

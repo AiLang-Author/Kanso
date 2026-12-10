@@ -1,1 +1,0 @@
-../renku/interface/DirectWindow.h

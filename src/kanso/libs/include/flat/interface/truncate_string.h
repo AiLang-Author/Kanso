@@ -1,0 +1,1 @@
+../../kanso/interface/truncate_string.h

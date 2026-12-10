@@ -1,5 +1,5 @@
 #!/bin/sh
-# Pull Haiku kernel/user syslog after a reset. License: CC0
+# Pull Kanso kernel/user syslog after a reset. License: CC0
 set -x
 HOST="http://10.0.2.2:8083"
 echo "=== log dirs ==="

@@ -1,7 +1,7 @@
 # Grok 8: tracker kit, Tracker and Deskbar (lane TRK)
 
-Lane: `TRK`. Directories: `src/renku/kits/tracker/` (libtracker),
-`src/renku/apps/Tracker/`, `src/renku/apps/Deskbar/`. Task IDs: BUILD-011,
+Lane: `TRK`. Directories: `src/kanso/kits/tracker/` (libtracker),
+`src/kanso/apps/Tracker/`, `src/kanso/apps/Deskbar/`. Task IDs: BUILD-011,
 FS-003 (live directory updates), FS-006 (BQuery), IPC-010.
 Read `COMMON.md` (including section 5b) and `docs/plan/SYSCALL_AUDIT.md`.
 
@@ -10,7 +10,7 @@ Upstream: `src/haiku-upstream/src/kits/tracker/` (74 files, 69k lines),
 
 ## Work
 
-- Compile libtracker as `renku_tracker` (static), Tracker and Deskbar per
+- Compile libtracker as `kanso_tracker` (static), Tracker and Deskbar per
   COMMON 5b. Tracker's app is tiny; the work is libtracker.
 - **Un-defer libshared's `QueryFile.cpp`** once `tracker/MimeTypes.h` and
   `tracker/Utilities.h` exist (STUB_AUDIT libshared section).
@@ -24,20 +24,20 @@ Upstream: `src/haiku-upstream/src/kits/tracker/` (74 files, 69k lines),
   "Queries not supported yet", no crashes, no fake empty results presented as
   real. List each query-dependent feature and how it behaves.
 - **Trash**: use the freedesktop Trash layout from
-  `docs/plan/FILESYSTEM_LAYOUT.md` (lane L4), not Haiku's per-volume
+  `docs/plan/FILESYSTEM_LAYOUT.md` (lane L4), not Kanso's per-volume
   `/boot/home/Desktop/Trash` query.
 - **Node monitoring**: Tracker windows update through `watch_node`
-  (lane L5's inotify path). Make sure nothing assumes Haiku-only opcodes beyond
+  (lane L5's inotify path). Make sure nothing assumes Kanso-only opcodes beyond
   what L5 delivers; list gaps.
 - **Deskbar**: replicant tray, team list (registrar roster, team = PID),
-  `be_roster` calls. Anything that reads Haiku kernel team/thread info goes
+  `be_roster` calls. Anything that reads Kanso kernel team/thread info goes
   through L2's `_get_team_info`/`_get_thread_info`.
 - Volume handling (`BVolumeRoster`): mounts come from `/proc/self/mountinfo`
   (L5); hide pseudo filesystems (proc, sysfs, cgroup, tmpfs under /run ...) from
   the desktop the way file managers do.
 
 ## Acceptance
-- `renku_tracker`, Tracker and Deskbar archives build; new probe symbols all owned;
+- `kanso_tracker`, Tracker and Deskbar archives build; new probe symbols all owned;
   shim audit clean; `QueryFile.cpp` un-deferred.
 - Tests: the cooperative pause at both former `suspend_thread` sites (pause,
   resume, quit while paused); pseudo-filesystem filtering; Trash path mapping.

@@ -1,0 +1,1 @@
+../kanso/interface/WindowInfo.h

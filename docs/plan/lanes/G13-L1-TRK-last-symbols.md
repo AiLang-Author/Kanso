@@ -1,7 +1,7 @@
 # Grok 13: the last three probe symbols (lanes L1 + TRK)
 
-Lanes: `L1` (`src/renku/libs/librenku/time/`, the system_info code) and `TRK`
-(`src/renku/kits/tracker/`). Small, two independent parts, one commit each.
+Lanes: `L1` (`src/kanso/libs/libkanso/time/`, the system_info code) and `TRK`
+(`src/kanso/kits/tracker/`). Small, two independent parts, one commit each.
 Read `COMMON.md` and CLAUDE.md "No shoehorning".
 
 Removes `get_cpu_info`, `__flatten_process_args` and `_kern_load_image` from
@@ -9,10 +9,10 @@ the link probe. Together with G12, the probe should reach 0.
 
 ## Part 1 (L1): `get_cpu_info` on Linux
 
-`get_cpu_info` is public Haiku API (OS.h), so implementing it on Linux is the
+`get_cpu_info` is public Kanso API (OS.h), so implementing it on Linux is the
 product, not emulation. Caller today: Tracker `TaskLoop.cpp` ActivityLevel(), which
 sums `active_time` per CPU to see whether the machine is idle.
-- Put it next to `get_system_info` in `librenku/time/system_info.cpp`.
+- Put it next to `get_system_info` in `libkanso/time/system_info.cpp`.
 - `active_time` (µs): from `/proc/stat` `cpuN` lines, the sum of
   user+nice+system+irq+softirq+steal (not idle or iowait), converted with
   `sysconf(_SC_CLK_TCK)`. Read the file once per call with `pread`, not once per CPU.
@@ -25,12 +25,12 @@ sums `active_time` per CPU to see whether the machine is idle.
   `B_BAD_VALUE`. Match `get_system_info`'s cpu_count source so the two agree.
   Offline CPUs keep their slot.
 - Tests: active_time doesn't go down between calls; it rises while a thread spins
-  for 100 ms; bad args. Run under `RENKU_TEST_TIME_SCALE`.
+  for 100 ms; bad args. Run under `KANSO_TEST_TIME_SCALE`.
 
 ## Part 2 (TRK): Tracker's "why won't this app launch" without `_kern_load_image`
 
 `FSUtils.cpp` `LoaderErrorDetails` (~3593) flattens args and calls
-`_kern_load_image` with `B_WAIT_TILL_LOADED` purely so that Haiku's runtime
+`_kern_load_image` with `B_WAIT_TILL_LOADED` purely so that Kanso's runtime
 loader writes the missing-library message to an error port. Linux has no such
 port. Port the function, don't emulate it:
 - Run the target with `posix_spawn`, with `LD_TRACE_LOADED_OBJECTS=1` set in a
@@ -44,7 +44,7 @@ port. Port the function, don't emulate it:
   (64 KB, 5 s), so a weird binary can't hang Tracker.
 - Delete `__flatten_process_args` from `libroot_private.h` and
   `_kern_load_image` from `syscalls.h` if no other caller uses them (grep
-  `src/renku`). If one does, port that caller too, or list it in the report.
+  `src/kanso`). If one does, port that caller too, or list it in the report.
 - Test: a tiny test binary linked against a `.so` that the test then deletes →
   details name the missing library; a text file → an error status.
 

@@ -15,7 +15,7 @@ curl -s -o /boot/home/run_hello.sh "$HOST/payload/ltp/run_hello.sh"
 curl -s -o "$SRC/dump_sc.c" "$HOST/payload/ltp/dump_sc.c"
 chmod 755 /boot/home/hello_min /boot/home/run_hello.sh
 
-echo "[+] dump Haiku syscall numbers"
+echo "[+] dump Kanso syscall numbers"
 gcc -O2 dump_sc.c -o /tmp/dump_sc && /tmp/dump_sc
 
 echo "[+] make -f Makefile.driver"
@@ -23,7 +23,7 @@ make -f Makefile.driver clean || true
 make -f Makefile.driver
 make -f Makefile.driver driverinstall
 
-echo "[+] compiling Haiku-native sys_compat_run"
+echo "[+] compiling Kanso-native sys_compat_run"
 gcc -O2 sys_compat_run.c -o /boot/home/sys_compat_run
 chmod 755 /boot/home/sys_compat_run
 

@@ -1,16 +1,16 @@
 # Grok 37: desktop scanout on DRM/KMS (lane KMS)
 
-Lane: `KMS`. Directories: `src/renku/libs/hw/` (`DRMPick`, `DRMDevice`),
-`src/renku/servers/app_server/` (`LinuxKMSHWInterface`, `ScreenManager`),
+Lane: `KMS`. Directories: `src/kanso/libs/hw/` (`DRMPick`, `DRMDevice`),
+`src/kanso/servers/app_server/` (`LinuxKMSHWInterface`, `ScreenManager`),
 their tests and `docs/plan/API_DIFFERENCES.md`.
 Task ID: GFX-012.
-Work in `~/renku-wt/KMS` on branch `lane/KMS`, from current main.
+Work in `~/kanso-wt/KMS` on branch `lane/KMS`, from current main.
 Read `COMMON.md` (section 4b: the real PC is off limits) and CLAUDE.md,
 "Display and input: app_server owns the glass".
 Commit to `lane/KMS` only. Push nothing. Do not touch `lane/GL`, `lane/BROWSER`,
 or the scroll-wheel edits.
 
-**Start after G32 (lane HW) has landed.** HW owns `src/renku/libs/hw/`
+**Start after G32 (lane HW) has landed.** HW owns `src/kanso/libs/hw/`
 (`FramebufferPick`, `ConsoleGuard`) and has uncommitted changes to
 `LinuxFBHWInterface`. Begin from a main that contains them, and put your new
 code in new files (`DRMPick`, `DRMDevice`, `LinuxKMSHWInterface`) so the two
@@ -56,7 +56,7 @@ skips that second copy. The userspace damage copy remains.
    `/dev/dri/cardN` whose `device` realpath equals
    `/sys/class/graphics/fb0/device`. If `fb0` is absent, it opens the first
    card with a connected connector. A `simpledrm` card loses when another
-   card has a connected output. `RENKU_HW=fbdev` skips the picker and keeps
+   card has a connected output. `KANSO_HW=fbdev` skips the picker and keeps
    today's interface. No udev, no device-manager daemon.
 
 2. **Take the CRTC.** `ConsoleGuard` sets `KD_GRAPHICS` first, same as
@@ -137,9 +137,9 @@ Same class, same lane, second commit is fine:
 
 | Piece | Place |
 |---|---|
-| Match `fb0` to `cardN` | `src/renku/libs/hw/DRMPick.cpp` (+ header), same style as `FramebufferPick.cpp` |
-| Master, dumb buffer, mmap, setcrtc, vblank, page flip, drop master | `src/renku/libs/hw/DRMDevice.cpp` (+ header). Add both to the explicit `renku_hw` source list |
-| `HWInterface` subclass | `src/renku/servers/app_server/LinuxKMSHWInterface.cpp` (+ header). The app_server `CMakeLists.txt` globs `*.cpp` |
+| Match `fb0` to `cardN` | `src/kanso/libs/hw/DRMPick.cpp` (+ header), same style as `FramebufferPick.cpp` |
+| Master, dumb buffer, mmap, setcrtc, vblank, page flip, drop master | `src/kanso/libs/hw/DRMDevice.cpp` (+ header). Add both to the explicit `kanso_hw` source list |
+| `HWInterface` subclass | `src/kanso/servers/app_server/LinuxKMSHWInterface.cpp` (+ header). The app_server `CMakeLists.txt` globs `*.cpp` |
 | Which interface is created | `ScreenManager::_ScanDrivers` |
 | One paragraph on the present path | `docs/plan/API_DIFFERENCES.md` |
 
@@ -152,12 +152,12 @@ That line is what a serial console and the real-hardware check look for.
   whose `device` link matches `fb0` wins. `simpledrm` loses when another
   card is connected. `renderD128` is ignored. These tests do not open a DRM
   device and do not touch the host display.
-- Existing `LinuxFBHWInterface` tests stay green. `RENKU_HW=fbdev` still
+- Existing `LinuxFBHWInterface` tests stay green. `KANSO_HW=fbdev` still
   maps `/dev/fb0`.
 - Private headless QEMU only (own SSH port and monitor socket). Never the
   host desktop. Never `root@10.42.0.240`. Never `dd`. No image rebuild:
   `libdrm` and the DRM drivers are already in the image. Push the new
-  app_server with `scripts/renku-dev.sh`. Leave the mount guest on port
+  app_server with `scripts/kanso-dev.sh`. Leave the mount guest on port
   2253 alone. The bochs guest already shows the shape this lane targets
   (`card0` and `fb0` on `0000:00:03.0`); use a second private port if that
   snapshot has to stay up.
@@ -203,7 +203,7 @@ was already in: its preferred mode, 1366x768, the first line of `modes`.
   G28 still readbacks a finished GL frame into a `BBitmap`. Scanout of
   that buffer is a later follow-up on this task. app_server is the only
   process that calls `drmSetMaster`. GL keeps the render node.
-- Iceweasel `HaikuWindowBuffer`. The browser already delivers a shared
+- Iceweasel `KansoWindowBuffer`. The browser already delivers a shared
   `BBitmap`. Its own copies sit above this interface.
 - A hardware cursor plane, and more than one monitor.
 - Monitor hotplug (a TV turned off and on, a cable replugged, a second
@@ -217,7 +217,7 @@ was already in: its preferred mode, 1366x768, the first line of `modes`.
 
 - With a DRM card present, app_server scans out a dumb buffer on that
   card's CRTC and does not open `/dev/fb0`.
-- With no usable card, or with `RENKU_HW=fbdev`, the desktop still comes
+- With no usable card, or with `KANSO_HW=fbdev`, the desktop still comes
   up on `LinuxFBHWInterface`.
 - The QEMU proof above is done. The real-hardware commands are in the
   report.

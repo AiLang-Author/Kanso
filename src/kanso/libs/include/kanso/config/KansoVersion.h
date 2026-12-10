@@ -1,0 +1,46 @@
+/*
+ * Kanso OS — config/KansoVersion.h compatibility shim
+ * Reports as Kanso API compatible, GCC 4+ ABI.
+ * MIT License
+ */
+#ifndef _CONFIG_KANSO_VERSION_H
+#define _CONFIG_KANSO_VERSION_H
+
+#include <config/KansoConfig.h>
+
+#define B_BEOS_VERSION_4			0x0400
+#define B_BEOS_VERSION_4_5			0x0450
+#define B_BEOS_VERSION_5			0x0500
+#define B_BEOS_VERSION				B_BEOS_VERSION_5
+#define B_BEOS_VERSION_MAUI			B_BEOS_VERSION_5
+
+#define B_KANSO_VERSION_BEOS		0x00000001
+#define B_KANSO_VERSION_1_BETA_5	0x00000900
+#define B_KANSO_VERSION_1			0x00010000
+#define B_KANSO_VERSION				B_KANSO_VERSION_1
+
+#define B_KANSO_ABI_MAJOR			0xffff0000
+#define B_KANSO_ABI_GCC_2			0x00020000
+#define B_KANSO_ABI_GCC_4			0x00040000
+#define B_KANSO_ABI					B_KANSO_ABI_GCC_4
+#define B_KANSO_ABI_NAME			__KANSO_ARCH_ABI
+
+#define B_KANSO_BITS				64
+#define B_KANSO_PHYSICAL_BITS		64
+#define B_KANSO_64_BIT				1
+
+/* Upstream headers still spell these B_HAIKU_. */
+#define B_HAIKU_VERSION_BEOS		B_KANSO_VERSION_BEOS
+#define B_HAIKU_VERSION_1_BETA_5	B_KANSO_VERSION_1_BETA_5
+#define B_HAIKU_VERSION_1			B_KANSO_VERSION_1
+#define B_HAIKU_VERSION				B_KANSO_VERSION
+#define B_HAIKU_ABI_MAJOR			B_KANSO_ABI_MAJOR
+#define B_HAIKU_ABI_GCC_2			B_KANSO_ABI_GCC_2
+#define B_HAIKU_ABI_GCC_4			B_KANSO_ABI_GCC_4
+#define B_HAIKU_ABI					B_KANSO_ABI
+#define B_HAIKU_ABI_NAME			B_KANSO_ABI_NAME
+#define B_HAIKU_BITS				B_KANSO_BITS
+#define B_HAIKU_PHYSICAL_BITS		B_KANSO_PHYSICAL_BITS
+#define B_HAIKU_64_BIT				B_KANSO_64_BIT
+
+#endif	/* _CONFIG_KANSO_VERSION_H */

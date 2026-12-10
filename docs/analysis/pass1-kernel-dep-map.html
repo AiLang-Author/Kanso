@@ -1,4 +1,4 @@
-<title>Haiku Kernel Dependency Map</title>
+<title>Kanso Kernel Dependency Map</title>
 <meta name="claude:viewport-fit-sides" content="cover">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=Inter:wght@400;500;600;700&display=swap">
 <style>
@@ -396,8 +396,8 @@ code {
 
 <div class="wrap">
 
-<h1>Haiku Kernel Dependency Map</h1>
-<p class="subtitle">Source inventory of <code>haiku_sources/</code> — kernel API surface in userland code. December 2025.</p>
+<h1>Kanso Kernel Dependency Map</h1>
+<p class="subtitle">Source inventory of <code>kanso_sources/</code> — kernel API surface in userland code. December 2025.</p>
 
 <div class="stats">
   <div class="stat">
@@ -544,14 +544,14 @@ code {
 <p>70% of semaphore creation is the signaling pattern (initial count 0 — a thread blocks until another thread releases). 23% is binary mutex. Only 7% is genuine counting semaphore usage.</p>
 
 <div class="callout">
-  <strong>Complication:</strong> <code>acquire_sem_etc</code> (185 hits) uses Haiku-specific flags like <code>B_RELATIVE_TIMEOUT</code> and <code>B_ABSOLUTE_TIMEOUT</code>. These need argument transformation, not just function renaming. <code>release_sem_etc</code> with <code>B_RELEASE_ALL</code> (broadcast wake) maps to <code>pthread_cond_broadcast</code>.
+  <strong>Complication:</strong> <code>acquire_sem_etc</code> (185 hits) uses Kanso-specific flags like <code>B_RELATIVE_TIMEOUT</code> and <code>B_ABSOLUTE_TIMEOUT</code>. These need argument transformation, not just function renaming. <code>release_sem_etc</code> with <code>B_RELEASE_ALL</code> (broadcast wake) maps to <code>pthread_cond_broadcast</code>.
 </div>
 
 <hr>
 
-<h2>Port API — Haiku's distinctive IPC</h2>
+<h2>Port API — Kanso's distinctive IPC</h2>
 
-<p>Ports are Haiku's native message-passing IPC — a kernel-level message queue with typed messages. This has no direct Linux equivalent; it's closest to a combination of Unix domain sockets and msgget/msgsnd.</p>
+<p>Ports are Kanso's native message-passing IPC — a kernel-level message queue with typed messages. This has no direct Linux equivalent; it's closest to a combination of Unix domain sockets and msgget/msgsnd.</p>
 
 <table class="data-table">
   <tr><th>Function</th><th class="num">Hits</th><th class="num">Files</th></tr>
@@ -567,7 +567,7 @@ code {
   <tr><td>set_port_owner</td><td class="num">12</td><td class="num">7</td></tr>
 </table>
 
-<p>48 files create ports directly — but <strong>BMessage/BMessenger</strong> (the entire Haiku app framework IPC) is built on top of ports internally. Those 2,192 files using BMessage don't call port APIs directly; they're Layer 1 consumers.</p>
+<p>48 files create ports directly — but <strong>BMessage/BMessenger</strong> (the entire Kanso app framework IPC) is built on top of ports internally. Those 2,192 files using BMessage don't call port APIs directly; they're Layer 1 consumers.</p>
 
 <div class="callout-warn callout">
   <strong>The real challenge:</strong> The app_server link protocol (<code>BPrivate::AppServerLink</code>, 120 hits in 17 files, plus 1,191 <code>AS_*</code> protocol message hits) is the tight coupling between the UI toolkit and the app_server. This is port-based RPC with shared memory areas for bitmap transfer. Replacing this requires a new transport — likely Unix domain sockets with <code>SCM_RIGHTS</code> for fd passing, or shared memory via <code>shm_open</code>.
@@ -589,7 +589,7 @@ code {
   <tr><td>resize_area</td><td class="num">2</td><td class="num">2</td><td>mremap</td></tr>
 </table>
 
-<p>Areas are Haiku's named, shareable memory regions. Most map cleanly to <code>mmap</code>/<code>munmap</code>/<code>mprotect</code>. The tricky part is <code>clone_area</code> (cross-process sharing by area ID) which needs a name registry and <code>shm_open</code>.</p>
+<p>Areas are Kanso's named, shareable memory regions. Most map cleanly to <code>mmap</code>/<code>munmap</code>/<code>mprotect</code>. The tricky part is <code>clone_area</code> (cross-process sharing by area ID) which needs a name registry and <code>shm_open</code>.</p>
 
 <hr>
 
@@ -610,7 +610,7 @@ code {
 </table>
 
 <div class="callout-warn callout">
-  <strong>spawn_thread + resume_thread:</strong> Haiku threads start suspended — <code>spawn_thread</code> creates the thread but it doesn't run until <code>resume_thread</code>. POSIX threads start immediately on <code>pthread_create</code>. This is a semantic mismatch across 221 files. The transformation needs to either: (a) use a barrier/condvar so the thread blocks at entry until "resumed", or (b) restructure the create+resume pattern into immediate start where analysis shows the gap doesn't matter.
+  <strong>spawn_thread + resume_thread:</strong> Kanso threads start suspended — <code>spawn_thread</code> creates the thread but it doesn't run until <code>resume_thread</code>. POSIX threads start immediately on <code>pthread_create</code>. This is a semantic mismatch across 221 files. The transformation needs to either: (a) use a barrier/condvar so the thread blocks at entry until "resumed", or (b) restructure the create+resume pattern into immediate start where analysis shows the gap doesn't matter.
 </div>
 
 <hr>
@@ -672,7 +672,7 @@ code {
 
 <h2>Private kernel syscalls (_kern_*)</h2>
 
-<p>These are the hardest dependencies — direct calls into the Haiku kernel, bypassing all public API. 594 hits in 100 files, using 171 distinct syscalls.</p>
+<p>These are the hardest dependencies — direct calls into the Kanso kernel, bypassing all public API. 594 hits in 100 files, using 171 distinct syscalls.</p>
 
 <table class="data-table">
   <tr><th>Syscall</th><th class="num">Hits</th><th class="num">Files</th><th>Linux mapping</th></tr>
@@ -692,13 +692,13 @@ code {
   <tr><td>_kern_cpu_enabled</td><td class="num">8</td><td class="num">5</td><td>sched_getaffinity()</td></tr>
 </table>
 
-<p>The majority of _kern_ calls are file operations that map directly to POSIX. The genuinely hard ones are <code>_kern_transfer_area</code> (cross-process shared memory ownership transfer), <code>_kern_ipc</code> (concentrated in 1 file), and a handful of Haiku-specific operations like <code>_kern_get_safemode_option</code>.</p>
+<p>The majority of _kern_ calls are file operations that map directly to POSIX. The genuinely hard ones are <code>_kern_transfer_area</code> (cross-process shared memory ownership transfer), <code>_kern_ipc</code> (concentrated in 1 file), and a handful of Kanso-specific operations like <code>_kern_get_safemode_option</code>.</p>
 
 <hr>
 
 <h2>The error code universe</h2>
 
-<p>Haiku has its own error code system built on <code>status_t</code> (an <code>int32</code>). This is mechanically transformable but touches the most files.</p>
+<p>Kanso has its own error code system built on <code>status_t</code> (an <code>int32</code>). This is mechanically transformable but touches the most files.</p>
 
 <div class="chart-container">
   <div class="chart-title">Error code frequency (kits + servers + apps only)</div>
@@ -752,7 +752,7 @@ code {
   </div>
   <div class="layer l-analysis">
     <div class="layer-tag">Analysis</div>
-    <div class="layer-desc"><strong>~100 files</strong> — Private _kern_ syscalls. Most are POSIX equivalents (open/read/write/close/stat). ~20 are genuinely Haiku-specific and need per-call engineering.</div>
+    <div class="layer-desc"><strong>~100 files</strong> — Private _kern_ syscalls. Most are POSIX equivalents (open/read/write/close/stat). ~20 are genuinely Kanso-specific and need per-call engineering.</div>
   </div>
   <div class="layer l-engineering">
     <div class="layer-tag">Engineering</div>

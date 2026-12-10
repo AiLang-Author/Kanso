@@ -1,20 +1,20 @@
 # Grok 2: L2 threads and teams, then L3 semaphores and locks
 
-Lanes: `L2` then `L3`. Directories: `librenku/thread/`, `librenku/sync/`.
+Lanes: `L2` then `L3`. Directories: `libkanso/thread/`, `libkanso/sync/`.
 Task IDs: TX-003..TX-008, TX-010, TX-012. Read `COMMON.md` first.
 You can start now; nothing here depends on other lanes.
 
 Upstream semantics: `src/system/kernel/thread.cpp`, `team.cpp`, `sem.cpp`;
 userland `src/system/libroot/os/thread.c`, `team.c`, `sem.c`,
-`locks/mutex.cpp`, `locks/recursive_lock.cpp`, `locks/rw_lock.cpp`. Haiku's
+`locks/mutex.cpp`, `locks/recursive_lock.cpp`, `locks/rw_lock.cpp`. Kanso's
 `src/build/libroot/sem.cpp` and `thread.cpp` are single-threaded placeholders;
 don't use them.
 
-## L2: threads (`librenku/thread/`)
+## L2: threads (`libkanso/thread/`)
 
 Model: `thread_id` = kernel TID (`gettid()`). One `ThreadRecord` per thread in an
 `IdTable<ThreadRecord>` keyed with `AddWithId(tid)`. Every thread is created by
-`pthread_create` and detached; nobody calls `pthread_join` (Haiku lets any
+`pthread_create` and detached; nobody calls `pthread_join` (Kanso lets any
 thread, or several, wait for a thread; join can't do that).
 
 - **`spawn_thread(func, name, priority, data)`**: create the record, then
@@ -23,7 +23,7 @@ thread, or several, wait for a thread; join can't do that).
   `spawn_thread` waits for that signal and only then returns the TID. **Registration
   must be complete before spawn_thread returns**, so the caller can immediately
   `resume_thread`, `rename_thread` or `wait_for_thread` on the ID. The trampoline then
-  blocks on a futex start gate (Haiku threads are created suspended).
+  blocks on a futex start gate (Kanso threads are created suspended).
 - **`resume_thread`**: opens the gate. Return codes as upstream (e.g.
   `B_BAD_THREAD_STATE` when not suspended; check `thread.cpp`).
 - **`suspend_thread`**: not referenced by the kits. Support suspending the
@@ -31,10 +31,10 @@ thread, or several, wait for a thread; join can't do that).
   `B_NOT_SUPPORTED`. Linux has no safe per-thread stop.
 - **`wait_for_thread(id, &status)`**: futex wait on the record's "exited" word;
   any number of waiters; returns the exit status. Match upstream: if the target is
-  still in its initial suspended state, check whether Haiku resumes it.
+  still in its initial suspended state, check whether Kanso resumes it.
 - **`exit_thread(status)`**: store status, mark exited, wake waiters, `pthread_exit`.
   A thread that returns from its function does the same.
-- **`kill_thread(id)`**: Haiku kills at once; Linux can't kill one thread without
+- **`kill_thread(id)`**: Kanso kills at once; Linux can't kill one thread without
   the process. Use `pthread_cancel` (deferred) and record "killed" status
   (`B_INTERRUPTED`?). Check the one kit call site and upstream for the status a
   waiter sees. **Be careful with cancellation and cleanup:** cancellation only takes
@@ -42,7 +42,7 @@ thread, or several, wait for a thread; join can't do that).
   happens (forced unwind). Test that a killed thread's waiters wake, the record
   is removed, and nothing leaks. `kill_thread(find_thread(NULL))` = exit.
 - **Record cleanup**: remove the record when the thread has exited **and** no
-  waiter still needs its status. Define the rule (Haiku keeps the status until
+  waiter still needs its status. Define the rule (Kanso keeps the status until
   someone waits or the team dies) and test it. No unbounded growth from
   fire-and-forget threads.
 - **Main/adopted threads**: `find_thread(NULL)` returns `gettid()` for any
@@ -53,7 +53,7 @@ thread, or several, wait for a thread; join can't do that).
 - `rename_thread`: keep the full name in the record; `pthread_setname_np` gets the
   first 15 chars.
 - `set_thread_priority(id, prio)`: returns the **previous** priority, as
-  upstream. Haiku priority → nice table for normal priorities;
+  upstream. Kanso priority → nice table for normal priorities;
   `B_REAL_TIME_*` → `SCHED_FIFO` if permitted. Raising priority without privileges
   fails on Linux: store the requested value, keep running, and **list this** in
   your report as a deliberate B_OK-without-effect (priority is advisory). Test the
@@ -61,16 +61,16 @@ thread, or several, wait for a thread; join can't do that).
 - `_get_thread_info`/`_get_next_thread_info`: record + `/proc/self/task/<tid>/stat`
   (user/kernel time to µs, state).
 - `send_data`/`receive_data`/`has_data`: per-record one-slot mailbox with
-  Haiku blocking semantics (sender blocks while the target's slot is full;
+  Kanso blocking semantics (sender blocks while the target's slot is full;
   receiver blocks until data). Check upstream for buffer size limits and codes.
 
-## L2: teams (`librenku/thread/`)
+## L2: teams (`libkanso/thread/`)
 
 `team_id` = PID.
 - `kill_team(team)`: `pidfd_open` + `pidfd_send_signal(SIGKILL)`; own team →
   exit. Unknown → `B_BAD_TEAM_ID`.
 - `_get_team_info`/`_get_next_team_info`: `/proc/<pid>/stat`, `status`, `cmdline`.
-- `load_image(argc, argv, envp)`: Haiku returns the new team's main thread ID
+- `load_image(argc, argv, envp)`: Kanso returns the new team's main thread ID
   **suspended**; the caller starts it with `resume_thread`. Implement with `fork`:
   the child blocks reading a pipe, then `execve`s. In the child, only
   async-signal-safe calls between fork and exec. Remember the child in a
@@ -79,9 +79,9 @@ thread, or several, wait for a thread; join can't do that).
   returns the exit status. Exec failure must reach the parent (CLOEXEC status
   pipe pattern) as an error, not a silent dead child.
 
-## L3: semaphores (`librenku/sync/`)
+## L3: semaphores (`libkanso/sync/`)
 
-Model: `IdTable<Semaphore>`. Correctness first, FIFO like Haiku's kernel:
+Model: `IdTable<Semaphore>`. Correctness first, FIFO like Kanso's kernel:
 a mutex-protected count plus a FIFO queue of waiters, each waiting on its own
 futex word. The uncontended acquire/release must not make a syscall
 (a futex-based mutex is fine for that). Deadlines come from `core/Timeout.h`
@@ -92,8 +92,8 @@ futex word. The uncontended acquire/release must not make a syscall
 - `create_sem(count, name)`: count ≥ 0 else `B_BAD_VALUE`.
 - `acquire_sem_etc(id, count, flags, timeout)`: waits until `count` units are
   available, FIFO (a large request at the head blocks smaller ones behind it,
-  as in Haiku; verify in kernel `sem.cpp`). `get_sem_count` reports negative
-  values as Haiku does when threads wait; match upstream exactly.
+  as in Kanso; verify in kernel `sem.cpp`). `get_sem_count` reports negative
+  values as Kanso does when threads wait; match upstream exactly.
   Flags: `B_RELATIVE_TIMEOUT`/`B_ABSOLUTE_TIMEOUT`/`B_ABSOLUTE_REAL_TIME_TIMEOUT`;
   a zero relative timeout → `B_WOULD_BLOCK` if not immediately available;
   expired deadline → `B_TIMED_OUT`; `B_CAN_INTERRUPT` + signal → `B_INTERRUPTED`
@@ -107,7 +107,7 @@ futex word. The uncontended acquire/release must not make a syscall
 - `_get_sem_info`/`_get_next_sem_info`: this process's sems; `latest_holder`
   tracked.
 
-## L3: Haiku private locks (`librenku/sync/`)
+## L3: Kanso private locks (`libkanso/sync/`)
 
 `locks.h` (`mutex`, `recursive_lock`, `rw_lock`, `__mutex_*`,
 `__recursive_lock_*`, `__rw_lock_*`) is used by the kits with its struct layout
@@ -121,27 +121,27 @@ note it rather than implementing it here.
 
 ## L3: libshared's deferred `RWLockManager.cpp`
 
-It parks waiters with Haiku's libroot thread-block path
+It parks waiters with Kanso's libroot thread-block path
 (`get_user_thread()->wait_status`, `_kern_block_thread`,
 `_kern_unblock_thread`). Port it to a futex per waiter (the same pattern as
-your semaphores), don't recreate the Haiku calls. Then un-defer it in
-`src/renku/kits/shared/` and update STUB_AUDIT's libshared section.
+your semaphores), don't recreate the Kanso calls. Then un-defer it in
+`src/kanso/kits/shared/` and update STUB_AUDIT's libshared section.
 
 ## Shims you own (docs/plan/SHIM_REGISTER.md)
 None registered today. Don't add any: thread and sync semantics are product
-code (Haiku public API on Linux), not shims.
+code (Kanso public API on Linux), not shims.
 
 
 ## Server-side additions (SYSCALL_AUDIT section 3; component lanes G7–G10 will need them)
 - `send_signal(thread_id, sig)`: `tgkill` for a thread of this process, `kill`
-  (or `pidfd_send_signal`) when the ID is a team. Haiku signal numbers vs Linux:
+  (or `pidfd_send_signal`) when the ID is a team. Kanso signal numbers vs Linux:
   check upstream `signal.h`; map at this boundary, never redefine `SIG*`.
 - `get_extended_team_info` (Terminal): `/proc/<pid>/{stat,status,cmdline,cwd}`
   into the upstream message layout.
 - `_kern_load_image` and `__flatten_process_args` (Tracker): the same path as
   `load_image`.
 - Do **not** implement `_kern_shutdown` (approved decision: registrar asks AOS
-  Init over `\0renku/init/control`).
+  Init over `\0kanso/init/control`).
 
 ## Acceptance
 - Probe: L2 = 0 and L3 = 0 (or each leftover explained).

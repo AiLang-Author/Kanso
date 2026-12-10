@@ -1,5 +1,5 @@
 #!/bin/sh
-# Clone Ailang on Haiku via git, compile+run a demo in situ with ailang_new.x.
+# Clone Ailang on Kanso via git, compile+run a demo in situ with ailang_new.x.
 # License: Public Domain / CC0 1.0 Universal
 set -x
 HOST="http://10.0.2.2:8083"

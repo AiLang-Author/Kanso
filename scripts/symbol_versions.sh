@@ -1,5 +1,5 @@
 #!/bin/sh
-# Print a GNU ld version script that declares the Haiku symbol-version
+# Print a GNU ld version script that declares the Kanso symbol-version
 # nodes used by B_DEFINE_SYMBOL_VERSION. The nodes are empty on purpose:
 # they exist so .symver references resolve, and unversioned symbols stay
 # exported. link_probe.sh and the shared kits both use this output.

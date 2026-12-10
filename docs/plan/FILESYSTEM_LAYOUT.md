@@ -1,7 +1,7 @@
 # Filesystem layout
 
-Renku paths on Linux. `B_SYSTEM_DIRECTORY` (`/usr/lib/renku`) is the system code
-root. It is not a parent of `/usr/share/renku` or `/etc/renku`; do not
+Kanso paths on Linux. `B_SYSTEM_DIRECTORY` (`/usr/lib/kanso`) is the system code
+root. It is not a parent of `/usr/share/kanso` or `/etc/kanso`; do not
 concatenate those onto it.
 
 `0`, `(dev_t)-1` (the C++ `find_directory` default), and `st_dev` of `/` are
@@ -23,80 +23,80 @@ Empty or relative XDG variables fall back to `$HOME/.config`,
 | Constant | Path |
 | --- | --- |
 | `B_DESKTOP_DIRECTORY` | `XDG_DESKTOP_DIR` from `$XDG_CONFIG_HOME/user-dirs.dirs` (`$HOME` expanded), else `$HOME/Desktop` |
-| `B_TRASH_DIRECTORY` | `$XDG_DATA_HOME/Trash` (not under `renku/`) |
-| `B_SYSTEM_DIRECTORY`, `B_BEOS_SYSTEM_DIRECTORY`, `B_SYSTEM_LIB_DIRECTORY` | `/usr/lib/renku` |
-| `B_SYSTEM_ADDONS_DIRECTORY` | `/usr/lib/renku/add-ons` |
-| `B_SYSTEM_BOOT_DIRECTORY` | `/usr/lib/renku/boot` |
-| `B_SYSTEM_SERVERS_DIRECTORY` | `/usr/lib/renku/servers` |
-| `B_SYSTEM_BIN_DIRECTORY` | `/usr/lib/renku/bin` |
-| `B_SYSTEM_NONPACKAGED_DIRECTORY` | `/usr/lib/renku/non-packaged` |
-| `B_SYSTEM_NONPACKAGED_ADDONS_DIRECTORY` | `/usr/lib/renku/non-packaged/add-ons` |
-| `B_SYSTEM_NONPACKAGED_TRANSLATORS_DIRECTORY` | `/usr/lib/renku/non-packaged/add-ons/Translators` |
-| `B_SYSTEM_NONPACKAGED_MEDIA_NODES_DIRECTORY` | `/usr/lib/renku/non-packaged/add-ons/media` |
-| `B_SYSTEM_NONPACKAGED_BIN_DIRECTORY` | `/usr/lib/renku/non-packaged/bin` |
-| `B_SYSTEM_NONPACKAGED_LIB_DIRECTORY` | `/usr/lib/renku/non-packaged/lib` |
-| `B_PACKAGE_LINKS_DIRECTORY` | `/usr/lib/renku/package-links` |
-| `B_SYSTEM_FONTS_DIRECTORY` | `/usr/share/renku/fonts` |
-| `B_SYSTEM_DATA_DIRECTORY` | `/usr/share/renku` |
-| `B_SYSTEM_SOUNDS_DIRECTORY` | `/usr/share/renku/sounds` |
-| `B_SYSTEM_DOCUMENTATION_DIRECTORY` | `/usr/share/renku/documentation` |
-| `B_SYSTEM_APPS_DIRECTORY`, `B_APPS_DIRECTORY`, `B_UTILITIES_DIRECTORY` | `/usr/share/renku/apps` |
-| `B_SYSTEM_PREFERENCES_DIRECTORY`, `B_PREFERENCES_DIRECTORY` | `/usr/share/renku/preferences` |
-| `B_SYSTEM_DEVELOP_DIRECTORY` | `/usr/share/renku/develop` |
-| `B_SYSTEM_HEADERS_DIRECTORY` | `/usr/share/renku/develop/headers` |
-| `B_SYSTEM_DESKBAR_DIRECTORY` | `/usr/share/renku/deskbar/menu` |
-| `B_SYSTEM_PACKAGES_DIRECTORY` | `/usr/share/renku/packages` |
-| `B_SYSTEM_TRANSLATORS_DIRECTORY` | `/usr/share/renku/add-ons/Translators` |
-| `B_SYSTEM_MEDIA_NODES_DIRECTORY` | `/usr/share/renku/add-ons/media` |
-| `B_SYSTEM_NONPACKAGED_DATA_DIRECTORY` | `/usr/share/renku/non-packaged` |
-| `B_SYSTEM_NONPACKAGED_FONTS_DIRECTORY` | `/usr/share/renku/non-packaged/fonts` |
-| `B_SYSTEM_NONPACKAGED_SOUNDS_DIRECTORY` | `/usr/share/renku/non-packaged/sounds` |
-| `B_SYSTEM_NONPACKAGED_DOCUMENTATION_DIRECTORY` | `/usr/share/renku/non-packaged/documentation` |
-| `B_SYSTEM_NONPACKAGED_HEADERS_DIRECTORY` | `/usr/share/renku/non-packaged/develop/headers` |
-| `B_SYSTEM_NONPACKAGED_DEVELOP_DIRECTORY` | `/usr/share/renku/non-packaged/develop` |
-| `B_BEOS_ETC_DIRECTORY`, `B_SYSTEM_ETC_DIRECTORY`, `B_SYSTEM_SETTINGS_DIRECTORY` | `/etc/renku` |
-| `B_SYSTEM_LOG_DIRECTORY` | `/var/log/renku` |
-| `B_SYSTEM_SPOOL_DIRECTORY` | `/var/spool/renku` |
+| `B_TRASH_DIRECTORY` | `$XDG_DATA_HOME/Trash` (not under `kanso/`) |
+| `B_SYSTEM_DIRECTORY`, `B_BEOS_SYSTEM_DIRECTORY`, `B_SYSTEM_LIB_DIRECTORY` | `/usr/lib/kanso` |
+| `B_SYSTEM_ADDONS_DIRECTORY` | `/usr/lib/kanso/add-ons` |
+| `B_SYSTEM_BOOT_DIRECTORY` | `/usr/lib/kanso/boot` |
+| `B_SYSTEM_SERVERS_DIRECTORY` | `/usr/lib/kanso/servers` |
+| `B_SYSTEM_BIN_DIRECTORY` | `/usr/lib/kanso/bin` |
+| `B_SYSTEM_NONPACKAGED_DIRECTORY` | `/usr/lib/kanso/non-packaged` |
+| `B_SYSTEM_NONPACKAGED_ADDONS_DIRECTORY` | `/usr/lib/kanso/non-packaged/add-ons` |
+| `B_SYSTEM_NONPACKAGED_TRANSLATORS_DIRECTORY` | `/usr/lib/kanso/non-packaged/add-ons/Translators` |
+| `B_SYSTEM_NONPACKAGED_MEDIA_NODES_DIRECTORY` | `/usr/lib/kanso/non-packaged/add-ons/media` |
+| `B_SYSTEM_NONPACKAGED_BIN_DIRECTORY` | `/usr/lib/kanso/non-packaged/bin` |
+| `B_SYSTEM_NONPACKAGED_LIB_DIRECTORY` | `/usr/lib/kanso/non-packaged/lib` |
+| `B_PACKAGE_LINKS_DIRECTORY` | `/usr/lib/kanso/package-links` |
+| `B_SYSTEM_FONTS_DIRECTORY` | `/usr/share/kanso/fonts` |
+| `B_SYSTEM_DATA_DIRECTORY` | `/usr/share/kanso` |
+| `B_SYSTEM_SOUNDS_DIRECTORY` | `/usr/share/kanso/sounds` |
+| `B_SYSTEM_DOCUMENTATION_DIRECTORY` | `/usr/share/kanso/documentation` |
+| `B_SYSTEM_APPS_DIRECTORY`, `B_APPS_DIRECTORY`, `B_UTILITIES_DIRECTORY` | `/usr/share/kanso/apps` |
+| `B_SYSTEM_PREFERENCES_DIRECTORY`, `B_PREFERENCES_DIRECTORY` | `/usr/share/kanso/preferences` |
+| `B_SYSTEM_DEVELOP_DIRECTORY` | `/usr/share/kanso/develop` |
+| `B_SYSTEM_HEADERS_DIRECTORY` | `/usr/share/kanso/develop/headers` |
+| `B_SYSTEM_DESKBAR_DIRECTORY` | `/usr/share/kanso/deskbar/menu` |
+| `B_SYSTEM_PACKAGES_DIRECTORY` | `/usr/share/kanso/packages` |
+| `B_SYSTEM_TRANSLATORS_DIRECTORY` | `/usr/share/kanso/add-ons/Translators` |
+| `B_SYSTEM_MEDIA_NODES_DIRECTORY` | `/usr/share/kanso/add-ons/media` |
+| `B_SYSTEM_NONPACKAGED_DATA_DIRECTORY` | `/usr/share/kanso/non-packaged` |
+| `B_SYSTEM_NONPACKAGED_FONTS_DIRECTORY` | `/usr/share/kanso/non-packaged/fonts` |
+| `B_SYSTEM_NONPACKAGED_SOUNDS_DIRECTORY` | `/usr/share/kanso/non-packaged/sounds` |
+| `B_SYSTEM_NONPACKAGED_DOCUMENTATION_DIRECTORY` | `/usr/share/kanso/non-packaged/documentation` |
+| `B_SYSTEM_NONPACKAGED_HEADERS_DIRECTORY` | `/usr/share/kanso/non-packaged/develop/headers` |
+| `B_SYSTEM_NONPACKAGED_DEVELOP_DIRECTORY` | `/usr/share/kanso/non-packaged/develop` |
+| `B_BEOS_ETC_DIRECTORY`, `B_SYSTEM_ETC_DIRECTORY`, `B_SYSTEM_SETTINGS_DIRECTORY` | `/etc/kanso` |
+| `B_SYSTEM_LOG_DIRECTORY` | `/var/log/kanso` |
+| `B_SYSTEM_SPOOL_DIRECTORY` | `/var/spool/kanso` |
 | `B_SYSTEM_TEMP_DIRECTORY` | `/tmp` |
-| `B_SYSTEM_VAR_DIRECTORY` | `/var/lib/renku` |
-| `B_SYSTEM_CACHE_DIRECTORY` | `/var/cache/renku` |
+| `B_SYSTEM_VAR_DIRECTORY` | `/var/lib/kanso` |
+| `B_SYSTEM_CACHE_DIRECTORY` | `/var/cache/kanso` |
 | `B_USER_DIRECTORY` | `$HOME` |
-| `B_USER_CONFIG_DIRECTORY`, `B_USER_SETTINGS_DIRECTORY` | `$XDG_CONFIG_HOME/renku` |
-| `B_USER_ETC_DIRECTORY` | `$XDG_CONFIG_HOME/renku/etc` |
-| `B_USER_DESKBAR_DIRECTORY` | `$XDG_CONFIG_HOME/renku/deskbar/menu` |
-| `B_USER_PRINTERS_DIRECTORY` | `$XDG_CONFIG_HOME/renku/printers` |
-| `B_USER_BOOT_DIRECTORY` | `$XDG_CONFIG_HOME/renku/boot` |
-| `B_USER_CACHE_DIRECTORY` | `$XDG_CACHE_HOME/renku` |
-| `B_USER_LOG_DIRECTORY` | `$XDG_STATE_HOME/renku/log` |
-| `B_USER_SPOOL_DIRECTORY` | `$XDG_STATE_HOME/renku/spool` |
-| `B_USER_VAR_DIRECTORY` | `$XDG_STATE_HOME/renku` |
-| `B_USER_DATA_DIRECTORY` | `$XDG_DATA_HOME/renku` |
-| `B_USER_ADDONS_DIRECTORY` | `$XDG_DATA_HOME/renku/add-ons` |
-| `B_USER_FONTS_DIRECTORY` | `$XDG_DATA_HOME/renku/fonts` |
-| `B_USER_LIB_DIRECTORY` | `$XDG_DATA_HOME/renku/lib` |
-| `B_USER_SOUNDS_DIRECTORY` | `$XDG_DATA_HOME/renku/sounds` |
-| `B_USER_PACKAGES_DIRECTORY` | `$XDG_DATA_HOME/renku/packages` |
-| `B_USER_DEVELOP_DIRECTORY` | `$XDG_DATA_HOME/renku/develop` |
-| `B_USER_HEADERS_DIRECTORY` | `$XDG_DATA_HOME/renku/develop/headers` |
-| `B_USER_DOCUMENTATION_DIRECTORY` | `$XDG_DATA_HOME/renku/documentation` |
-| `B_USER_SERVERS_DIRECTORY` | `$XDG_DATA_HOME/renku/servers` |
-| `B_USER_APPS_DIRECTORY` | `$XDG_DATA_HOME/renku/apps` |
-| `B_USER_BIN_DIRECTORY` | `$XDG_DATA_HOME/renku/bin` |
-| `B_USER_PREFERENCES_DIRECTORY` | `$XDG_DATA_HOME/renku/preferences` |
-| `B_USER_TRANSLATORS_DIRECTORY` | `$XDG_DATA_HOME/renku/add-ons/Translators` |
-| `B_USER_MEDIA_NODES_DIRECTORY` | `$XDG_DATA_HOME/renku/add-ons/media` |
-| `B_USER_NONPACKAGED_DIRECTORY` | `$XDG_DATA_HOME/renku/non-packaged` |
-| `B_USER_NONPACKAGED_ADDONS_DIRECTORY` | `$XDG_DATA_HOME/renku/non-packaged/add-ons` |
-| `B_USER_NONPACKAGED_TRANSLATORS_DIRECTORY` | `$XDG_DATA_HOME/renku/non-packaged/add-ons/Translators` |
-| `B_USER_NONPACKAGED_MEDIA_NODES_DIRECTORY` | `$XDG_DATA_HOME/renku/non-packaged/add-ons/media` |
-| `B_USER_NONPACKAGED_BIN_DIRECTORY` | `$XDG_DATA_HOME/renku/non-packaged/bin` |
-| `B_USER_NONPACKAGED_DATA_DIRECTORY` | `$XDG_DATA_HOME/renku/non-packaged/data` |
-| `B_USER_NONPACKAGED_FONTS_DIRECTORY` | `$XDG_DATA_HOME/renku/non-packaged/fonts` |
-| `B_USER_NONPACKAGED_SOUNDS_DIRECTORY` | `$XDG_DATA_HOME/renku/non-packaged/sounds` |
-| `B_USER_NONPACKAGED_DOCUMENTATION_DIRECTORY` | `$XDG_DATA_HOME/renku/non-packaged/documentation` |
-| `B_USER_NONPACKAGED_LIB_DIRECTORY` | `$XDG_DATA_HOME/renku/non-packaged/lib` |
-| `B_USER_NONPACKAGED_HEADERS_DIRECTORY` | `$XDG_DATA_HOME/renku/non-packaged/develop/headers` |
-| `B_USER_NONPACKAGED_DEVELOP_DIRECTORY` | `$XDG_DATA_HOME/renku/non-packaged/develop` |
+| `B_USER_CONFIG_DIRECTORY`, `B_USER_SETTINGS_DIRECTORY` | `$XDG_CONFIG_HOME/kanso` |
+| `B_USER_ETC_DIRECTORY` | `$XDG_CONFIG_HOME/kanso/etc` |
+| `B_USER_DESKBAR_DIRECTORY` | `$XDG_CONFIG_HOME/kanso/deskbar/menu` |
+| `B_USER_PRINTERS_DIRECTORY` | `$XDG_CONFIG_HOME/kanso/printers` |
+| `B_USER_BOOT_DIRECTORY` | `$XDG_CONFIG_HOME/kanso/boot` |
+| `B_USER_CACHE_DIRECTORY` | `$XDG_CACHE_HOME/kanso` |
+| `B_USER_LOG_DIRECTORY` | `$XDG_STATE_HOME/kanso/log` |
+| `B_USER_SPOOL_DIRECTORY` | `$XDG_STATE_HOME/kanso/spool` |
+| `B_USER_VAR_DIRECTORY` | `$XDG_STATE_HOME/kanso` |
+| `B_USER_DATA_DIRECTORY` | `$XDG_DATA_HOME/kanso` |
+| `B_USER_ADDONS_DIRECTORY` | `$XDG_DATA_HOME/kanso/add-ons` |
+| `B_USER_FONTS_DIRECTORY` | `$XDG_DATA_HOME/kanso/fonts` |
+| `B_USER_LIB_DIRECTORY` | `$XDG_DATA_HOME/kanso/lib` |
+| `B_USER_SOUNDS_DIRECTORY` | `$XDG_DATA_HOME/kanso/sounds` |
+| `B_USER_PACKAGES_DIRECTORY` | `$XDG_DATA_HOME/kanso/packages` |
+| `B_USER_DEVELOP_DIRECTORY` | `$XDG_DATA_HOME/kanso/develop` |
+| `B_USER_HEADERS_DIRECTORY` | `$XDG_DATA_HOME/kanso/develop/headers` |
+| `B_USER_DOCUMENTATION_DIRECTORY` | `$XDG_DATA_HOME/kanso/documentation` |
+| `B_USER_SERVERS_DIRECTORY` | `$XDG_DATA_HOME/kanso/servers` |
+| `B_USER_APPS_DIRECTORY` | `$XDG_DATA_HOME/kanso/apps` |
+| `B_USER_BIN_DIRECTORY` | `$XDG_DATA_HOME/kanso/bin` |
+| `B_USER_PREFERENCES_DIRECTORY` | `$XDG_DATA_HOME/kanso/preferences` |
+| `B_USER_TRANSLATORS_DIRECTORY` | `$XDG_DATA_HOME/kanso/add-ons/Translators` |
+| `B_USER_MEDIA_NODES_DIRECTORY` | `$XDG_DATA_HOME/kanso/add-ons/media` |
+| `B_USER_NONPACKAGED_DIRECTORY` | `$XDG_DATA_HOME/kanso/non-packaged` |
+| `B_USER_NONPACKAGED_ADDONS_DIRECTORY` | `$XDG_DATA_HOME/kanso/non-packaged/add-ons` |
+| `B_USER_NONPACKAGED_TRANSLATORS_DIRECTORY` | `$XDG_DATA_HOME/kanso/non-packaged/add-ons/Translators` |
+| `B_USER_NONPACKAGED_MEDIA_NODES_DIRECTORY` | `$XDG_DATA_HOME/kanso/non-packaged/add-ons/media` |
+| `B_USER_NONPACKAGED_BIN_DIRECTORY` | `$XDG_DATA_HOME/kanso/non-packaged/bin` |
+| `B_USER_NONPACKAGED_DATA_DIRECTORY` | `$XDG_DATA_HOME/kanso/non-packaged/data` |
+| `B_USER_NONPACKAGED_FONTS_DIRECTORY` | `$XDG_DATA_HOME/kanso/non-packaged/fonts` |
+| `B_USER_NONPACKAGED_SOUNDS_DIRECTORY` | `$XDG_DATA_HOME/kanso/non-packaged/sounds` |
+| `B_USER_NONPACKAGED_DOCUMENTATION_DIRECTORY` | `$XDG_DATA_HOME/kanso/non-packaged/documentation` |
+| `B_USER_NONPACKAGED_LIB_DIRECTORY` | `$XDG_DATA_HOME/kanso/non-packaged/lib` |
+| `B_USER_NONPACKAGED_HEADERS_DIRECTORY` | `$XDG_DATA_HOME/kanso/non-packaged/develop/headers` |
+| `B_USER_NONPACKAGED_DEVELOP_DIRECTORY` | `$XDG_DATA_HOME/kanso/non-packaged/develop` |
 
 `find_directory` creates with mode `0755` (`mkdir -p`, umask applies) only when
 `createIt` is set and the path is not already present. A positive buffer that
@@ -114,42 +114,42 @@ architecture inserts nothing. `NULL` architecture means primary.
 
 | Base | User non-packaged | User | System non-packaged | System |
 | --- | --- | --- | --- | --- |
-| installation location | `$XDG_DATA_HOME/renku/non-packaged` | `$XDG_DATA_HOME/renku` | `/usr/lib/renku/non-packaged` | `/usr/lib/renku` |
-| add-ons | `…/add-ons%` | `…/add-ons%` | `/usr/lib/renku/non-packaged/add-ons%` | `/usr/lib/renku/add-ons%` |
-| apps | `…/apps` | `…/apps` | `/usr/share/renku/non-packaged/apps` | `/usr/share/renku/apps` |
-| bin | `…/bin%` | `…/bin%` | `/usr/lib/renku/non-packaged/bin%` | `/usr/lib/renku/bin%` |
-| boot | `$XDG_CONFIG_HOME/renku/non-packaged/boot` | `$XDG_CONFIG_HOME/renku/boot` | `/usr/lib/renku/non-packaged/boot` | `/usr/lib/renku/boot` |
-| cache | `$XDG_CACHE_HOME/renku/non-packaged` | `$XDG_CACHE_HOME/renku` | `/var/cache/renku/non-packaged` | `/var/cache/renku` |
-| data | `…/data` | `$XDG_DATA_HOME/renku` | `/usr/share/renku/non-packaged` | `/usr/share/renku` |
-| develop | `…/develop` | `…/develop` | `/usr/share/renku/non-packaged/develop` | `/usr/share/renku/develop` |
-| develop lib | `…/develop/lib%` | `…/develop/lib%` | `/usr/share/renku/non-packaged/develop/lib%` | `/usr/share/renku/develop/lib%` |
-| documentation | `…/documentation` | `…/documentation` | `/usr/share/renku/non-packaged/documentation` | `/usr/share/renku/documentation` |
-| etc | `$XDG_CONFIG_HOME/renku/non-packaged/etc` | `$XDG_CONFIG_HOME/renku/etc` | `/etc/renku/non-packaged` | `/etc/renku` |
-| fonts | `…/fonts` | `…/fonts` | `/usr/share/renku/non-packaged/fonts` | `/usr/share/renku/fonts` |
-| headers | `…/develop/headers%` | `…/develop/headers%` | `/usr/share/renku/non-packaged/develop/headers%` | `/usr/share/renku/develop/headers%` |
-| lib | `…/lib%` | `…/lib%` | `/usr/lib/renku/non-packaged/lib%` | `/usr/lib/renku%` |
-| log | `$XDG_STATE_HOME/renku/non-packaged/log` | `$XDG_STATE_HOME/renku/log` | `/var/log/renku/non-packaged` | `/var/log/renku` |
-| media nodes | `…/add-ons%/media` | `…/add-ons%/media` | `/usr/lib/renku/non-packaged/add-ons%/media` | `/usr/share/renku/add-ons%/media` |
-| packages | `…/packages` | `…/packages` | `/usr/share/renku/non-packaged/packages` | `/usr/share/renku/packages` |
-| preferences | `…/preferences` | `…/preferences` | `/usr/share/renku/non-packaged/preferences` | `/usr/share/renku/preferences` |
-| servers | `…/servers` | `…/servers` | `/usr/lib/renku/non-packaged/servers` | `/usr/lib/renku/servers` |
-| settings | `$XDG_CONFIG_HOME/renku/non-packaged` | `$XDG_CONFIG_HOME/renku` | `/etc/renku/non-packaged` | `/etc/renku` |
-| sounds | `…/sounds` | `…/sounds` | `/usr/share/renku/non-packaged/sounds` | `/usr/share/renku/sounds` |
-| spool | `$XDG_STATE_HOME/renku/non-packaged/spool` | `$XDG_STATE_HOME/renku/spool` | `/var/spool/renku/non-packaged` | `/var/spool/renku` |
-| translators | `…/add-ons%/Translators` | `…/add-ons%/Translators` | `/usr/lib/renku/non-packaged/add-ons%/Translators` | `/usr/share/renku/add-ons%/Translators` |
-| var | `$XDG_STATE_HOME/renku/non-packaged` | `$XDG_STATE_HOME/renku` | `/var/lib/renku/non-packaged` | `/var/lib/renku` |
+| installation location | `$XDG_DATA_HOME/kanso/non-packaged` | `$XDG_DATA_HOME/kanso` | `/usr/lib/kanso/non-packaged` | `/usr/lib/kanso` |
+| add-ons | `…/add-ons%` | `…/add-ons%` | `/usr/lib/kanso/non-packaged/add-ons%` | `/usr/lib/kanso/add-ons%` |
+| apps | `…/apps` | `…/apps` | `/usr/share/kanso/non-packaged/apps` | `/usr/share/kanso/apps` |
+| bin | `…/bin%` | `…/bin%` | `/usr/lib/kanso/non-packaged/bin%` | `/usr/lib/kanso/bin%` |
+| boot | `$XDG_CONFIG_HOME/kanso/non-packaged/boot` | `$XDG_CONFIG_HOME/kanso/boot` | `/usr/lib/kanso/non-packaged/boot` | `/usr/lib/kanso/boot` |
+| cache | `$XDG_CACHE_HOME/kanso/non-packaged` | `$XDG_CACHE_HOME/kanso` | `/var/cache/kanso/non-packaged` | `/var/cache/kanso` |
+| data | `…/data` | `$XDG_DATA_HOME/kanso` | `/usr/share/kanso/non-packaged` | `/usr/share/kanso` |
+| develop | `…/develop` | `…/develop` | `/usr/share/kanso/non-packaged/develop` | `/usr/share/kanso/develop` |
+| develop lib | `…/develop/lib%` | `…/develop/lib%` | `/usr/share/kanso/non-packaged/develop/lib%` | `/usr/share/kanso/develop/lib%` |
+| documentation | `…/documentation` | `…/documentation` | `/usr/share/kanso/non-packaged/documentation` | `/usr/share/kanso/documentation` |
+| etc | `$XDG_CONFIG_HOME/kanso/non-packaged/etc` | `$XDG_CONFIG_HOME/kanso/etc` | `/etc/kanso/non-packaged` | `/etc/kanso` |
+| fonts | `…/fonts` | `…/fonts` | `/usr/share/kanso/non-packaged/fonts` | `/usr/share/kanso/fonts` |
+| headers | `…/develop/headers%` | `…/develop/headers%` | `/usr/share/kanso/non-packaged/develop/headers%` | `/usr/share/kanso/develop/headers%` |
+| lib | `…/lib%` | `…/lib%` | `/usr/lib/kanso/non-packaged/lib%` | `/usr/lib/kanso%` |
+| log | `$XDG_STATE_HOME/kanso/non-packaged/log` | `$XDG_STATE_HOME/kanso/log` | `/var/log/kanso/non-packaged` | `/var/log/kanso` |
+| media nodes | `…/add-ons%/media` | `…/add-ons%/media` | `/usr/lib/kanso/non-packaged/add-ons%/media` | `/usr/share/kanso/add-ons%/media` |
+| packages | `…/packages` | `…/packages` | `/usr/share/kanso/non-packaged/packages` | `/usr/share/kanso/packages` |
+| preferences | `…/preferences` | `…/preferences` | `/usr/share/kanso/non-packaged/preferences` | `/usr/share/kanso/preferences` |
+| servers | `…/servers` | `…/servers` | `/usr/lib/kanso/non-packaged/servers` | `/usr/lib/kanso/servers` |
+| settings | `$XDG_CONFIG_HOME/kanso/non-packaged` | `$XDG_CONFIG_HOME/kanso` | `/etc/kanso/non-packaged` | `/etc/kanso` |
+| sounds | `…/sounds` | `…/sounds` | `/usr/share/kanso/non-packaged/sounds` | `/usr/share/kanso/sounds` |
+| spool | `$XDG_STATE_HOME/kanso/non-packaged/spool` | `$XDG_STATE_HOME/kanso/spool` | `/var/spool/kanso/non-packaged` | `/var/spool/kanso` |
+| translators | `…/add-ons%/Translators` | `…/add-ons%/Translators` | `/usr/lib/kanso/non-packaged/add-ons%/Translators` | `/usr/share/kanso/add-ons%/Translators` |
+| var | `$XDG_STATE_HOME/kanso/non-packaged` | `$XDG_STATE_HOME/kanso` | `/var/lib/kanso/non-packaged` | `/var/lib/kanso` |
 
-`…` is `$XDG_DATA_HOME/renku/non-packaged` in the user non-packaged column and
-`$XDG_DATA_HOME/renku` in the user column. `%` is an empty string for
+`…` is `$XDG_DATA_HOME/kanso/non-packaged` in the user non-packaged column and
+`$XDG_DATA_HOME/kanso` in the user column. `%` is an empty string for
 `x86_64` and `/<arch>` otherwise, so media and translators become
 `add-ons/<arch>/media` and `add-ons/<arch>/Translators`.
 
 `find_path` picks one of those four slots by the longest installation prefix
 of the image path. Prefixes, non-packaged before packaged:
 
-- user non-packaged: `$XDG_DATA_HOME/renku/non-packaged`, `$XDG_CONFIG_HOME/renku/non-packaged`, `$XDG_CACHE_HOME/renku/non-packaged`, `$XDG_STATE_HOME/renku/non-packaged`
+- user non-packaged: `$XDG_DATA_HOME/kanso/non-packaged`, `$XDG_CONFIG_HOME/kanso/non-packaged`, `$XDG_CACHE_HOME/kanso/non-packaged`, `$XDG_STATE_HOME/kanso/non-packaged`
 - user: the same homes without `non-packaged`
-- system non-packaged: `/usr/lib/renku/non-packaged`, `/usr/share/renku/non-packaged`, `/etc/renku/non-packaged`, `/var/lib/renku/non-packaged`, `/var/cache/renku/non-packaged`, `/var/log/renku/non-packaged`, `/var/spool/renku/non-packaged`
+- system non-packaged: `/usr/lib/kanso/non-packaged`, `/usr/share/kanso/non-packaged`, `/etc/kanso/non-packaged`, `/var/lib/kanso/non-packaged`, `/var/cache/kanso/non-packaged`, `/var/log/kanso/non-packaged`, `/var/spool/kanso/non-packaged`
 - system: those roots without `non-packaged`
 
 A path matches a prefix only when it is equal to the prefix or continues with
@@ -167,12 +167,12 @@ is one `malloc` (pointers, then strings); free the pointer only. No paths →
 
 ## Attributes (xattr)
 
-Haiku typed attributes are stored as Linux extended attributes. This is
+Kanso typed attributes are stored as Linux extended attributes. This is
 the build-libroot format from `fs_attr_xattr.h` and `fs_attr_untyped.cpp`
 (the non-hex name mangling).
 
 - Namespace: every attribute is one xattr whose name starts with
-  `user.haiku.` (11 bytes). Names outside that prefix are ignored when
+  `user.kanso.` (11 bytes). Names outside that prefix are ignored when
   listing.
 - Name mangling, after the prefix: `/` becomes the two characters `%\\`
   and `%` becomes `%%`. This is not percent-hex encoding. A name that
@@ -186,7 +186,7 @@ the build-libroot format from `fs_attr_xattr.h` and `fs_attr_untyped.cpp`
 - A write at offset 0 replaces the whole value. A write at `pos > 0`
   read-modifies-writes: bytes outside the written range are kept, the
   file grows with zeros, and the type is updated.
-- Payload cap in librenku is `kMaxAttributeLength` (10240 * 4). A stored
+- Payload cap in libkanso is `kMaxAttributeLength` (10240 * 4). A stored
   value larger than the header plus that cap is `E2BIG`. The filesystem's
   own xattr limit is smaller on many volumes (ext4 is often 4 KiB) and
   that error is propagated unchanged. Sidecar files for oversized

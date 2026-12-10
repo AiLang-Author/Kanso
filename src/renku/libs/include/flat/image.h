@@ -1,1 +1,0 @@
-../renku/kernel/image.h

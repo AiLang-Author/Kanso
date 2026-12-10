@@ -1,5 +1,5 @@
 #!/bin/sh
-# PR54s: Linux-style mmap — one Haiku area per mmap, kernel worker.
+# PR54s: Linux-style mmap — one Kanso area per mmap, kernel worker.
 # License: Public Domain / CC0 1.0 Universal
 set -x
 HOST="http://10.0.2.2:8083"

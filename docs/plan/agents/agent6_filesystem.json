@@ -1,7 +1,7 @@
 {
   "agent": "filesystem-storage",
   "analysis_date": "2026-12-05",
-  "source_root": "~/Haiku-Linux-bridge/downloads/haiku_sources",
+  "source_root": "~/Kanso-Linux-bridge/downloads/kanso_sources",
 
   "verified_counts": {
     "bquery_files": 39,
@@ -23,28 +23,28 @@
   "implementation_chain": {
     "BNode_ReadAttr": "calls fs_read_attr() [src/kits/storage/Node.cpp:263]",
     "fs_read_attr": "calls _kern_read_attr() [src/system/libroot/os/fs_attr.cpp:48]",
-    "_kern_read_attr": "Haiku-only kernel syscall — no Linux equivalent",
+    "_kern_read_attr": "Kanso-only kernel syscall — no Linux equivalent",
     "conclusion": "The entire BNode attribute API bottlenecks through 6 _kern_* syscalls in fs_attr.cpp. Replace those 6 functions and all 146 consumer files work unchanged."
   },
 
   "feature_analysis": [
     {
       "feature": "typed_attributes",
-      "haiku_api": "BNode::ReadAttr/WriteAttr (C++), fs_read_attr/fs_write_attr (C)",
+      "kanso_api": "BNode::ReadAttr/WriteAttr (C++), fs_read_attr/fs_write_attr (C)",
       "consumer_count": 146,
       "kernel_bottleneck": "_kern_read_attr, _kern_write_attr, _kern_stat_attr, _kern_remove_attr, _kern_open_attr, _kern_open_attr_dir — 6 functions in fs_attr.cpp",
       "linux_equivalent": "Linux xattr (setxattr/getxattr/listxattr/removexattr)",
-      "gap": "Haiku attributes are typed (type_code) with arbitrary offset seek. Linux xattrs are untyped byte blobs with no offset support (read/write whole value). Haiku fs_read_attr ignores the type parameter already (see source comment). The type is stored by _kern_write_attr and returned by _kern_stat_attr.",
+      "gap": "Kanso attributes are typed (type_code) with arbitrary offset seek. Linux xattrs are untyped byte blobs with no offset support (read/write whole value). Kanso fs_read_attr ignores the type parameter already (see source comment). The type is stored by _kern_write_attr and returned by _kern_stat_attr.",
       "minimum_viable": "Encode type_code as 4-byte prefix in xattr value. attr_info.type = first 4 bytes; attr_info.size = xattr size minus 4. fs_read_attr reads past prefix. fs_write_attr prepends type. fs_stat_attr reads prefix only. This preserves the full API contract.",
-      "alternative": "Use Linux xattr with 'user.haiku.' namespace prefix for all Haiku attributes. E.g. BNode::ReadAttr('BEOS:TYPE',...) → getxattr(fd, 'user.haiku.BEOS:TYPE', ...). Store type_code as first 4 bytes of value.",
+      "alternative": "Use Linux xattr with 'user.kanso.' namespace prefix for all Kanso attributes. E.g. BNode::ReadAttr('BEOS:TYPE',...) → getxattr(fd, 'user.kanso.BEOS:TYPE', ...). Store type_code as first 4 bytes of value.",
       "effort_days": 3,
-      "risk": "Linux xattr size limit is filesystem-dependent (ext4: 4KB per attr, total depends on inode size). Haiku attributes can be arbitrary size (backed by separate extents in BFS). Large attributes (thumbnails, icons) may exceed ext4 xattr limits. Fallback: store large attributes as sidecar files in a hidden directory.",
+      "risk": "Linux xattr size limit is filesystem-dependent (ext4: 4KB per attr, total depends on inode size). Kanso attributes can be arbitrary size (backed by separate extents in BFS). Large attributes (thumbnails, icons) may exceed ext4 xattr limits. Fallback: store large attributes as sidecar files in a hidden directory.",
       "files_modified": ["src/system/libroot/os/fs_attr.cpp"],
       "files_upstream_unchanged": 146
     },
     {
       "feature": "attribute_indexing_and_queries",
-      "haiku_api": "BQuery, fs_create_index/fs_stat_index/fs_open_index_dir",
+      "kanso_api": "BQuery, fs_create_index/fs_stat_index/fs_open_index_dir",
       "consumer_count": 49,
       "subsystem_breakdown": {
         "tracker": 12,
@@ -67,7 +67,7 @@
     },
     {
       "feature": "node_monitoring",
-      "haiku_api": "watch_node() / stop_watching()",
+      "kanso_api": "watch_node() / stop_watching()",
       "consumer_count": 65,
       "subsystem_breakdown": {
         "tracker": 15,
@@ -90,7 +90,7 @@
         "B_WATCH_ALL": "all events"
       },
       "linux_equivalent": "inotify (IN_MODIFY, IN_ATTRIB, IN_MOVED_FROM/TO, IN_CREATE, IN_DELETE, IN_CLOSE_WRITE). fanotify for recursive monitoring.",
-      "gap": "Haiku watch_node delivers events as BMessages to a BLooper. Linux inotify delivers events as read() on a file descriptor. The notification delivery mechanism is different. B_WATCH_ATTR on Linux requires watching IN_ATTRIB. B_WATCH_MOUNT requires /proc/mounts polling or mount namespace events.",
+      "gap": "Kanso watch_node delivers events as BMessages to a BLooper. Linux inotify delivers events as read() on a file descriptor. The notification delivery mechanism is different. B_WATCH_ATTR on Linux requires watching IN_ATTRIB. B_WATCH_MOUNT requires /proc/mounts polling or mount namespace events.",
       "minimum_viable": "Implement watch_node()/stop_watching() as a library that uses inotify internally and delivers synthetic BMessages to the requesting BLooper's message queue. Map: B_WATCH_NAME → IN_MOVED_FROM|IN_MOVED_TO, B_WATCH_STAT → IN_MODIFY|IN_ATTRIB, B_WATCH_DIRECTORY → IN_CREATE|IN_DELETE, B_WATCH_ATTR → IN_ATTRIB (fires on xattr changes on most filesystems).",
       "effort_days": 8,
       "risk": "inotify has per-user watch limit (default 8192, tunable). Tracker watches many directories. Must handle ENOSPC gracefully. fanotify FAN_UNLIMITED_MARKS requires CAP_SYS_ADMIN.",
@@ -99,18 +99,18 @@
     },
     {
       "feature": "package_management",
-      "haiku_api": "BPackageKit, packagefs, BDaemonClient, BPackageManager",
+      "kanso_api": "BPackageKit, packagefs, BDaemonClient, BPackageManager",
       "consumer_count": 197,
       "linux_equivalent": "dpkg/apt, rpm, or custom. AOS already has a packages table in PostgreSQL schema.",
-      "gap": "Haiku packagefs is a union filesystem that mounts .hpkg files read-only over /system. This is deeply kernel-integrated. Linux has overlayfs but not the same activation model.",
-      "minimum_viable": "Delete all packagefs/hpkg infrastructure. Use native Linux package management (dpkg/apt for Debian-based, or custom packages backed by AOS PostgreSQL tables). The 197 consumer files are mostly the package kit library itself, HaikuDepot, Installer, and package_daemon — all Haiku-specific infrastructure that gets replaced, not ported.",
+      "gap": "Kanso packagefs is a union filesystem that mounts .hpkg files read-only over /system. This is deeply kernel-integrated. Linux has overlayfs but not the same activation model.",
+      "minimum_viable": "Delete all packagefs/hpkg infrastructure. Use native Linux package management (dpkg/apt for Debian-based, or custom packages backed by AOS PostgreSQL tables). The 197 consumer files are mostly the package kit library itself, KansoDepot, Installer, and package_daemon — all Kanso-specific infrastructure that gets replaced, not ported.",
       "effort_days": 0,
       "action": "delete",
       "note": "Package management is entirely replaceable infrastructure. AOS Schema.ailang already defines packages and applets tables."
     },
     {
       "feature": "volume_roster",
-      "haiku_api": "BVolume, BVolumeRoster",
+      "kanso_api": "BVolume, BVolumeRoster",
       "consumer_count": 109,
       "linux_equivalent": "/proc/mounts, statvfs(), getmntent()",
       "gap": "BVolume wraps dev_t with methods like GetName(), GetIcon(), IsReadOnly(), IsPersistent(), GetRootDirectory(). BVolumeRoster enumerates mounted volumes and can watch_node for mount events.",
@@ -121,11 +121,11 @@
     },
     {
       "feature": "mime_type_database",
-      "haiku_api": "BMimeType, update_mime_info, registrar MIME database",
+      "kanso_api": "BMimeType, update_mime_info, registrar MIME database",
       "consumer_count": 55,
       "linux_equivalent": "shared-mime-info (freedesktop.org), /usr/share/mime/, xdg-mime",
-      "gap": "Haiku stores MIME database as a directory hierarchy in /boot/system/data/mime_db/. Each type is a file with attributes describing the type. The registrar manages this. Linux uses shared-mime-info XML database with xdg-mime commands.",
-      "minimum_viable": "Reimplement BMimeType to read shared-mime-info. File type detection via libmagic or the existing xdg-mime infrastructure. Store per-file MIME type as 'user.haiku.BEOS:TYPE' xattr (same as typed_attributes strategy). The registrar's MIME management becomes a wrapper around shared-mime-info.",
+      "gap": "Kanso stores MIME database as a directory hierarchy in /boot/system/data/mime_db/. Each type is a file with attributes describing the type. The registrar manages this. Linux uses shared-mime-info XML database with xdg-mime commands.",
+      "minimum_viable": "Reimplement BMimeType to read shared-mime-info. File type detection via libmagic or the existing xdg-mime infrastructure. Store per-file MIME type as 'user.kanso.BEOS:TYPE' xattr (same as typed_attributes strategy). The registrar's MIME management becomes a wrapper around shared-mime-info.",
       "effort_days": 6,
       "critical_for_m7": true,
       "note": "Tracker needs MIME types for file icons and Open With menus. The registrar needs MIME for application signatures."
@@ -136,7 +136,7 @@
     {
       "id": "FS-001",
       "title": "Reimplement fs_attr.cpp for Linux xattr backend",
-      "description": "Replace 6 _kern_* attribute syscall wrappers in fs_attr.cpp with Linux setxattr/getxattr/listxattr/removexattr calls. Encode Haiku type_code as 4-byte prefix in xattr value. Use 'user.haiku.' namespace prefix.",
+      "description": "Replace 6 _kern_* attribute syscall wrappers in fs_attr.cpp with Linux setxattr/getxattr/listxattr/removexattr calls. Encode Kanso type_code as 4-byte prefix in xattr value. Use 'user.kanso.' namespace prefix.",
       "milestone": "M2",
       "prerequisites": ["RT-001"],
       "source_paths": ["src/system/libroot/os/fs_attr.cpp"],
@@ -184,7 +184,7 @@
     {
       "id": "FS-005",
       "title": "Reimplement BMimeType for shared-mime-info",
-      "description": "BMimeType reads from /usr/share/mime/ (shared-mime-info database). File type detection uses libmagic or xdg-mime. Per-file MIME stored as user.haiku.BEOS:TYPE xattr (depends on FS-001). Registrar MIME management wraps update-mime-database.",
+      "description": "BMimeType reads from /usr/share/mime/ (shared-mime-info database). File type detection uses libmagic or xdg-mime. Per-file MIME stored as user.kanso.BEOS:TYPE xattr (depends on FS-001). Registrar MIME management wraps update-mime-database.",
       "milestone": "M6",
       "prerequisites": ["FS-001", "FS-004"],
       "source_paths": ["src/kits/storage/mime/", "src/servers/registrar/mime/"],
@@ -218,7 +218,7 @@
     },
     {
       "id": "FS-008",
-      "title": "Delete Haiku package filesystem infrastructure",
+      "title": "Delete Kanso package filesystem infrastructure",
       "description": "Remove packagefs, hpkg tools, BPackageKit library, package_daemon server. Replace with native Linux package management. AOS PostgreSQL schema already has packages/applets tables for package tracking.",
       "milestone": "M8",
       "prerequisites": [],
@@ -251,11 +251,11 @@
       "Attribute change monitoring via B_WATCH_ATTR → IN_ATTRIB (best-effort)"
     ],
     "deletable": [
-      "FS-008: entire Haiku package filesystem (packagefs, hpkg, BPackageKit, package_daemon)",
+      "FS-008: entire Kanso package filesystem (packagefs, hpkg, BPackageKit, package_daemon)",
       "BFS-specific filesystem code (kernel filesystem driver)",
-      "bootfs (Haiku-specific boot filesystem)",
-      "fs_shell (Haiku filesystem debugging tool)",
-      "netfs (Haiku network filesystem)"
+      "bootfs (Kanso-specific boot filesystem)",
+      "fs_shell (Kanso filesystem debugging tool)",
+      "netfs (Kanso network filesystem)"
     ]
   },
 

@@ -1,5 +1,5 @@
 #!/bin/sh
-# PR54g: 3.5GB arena (64MB/module Import_ReadFile); self-compile on Haiku.
+# PR54g: 3.5GB arena (64MB/module Import_ReadFile); self-compile on Kanso.
 # Driver stays PR54f recycle. Only rebuild sys_compat_run.
 # License: Public Domain / CC0 1.0 Universal
 set -x

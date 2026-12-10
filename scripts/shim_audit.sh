@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# Shim audit: finds code that makes Linux look like Haiku/BSD to unchanged
-# Haiku code, instead of porting the code (see CLAUDE.md "No shoehorning").
+# Shim audit: finds code that makes Linux look like Kanso/BSD to unchanged
+# Kanso code, instead of porting the code (see CLAUDE.md "No shoehorning").
 #
 # usage: scripts/shim_audit.sh [--all]
 #   Prints each finding as  CATEGORY  file[:line]  detail  [REGISTERED|UNREGISTERED]
@@ -11,7 +11,7 @@ set -uo pipefail
 
 ROOT=$(cd "$(dirname "$0")/.." && pwd)
 REG="$ROOT/docs/plan/SHIM_REGISTER.md"
-SRC="$ROOT/src/renku"
+SRC="$ROOT/src/kanso"
 SHOW_ALL=0
 [ "${1:-}" = "--all" ] && SHOW_ALL=1
 
@@ -29,7 +29,7 @@ is_system_header() {
 	return 1
 }
 
-# 1. SHADOW: a Renku include path provides a header with the same relative path
+# 1. SHADOW: a Kanso include path provides a header with the same relative path
 #    as a glibc/kernel header, so -I order decides which struct layout wins.
 while IFS= read -r f; do
 	rel=${f#"$SRC/libs/include/flat/"}
@@ -45,7 +45,7 @@ errno_names=$(grep -ohE '^#define\s+E[A-Z0-9]+' /usr/include/asm-generic/errno-b
 	/usr/include/asm-generic/errno.h 2>/dev/null | awk '{print $2}' | sort -u | paste -sd'|')
 [ -n "$errno_names" ] || errno_names='ENOENT|EINVAL|ENOMEM|EAGAIN|EINTR'
 grep -rn -E '^\s*#\s*define\s+('"$errno_names"'|O_[A-Z]+|S_I[A-Z]+|st_[a-z]+|AF_[A-Z0-9]+|PF_[A-Z0-9]+|SIOC[A-Z]+|IFF_[A-Z]+|IFT_[A-Z0-9]+|IFM_[A-Z0-9_]+|PAGESIZE|PATH_MAX|NAME_MAX|MAXPATHLEN|SYMLOOP_MAX)\b' \
-	"$SRC/libs/include/renku" "$SRC/kits" "$SRC/libs/librenku" 2>/dev/null \
+	"$SRC/libs/include/kanso" "$SRC/kits" "$SRC/libs/libkanso" 2>/dev/null \
 	| grep -v '/support/Errors.h:' \
 	| while IFS=: read -r file line text; do
 		name=$(echo "$text" | sed -E 's/^\s*#\s*define\s+([A-Za-z0-9_]+).*/\1/')
@@ -54,7 +54,7 @@ grep -rn -E '^\s*#\s*define\s+('"$errno_names"'|O_[A-Z]+|S_I[A-Z]+|st_[a-z]+|AF_
 
 # 3. TYPEDEF: typedefs of system types.
 grep -rn -E '^\s*typedef\s+[^;]*\b(dev_t|ino_t|off_t|mode_t|pid_t|uid_t|gid_t|time_t|ssize_t|socklen_t|sa_family_t|nlink_t)\s*;' \
-	"$SRC/libs/include/renku" "$SRC/kits" "$SRC/libs/librenku" 2>/dev/null \
+	"$SRC/libs/include/kanso" "$SRC/kits" "$SRC/libs/libkanso" 2>/dev/null \
 	| while IFS=: read -r file line text; do
 		emit TYPEDEF "${file#"$ROOT/"}:$line" "$(echo "$text" | sed -E 's/^\s+//')"
 	done
@@ -67,14 +67,14 @@ grep -rn -E '#\s*include\s*[<"](net/if_dl|net/if_media|net/if_types|net/if_var|s
 	done
 
 # 5. GUARD: code kept but disabled behind platform guards (per-file counts).
-grep -rc -E '#\s*if(def|ndef)?\s.*(__HAIKU__|HAIKU_TARGET_PLATFORM_HAIKU)|RENKU-TODO' \
+grep -rc -E '#\s*if(def|ndef)?\s.*(__KANSO__|KANSO_TARGET_PLATFORM_KANSO)|KANSO-TODO' \
 	"$SRC/kits" "$SRC/libs" --include=*.cpp --include=*.h 2>/dev/null \
 	| awk -F: '$2 > 0' \
 	| while IFS=: read -r file count; do
 		emit GUARD "${file#"$ROOT/"}" "$count guard/TODO markers"
 	done
 
-# 6. KERNIF: Haiku kernel-only interfaces declared for the kits (_kern_*).
+# 6. KERNIF: Kanso kernel-only interfaces declared for the kits (_kern_*).
 grep -rn -E '^\s*extern\s+[^;(]*\b_kern_[a-z_]+\s*\(' "$SRC/libs/include" 2>/dev/null \
 	| awk -F: '{print $1}' | sort | uniq -c \
 	| while read -r count file; do

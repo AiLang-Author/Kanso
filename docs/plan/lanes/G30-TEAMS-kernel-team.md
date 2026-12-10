@@ -1,13 +1,13 @@
 # Grok 30: the kernel team and team names (lane TEAMS)
 
-Lane: `TEAMS`. Directories: `src/renku/libs/librenku/thread/` (team and thread
-info), `src/renku/libs/include/renku/kernel/OS.h` (`B_SYSTEM_TEAM` only), the
+Lane: `TEAMS`. Directories: `src/kanso/libs/libkanso/thread/` (team and thread
+info), `src/kanso/libs/include/kanso/kernel/OS.h` (`B_SYSTEM_TEAM` only), the
 `B_SYSTEM_TEAM` call sites listed below, their tests, and
 `docs/plan/API_DIFFERENCES.md`.
 Task IDs: RT-020 and up.
-Work in `~/renku-wt/TEAMS` on branch `lane/TEAMS`, from current main.
+Work in `~/kanso-wt/TEAMS` on branch `lane/TEAMS`, from current main.
 Read `COMMON.md` and CLAUDE.md. Don't change ProcessController or ActivityMonitor
-to work around librenku. The point is that they work unchanged.
+to work around libkanso. The point is that they work unchanged.
 
 ## The problem
 
@@ -18,10 +18,10 @@ affected the same way.
 - `_get_team_info` (`thread/Thread.cpp`, around line 1369) builds
   `team_info.args` only from `/proc/<pid>/cmdline`. Linux kernel threads have an
   empty cmdline, so each kernel thread becomes a nameless team.
-- Haiku has one kernel team, `B_SYSTEM_TEAM`, that owns every kernel thread.
+- Kanso has one kernel team, `B_SYSTEM_TEAM`, that owns every kernel thread.
   ProcessController draws it as a special row (`TeamBarMenuItem.cpp`,
   `Utilities.cpp`, `MemoryBarMenuItem.cpp` check `B_SYSTEM_TEAM`).
-- Renku defines `B_SYSTEM_TEAM` as 1 (`OS.h:60`). On Linux, pid 1 is
+- Kanso defines `B_SYSTEM_TEAM` as 1 (`OS.h:60`). On Linux, pid 1 is
   `/sbin/init`, an ordinary process. So the kernel row never appears, and init is
   treated as the kernel.
 
@@ -46,7 +46,7 @@ kernel thread.
    cmdline or by parent pid.
    - `get_next_team_info` returns team 2 once and skips every other kernel
      thread.
-   - `get_team_info(B_SYSTEM_TEAM)` reports `args` = `kernel_team` (Haiku's
+   - `get_team_info(B_SYSTEM_TEAM)` reports `args` = `kernel_team` (Kanso's
      name), `thread_count` = the number of kernel threads, and the kernel's
      memory if Linux gives a meaningful number (say which: `/proc/meminfo`
      fields, not a sum of kernel-thread RSS, which is 0). `uid`/`gid` 0.
@@ -67,7 +67,7 @@ kernel thread.
    `send_signal` to team 2 or to a kernel-thread id, `kill_thread` of a kernel
    thread and `set_thread_priority` on one all return `B_NOT_ALLOWED` without
    calling the kernel. Today `kill_team` checks only `team <= 0` and its own
-   pid. Haiku refuses these too; check Haiku's behavior for each call and match
+   pid. Kanso refuses these too; check Kanso's behavior for each call and match
    it.
 
 Write the mapping in `API_DIFFERENCES.md` (team 2, `PF_KTHREAD`, the memory

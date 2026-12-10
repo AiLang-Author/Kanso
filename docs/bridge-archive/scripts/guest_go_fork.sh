@@ -4,7 +4,7 @@
 set -x
 HOST="http://10.0.2.2:8083"
 printf LEAVEABI > /dev/misc/sys_compat 2>/dev/null || true
-# Haiku dprintf/KDL on COM1 (QEMU -serial file:). Our hook also
+# Kanso dprintf/KDL on COM1 (QEMU -serial file:). Our hook also
 # pokes 0x3f8 directly so breadcrumbs work even if this is off.
 mkdir -p /boot/home/config/settings/kernel/drivers
 KSET=/boot/home/config/settings/kernel/drivers/kernel
@@ -123,17 +123,17 @@ chmod 755 /boot/home/sys_compat_run
 curl -s -o dump_sc.c "$HOST/payload/ltp/dump_sc.c"
 gcc -O2 dump_sc.c -o /tmp/dump_sc && /tmp/dump_sc | tee /tmp/dump_sc.txt
 curl -s -X POST --data-binary @/tmp/dump_sc.txt "$HOST/results/dump_sc_exec.txt" || true
-# Desktop login: official Haiku boot/launch symlink + UserBootscript.
+# Desktop login: official Kanso boot/launch symlink + UserBootscript.
 BOOTDIR=/boot/home/config/settings/boot
 mkdir -p "$BOOTDIR/launch"
 ln -sfn /boot/system/apps/Terminal "$BOOTDIR/launch/Terminal"
 BOOT="$BOOTDIR/UserBootscript"
-curl -s -o /tmp/haiku_UserBootscript "$HOST/scripts/haiku_UserBootscript"
-if [ -s /tmp/haiku_UserBootscript ]; then
+curl -s -o /tmp/kanso_UserBootscript "$HOST/scripts/kanso_UserBootscript"
+if [ -s /tmp/kanso_UserBootscript ]; then
 	if [ -f "$BOOT" ] && ! grep -q SYS_COMPAT_AUTOTERM "$BOOT" 2>/dev/null; then
 		cp "$BOOT" "$BOOT.bak"
 	fi
-	cp /tmp/haiku_UserBootscript "$BOOT"
+	cp /tmp/kanso_UserBootscript "$BOOT"
 	chmod 755 "$BOOT"
 	echo "[+] wrote $BOOTDIR/launch/Terminal and $BOOT"
 fi

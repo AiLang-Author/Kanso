@@ -1,1 +1,0 @@
-../../renku/app/Clipboard.h

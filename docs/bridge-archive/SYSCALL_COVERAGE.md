@@ -55,7 +55,7 @@ Status: **works** (guest-proven), **wired** (implemented, not yet guest-proven),
 | 186 | gettid | works |
 | 39 | getpid | wired (unproven) |
 | 109 | setpgid | stub (0). Guest: `uname01` no longer TBROK. Day 35. |
-| 62/200/234 | kill/tkill/tgkill | stub (0). COM1 `k`. Do not identity-pass (Haiku 62 ≠ kill). Day 36. |
+| 62/200/234 | kill/tkill/tgkill | stub (0). COM1 `k`. Do not identity-pass (Kanso 62 ≠ kill). Day 36. |
 | 110 | getppid | wired |
 | 111 | getpgrp | stub (pid) |
 | 121 | getpgid | stub (pid) |
@@ -99,7 +99,7 @@ Status: **works** (guest-proven), **wired** (implemented, not yet guest-proven),
 | 72 | fcntl | **works** (`_kern_fcntl` 0x76; F_DUPFD/GETFD/SETFD/GETFL/SETFL/DUPFD_CLOEXEC; flag xlat) |
 | 332 | statx | **works** (`_kern_read_stat` → 256-byte `statx`; BASIC\|BTIME) |
 | 221 | fadvise64 | **works** (hint, return 0) |
-| 25 | mremap | **-ENOSYS** (marked path, never Haiku identity) |
+| 25 | mremap | **-ENOSYS** (marked path, never Kanso identity) |
 | 269 | faccessat | **wired** (AT_FDCWD + access helper) |
 
 ### Time
@@ -167,10 +167,10 @@ prints `FORKOK`, `FORK_RC=0` (Day 20–21). Both parent and child IRETQ
 to Linux `0x40101c`. Stamp-on-fork is RIP-guarded (ELF/tramp only).
 `execve` from a marked team: `hello_exec` replaced itself with
 `hello_min` (`EXEC_RC=0`, Day 22). Flatten + `_user_exec` of
-`sys_compat_run`; unmark first so the loader is Haiku.
+`sys_compat_run`; unmark first so the loader is Kanso.
 Single-process grep/sed/wc do **not** need spawn. Pipelines and shells do.
 Linux `exit`(60) on the last thread of a team is still team teardown.
-A CLONE_VM extra thread uses Haiku `thread_exit` and keeps the CR3.
+A CLONE_VM extra thread uses Kanso `thread_exit` and keeps the CR3.
 Rare/deprecated syscalls wait for a filed issue.
 
 **Wired, not separately guest-proven**: pread64/pwrite64, writev/readv,
@@ -185,7 +185,7 @@ getppid.
 `hello_poll` is **`POLLOK`**. Blocking ELF `poll(-1)` is
 **`POLLBLKOK`**. Stack pollfd is **`POLLSTKOK`** (Day 54).
 `nanosleep` snoozes (used by that probe).
-`echo HI | cat` prints **`HI`** in a Haiku redirect (Day 49).
+`echo HI | cat` prints **`HI`** in a Kanso redirect (Day 49).
 Interactive ash is guest-green (`echo SHLIVE`, Day 47). Testers
 should start from
 [STATUS.md](STATUS.md), not this table.

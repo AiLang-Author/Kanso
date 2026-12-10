@@ -1,8 +1,8 @@
 cmake_minimum_required(VERSION 3.20)
-project(RenkuOS
+project(KansoOS
     VERSION 0.1.0
     LANGUAGES C CXX
-    DESCRIPTION "Linux-native OS with Haiku userland UX"
+    DESCRIPTION "Linux-native OS with Kanso userland UX"
 )
 
 set(CMAKE_CXX_STANDARD 17)
@@ -11,242 +11,242 @@ set(CMAKE_CXX_EXTENSIONS OFF)
 
 set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
 
-# Haiku upstream source — read-only reference, not built
+# Haiku upstream tree — read-only reference, not built
 set(HAIKU_SOURCE_DIR ${CMAKE_SOURCE_DIR}/src/haiku-upstream)
 
-# All Renku code lives here
-set(RENKU_SOURCE_DIR ${CMAKE_SOURCE_DIR}/src/renku)
+# All Kanso code lives here
+set(KANSO_SOURCE_DIR ${CMAKE_SOURCE_DIR}/src/kanso)
 
 # Global include path for ported headers
-include_directories(${RENKU_SOURCE_DIR}/libs/include)
+include_directories(${KANSO_SOURCE_DIR}/libs/include)
 
 # Kits are static libraries for the tests. Shared libraries and the
-# server/app programs are added in cmake/KansoShared.cmake once librenku
-# and renku_hw exist. A static archive does not need stub symbols resolved.
-include(${CMAKE_SOURCE_DIR}/cmake/RenkuKit.cmake)
-include(${CMAKE_SOURCE_DIR}/cmake/RenkuResources.cmake)
-include(${CMAKE_SOURCE_DIR}/cmake/RenkuApps.cmake)
-option(RENKU_BUILD_KITS "Build Haiku kits, servers, and apps" ON)
-option(RENKU_LINK_PROGRAMS "Link app and server executables" ON)
-option(RENKU_BUILD_RC_ONLY "Build only renku-rc and the kits it links" OFF)
-if(RENKU_BUILD_RC_ONLY)
-    # Host tool. The cross build consumes the installed binary via -DRENKU_RC
+# server/app programs are added in cmake/KansoShared.cmake once libkanso
+# and kanso_hw exist. A static archive does not need stub symbols resolved.
+include(${CMAKE_SOURCE_DIR}/cmake/KansoKit.cmake)
+include(${CMAKE_SOURCE_DIR}/cmake/KansoResources.cmake)
+include(${CMAKE_SOURCE_DIR}/cmake/KansoApps.cmake)
+option(KANSO_BUILD_KITS "Build Kanso kits, servers, and apps" ON)
+option(KANSO_LINK_PROGRAMS "Link app and server executables" ON)
+option(KANSO_BUILD_RC_ONLY "Build only kanso-rc and the kits it links" OFF)
+if(KANSO_BUILD_RC_ONLY)
+    # Host tool. The cross build consumes the installed binary via -DKANSO_RC
     # and must not compile rc with the guest compiler.
     # rc writes resources through BResources and BMessage. Those pull
     # storage and app objects that reference the interface, icon, and
     # locale kits, so this build includes that closure and nothing past it.
-    add_subdirectory(src/renku/kits/support)
-    add_subdirectory(src/renku/kits/storage)
-    add_subdirectory(src/renku/kits/app)
-    # Before interface, so renku_shared does not ask for renku_translation.
-    add_subdirectory(src/renku/kits/shared)
-    add_subdirectory(src/renku/kits/interface)
-    add_subdirectory(src/renku/kits/locale)
-    add_subdirectory(src/renku/libs/agg)
-    add_subdirectory(src/renku/libs/icon)
-    add_subdirectory(src/renku/libs/librenku)
-    add_subdirectory(src/renku/tools/rc)
+    add_subdirectory(src/kanso/kits/support)
+    add_subdirectory(src/kanso/kits/storage)
+    add_subdirectory(src/kanso/kits/app)
+    # Before interface, so kanso_shared does not ask for kanso_translation.
+    add_subdirectory(src/kanso/kits/shared)
+    add_subdirectory(src/kanso/kits/interface)
+    add_subdirectory(src/kanso/kits/locale)
+    add_subdirectory(src/kanso/libs/agg)
+    add_subdirectory(src/kanso/libs/icon)
+    add_subdirectory(src/kanso/libs/libkanso)
+    add_subdirectory(src/kanso/tools/rc)
     return()
 endif()
-if(RENKU_BUILD_KITS)
+if(KANSO_BUILD_KITS)
     # support, then storage, then app: app records a dependency on both.
-    add_subdirectory(src/renku/kits/support)
-    add_subdirectory(src/renku/kits/storage)
-    add_subdirectory(src/renku/kits/app)
+    add_subdirectory(src/kanso/kits/support)
+    add_subdirectory(src/kanso/kits/storage)
+    add_subdirectory(src/kanso/kits/app)
 
     # --- Interface Kit (depends on app) ---
-    add_subdirectory(src/renku/kits/interface)
+    add_subdirectory(src/kanso/kits/interface)
 
     # --- Media Kit (depends on interface) ---
-    add_subdirectory(src/renku/kits/media)
+    add_subdirectory(src/kanso/kits/media)
 
     # --- Locale Kit (depends on app, ICU) ---
-    add_subdirectory(src/renku/kits/locale)
+    add_subdirectory(src/kanso/kits/locale)
 
     # --- Text encoding (depends on locale; translation links it) ---
-    add_subdirectory(src/renku/kits/textencoding)
+    add_subdirectory(src/kanso/kits/textencoding)
 
     # --- Translation Kit (depends on interface and textencoding) ---
-    add_subdirectory(src/renku/kits/translation)
+    add_subdirectory(src/kanso/kits/translation)
 
     # libshared (DragTrackingFilter and the other shared helpers).
     # _deferred/ is excluded. Interface links it once the target exists.
-    add_subdirectory(src/renku/kits/shared)
-    target_link_libraries(renku_interface PUBLIC renku_shared)
+    add_subdirectory(src/kanso/kits/shared)
+    target_link_libraries(kanso_interface PUBLIC kanso_shared)
 
     # agg + icon stay static libs (libbe, not the runtime). The link probe
-    # whole-archives every .a under src/renku, which is what resolves BIconUtils.
-    add_subdirectory(src/renku/libs/agg)
-    add_subdirectory(src/renku/libs/icon)
-    add_subdirectory(src/renku/libs/mapm)
-    target_link_libraries(renku_interface PUBLIC renku_icon)
+    # whole-archives every .a under src/kanso, which is what resolves BIconUtils.
+    add_subdirectory(src/kanso/libs/agg)
+    add_subdirectory(src/kanso/libs/icon)
+    add_subdirectory(src/kanso/libs/mapm)
+    target_link_libraries(kanso_interface PUBLIC kanso_icon)
 
     # --- Network Kit (placeholder; another task fills it) ---
-    add_subdirectory(src/renku/kits/network)
+    add_subdirectory(src/kanso/kits/network)
 
     # MIDI roster. The sequencer is PipeWire or ALSA. Drivers stay in Linux.
-    add_subdirectory(src/renku/kits/midi)
+    add_subdirectory(src/kanso/kits/midi)
 
     # --- Servers ---
-    add_subdirectory(src/renku/servers/app_server)
-    add_subdirectory(src/renku/servers/registrar)
-    add_subdirectory(src/renku/servers/input_server)
-    add_subdirectory(src/renku/servers/net_server)
-    add_subdirectory(src/renku/servers/mount)
-    add_subdirectory(src/renku/servers/media)
+    add_subdirectory(src/kanso/servers/app_server)
+    add_subdirectory(src/kanso/servers/registrar)
+    add_subdirectory(src/kanso/servers/input_server)
+    add_subdirectory(src/kanso/servers/net_server)
+    add_subdirectory(src/kanso/servers/mount)
+    add_subdirectory(src/kanso/servers/media)
 
     # Tracker kit before the Tracker and Deskbar archives that link it.
-    add_subdirectory(src/renku/kits/tracker)
+    add_subdirectory(src/kanso/kits/tracker)
 
     # Mail kit, then the daemon that links it. The app and preference
     # are tier-1 programs below.
-    add_subdirectory(src/renku/kits/mail)
-    add_subdirectory(src/renku/servers/mail)
+    add_subdirectory(src/kanso/kits/mail)
+    add_subdirectory(src/kanso/servers/mail)
 
     # --- Apps ---
-    add_subdirectory(src/renku/apps/Tracker)
-    add_subdirectory(src/renku/apps/Deskbar)
-    add_subdirectory(src/renku/apps/Terminal)
+    add_subdirectory(src/kanso/apps/Tracker)
+    add_subdirectory(src/kanso/apps/Deskbar)
+    add_subdirectory(src/kanso/apps/Terminal)
 
     # G17 tier-1 apps and preference panels. Each directory calls
-    # renku_port_program().
-    set(RENKU_TIER1_APPS
+    # kanso_port_program().
+    set(KANSO_TIER1_APPS
         aboutsystem activitymonitor autoraise beohms charactermap clock deskcalc
-        diskprobe diskusage expander fontdemo gradients haiku2048 icon-o-matic
+        diskprobe diskusage expander fontdemo gradients kanso2048 icon-o-matic
         launchbox magnify mandelbrot networkstatus overlayimage pairs people
         powerstatus processcontroller pulse resedit screenshot serialconnect
         showimage stylededit sudoku switcher text_search workspaces
         devices musiccollection poorman mediaconverter mail iceweasel)
-    foreach(app IN LISTS RENKU_TIER1_APPS)
-        add_subdirectory(src/renku/apps/${app})
+    foreach(app IN LISTS KANSO_TIER1_APPS)
+        add_subdirectory(src/kanso/apps/${app})
     endforeach()
-    set(RENKU_TIER1_PREFS
+    set(KANSO_TIER1_PREFS
         appearance backgrounds datatranslations deskbar filetypes input keymap
         locale media network notifications screen shortcuts sounds time
         tracker virtualmemory mail)
-    foreach(pref IN LISTS RENKU_TIER1_PREFS)
-        add_subdirectory(src/renku/preferences/${pref})
+    foreach(pref IN LISTS KANSO_TIER1_PREFS)
+        add_subdirectory(src/kanso/preferences/${pref})
     endforeach()
 endif()
 
 # enable_testing() has to run before any add_test / gtest_discover_tests.
-option(RENKU_BUILD_TESTS "Build test suites" ON)
-if(RENKU_BUILD_TESTS)
+option(KANSO_BUILD_TESTS "Build test suites" ON)
+if(KANSO_BUILD_TESTS)
     enable_testing()
-    include(${CMAKE_SOURCE_DIR}/cmake/RenkuTesting.cmake)
+    include(${CMAKE_SOURCE_DIR}/cmake/KansoTesting.cmake)
 endif()
 
-# Network tests need GTest, which RenkuTesting defines above. The kit
+# Network tests need GTest, which KansoTesting defines above. The kit
 # itself is configured earlier, before that target exists.
-if(RENKU_BUILD_TESTS AND RENKU_BUILD_KITS AND TARGET renku_network AND TARGET GTest::gtest_main)
-    add_subdirectory(src/renku/kits/network/tests)
+if(KANSO_BUILD_TESTS AND KANSO_BUILD_KITS AND TARGET kanso_network AND TARGET GTest::gtest_main)
+    add_subdirectory(src/kanso/kits/network/tests)
 endif()
 
-# librenku: libroot replacement. Builds and links without the kits.
-add_subdirectory(src/renku/libs/librenku)
+# libkanso: libroot replacement. Builds and links without the kits.
+add_subdirectory(src/kanso/libs/libkanso)
 
-if(RENKU_BUILD_TESTS AND TARGET renku AND TARGET GTest::gtest_main)
-    add_subdirectory(src/renku/kits/media/tests)
+if(KANSO_BUILD_TESTS AND TARGET kanso AND TARGET GTest::gtest_main)
+    add_subdirectory(src/kanso/kits/media/tests)
 endif()
 
 # Display and input. Links and runs without the kits.
-add_subdirectory(src/renku/libs/hw)
-add_subdirectory(src/renku/tools)
+add_subdirectory(src/kanso/libs/hw)
+add_subdirectory(src/kanso/tools)
 
-# AOS Init fork. AILang sources, not part of librenku.
-add_subdirectory(src/renku/init)
+# AOS Init fork. AILang sources, not part of libkanso.
+add_subdirectory(src/kanso/init)
 
-if(RENKU_BUILD_TESTS)
-    add_subdirectory(src/renku/libs/tests)
-    if(TARGET GTest::gtest_main AND TARGET renku_port_PoorMan)
-        add_subdirectory(src/renku/apps/poorman/tests)
+if(KANSO_BUILD_TESTS)
+    add_subdirectory(src/kanso/libs/tests)
+    if(TARGET GTest::gtest_main AND TARGET kanso_port_PoorMan)
+        add_subdirectory(src/kanso/apps/poorman/tests)
     endif()
-    if(TARGET GTest::gtest_main AND TARGET renku_port_Devices)
-        add_subdirectory(src/renku/apps/devices/tests)
+    if(TARGET GTest::gtest_main AND TARGET kanso_port_Devices)
+        add_subdirectory(src/kanso/apps/devices/tests)
     endif()
-    if(TARGET GTest::gtest_main AND TARGET renku_port_MusicCollection)
-        add_subdirectory(src/renku/apps/musiccollection/tests)
+    if(TARGET GTest::gtest_main AND TARGET kanso_port_MusicCollection)
+        add_subdirectory(src/kanso/apps/musiccollection/tests)
     endif()
-    if(TARGET GTest::gtest_main AND TARGET renku_port_VirtualMemory)
-        add_subdirectory(src/renku/preferences/virtualmemory/tests)
+    if(TARGET GTest::gtest_main AND TARGET kanso_port_VirtualMemory)
+        add_subdirectory(src/kanso/preferences/virtualmemory/tests)
     endif()
-    if(TARGET renku_tracker)
-        add_subdirectory(src/renku/kits/tracker/tests)
+    if(TARGET kanso_tracker)
+        add_subdirectory(src/kanso/kits/tracker/tests)
     endif()
-    if(RENKU_BUILD_KITS)
-        add_subdirectory(src/renku/servers/srv_tests)
+    if(KANSO_BUILD_KITS)
+        add_subdirectory(src/kanso/servers/srv_tests)
     endif()
 endif()
 
-# app_server's directory is added with the kits, before GTest and librenku
+# app_server's directory is added with the kits, before GTest and libkanso
 # exist. Tests and the optional programs link those, so they are added here.
-if(RENKU_BUILD_TESTS AND RENKU_BUILD_KITS AND TARGET renku_app_server)
-    add_subdirectory(src/renku/servers/app_server/tests)
+if(KANSO_BUILD_TESTS AND KANSO_BUILD_KITS AND TARGET kanso_app_server)
+    add_subdirectory(src/kanso/servers/app_server/tests)
 endif()
-if(RENKU_BUILD_KITS)
+if(KANSO_BUILD_KITS)
     include(${CMAKE_SOURCE_DIR}/cmake/KansoShared.cmake)
 endif()
 
-# Native builds compile renku-rc when the kits it links are part of this
+# Native builds compile kanso-rc when the kits it links are part of this
 # build. Kits off has no interface or storage targets for it. A cross
-# build must be given -DRENKU_RC.
-if(NOT CMAKE_CROSSCOMPILING AND NOT RENKU_RC AND RENKU_BUILD_KITS AND TARGET renku)
-    add_subdirectory(src/renku/tools/rc)
-    set(RENKU_RC "$<TARGET_FILE:renku-rc>")
+# build must be given -DKANSO_RC.
+if(NOT CMAKE_CROSSCOMPILING AND NOT KANSO_RC AND KANSO_BUILD_KITS AND TARGET kanso)
+    add_subdirectory(src/kanso/tools/rc)
+    set(KANSO_RC "$<TARGET_FILE:kanso-rc>")
 endif()
 
-if(RENKU_BUILD_TESTS AND RENKU_BUILD_KITS AND NOT CMAKE_CROSSCOMPILING
-        AND TARGET renku_storage AND TARGET renku-rc)
-    add_subdirectory(src/renku/kits/storage/tests)
+if(KANSO_BUILD_TESTS AND KANSO_BUILD_KITS AND NOT CMAKE_CROSSCOMPILING
+        AND TARGET kanso_storage AND TARGET kanso-rc)
+    add_subdirectory(src/kanso/kits/storage/tests)
 endif()
 
-# Haiku command-line tools, and the system MIME types they install at boot.
-if(RENKU_BUILD_KITS AND TARGET renku_be)
-    add_subdirectory(src/renku/bin)
-    if(RENKU_RC)
-        add_subdirectory(src/renku/data/mime_db)
-        add_subdirectory(src/renku/data/directory_attrs)
+# Kanso command-line tools, and the system MIME types they install at boot.
+if(KANSO_BUILD_KITS AND TARGET kanso_be)
+    add_subdirectory(src/kanso/bin)
+    if(KANSO_RC)
+        add_subdirectory(src/kanso/data/mime_db)
+        add_subdirectory(src/kanso/data/directory_attrs)
     endif()
 endif()
 
-if(RENKU_BUILD_TESTS AND RENKU_BUILD_KITS AND NOT CMAKE_CROSSCOMPILING
-		AND TARGET renku_be AND TARGET renku_registrar_bin AND TARGET renku-rc)
-	add_subdirectory(src/renku/servers/registrar/tests)
+if(KANSO_BUILD_TESTS AND KANSO_BUILD_KITS AND NOT CMAKE_CROSSCOMPILING
+		AND TARGET kanso_be AND TARGET kanso_registrar_bin AND TARGET kanso-rc)
+	add_subdirectory(src/kanso/servers/registrar/tests)
 endif()
 
 # Host-only. The tests probe files and a fake sysfs tree. They do not mount.
-if(RENKU_BUILD_TESTS AND RENKU_BUILD_KITS AND NOT CMAKE_CROSSCOMPILING
-		AND TARGET renku_be AND TARGET renku_mount)
-	add_subdirectory(src/renku/servers/mount/tests)
+if(KANSO_BUILD_TESTS AND KANSO_BUILD_KITS AND NOT CMAKE_CROSSCOMPILING
+		AND TARGET kanso_be AND TARGET kanso_mount)
+	add_subdirectory(src/kanso/servers/mount/tests)
 endif()
 
 # Translators (APP-032). Own block: the apps lane adds programs above.
-if(RENKU_BUILD_KITS AND TARGET renku_be AND TARGET renku_translation_so)
-	add_subdirectory(src/renku/add-ons/translators)
+if(KANSO_BUILD_KITS AND TARGET kanso_be AND TARGET kanso_translation_so)
+	add_subdirectory(src/kanso/add-ons/translators)
 endif()
 
-# Media add-ons (G27). Kits create renku_media_plugin; KansoShared creates
-# renku_be and RENKU_LIB_DIR. The plugin list skips itself when pkg-config
+# Media add-ons (G27). Kits create kanso_media_plugin; KansoShared creates
+# kanso_be and KANSO_LIB_DIR. The plugin list skips itself when pkg-config
 # has no ffmpeg.
-if(RENKU_BUILD_KITS AND TARGET renku_be AND TARGET renku_media_plugin)
-	add_subdirectory(src/renku/add-ons/media/plugins)
+if(KANSO_BUILD_KITS AND TARGET kanso_be AND TARGET kanso_media_plugin)
+	add_subdirectory(src/kanso/add-ons/media/plugins)
 endif()
 
-# Mail protocol and filter add-ons. They link renku_be, so this stays
+# Mail protocol and filter add-ons. They link kanso_be, so this stays
 # after KansoShared.
-if(RENKU_BUILD_KITS AND TARGET renku_be AND TARGET renku_mail)
-	add_subdirectory(src/renku/add-ons/mail_daemon)
+if(KANSO_BUILD_KITS AND TARGET kanso_be AND TARGET kanso_mail)
+	add_subdirectory(src/kanso/add-ons/mail_daemon)
 endif()
 
-if(RENKU_BUILD_TESTS AND RENKU_BUILD_KITS AND NOT CMAKE_CROSSCOMPILING
-		AND TARGET renku_mail AND TARGET renku_be AND TARGET GTest::gtest_main)
-	add_subdirectory(src/renku/kits/mail/tests)
+if(KANSO_BUILD_TESTS AND KANSO_BUILD_KITS AND NOT CMAKE_CROSSCOMPILING
+		AND TARGET kanso_mail AND TARGET kanso_be AND TARGET GTest::gtest_main)
+	add_subdirectory(src/kanso/kits/mail/tests)
 endif()
 
 # Native job-cap check. The dev image is not a cross compile, and neither
 # is a host build. The Buildroot package build is, so it skips this.
-if(RENKU_BUILD_TESTS AND NOT CMAKE_CROSSCOMPILING)
+if(KANSO_BUILD_TESTS AND NOT CMAKE_CROSSCOMPILING)
 	add_subdirectory(tests/selfhost)
 endif()
 
-renku_attach_recorded_resources()
+kanso_attach_recorded_resources()

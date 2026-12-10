@@ -16,11 +16,11 @@
     },
     "os_kernel_delete": {
       "count": 11,
-      "reason": "implement Haiku kernel ABI"
+      "reason": "implement Kanso kernel ABI"
     },
     "os_arch_delete": {
       "count": 82,
-      "reason": "Haiku kernel-specific TLS/syscall/signal per arch"
+      "reason": "Kanso kernel-specific TLS/syscall/signal per arch"
     },
     "os_locks_delete": {
       "count": 4,
@@ -65,12 +65,12 @@
       "files_transform": [],
       "files_manual": [],
       "effort_days": 1,
-      "acceptance": "Renku links against glibc; all POSIX symbols resolve"
+      "acceptance": "Kanso links against glibc; all POSIX symbols resolve"
     },
     {
       "id": "RT-002",
       "title": "Delete libroot kernel stubs",
-      "description": "Remove 11 os/ kernel files + 82 os/arch/ + 4 os/locks/. All implement Haiku kernel ABI.",
+      "description": "Remove 11 os/ kernel files + 82 os/arch/ + 4 os/locks/. All implement Kanso kernel ABI.",
       "milestone": "M1",
       "prerequisites": [
         "RT-001"
@@ -110,8 +110,8 @@
     },
     {
       "id": "RT-004",
-      "title": "Create Renku compat headers",
-      "description": "Create headers/renku/compat/ with SupportDefs.h, OS.h, Errors.h, TypeConstants.h, ByteOrder.h. Provide Haiku type aliases and constants over glibc/stdint.h.",
+      "title": "Create Kanso compat headers",
+      "description": "Create headers/kanso/compat/ with SupportDefs.h, OS.h, Errors.h, TypeConstants.h, ByteOrder.h. Provide Kanso type aliases and constants over glibc/stdint.h.",
       "milestone": "M1",
       "prerequisites": [],
       "source_paths": [
@@ -122,14 +122,14 @@
       "files_delete": [],
       "files_transform": [],
       "files_manual": [
-        "headers/renku/compat/SupportDefs.h",
-        "headers/renku/compat/OS.h",
-        "headers/renku/compat/Errors.h",
-        "headers/renku/compat/TypeConstants.h",
-        "headers/renku/compat/ByteOrder.h"
+        "headers/kanso/compat/SupportDefs.h",
+        "headers/kanso/compat/OS.h",
+        "headers/kanso/compat/Errors.h",
+        "headers/kanso/compat/TypeConstants.h",
+        "headers/kanso/compat/ByteOrder.h"
       ],
       "effort_days": 3,
-      "acceptance": "types_test passes: int8..int64 and the unsigned forms, status_t 4, bigtime_t and nanotime_t 8, addr_t == sizeof(void*), phys_addr_t 8, area/port/sem/thread/team ids 4, B_PRId64 round trip, B_HAIKU_64_BIT and __HAIKU_ARCH_64_BIT==1, off_t 8, dev_t 4, ino_t 8.",
+      "acceptance": "types_test passes: int8..int64 and the unsigned forms, status_t 4, bigtime_t and nanotime_t 8, addr_t == sizeof(void*), phys_addr_t 8, area/port/sem/thread/team ids 4, B_PRId64 round trip, B_KANSO_64_BIT and __KANSO_ARCH_64_BIT==1, off_t 8, dev_t 4, ino_t 8.",
       "status": "done"
     },
     {
@@ -148,7 +148,7 @@
       ],
       "files_transform": [],
       "files_manual": [
-        "src/system/librenku/time.cpp"
+        "src/system/libkanso/time.cpp"
       ],
       "effort_days": 1,
       "acceptance": "system_time() returns monotonic microseconds"
@@ -169,7 +169,7 @@
       ],
       "files_transform": [],
       "files_manual": [
-        "src/system/librenku/image.cpp"
+        "src/system/libkanso/image.cpp"
       ],
       "effort_days": 3,
       "acceptance": "load_add_on succeeds; get_image_symbol finds exported symbol"
@@ -192,7 +192,7 @@
       ],
       "files_transform": [],
       "files_manual": [
-        "src/system/librenku/system_info.cpp"
+        "src/system/libkanso/system_info.cpp"
       ],
       "effort_days": 2,
       "acceptance": "get_system_info returns correct CPU count and memory size"
@@ -213,7 +213,7 @@
       ],
       "files_transform": [],
       "files_manual": [
-        "src/system/librenku/debug.c"
+        "src/system/libkanso/debug.c"
       ],
       "effort_days": 1,
       "acceptance": "debugger() raises SIGTRAP"
@@ -236,7 +236,7 @@
       ],
       "files_transform": [],
       "files_manual": [
-        "src/system/librenku/find_directory.cpp"
+        "src/system/libkanso/find_directory.cpp"
       ],
       "effort_days": 3,
       "acceptance": "find_directory(B_USER_SETTINGS_DIRECTORY) returns ~/.config"
@@ -244,7 +244,7 @@
     {
       "id": "RT-010",
       "title": "Implement fs_attr via xattr",
-      "description": "Replace os/fs_attr.cpp. Map to setxattr/getxattr/listxattr/removexattr with user.haiku. prefix.",
+      "description": "Replace os/fs_attr.cpp. Map to setxattr/getxattr/listxattr/removexattr with user.kanso. prefix.",
       "milestone": "M2",
       "prerequisites": [
         "RT-004"
@@ -257,7 +257,7 @@
       ],
       "files_transform": [],
       "files_manual": [
-        "src/system/librenku/fs_attr.cpp"
+        "src/system/libkanso/fs_attr.cpp"
       ],
       "effort_days": 2,
       "acceptance": "fs_write_attr stores data retrievable by fs_read_attr and getxattr(2)"
@@ -284,8 +284,8 @@
       ],
       "files_transform": [],
       "files_manual": [
-        "src/system/librenku/fs_query_stub.cpp",
-        "src/system/librenku/fs_volume.cpp"
+        "src/system/libkanso/fs_query_stub.cpp",
+        "src/system/libkanso/fs_volume.cpp"
       ],
       "effort_days": 2,
       "acceptance": "fs_open_query returns B_UNSUPPORTED; fs_stat_dev returns correct info via statfs"
@@ -307,7 +307,7 @@
       ],
       "files_transform": [],
       "files_manual": [
-        "src/system/librenku/launch.cpp"
+        "src/system/libkanso/launch.cpp"
       ],
       "effort_days": 2,
       "acceptance": "BLaunchRoster::GetData retrieves service info from running service daemon"
@@ -315,7 +315,7 @@
     {
       "id": "RT-013",
       "title": "POSIX-equivalent B_* codes are -errno",
-      "description": "Done (02bb38a). POSIX-equivalent B_* codes are -errno. E* stay glibc's values. Call sites return B_FROM_POSIX_ERROR(errno), never bare errno. Haiku-only codes stay outside the errno range. Test is src/renku/libs/tests/errors_test.cpp.",
+      "description": "Done (02bb38a). POSIX-equivalent B_* codes are -errno. E* stay glibc's values. Call sites return B_FROM_POSIX_ERROR(errno), never bare errno. Kanso-only codes stay outside the errno range. Test is src/kanso/libs/tests/errors_test.cpp.",
       "milestone": "M1",
       "prerequisites": [
         "RT-004"
@@ -324,29 +324,29 @@
       "files_delete": [],
       "files_transform": [],
       "files_manual": [
-        "src/system/librenku/errno_map.cpp",
-        "headers/renku/compat/errno_map.h"
+        "src/system/libkanso/errno_map.cpp",
+        "headers/kanso/compat/errno_map.h"
       ],
       "effort_days": 2,
-      "acceptance": "errors_test passes: errno_to_haiku(ENOMEM)==B_NO_MEMORY and the reverse, B_ENTRY_NOT_FOUND==-ENOENT, B_FROM_POSIX_ERROR(errno) on a real failing call.",
+      "acceptance": "errors_test passes: errno_to_kanso(ENOMEM)==B_NO_MEMORY and the reverse, B_ENTRY_NOT_FOUND==-ENOENT, B_FROM_POSIX_ERROR(errno) on a real failing call.",
       "status": "done"
     },
     {
       "id": "RT-014",
       "title": "strerror wrapper for status_t",
-      "description": "Follow-up from STUB_AUDIT after RT-013. Haiku call sites pass status_t to strerror. glibc prints \"Unknown error\" for -errno codes. Add a Renku strerror wrapper that negates -errno codes and names Haiku-only codes, and route those call sites to it.",
+      "description": "Follow-up from STUB_AUDIT after RT-013. Kanso call sites pass status_t to strerror. glibc prints \"Unknown error\" for -errno codes. Add a Kanso strerror wrapper that negates -errno codes and names Kanso-only codes, and route those call sites to it.",
       "milestone": "M1",
       "prerequisites": [
         "RT-013"
       ],
       "source_paths": [
-        "src/renku/libs/include/renku/support/Errors.h"
+        "src/kanso/libs/include/kanso/support/Errors.h"
       ],
       "files_delete": [],
       "files_transform": [],
       "files_manual": [],
       "effort_days": 1,
-      "acceptance": "strerror of a -errno code names the error. Haiku-only codes get a stable name. A unit test covers both. Call sites stop passing status_t to glibc strerror.",
+      "acceptance": "strerror of a -errno code names the error. Kanso-only codes get a stable name. A unit test covers both. Call sites stop passing status_t to glibc strerror.",
       "status": "not_started"
     }
   ],
@@ -1476,7 +1476,7 @@
     "src/system/libroot/posix/musl/time/strftime.c",
     "src/system/libroot/posix/musl/time/strptime.c",
     "src/system/libroot/posix/musl/time/time_impl.h",
-    "src/system/libroot/posix/musl/time/time_impl_haiku.h",
+    "src/system/libroot/posix/musl/time/time_impl_kanso.h",
     "src/system/libroot/posix/musl/time/wcsftime.c",
     "src/system/libroot/posix/poll.cpp",
     "src/system/libroot/posix/pthread/pthread.cpp",
@@ -1726,7 +1726,7 @@
     {
       "file": "src/system/libroot/os/fs_attr.cpp",
       "lines": 159,
-      "replacement": "Linux xattr wrappers preserving Haiku fs_attr API"
+      "replacement": "Linux xattr wrappers preserving Kanso fs_attr API"
     },
     {
       "file": "src/system/libroot/os/fs_info.cpp",
@@ -1778,32 +1778,32 @@
   ],
   "header_conflicts": [
     {
-      "haiku_header": "headers/os/support/SupportDefs.h",
+      "kanso_header": "headers/os/support/SupportDefs.h",
       "conflict": "Bare int8/uint8/int32/uint32 typedefs; glibc uses int8_t/uint8_t from <stdint.h>",
       "resolution": "Keep in compat header; not a collision but code uses different naming convention"
     },
     {
-      "haiku_header": "headers/os/support/SupportDefs.h",
+      "kanso_header": "headers/os/support/SupportDefs.h",
       "conflict": "phys_addr_t could collide with Linux kernel <asm/types.h>",
       "resolution": "Remove from userspace headers; guard with #ifndef __linux__"
     },
     {
-      "haiku_header": "headers/os/kernel/OS.h",
-      "conflict": "area_id/port_id/sem_id/team_id/thread_id carry Haiku kernel semantics",
+      "kanso_header": "headers/os/kernel/OS.h",
+      "conflict": "area_id/port_id/sem_id/team_id/thread_id carry Kanso kernel semantics",
       "resolution": "Retain as opaque int32 in compat header; map to Linux equivalents at API boundary"
     },
     {
-      "haiku_header": "headers/os/support/Errors.h",
+      "kanso_header": "headers/os/support/Errors.h",
       "conflict": "B_OK=0, B_ERROR=-1 and 100+ B_* error codes use different values than Linux errno",
       "resolution": "Keep codes as-is; translate at API boundaries via errno_map"
     },
     {
-      "haiku_header": "headers/os/support/TypeConstants.h",
+      "kanso_header": "headers/os/support/TypeConstants.h",
       "conflict": "B_INT32_TYPE etc use 4-char-code encoding with no glibc equivalent",
       "resolution": "Retain unchanged; pure application-level constants"
     },
     {
-      "haiku_header": "headers/os/support/ByteOrder.h",
+      "kanso_header": "headers/os/support/ByteOrder.h",
       "conflict": "B_HOST_IS_LENDIAN and swap_int32 may conflict with <endian.h>",
       "resolution": "Implement as inline wrappers over __builtin_bswap*"
     }

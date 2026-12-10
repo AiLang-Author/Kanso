@@ -1,7 +1,7 @@
-# Grok 26: media on Renku, design study first (lane MEDIA)
+# Grok 26: media on Kanso, design study first (lane MEDIA)
 
 Lane: `MEDIA`. Task IDs: MEDIA-001 and up (IPC-009 is the transport part).
-Work in `~/renku-wt/MEDIA` on branch `lane/MEDIA`, from current main.
+Work in `~/kanso-wt/MEDIA` on branch `lane/MEDIA`, from current main.
 Read `COMMON.md`, CLAUDE.md ("No shoehorning", Linux syscall strategy, "app_server
 owns the glass") and **all of** `docs/plan/IPC_TRANSPORT.md`.
 
@@ -24,25 +24,25 @@ Don't port the servers or the add-ons in phase 1.
 - G27 (codecs and media apps) is decoding in-process in parallel. Its playback
   waits for this lane.
 
-How Haiku's media kit works, and why it doesn't fit Renku as-is (check each point in
+How Kanso's media kit works, and why it doesn't fit Kanso as-is (check each point in
 the source):
 - **Control.** Every node has a control port. Clients and other nodes write to it
   directly (`DataExchange.cpp`, `PortPool`, `MediaRoster.cpp`).
   `media_source`/`media_destination` carry a `port_id`
-  (`MediaDefs.h`: "must be the same as media_node.port for owner"). On Renku a
+  (`MediaDefs.h`: "must be the same as media_node.port for owner"). On Kanso a
   `port_id` is process-local. `write_port` to another process's port returns
   `B_BAD_PORT_ID`. Across processes a port means something only as the pair
   `(team, port)` (`IPC_TRANSPORT.md`, sections 1 and 6).
 - **Buffers.** Buffers live in areas shared by `area_id` (`BufferCache`,
   `SharedBufferList`, `BBufferGroup`, media_server's `BufferManager`). A producer
   tells a consumer about each buffer with a port message (`BUFFER_RECEIVED`). On
-  Renku `clone_area` of another process's area is `B_BAD_VALUE`. Memory crosses as
-  a memfd over a socket (`renku_area_import`).
+  Kanso `clone_area` of another process's area is `B_BAD_VALUE`. Memory crosses as
+  a memfd over a socket (`kanso_area_import`).
 - **Time.** `BTimeSource` publishes its time to all clients through a shared area
   (`TimeSource.cpp`, `TimeSourceTransmit`). Same area problem.
 - **Realtime.** Nodes run at `B_REAL_TIME_PRIORITY`, with locked memory
   (`RealtimeAlloc.cpp`).
-- **Hardware.** Haiku's `multi_audio` add-on talks to Haiku's hmulti driver. Renku
+- **Hardware.** Kanso's `multi_audio` add-on talks to Kanso's hmulti driver. Kanso
   has ALSA. We won't fake an hmulti device.
 
 ## Phase 1: the design study
@@ -54,7 +54,7 @@ Write `docs/plan/MEDIA_DESIGN.md`. For each question below:
 - give your recommendation and why.
 
 Back the numbers with small prototypes, not estimates. Keep the prototypes in
-`src/renku/tools/media-proto/` or on the branch only; they don't need to merge.
+`src/kanso/tools/media-proto/` or on the branch only; they don't need to merge.
 
 1. **Control messages across processes.**
    - (a) Carry the team with every port. Add the team to `media_node`,
@@ -68,7 +68,7 @@ Back the numbers with small prototypes, not estimates. Keep the prototypes in
    - (c) media_server relays all control messages. It already knows every node.
    - Any other option you find.
 2. **The buffer data path.**
-   - (a) Haiku's model: shared buffers as memfds handed out by media_server, and a
+   - (a) Kanso's model: shared buffers as memfds handed out by media_server, and a
      `BUFFER_RECEIVED` message per buffer over the cross-process transport.
    - (b) A shared-memory ring per connection between producer and consumer
      (memfd), signalled with an eventfd or futex. Control messages stay on ports.
@@ -77,19 +77,19 @@ Back the numbers with small prototypes, not estimates. Keep the prototypes in
      (p50/p99/max over at least 60 s) and the CPU, idle and under load (a parallel
      build). Run on the host and in QEMU.
 3. **Who mixes, and who owns the sound device.**
-   - (a) The Haiku stack is the only audio stack. The mixer node plus an ALSA node
+   - (a) The Kanso stack is the only audio stack. The mixer node plus an ALSA node
      open the `hw:` device exclusively, the way app_server owns the frame buffer.
      Linux programs that use ALSA directly then can't play at the same time.
    - (b) The ALSA node uses ALSA's `dmix`/`plug`, so others can share the device.
      This adds latency.
    - (c) PipeWire (or JACK) underneath: the media kit's output node is a PipeWire
      client. You get coexistence with Linux apps, Bluetooth audio and device
-     switching, but a large daemon and a second graph under Haiku's node graph.
-   - (d) Haiku's media nodes on top of PipeWire's graph directly, as a deeper
+     switching, but a large daemon and a second graph under Kanso's node graph.
+   - (d) Kanso's media nodes on top of PipeWire's graph directly, as a deeper
      integration. Is it feasible?
 
    For each one: what it costs in the image (size, packages, services), what it
-   means for latency, and what it means for future Linux apps on Renku.
+   means for latency, and what it means for future Linux apps on Kanso.
 
    **The user's current leaning, to weigh seriously, not to rubber-stamp:**
    - Put the media nodes on the PipeWire path (d).
@@ -124,13 +124,13 @@ Back the numbers with small prototypes, not estimates. Keep the prototypes in
      libraries.**
 
    Questions for this candidate:
-   - How do Haiku's nodes, `BMediaRoster` connections, `BBufferGroup` and
+   - How do Kanso's nodes, `BMediaRoster` connections, `BBufferGroup` and
      `BTimeSource` map onto worker processes, rings and the crystal clock?
    - Do `BMediaFile`/`BMediaTrack` become thin clients of a codec worker, or do
      the workers load in-process?
    - Where does PipeWire sit: as a presenter or sink alongside ALSA, or under
      both?
-   - On Renku the rings are memfds handed over a socket, not `/dev/shm` names
+   - On Kanso the rings are memfds handed over a socket, not `/dev/shm` names
      (CLAUDE.md). Say what changes.
    - Ring indices shared between processes need atomics or a futex doorbell.
      Check the ABI's.
@@ -138,9 +138,9 @@ Back the numbers with small prototypes, not estimates. Keep the prototypes in
    Measure this path in the prototypes next to (a) and (b) of question 2.
 
    Lay out what (d) with one master clock means in practice:
-   - how Haiku's `BTimeSource` and node latencies map onto PipeWire's graph clock
+   - how Kanso's `BTimeSource` and node latencies map onto PipeWire's graph clock
      and quantum;
-   - what a Haiku node looks like as a PipeWire node (in-process filter, or a
+   - what a Kanso node looks like as a PipeWire node (in-process filter, or a
      client per node);
    - whether `BMediaRoster` connections map onto PipeWire links;
    - what a split-up ffmpeg means for G27;
@@ -157,7 +157,7 @@ Back the numbers with small prototypes, not estimates. Keep the prototypes in
    Init. `mlock` limits for `RealtimeAlloc`. What happens to a node that misses a
    deadline.
 6. **Process model.** Keep `media_server` and `media_addon_server` as two processes
-   like Haiku, or merge them? Where does the device-owning node run? How is a dead
+   like Kanso, or merge them? Where does the device-owning node run? How is a dead
    client's node cleaned up (pidfd, as the registrar's `TeamWatch` does)?
 7. **What else needs the same answer.** The MIDI kit (`midi_server`), the game kit's
    sound (`BGameSound`, `BPushGameSound`) and `BSoundPlayer`. Check whether they
@@ -178,7 +178,7 @@ decisions needed. Don't change any code outside the prototypes. Then stop.
 - Sound in the kernel and QEMU:
   - `CONFIG_SND`, `CONFIG_SND_HDA_INTEL` and the HDA generic codec in the
     kernel fragment;
-  - `BR2_PACKAGE_ALSA_LIB` (or what the decision needs) in the renku package;
+  - `BR2_PACKAGE_ALSA_LIB` (or what the decision needs) in the kanso package;
   - `run-qemu.sh` with `-device intel-hda -device hda-duplex`,
     `-audiodev wav,path=...` for headless, `none` by default for the window, and
     an `--audio` option.

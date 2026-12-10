@@ -1,0 +1,7 @@
+cmake_minimum_required(VERSION 3.16)
+project(selfhost_hello LANGUAGES CXX)
+set(CMAKE_CXX_STANDARD 17)
+set(CMAKE_CXX_STANDARD_REQUIRED ON)
+find_package(Kanso REQUIRED)
+add_executable(hello-kanso hello.cpp)
+target_link_libraries(hello-kanso PRIVATE Kanso::be)

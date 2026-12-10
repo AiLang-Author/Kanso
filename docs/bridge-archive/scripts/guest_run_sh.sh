@@ -3,7 +3,7 @@
 # License: Public Domain / CC0 1.0 Universal
 set -x
 HOST="http://10.0.2.2:8083"
-# Haiku crash dialogs are scriptable. Signature lookup can miss;
+# Kanso crash dialogs are scriptable. Signature lookup can miss;
 # the running team name is debug_server, window title "Crashed program".
 hey -o debug_server quit of Window "Crashed program" 2>/dev/null || true
 hey -o debug_server quit of Window 0 2>/dev/null || true

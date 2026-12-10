@@ -1,6 +1,6 @@
 #!/bin/sh
 # Rebuild driver with rename/symlink/link/readlink/clock/dup/fsync/utimensat.
-# Dump Haiku numbers first. Do NOT arm UserBootscript.
+# Dump Kanso numbers first. Do NOT arm UserBootscript.
 # License: Public Domain / CC0 1.0 Universal
 set -x
 HOST="http://10.0.2.2:8083"
@@ -24,7 +24,7 @@ if [ ! -x /boot/home/busybox ]; then
 	chmod 755 /boot/home/busybox
 fi
 
-echo "[+] dump Haiku syscall numbers"
+echo "[+] dump Kanso syscall numbers"
 gcc -O2 dump_sc.c -o /tmp/dump_sc && /tmp/dump_sc | tee /tmp/dump_sc.out
 curl -s -X POST --data-binary @/tmp/dump_sc.out "$HOST/results/dump_sc_util.txt" || true
 

@@ -1,12 +1,12 @@
 #!/usr/bin/env python3
-# Mount Payload Volume and Copy BusyBox inside Haiku
+# Mount Payload Volume and Copy BusyBox inside Kanso
 # License: Public Domain / CC0 1.0 Universal
 
 import socket
 import sys
 import time
 
-SOCK_PATH = "/home/bob/Haiku-Linux-bridge/qemu_monitor.sock"
+SOCK_PATH = "/home/bob/Kanso-Linux-bridge/qemu_monitor.sock"
 
 def send_qemu_cmd(cmd):
     try:
@@ -51,11 +51,11 @@ if __name__ == "__main__":
     print("[+] Connecting to QEMU monitor socket...")
     send_qemu_cmd("info status")
 
-    print("[+] Focusing Haiku Terminal...")
+    print("[+] Focusing Kanso Terminal...")
     send_qemu_cmd("sendkey alt-ctrl-t")
     time.sleep(1.5)
 
-    print("[+] Mounting all disk volumes in Haiku (mountvolume -a)...")
+    print("[+] Mounting all disk volumes in Kanso (mountvolume -a)...")
     type_text("mountvolume -a\n")
     time.sleep(1.5)
 

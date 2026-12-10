@@ -1,27 +1,27 @@
 # Grok 31: a small Linux-native mount_server (lane MOUNT)
 
-Lane: `MOUNT`. Directories: new `src/renku/servers/mount/`, the mount-related
-parts of `src/renku/kits/tracker/` (`MountMenu.cpp`, `MountServer.h`,
+Lane: `MOUNT`. Directories: new `src/kanso/servers/mount/`, the mount-related
+parts of `src/kanso/kits/tracker/` (`MountMenu.cpp`, `MountServer.h`,
 `AutoMounterSettings.cpp`, the `kUnmountVolume`/`kMountVolume`/`kMountAllNow`
-cases in `Tracker.cpp`), the mount service row in `src/renku/init/`,
-`scripts/renku-stage.sh`, `config/buildroot/board/renku/qemu-x86_64/run-qemu.sh`
+cases in `Tracker.cpp`), the mount service row in `src/kanso/init/`,
+`scripts/kanso-stage.sh`, `config/buildroot/board/kanso/qemu-x86_64/run-qemu.sh`
 (test disks only), their tests and `docs/plan/API_DIFFERENCES.md`.
 Task IDs: FS-020 and up.
-Work in `~/renku-wt/MOUNT` on branch `lane/MOUNT`, from current main.
+Work in `~/kanso-wt/MOUNT` on branch `lane/MOUNT`, from current main.
 Read `COMMON.md` and CLAUDE.md ("No shoehorning", "Linux syscall strategy").
 G23 (Deskbar) and G30 (teams) also touch Tracker and init. Keep your changes to
 the files above.
 
 ## The problem
 
-Renku has no mount_server. Tracker's Mount menu can only unmount (Tracker calls
+Kanso has no mount_server. Tracker's Mount menu can only unmount (Tracker calls
 `umount(2)` itself), and "Mount all" and "Settings..." are greyed out until a
 mount_server runs (`81fc93b`). A USB stick or a second disk never appears.
 
-Haiku's mount_server (`src/haiku-upstream/src/servers/mount/AutoMounter.cpp`,
+Kanso's mount_server (`src/haiku-upstream/src/servers/mount/AutoMounter.cpp`,
 about 1,000 lines) is built on the disk device API (`BDiskDeviceRoster`,
-`BDiskDevice`, `BPartition`: 42 uses). Renku has none of that API, and it needs
-a Haiku kernel disk-device manager underneath.
+`BDiskDevice`, `BPartition`: 42 uses). Kanso has none of that API, and it needs
+a Kanso kernel disk-device manager underneath.
 
 ## The decision: smaller, not a port
 
@@ -43,8 +43,8 @@ What it uses, all of it already in the image:
 - **Mounting:** `mount(2)` and `umount2(2)`, with an fs-type allow-list from the
   kernel config (check `/proc/filesystems`; ext4, vfat and iso9660 are built in).
   No libmount.
-- **What is mounted:** `/proc/self/mountinfo`. Reuse librenku's parser and
-  `classify_desktop_volumes` (`libs/librenku/fs/volume.cpp`); don't write a second
+- **What is mounted:** `/proc/self/mountinfo`. Reuse libkanso's parser and
+  `classify_desktop_volumes` (`libs/libkanso/fs/volume.cpp`); don't write a second
   one.
 - **Mount points:** `/media/<label>`, or `/media/<device name>` with no label;
   handle clashes. **Not `/run/...`**: `classify_desktop_volumes` hides mounts
@@ -55,7 +55,7 @@ What it uses, all of it already in the image:
 
 ## The protocol (`MountServer.h`)
 
-Keep Haiku's message codes and field names so Tracker's settings panel works
+Keep Kanso's message codes and field names so Tracker's settings panel works
 unchanged:
 - `kGetAutomounterParams` / `kSetAutomounterParams`: the booleans in
   `AutoMounterSettings.cpp` (`autoMountAll`, `autoMountAllBFS`, `initialMountAll`,
@@ -64,12 +64,12 @@ unchanged:
   - Settings persist in the user settings directory (`find_directory`), file
     `mount_server`, as a flattened BMessage like upstream.
   - "BFS" options have no BFS volumes here. Decide what they mean (ignore them,
-    or treat them as "Haiku-native filesystems", which is none). Write it down,
+    or treat them as "Kanso-native filesystems", which is none). Write it down,
     and keep the checkboxes from lying: if they can't do anything, Tracker greys
     them out.
 - `kMountVolume`: mount one partition. Tracker needs to say which one, and today
   it can't list unmounted partitions without the disk device API. **Add one
-  Renku message**, for example `kGetMountablePartitions`, that returns the
+  Kanso message**, for example `kGetMountablePartitions`, that returns the
   partitions with device path, label, fs type, size and mounted state. Tracker's
   `MountMenu` lists them from that reply. Document the new message in
   `API_DIFFERENCES.md`.
@@ -92,7 +92,7 @@ mounted before the server started that it didn't mount itself, including
   say what protects it.
 - Never mount anything read-write that the kernel reports `ro`. Mount with
   `nosuid,nodev` (removable media is untrusted). Add `noexec` too unless that
-  breaks something Haiku users expect, and report which.
+  breaks something Kanso users expect, and report which.
 - An unclean filesystem fails to mount with an error to the user (a Tracker
   alert), not a silent skip and not an fsck.
 

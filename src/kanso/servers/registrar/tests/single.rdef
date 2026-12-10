@@ -1,0 +1,2 @@
+resource app_signature "application/x-vnd.kanso-roster-single";
+resource app_flags B_SINGLE_LAUNCH;

@@ -1,14 +1,14 @@
 # Grok 27: codecs, video playback and media apps (lane MEDIAAPPS)
 
-Lane: `MEDIAAPPS`. Directories: new `src/renku/add-ons/media/plugins/` (a small
-ffmpeg add-on, `raw_decoder`, `au_reader`), new `src/renku/servers/media/codec_worker/`
+Lane: `MEDIAAPPS`. Directories: new `src/kanso/add-ons/media/plugins/` (a small
+ffmpeg add-on, `raw_decoder`, `au_reader`), new `src/kanso/servers/media/codec_worker/`
 (or the path G26 uses for media binaries; follow it), the new decoder node in
-`src/renku/kits/media/` (new files only, see below), new app directories for the
-apps below, the defconfig and `config/buildroot/package/renku/` (ffmpeg only),
-`scripts/renku-stage.sh`, `src/renku/data/deskbar/categories`, their tests and
+`src/kanso/kits/media/` (new files only, see below), new app directories for the
+apps below, the defconfig and `config/buildroot/package/kanso/` (ffmpeg only),
+`scripts/kanso-stage.sh`, `src/kanso/data/deskbar/categories`, their tests and
 `docs/plan/API_DIFFERENCES.md`.
 Task IDs: MEDIA-020 and up.
-Work in `~/renku-wt/MEDIAAPPS` on branch `lane/MEDIAAPPS`, from current main.
+Work in `~/kanso-wt/MEDIAAPPS` on branch `lane/MEDIAAPPS`, from current main.
 Read `COMMON.md`, CLAUDE.md, `docs/plan/MEDIA_DESIGN.md` ("Decisions taken" and
 "Recommended combination" are binding), and `G17-APPS-port-apps.md` for the app
 loop.
@@ -37,7 +37,7 @@ From `MEDIA_DESIGN.md`:
     flac, pcm, h264, hevc, vp9, av1: whatever buildroot's ffmpeg has);
   - **resample**: libswresample, only where a rate or layout changes;
   - **scale**: libswscale, only for video pixel formats.
-  Codec updates stay upstream. Don't port Haiku's 9,000-line ffmpeg plugin, and
+  Codec updates stay upstream. Don't port Kanso's 9,000-line ffmpeg plugin, and
   don't write one add-on that wraps all of ffmpeg.
 - The plugin ABI stays for `raw_decoder`, `au_reader` and any non-ffmpeg add-on.
 - Video playback threads stay `SCHED_OTHER`. No realtime here.
@@ -71,7 +71,7 @@ From `MEDIA_DESIGN.md`:
    stop and report.
 3. **`raw_decoder` and `au_reader`**: port from upstream. `ape_reader` is deferred
    (it bundles its own decoder).
-4. **Plugin install path** `/usr/lib/renku/add-ons/media/plugins/`. Check that
+4. **Plugin install path** `/usr/lib/kanso/add-ons/media/plugins/`. Check that
    `PluginManager` loads from there on the guest.
 5. **MediaConverter**: port it. Converting is in-process, so it doesn't wait for
    G26.
@@ -88,7 +88,7 @@ Rebase onto main first, then:
 7. **The codec workers.** The same split as processes: a demux process, one
    decode process per stream (exactly one decoder each), resample inside the
    audio decode process at the device rate (G26 decision 5). One executable
-   (`renku-codec-worker`), role and codec on argv (`demux <file>`,
+   (`kanso-codec-worker`), role and codec on argv (`demux <file>`,
    `decode <codec> --rate <hz>`), so it is one process per codec without ten
    copies of the same loop (G26 decision; the AOS design has a binary per codec).
    The AOS workers in `~/Ailang-Self-Hosting-/MediaCenter/Codec/` are the design
@@ -111,7 +111,7 @@ Rebase onto main first, then:
    outside `supplier/` with the reason.
 10. **SoundRecorder**: records from the capture side of G26's presenter. In QEMU
     the input is silence; the bar is a correctly formatted file of the right length.
-11. **Cortex**: shows the Haiku roster's node graph (mixer, presenter, a running
+11. **Cortex**: shows the Kanso roster's node graph (mixer, presenter, a running
     player).
 
 ### Not this lane (list them, with what is missing)
@@ -121,7 +121,7 @@ Rebase onto main first, then:
 - TV and CodyCam: video capture (no V4L2 producer, no camera in QEMU).
 - `ape_reader`.
 
-Add each app to `src/renku/data/deskbar/categories` (Haiku's lists decide the
+Add each app to `src/kanso/data/deskbar/categories` (Kanso's lists decide the
 category).
 
 ## Tests
@@ -136,7 +136,7 @@ category).
   and reap it through the pidfd, with no zombie and no hang.
 - QEMU guest (your own, headless, with its own SSH port and monitor socket; never
   the host desktop):
-  - `scripts/renku-app-smoke.sh` for each app;
+  - `scripts/kanso-app-smoke.sh` for each app;
   - MediaPlayer plays the WAV and Ogg/MP3 fixtures, and the video fixture with a
     screendump showing the frame counter, sound in G26's wav capture, and A/V
     offset measured from the counter against the clicks (report the number;

@@ -2,7 +2,7 @@
 # Fast kernel dependency inventory using grep
 set -e
 
-ROOT="/home/bob/Haiku-Linux-bridge/downloads/haiku_sources"
+ROOT="/home/bob/Kanso-Linux-bridge/downloads/kanso_sources"
 
 # Userland dirs (what we'd transform)
 USERLAND="src/kits src/servers src/apps src/preferences src/add-ons src/bin src/libs src/tools"
@@ -14,7 +14,7 @@ SCRATCH="/tmp/claude-1000/-home-bob/8b65f8e1-269d-49c1-ad5d-8eca51fef0e5/scratch
 cd "$ROOT"
 
 echo "============================================================================"
-echo "HAIKU KERNEL DEPENDENCY INVENTORY — FAST GREP"
+echo "KANSO KERNEL DEPENDENCY INVENTORY — FAST GREP"
 echo "============================================================================"
 echo
 

@@ -1,1 +1,0 @@
-../renku/midi/MidiEndpoint.h

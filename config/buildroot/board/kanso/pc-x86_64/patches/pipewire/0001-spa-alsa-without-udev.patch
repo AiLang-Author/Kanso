@@ -1,0 +1,128 @@
+spa-alsa: build the PCM sink without libudev
+
+Kanso has no udev daemon and no libudev. PipeWire 0.3.81 makes libudev
+required whenever the ALSA plugin is on, and always compiles the udev
+card factory. The static context.objects adapter (api.alsa.pcm.sink)
+does not use that factory. Keep it only when libudev is present.
+
+diff -ruN a/spa/meson.build b/spa/meson.build
+--- a/spa/meson.build	2026-12-09 19:16:32.331086906 -0500
++++ b/spa/meson.build	2026-12-09 19:16:32.403319496 -0500
+@@ -100,7 +100,10 @@
+   cdata.set('HAVE_ALSA_COMPRESS_OFFLOAD', compress_offload_option.allowed())
+ 
+   # common dependencies
+-  libudev_dep = dependency('libudev', required: alsa_dep.found() or get_option('udev').enabled() or get_option('v4l2').enabled())
++  # Kanso has no udev. The ALSA PCM sink is loaded from the static
++  # context.objects list, so libudev is only required for the udev
++  # and v4l2 factories.
++  libudev_dep = dependency('libudev', required: get_option('udev').enabled() or get_option('v4l2').enabled())
+   summary({'Udev': libudev_dep.found()}, bool_yn: true, section: 'Backend')
+ 
+   subdir('plugins')
+diff -ruN a/spa/plugins/alsa/alsa.c b/spa/plugins/alsa/alsa.c
+--- a/spa/plugins/alsa/alsa.c	2026-12-09 19:16:32.340995559 -0500
++++ b/spa/plugins/alsa/alsa.c	2026-12-09 19:16:32.403861885 -0500
+@@ -11,7 +11,9 @@
+ 
+ extern const struct spa_handle_factory spa_alsa_source_factory;
+ extern const struct spa_handle_factory spa_alsa_sink_factory;
++#ifdef HAVE_LIBUDEV
+ extern const struct spa_handle_factory spa_alsa_udev_factory;
++#endif
+ extern const struct spa_handle_factory spa_alsa_pcm_device_factory;
+ extern const struct spa_handle_factory spa_alsa_seq_bridge_factory;
+ extern const struct spa_handle_factory spa_alsa_acp_device_factory;
+@@ -26,39 +28,27 @@
+ SPA_EXPORT
+ int spa_handle_factory_enum(const struct spa_handle_factory **factory, uint32_t *index)
+ {
++	const struct spa_handle_factory *factories[] = {
++		&spa_alsa_source_factory,
++		&spa_alsa_sink_factory,
++#ifdef HAVE_LIBUDEV
++		&spa_alsa_udev_factory,
++#endif
++		&spa_alsa_pcm_device_factory,
++		&spa_alsa_seq_bridge_factory,
++		&spa_alsa_acp_device_factory,
++#ifdef HAVE_ALSA_COMPRESS_OFFLOAD
++		&spa_alsa_compress_offload_sink_factory,
++		&spa_alsa_compress_offload_device_factory,
++#endif
++	};
++
+ 	spa_return_val_if_fail(factory != NULL, -EINVAL);
+ 	spa_return_val_if_fail(index != NULL, -EINVAL);
+ 
+-	switch (*index) {
+-	case 0:
+-		*factory = &spa_alsa_source_factory;
+-		break;
+-	case 1:
+-		*factory = &spa_alsa_sink_factory;
+-		break;
+-	case 2:
+-		*factory = &spa_alsa_udev_factory;
+-		break;
+-	case 3:
+-		*factory = &spa_alsa_pcm_device_factory;
+-		break;
+-	case 4:
+-		*factory = &spa_alsa_seq_bridge_factory;
+-		break;
+-	case 5:
+-		*factory = &spa_alsa_acp_device_factory;
+-		break;
+-#ifdef HAVE_ALSA_COMPRESS_OFFLOAD
+-	case 6:
+-		*factory = &spa_alsa_compress_offload_sink_factory;
+-		break;
+-	case 7:
+-		*factory = &spa_alsa_compress_offload_device_factory;
+-		break;
+-#endif
+-	default:
++	if (*index >= sizeof(factories) / sizeof(factories[0]))
+ 		return 0;
+-	}
+-	(*index)++;
++
++	*factory = factories[(*index)++];
+ 	return 1;
+ }
+diff -ruN a/spa/plugins/alsa/meson.build b/spa/plugins/alsa/meson.build
+--- a/spa/plugins/alsa/meson.build	2026-12-09 19:16:32.337120651 -0500
++++ b/spa/plugins/alsa/meson.build	2026-12-09 19:16:32.403645885 -0500
+@@ -1,11 +1,10 @@
+ subdir('acp')
+ subdir('mixer')
+ 
+-spa_alsa_dependencies = [ spa_dep, alsa_dep, libudev_dep, mathlib, epoll_shim_dep, libinotify_dep ]
++spa_alsa_dependencies = [ spa_dep, alsa_dep, mathlib, epoll_shim_dep, libinotify_dep ]
+ 
+ spa_alsa_sources = ['alsa.c',
+                 'alsa.h',
+-                'alsa-udev.c',
+                 'alsa-acp-device.c',
+                 'alsa-pcm-device.c',
+                 'alsa-pcm-sink.c',
+@@ -21,10 +20,17 @@
+                        'compress-offload-api.c']
+ endif
+ 
++alsa_c_args = acp_c_args
++if libudev_dep.found()
++  spa_alsa_dependencies += [ libudev_dep ]
++  spa_alsa_sources += [ 'alsa-udev.c' ]
++  alsa_c_args += [ '-DHAVE_LIBUDEV' ]
++endif
++
+ spa_alsa = shared_library(
+   'spa-alsa',
+   [ spa_alsa_sources ],
+-  c_args : acp_c_args,
++  c_args : alsa_c_args,
+   include_directories : [configinc],
+   dependencies : spa_alsa_dependencies,
+   link_with : [ acp_lib ],

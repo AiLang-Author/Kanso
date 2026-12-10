@@ -12,7 +12,7 @@ In Linux and POSIX systems, `ioctl` (I/O Control) serves as the primary catch-al
 
 To provide seamless compatibility without kernel panics or buffer corruption:
 1. Linux `ioctl` command numbers must be decoded into their direction (`_IOC_DIR`), size (`_IOC_SIZE`), type (`_IOC_TYPE`), and nr (`_IOC_NR`).
-2. Bitmasks, command IDs, and underlying data structures must be unpacked, translated into Haiku native ioctl / `sys_ioctl` commands or driver messages, executed, and packed back into Linux userland memory buffers.
+2. Bitmasks, command IDs, and underlying data structures must be unpacked, translated into Kanso native ioctl / `sys_ioctl` commands or driver messages, executed, and packed back into Linux userland memory buffers.
 
 ---
 
@@ -45,9 +45,9 @@ On Linux, `ioctl` request codes are encoded as 32-bit bitfields:
 
 Terminal applications (`bash`, `busybox`, `htop`, `ncurses`) rely heavily on TTY ioctls.
 
-| Linux Opcode | Linux Macro | Target Haiku Operation / Flag | Structural Difference |
+| Linux Opcode | Linux Macro | Target Kanso Operation / Flag | Structural Difference |
 |---|---|---|---|
-| `0x5401` | `TCGETS` | `B_TTY_INDEX` / `tcgetattr()` | Linux `struct termios` vs Haiku termios flag offsets |
+| `0x5401` | `TCGETS` | `B_TTY_INDEX` / `tcgetattr()` | Linux `struct termios` vs Kanso termios flag offsets |
 | `0x5402` | `TCSETS` | `tcsetattr(TCSANOW)` | Direct flag mapping required |
 | `0x5403` | `TCSETSW` | `tcsetattr(TCSADRAIN)` | Direct flag mapping required |
 | `0x5413` | `TIOCGWINSZ` | `B_TTY_GET_DEVICE_NAME` / Window size | Linux `struct winsize` (`row`, `col`, `xpixel`, `ypixel`) |
@@ -73,14 +73,14 @@ linux_ioctl_tcgets(int fd, struct linux_termios* user_ltermios)
     struct termios htermios;
     status_t status = _kern_ioctl(fd, TCGETA, &htermios, sizeof(htermios));
     if (status != B_OK)
-        return haiku_to_linux_error(status);
+        return kanso_to_linux_error(status);
 
     struct linux_termios ltermios;
     memset(&ltermios, 0, sizeof(ltermios));
-    ltermios.c_iflag = map_iflags_haiku_to_linux(htermios.c_iflag);
-    ltermios.c_oflag = map_oflags_haiku_to_linux(htermios.c_oflag);
-    ltermios.c_cflag = map_cflags_haiku_to_linux(htermios.c_cflag);
-    ltermios.c_lflag = map_lflags_haiku_to_linux(htermios.c_lflag);
+    ltermios.c_iflag = map_iflags_kanso_to_linux(htermios.c_iflag);
+    ltermios.c_oflag = map_oflags_kanso_to_linux(htermios.c_oflag);
+    ltermios.c_cflag = map_cflags_kanso_to_linux(htermios.c_cflag);
+    ltermios.c_lflag = map_lflags_kanso_to_linux(htermios.c_lflag);
     memcpy(ltermios.c_cc, htermios.c_cc, 19);
 
     if (user_memcpy(user_ltermios, &ltermios, sizeof(ltermios)) != B_OK)
@@ -94,7 +94,7 @@ linux_ioctl_tcgets(int fd, struct linux_termios* user_ltermios)
 
 Network utilities (`ip`, `ifconfig`, `netstat`, socket control) query interfaces via socket file descriptors.
 
-| Linux Opcode | Linux Macro | Target Haiku Socket Command | Description |
+| Linux Opcode | Linux Macro | Target Kanso Socket Command | Description |
 |---|---|---|---|
 | `0x8912` | `SIOCGIFCONF` | `SIOCGIFCONF` | Get interface list configuration |
 | `0x8913` | `SIOCGIFFLAGS` | `SIOCGIFFLAGS` | Get interface active flags (UP, RUNNING, BROADCAST) |
@@ -104,10 +104,10 @@ Network utilities (`ip`, `ifconfig`, `netstat`, socket control) query interfaces
 
 ### 3.3 Framebuffer & DRM Graphics Preplanning ('d' Magic / 0x64)
 
-For future GUI / hardware-accelerated rendering compatibility, Linux DRI/DRM ioctls need direct routing to Haiku's acceleration drivers (`/dev/graphics/...`).
+For future GUI / hardware-accelerated rendering compatibility, Linux DRI/DRM ioctls need direct routing to Kanso's acceleration drivers (`/dev/graphics/...`).
 
 * **DRM Command Range**: `0x6400` to `0x6499` (`DRM_IOCTL_VERSION`, `DRM_IOCTL_GET_UNIQUE`, `DRM_IOCTL_MODE_GETRESOURCES`).
-* **Strategy**: Create a passthrough driver adapter that translates Linux `drm_version_t` and GEM/PRIME buffer handles into Haiku accelerator areas.
+* **Strategy**: Create a passthrough driver adapter that translates Linux `drm_version_t` and GEM/PRIME buffer handles into Kanso accelerator areas.
 
 ---
 
@@ -116,4 +116,4 @@ For future GUI / hardware-accelerated rendering compatibility, Linux DRI/DRM ioc
 * **Phase 1 (Terminal Fundamentals)**: Implement `TCGETS`, `TCSETS`, `TIOCGWINSZ`, `TIOCGPGRP`, and `FIONBIO`. Enables interactive shell applications and terminal text editors.
 * **Phase 2 (Networking & Sockets)**: Map `SIOCGIFCONF`, `SIOCGIFADDR`, `SIOCGIFFLAGS`, and `FIONREAD` (bytes available).
 * **Phase 3 (Device Passthrough & Storage)**: Map `BLKGETSIZE64`, `HDIO_GETGEO`, and generic device queries for storage utilities.
-* **Phase 4 (DRM/Graphics Subsystem)**: Shim Linux DRM ioctl structures onto native Haiku graphics display drivers.
+* **Phase 4 (DRM/Graphics Subsystem)**: Shim Linux DRM ioctl structures onto native Kanso graphics display drivers.

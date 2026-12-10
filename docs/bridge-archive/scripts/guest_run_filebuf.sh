@@ -1,5 +1,5 @@
 #!/bin/sh
-# After PR38 rdx=0: FILE* applets on a Haiku redirect.
+# After PR38 rdx=0: FILE* applets on a Kanso redirect.
 # License: Public Domain / CC0 1.0 Universal
 set -x
 HOST="http://10.0.2.2:8083"

@@ -1,29 +1,29 @@
 # Grok 6: port libnetapi to native Linux networking (lane NET)
 
-Lane: `NET`. Directories: `src/renku/kits/network/libnetapi/`,
-`src/renku/libs/include/renku/net/` and their `flat/` links.
+Lane: `NET`. Directories: `src/kanso/kits/network/libnetapi/`,
+`src/kanso/libs/include/kanso/net/` and their `flat/` links.
 Read `COMMON.md` first (worktree, landing, report rules all apply; your code
-is a kit, not a librenku directory). Then CLAUDE.md "No shoehorning" and
+is a kit, not a libkanso directory). Then CLAUDE.md "No shoehorning" and
 `docs/plan/SHIM_REGISTER.md` rows **S-09** and **S-10**: those rows are this lane.
 
 ## Why
 
-libnetapi landed by compiling Haiku's BSD-flavored networking code behind
-~130 `#ifdef __HAIKU__`/`RENKU-TODO(NET)` guards, with copied BSD headers
+libnetapi landed by compiling Kanso's BSD-flavored networking code behind
+~130 `#ifdef __KANSO__`/`KANSO-TODO(NET)` guards, with copied BSD headers
 (`net/if_dl.h`, `net/if_media.h`, `net/if_types.h`) and a `sys/sockio.h` of
-Haiku `SIOC*` ioctl numbers. Today every interface, device and route method
+Kanso `SIOC*` ioctl numbers. Today every interface, device and route method
 returns `B_UNSUPPORTED` on Linux (see STUB_AUDIT "Network: BSD → Linux"), so the
-API compiles but does nothing, and the Haiku ioctl numbers are a trap for
+API compiles but does nothing, and the Kanso ioctl numbers are a trap for
 whoever removes a guard. There's no reason to carry a BSD compatibility layer
 on Linux. Port the code to native Linux structures and interfaces, and delete
 the compat layer.
 
 ## End state
 
-- Deleted: `renku/net/sockio.h`, `renku/net/if_dl.h`, `renku/net/if_media.h`,
-  `renku/net/if_types.h` (and any other copied BSD header), their `flat/`
-  links, every `#ifdef __HAIKU__` and `RENKU-TODO(NET)` in libnetapi and the
-  `renku/net/` headers. No `AF_LINK`, `sockaddr_dl`, `IFT_*`, `IFM_*` anywhere.
+- Deleted: `kanso/net/sockio.h`, `kanso/net/if_dl.h`, `kanso/net/if_media.h`,
+  `kanso/net/if_types.h` (and any other copied BSD header), their `flat/`
+  links, every `#ifdef __KANSO__` and `KANSO-TODO(NET)` in libnetapi and the
+  `kanso/net/` headers. No `AF_LINK`, `sockaddr_dl`, `IFT_*`, `IFM_*` anywhere.
 - `scripts/shim_audit.sh`: no findings left in your directories; register rows
   S-09 and S-10 deleted in your final commit.
 - Nothing in libnetapi changes the host's network. See Safety.
@@ -52,7 +52,7 @@ the compat layer.
   this lane.
 - **TLS** already builds against OpenSSL 3 (`OPENSSL_ENABLED` is set in
   `kits/network/CMakeLists.txt`). Keep it; add `BR2_PACKAGE_OPENSSL` to the
-  `BR2_PACKAGE_RENKU_KITS` selects in `config/buildroot/package/renku/Config.in`
+  `BR2_PACKAGE_KANSO_KITS` selects in `config/buildroot/package/kanso/Config.in`
   so the guest image has it, and cover it with a test (below).
 
 - **OpenSSL API level**: `kits/network/CMakeLists.txt` sets
@@ -90,7 +90,7 @@ the compat layer.
 - **notifications.cpp** (`start_watching_network`/`stop_watching_network`):
   one rtnetlink socket subscribed to `RTMGRP_LINK`, `RTMGRP_IPV4_IFADDR`,
   `RTMGRP_IPV6_IFADDR`, `RTMGRP_IPV4_ROUTE`, `RTMGRP_IPV6_ROUTE`, one watcher
-  thread, translated to Haiku's `B_NETWORK_MONITOR` messages and opcodes.
+  thread, translated to Kanso's `B_NETWORK_MONITOR` messages and opcodes.
   Delivery goes to a `BMessenger`, which needs lane L6 phase A: use the same
   sink pattern as lane L5 (deliver through an internal interface, test with a
   fake sink, wire BMessenger after L6 phase A lands, and list it).
@@ -99,14 +99,14 @@ the compat layer.
   `docs/plan/FILESYSTEM_LAYOUT.md` (lane L4). No guards.
 - Socket, NetEndpoint, DatagramSocket, NetAddress, NetBuffer,
   NetworkAddressResolver: plain BSD-socket API that Linux has natively. Remove
-  any guards; check for Haiku-only socket options or flags and port them.
+  any guards; check for Kanso-only socket options or flags and port them.
 
 ## API differences
 
 Write `docs/plan/API_DIFFERENCES.md` (create it; other lanes will append): a
-section listing every public Haiku API that Renku's libnetapi changes
+section listing every public Kanso API that Kanso's libnetapi changes
 (link-level family and type values, media accessors replacing `IFM_*`, wireless
-behavior without wpa_supplicant), with the reason. Apps ported from Haiku read
+behavior without wpa_supplicant), with the reason. Apps ported from Kanso read
 this file.
 
 ## Safety: this machine is the user's live desktop
@@ -124,11 +124,11 @@ this file.
 
 ## Acceptance
 
-- `scripts/shim_audit.sh`: 0 findings in `kits/network/` and `libs/include/renku/net/`;
+- `scripts/shim_audit.sh`: 0 findings in `kits/network/` and `libs/include/kanso/net/`;
   S-09/S-10 rows deleted.
-- `grep -rnE '__HAIKU__|RENKU-TODO|AF_LINK|sockaddr_dl|IFM_|IFT_' src/renku/kits/network src/renku/libs/include/renku/net`
+- `grep -rnE '__KANSO__|KANSO-TODO|AF_LINK|sockaddr_dl|IFM_|IFT_' src/kanso/kits/network src/kanso/libs/include/kanso/net`
   returns nothing.
-- Probe total doesn't rise; if libnetapi now needs librenku symbols, add a `NET`
+- Probe total doesn't rise; if libnetapi now needs libkanso symbols, add a `NET`
   row to `scripts/link_lanes.tsv` for them and list them.
 - Tests (Google Test, `kits/network/tests/`, wired into ctest): rtnetlink link
   and address dump matches `/sys/class/net` and `getifaddrs`; in the private

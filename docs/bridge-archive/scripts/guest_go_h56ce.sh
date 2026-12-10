@@ -13,7 +13,7 @@ echo "=== ailang.x (linux original) pacman ==="
 echo OLDCC_RC=$?
 ls -l /boot/home/pacman_old.x 2>/dev/null || echo NO_OLD
 
-echo "=== ailang_new.x (haiku selfcc) pacman ==="
+echo "=== ailang_new.x (kanso selfcc) pacman ==="
 /boot/home/sys_compat_run /boot/home/ailang_new.x CAD/demo_pacman_profile.ailang /boot/home/pacman_new.x
 echo NEWCC_RC=$?
 ls -l /boot/home/pacman_new.x 2>/dev/null || echo NO_NEW

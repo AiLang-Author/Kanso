@@ -1,5 +1,5 @@
 #!/bin/sh
-# POST all Desktop reports. Unique name (Haiku curl cache).
+# POST all Desktop reports. Unique name (Kanso curl cache).
 # License: Public Domain / CC0 1.0 Universal
 set -x
 HOST="http://10.0.2.2:8083"

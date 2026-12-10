@@ -1,0 +1,1 @@
+../kanso/registrar/MimeSnifferAddon.h

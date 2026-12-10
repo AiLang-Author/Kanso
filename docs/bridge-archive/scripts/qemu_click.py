@@ -9,7 +9,7 @@ import socket
 import sys
 import time
 
-QMP = "/home/bob/Haiku-Linux-bridge/qemu_qmp.sock"
+QMP = "/home/bob/Kanso-Linux-bridge/qemu_qmp.sock"
 
 
 def qmp():

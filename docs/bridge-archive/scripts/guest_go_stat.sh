@@ -21,7 +21,7 @@ if [ ! -x /boot/home/busybox ]; then
 	chmod 755 /boot/home/busybox
 fi
 
-echo "[+] dump Haiku syscall numbers + sizeof(stat)"
+echo "[+] dump Kanso syscall numbers + sizeof(stat)"
 gcc -O2 dump_sc.c -o /tmp/dump_sc && /tmp/dump_sc
 
 make -f Makefile.driver clean || true

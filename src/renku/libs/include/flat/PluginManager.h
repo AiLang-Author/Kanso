@@ -1,1 +1,0 @@
-../renku/media/PluginManager.h

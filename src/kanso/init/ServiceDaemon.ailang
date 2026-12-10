@@ -1,0 +1,921 @@
+// ServiceDaemon.ailang
+// PG-driven service launcher and process monitor.
+// Reads the services table, fork/execs autostart services by priority,
+// tracks PIDs, restarts per restart_policy, stops in reverse launch order.
+//
+// Forked from AILang OS ServiceDaemon.ailang. The setup wizard, framebuffer
+// login, and AOS display server are not launched. Kanso's display is
+// app_server. depends_on, run_as, and env_vars are enforced here.
+// Readiness for a Kanso service is a successful connect to
+// \0kanso/<uid>/service/<name>. postgresql is the exception: it has no
+// abstract socket, so a dependency on it is a one-shot TCP connect to
+// 127.0.0.1. INIT-006 replaces this polling later.
+// Copyright © 2025 Sean Collins, 2 Paws Machine and Engineering. All rights reserved. SCSL.
+
+LibraryImport.Arena
+LibraryImport.Env
+LibraryImport.Socket
+LibraryImport.Hash
+LibraryImport.Arrays
+LibraryImport.PostgreSQL_Complete
+
+Import.Syscalls
+Import.Util
+Import.Control
+
+// 96-byte launch record:
+//   0 pid, 8 name, 16 uid, 24 gid, 32 path, 40 policy, 48 restarts, 56 env,
+//   64 started (monotonic ms), 72 retry_at (monotonic ms, 0 = none),
+//   80 depends_on
+//
+// Restarts. A service that exits (or dies within Svc_WaitAlive's half second
+// after a relaunch) is not started again at once: it waits 0.5 s, doubling to
+// 30 s, and until every depends_on service is up. Ten restarts without a
+// minute of uptime between them is a give-up, logged. A minute of uptime
+// clears the count. Without this, input_server killed together with
+// app_server was relaunched before app_server listened, died inside the
+// half-second check, and was never tried again: no keyboard or mouse.
+FixedPool.SvcState {
+    "conn":       Initialize=0, CanChange=True
+    "table":      Initialize=0, CanChange=True
+    "count":      Initialize=0, CanChange=True
+    "stopping":   Initialize=0, CanChange=True
+    "ready_secs": Initialize=30, CanChange=True
+    "log_path":   Initialize=0, CanChange=True
+    "listen_fd":  Initialize=-1, CanChange=True
+}
+
+Function.Svc_Note {
+    Input: line: Address
+    Body: {
+        PrintString(line)
+        PrintMessage("\n")
+        Rk_Log(SvcState.log_path, line)
+    }
+}
+
+Function.Svc_Entry {
+    Input: index: Integer
+    Output: Address
+    Body: {
+        off = Multiply(index, 96)
+        base = SvcState.table
+        ReturnValue(Add(base, off))
+    }
+}
+
+Function.Svc_RowStr {
+    Input: row: Address
+    Input: key: Address
+    Output: Address
+    Body: {
+        v = Hash.Get(row, key)
+        IfCondition EqualTo(v, 0) ThenBlock: {
+            ReturnValue("")
+        }
+        ReturnValue(v)
+    }
+}
+
+Function.Svc_Policy {
+    Input: s: Address
+    Output: Integer
+    Body: {
+        always = Rk_StrEq(s, "always")
+        IfCondition EqualTo(always, 1) ThenBlock: {
+            ReturnValue(2)
+        }
+        fail = Rk_StrEq(s, "on-failure")
+        IfCondition EqualTo(fail, 1) ThenBlock: {
+            ReturnValue(1)
+        }
+        ReturnValue(0)
+    }
+}
+
+Function.Svc_FindName {
+    Input: name: Address
+    Output: Integer
+    Body: {
+        i = 0
+        WhileLoop LessThan(i, SvcState.count) {
+            e = Svc_Entry(i)
+            nm = RDMEM_64(e, 8)
+            eq = Rk_StrEq(nm, name)
+            IfCondition EqualTo(eq, 1) ThenBlock: {
+                ReturnValue(i)
+            }
+            i = Add(i, 1)
+        }
+        ReturnValue(-1)
+    }
+}
+
+Function.Svc_FindPid {
+    Input: pid: Integer
+    Output: Integer
+    Body: {
+        i = 0
+        WhileLoop LessThan(i, SvcState.count) {
+            e = Svc_Entry(i)
+            cur = RDMEM_64(e, 0)
+            IfCondition EqualTo(cur, pid) ThenBlock: {
+                ReturnValue(i)
+            }
+            i = Add(i, 1)
+        }
+        ReturnValue(-1)
+    }
+}
+
+Function.Svc_SockPath {
+    Input: uid: Integer
+    Input: name: Address
+    Output: Address
+    Body: {
+        u = NumberToString(uid)
+        a = StringConcat("@kanso/", u)
+        b = StringConcat(a, "/service/")
+        c = StringConcat(b, name)
+        ReturnValue(c)
+    }
+}
+
+Function.Svc_SockUp {
+    Input: path: Address
+    Output: Integer
+    Body: {
+        // Published ports listen with SOCK_SEQPACKET. A stream connect
+        // fails with EPROTOTYPE, so the dependency never looks ready.
+        s = Socket.Create(RkConst.AF_UNIX, RkConst.SOCK_SEQPACKET)
+        IfCondition LessThan(s, 0) ThenBlock: {
+            ReturnValue(0)
+        }
+        rc = Socket.ConnectUnix(s, path)
+        SystemCall(RkSys.SYS_CLOSE, s, 0, 0)
+        IfCondition LessThan(rc, 0) ThenBlock: {
+            ReturnValue(0)
+        }
+        ReturnValue(1)
+    }
+}
+
+// postgresql does not bind an abstract socket. One connect attempt, not a
+// multi-second block; the launch loop retries until KANSO_READY_SECS.
+Function.Svc_PgUp {
+    Output: Integer
+    Body: {
+        host = Rk_EnvOr("KANSO_PG_HOST", "127.0.0.1")
+        port = Rk_EnvInt("KANSO_PG_PORT", 5432)
+        s = Socket.Create(RkConst.AF_INET, RkConst.SOCK_STREAM)
+        IfCondition LessThan(s, 0) ThenBlock: {
+            ReturnValue(0)
+        }
+        addr = Socket.CreateAddr(host, port)
+        rc = Socket.Connect(s, addr)
+        Deallocate(addr, 16)
+        SystemCall(RkSys.SYS_CLOSE, s, 0, 0)
+        IfCondition LessThan(rc, 0) ThenBlock: {
+            ReturnValue(0)
+        }
+        ReturnValue(1)
+    }
+}
+
+Function.Svc_OneDep {
+    Input: name: Address
+    Output: Integer
+    Body: {
+        is_pg = Rk_StrEq(name, "postgresql")
+        IfCondition EqualTo(is_pg, 1) ThenBlock: {
+            up = Svc_PgUp()
+            ReturnValue(up)
+        }
+        idx = Svc_FindName(name)
+        IfCondition LessThan(idx, 0) ThenBlock: {
+            ReturnValue(0)
+        }
+        e = Svc_Entry(idx)
+        uid = RDMEM_64(e, 16)
+        path = Svc_SockPath(uid, name)
+        up = Svc_SockUp(path)
+        ReturnValue(up)
+    }
+}
+
+Function.Svc_DepsReady {
+    Input: deps: Address
+    Output: Integer
+    Body: {
+        IfCondition EqualTo(deps, 0) ThenBlock: {
+            ReturnValue(1)
+        }
+        n = StringLength(deps)
+        IfCondition EqualTo(n, 0) ThenBlock: {
+            ReturnValue(1)
+        }
+        start = 0
+        i = 0
+        limit = Add(n, 1)
+        WhileLoop LessThan(i, limit) {
+            ch = 0
+            IfCondition LessThan(i, n) ThenBlock: {
+                ch = RDMEM_8(deps, i)
+            }
+            boundary = 0
+            IfCondition EqualTo(ch, 44) ThenBlock: {
+                boundary = 1
+            }
+            IfCondition EqualTo(ch, 0) ThenBlock: {
+                boundary = 1
+            }
+            IfCondition EqualTo(boundary, 1) ThenBlock: {
+                ln = Subtract(i, start)
+                IfCondition GreaterThan(ln, 0) ThenBlock: {
+                    n1 = Add(ln, 1)
+                    tok = Allocate(n1)
+                    MemorySet(tok, 0, n1)
+                    k = 0
+                    WhileLoop LessThan(k, ln) {
+                        at = Add(start, k)
+                        b = RDMEM_8(deps, at)
+                        WRMEM_8(tok, k, b)
+                        k = Add(k, 1)
+                    }
+                    ok = Svc_OneDep(tok)
+                    Deallocate(tok, n1)
+                    IfCondition EqualTo(ok, 0) ThenBlock: {
+                        ReturnValue(0)
+                    }
+                }
+                start = Add(i, 1)
+            }
+            i = Add(i, 1)
+        }
+        ReturnValue(1)
+    }
+}
+
+Function.Svc_EnvPush {
+    Input: envp: Address
+    Input: idx: Integer
+    Input: s: Address
+    Output: Integer
+    Body: {
+        IfCondition GreaterEqual(idx, 31) ThenBlock: {
+            ReturnValue(idx)
+        }
+        off = Multiply(idx, 8)
+        WRMEM_64(envp, off, s)
+        nidx = Add(idx, 1)
+        ReturnValue(nidx)
+    }
+}
+
+Function.Svc_EnvLines {
+    Input: envp: Address
+    Input: idx: Integer
+    Input: vars: Address
+    Output: Integer
+    Body: {
+        IfCondition EqualTo(vars, 0) ThenBlock: {
+            ReturnValue(idx)
+        }
+        n = StringLength(vars)
+        IfCondition EqualTo(n, 0) ThenBlock: {
+            ReturnValue(idx)
+        }
+        start = 0
+        i = 0
+        limit = Add(n, 1)
+        WhileLoop LessThan(i, limit) {
+            ch = 0
+            IfCondition LessThan(i, n) ThenBlock: {
+                ch = RDMEM_8(vars, i)
+            }
+            boundary = 0
+            IfCondition EqualTo(ch, 10) ThenBlock: {
+                boundary = 1
+            }
+            IfCondition EqualTo(ch, 0) ThenBlock: {
+                boundary = 1
+            }
+            IfCondition EqualTo(boundary, 1) ThenBlock: {
+                ln = Subtract(i, start)
+                IfCondition GreaterThan(ln, 0) ThenBlock: {
+                    n1 = Add(ln, 1)
+                    tok = Allocate(n1)
+                    MemorySet(tok, 0, n1)
+                    has = 0
+                    k = 0
+                    WhileLoop LessThan(k, ln) {
+                        at = Add(start, k)
+                        b = RDMEM_8(vars, at)
+                        WRMEM_8(tok, k, b)
+                        IfCondition EqualTo(b, 61) ThenBlock: {
+                            has = 1
+                        }
+                        k = Add(k, 1)
+                    }
+                    IfCondition EqualTo(has, 1) ThenBlock: {
+                        idx = Svc_EnvPush(envp, idx, tok)
+                    }
+                }
+                start = Add(i, 1)
+            }
+            i = Add(i, 1)
+        }
+        ReturnValue(idx)
+    }
+}
+
+Function.Svc_BuildEnv {
+    Input: name: Address
+    Input: env_vars: Address
+    Input: uid: Integer
+    Output: Address
+    Body: {
+        envp = Allocate(256)
+        MemorySet(envp, 0, 256)
+        idx = 0
+        idx = Svc_EnvPush(envp, idx, "PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin")
+        home = "HOME=/"
+        IfCondition EqualTo(uid, 0) ThenBlock: {
+            home = "HOME=/root"
+        }
+        idx = Svc_EnvPush(envp, idx, home)
+        named = StringConcat("KANSO_SERVICE_NAME=", name)
+        idx = Svc_EnvPush(envp, idx, named)
+        stub = Env.Get("KANSO_STUB_LOG")
+        IfCondition NotEqual(stub, 0) ThenBlock: {
+            c0 = RDMEM_8(stub, 0)
+            IfCondition NotEqual(c0, 0) ThenBlock: {
+                sp = StringConcat("KANSO_STUB_LOG=", stub)
+                idx = Svc_EnvPush(envp, idx, sp)
+            }
+        }
+        idx = Svc_EnvLines(envp, idx, env_vars)
+        ReturnValue(envp)
+    }
+}
+
+Function.Svc_CloseExtra {
+    Body: {
+        cfd = 3
+        WhileLoop LessThan(cfd, 64) {
+            SystemCall(RkSys.SYS_CLOSE, cfd, 0, 0)
+            cfd = Add(cfd, 1)
+        }
+    }
+}
+
+// >0 still running, 0 missing binary, -1 fork/died, -2 run_as, -3 exec.
+Function.Svc_WaitAlive {
+    Input: pid: Integer
+    Output: Integer
+    Body: {
+        i = 0
+        WhileLoop LessThan(i, 10) {
+            ws = Allocate(8)
+            MemorySet(ws, 0, 8)
+            rc = SystemCall(RkSys.SYS_WAIT4, pid, ws, RkConst.WNOHANG, 0)
+            st = RDMEM_32(ws, 0)
+            Deallocate(ws, 8)
+            IfCondition EqualTo(rc, pid) ThenBlock: {
+                code = Rk_ExitCode(st)
+                IfCondition EqualTo(code, RkConst.EXIT_RUNAS) ThenBlock: {
+                    ReturnValue(-2)
+                }
+                IfCondition EqualTo(code, RkConst.EXIT_EXEC) ThenBlock: {
+                    ReturnValue(-3)
+                }
+                ReturnValue(-1)
+            }
+            Rk_SleepMs(50)
+            i = Add(i, 1)
+        }
+        ReturnValue(pid)
+    }
+}
+
+Function.Svc_Launch {
+    Input: path: Address
+    Input: name: Address
+    Input: uid: Integer
+    Input: gid: Integer
+    Input: env_vars: Address
+    Output: Integer
+    Body: {
+        acc = Rk_Access(path)
+        IfCondition EqualTo(acc, 0) ThenBlock: {
+            ReturnValue(0)
+        }
+        envp = Svc_BuildEnv(name, env_vars, uid)
+        argv = Allocate(16)
+        MemorySet(argv, 0, 16)
+        WRMEM_64(argv, 0, path)
+        parent = SystemCall(RkSys.SYS_GETPID, 0, 0, 0)
+        pid = SystemCall(RkSys.SYS_FORK, 0, 0, 0)
+        IfCondition EqualTo(pid, 0) ThenBlock: {
+            Rk_ApplyCreds(uid, gid)
+            // A service dies with kanso-svc. Otherwise a restarted kanso-svc
+            // starts a second copy beside the orphan. Set after the creds
+            // change, which clears it; exit if kanso-svc already died.
+            SystemCall(RkSys.SYS_PRCTL, RkConst.PR_SET_PDEATHSIG, RkConst.SIGTERM, 0)
+            ppid = SystemCall(RkSys.SYS_GETPPID, 0, 0, 0)
+            IfCondition NotEqual(ppid, parent) ThenBlock: {
+                SystemCall(RkSys.SYS_EXIT, RkConst.EXIT_EXEC, 0, 0)
+            }
+            Svc_CloseExtra()
+            SystemCall(RkSys.SYS_EXECVE, path, argv, envp)
+            SystemCall(RkSys.SYS_EXIT, RkConst.EXIT_EXEC, 0, 0)
+        }
+        IfCondition LessThan(pid, 0) ThenBlock: {
+            ReturnValue(-1)
+        }
+        lived = Svc_WaitAlive(pid)
+        ReturnValue(lived)
+    }
+}
+
+Function.Svc_Copy {
+    Input: s: Address
+    Output: Address
+    Body: {
+        IfCondition EqualTo(s, 0) ThenBlock: {
+            ReturnValue("")
+        }
+        n = StringLength(s)
+        n1 = Add(n, 1)
+        d = Allocate(n1)
+        MemorySet(d, 0, n1)
+        i = 0
+        WhileLoop LessThan(i, n) {
+            b = RDMEM_8(s, i)
+            WRMEM_8(d, i, b)
+            i = Add(i, 1)
+        }
+        ReturnValue(d)
+    }
+}
+
+Function.Svc_Insert {
+    Input: name: Address
+    Input: path: Address
+    Input: uid: Integer
+    Input: gid: Integer
+    Input: pid: Integer
+    Input: policy: Address
+    Body: {
+        IfCondition LessThan(SvcState.count, 32) ThenBlock: {
+        kept_name = Svc_Copy(name)
+        kept_path = Svc_Copy(path)
+        e = Svc_Entry(SvcState.count)
+        WRMEM_64(e, 0, pid)
+        WRMEM_64(e, 8, kept_name)
+        WRMEM_64(e, 16, uid)
+        WRMEM_64(e, 24, gid)
+        WRMEM_64(e, 32, kept_path)
+        pcode = Svc_Policy(policy)
+        WRMEM_64(e, 40, pcode)
+        WRMEM_64(e, 48, 0)
+        WRMEM_64(e, 56, 0)
+        now = Rk_NowMs()
+        WRMEM_64(e, 64, now)
+        WRMEM_64(e, 72, 0)
+        WRMEM_64(e, 80, 0)
+        SvcState.count = Add(SvcState.count, 1)
+        }
+    }
+}
+
+Function.Svc_Consider {
+    Input: row: Address
+    Input: settled: Address
+    Input: index: Integer
+    Body: {
+        flag = RDMEM_8(settled, index)
+        IfCondition EqualTo(flag, 0) ThenBlock: {
+            name = Svc_RowStr(row, "name")
+            deps = Svc_RowStr(row, "depends_on")
+            ready = Svc_DepsReady(deps)
+            IfCondition EqualTo(ready, 1) ThenBlock: {
+                path = Svc_RowStr(row, "binary_path")
+                runas = Svc_RowStr(row, "run_as")
+                envv = Svc_RowStr(row, "env_vars")
+                pol = Svc_RowStr(row, "restart_policy")
+                empty = StringLength(runas)
+                IfCondition EqualTo(empty, 0) ThenBlock: {
+                    runas = "root"
+                }
+                rec = Rk_Passwd(runas)
+                IfCondition EqualTo(rec, 0) ThenBlock: {
+                    msg = StringConcat("run_as failed ", name)
+                    Svc_Note(msg)
+                    WRMEM_8(settled, index, 1)
+                }
+                IfCondition NotEqual(rec, 0) ThenBlock: {
+                    uid = RDMEM_64(rec, 0)
+                    gid = RDMEM_64(rec, 8)
+                    Deallocate(rec, 16)
+                    pid = Svc_Launch(path, name, uid, gid, envv)
+                    IfCondition GreaterThan(pid, 0) ThenBlock: {
+                        Svc_Insert(name, path, uid, gid, pid, pol)
+                        last = Subtract(SvcState.count, 1)
+                        e2 = Svc_Entry(last)
+                        kept_env = Svc_Copy(envv)
+                        WRMEM_64(e2, 56, kept_env)
+                        kept_deps = Svc_Copy(deps)
+                        WRMEM_64(e2, 80, kept_deps)
+                        msg = StringConcat("start ", name)
+                        Svc_Note(msg)
+                        WRMEM_8(settled, index, 1)
+                    }
+                    IfCondition EqualTo(pid, 0) ThenBlock: {
+                        msg = StringConcat("missing ", name)
+                        Svc_Note(msg)
+                        WRMEM_8(settled, index, 1)
+                    }
+                    IfCondition EqualTo(pid, -2) ThenBlock: {
+                        msg = StringConcat("run_as failed ", name)
+                        Svc_Note(msg)
+                        WRMEM_8(settled, index, 1)
+                    }
+                    IfCondition LessThan(pid, -2) ThenBlock: {
+                        msg = StringConcat("exec failed ", name)
+                        Svc_Note(msg)
+                        WRMEM_8(settled, index, 1)
+                    }
+                    IfCondition EqualTo(pid, -1) ThenBlock: {
+                        msg = StringConcat("exec failed ", name)
+                        Svc_Note(msg)
+                        WRMEM_8(settled, index, 1)
+                    }
+                }
+            }
+        }
+    }
+}
+
+Function.Svc_Unsettled {
+    Input: settled: Address
+    Input: n: Integer
+    Output: Integer
+    Body: {
+        i = 0
+        left = 0
+        WhileLoop LessThan(i, n) {
+            flag = RDMEM_8(settled, i)
+            IfCondition EqualTo(flag, 0) ThenBlock: {
+                left = Add(left, 1)
+            }
+            i = Add(i, 1)
+        }
+        ReturnValue(left)
+    }
+}
+
+Function.Svc_LaunchAll {
+    Output: Integer
+    Body: {
+        result = PG_Query(SvcState.conn, "SELECT name, binary_path, restart_policy, depends_on, run_as, env_vars FROM services WHERE autostart = true AND enabled = true ORDER BY priority ASC")
+        IfCondition EqualTo(result, 0) ThenBlock: {
+            Svc_Note("query failed")
+            ReturnValue(0)
+        }
+        n = Array.Size(result)
+        settled = Allocate(64)
+        MemorySet(settled, 0, 64)
+        max_tries = Multiply(SvcState.ready_secs, 10)
+        IfCondition LessThan(max_tries, 1) ThenBlock: {
+            max_tries = 1
+        }
+        tries = 0
+        WhileLoop LessThan(tries, max_tries) {
+            i = 0
+            WhileLoop LessThan(i, n) {
+                row = Array.Get(result, i)
+                Svc_Consider(row, settled, i)
+                i = Add(i, 1)
+            }
+            left = Svc_Unsettled(settled, n)
+            IfCondition EqualTo(left, 0) ThenBlock: {
+                tries = max_tries
+            }
+            IfCondition GreaterThan(left, 0) ThenBlock: {
+                Rk_SleepMs(100)
+                tries = Add(tries, 1)
+            }
+        }
+        i = 0
+        WhileLoop LessThan(i, n) {
+            flag = RDMEM_8(settled, i)
+            IfCondition EqualTo(flag, 0) ThenBlock: {
+                row = Array.Get(result, i)
+                name = Svc_RowStr(row, "name")
+                msg = StringConcat("deps not ready ", name)
+                Svc_Note(msg)
+            }
+            i = Add(i, 1)
+        }
+        Deallocate(settled, 64)
+        PG_DestroyResult(result)
+        ReturnValue(1)
+    }
+}
+
+Function.Svc_StopOne {
+    Input: pid: Integer
+    Body: {
+        IfCondition GreaterThan(pid, 0) ThenBlock: {
+            SystemCall(RkSys.SYS_KILL, pid, RkConst.SIGTERM, 0)
+            w = 0
+            done = 0
+            WhileLoop LessThan(w, 20) {
+                ws = Allocate(8)
+                MemorySet(ws, 0, 8)
+                rc = SystemCall(RkSys.SYS_WAIT4, pid, ws, RkConst.WNOHANG, 0)
+                Deallocate(ws, 8)
+                IfCondition EqualTo(rc, pid) ThenBlock: {
+                    done = 1
+                    w = 20
+                }
+                IfCondition EqualTo(done, 0) ThenBlock: {
+                    Rk_SleepMs(50)
+                    w = Add(w, 1)
+                }
+            }
+            IfCondition EqualTo(done, 0) ThenBlock: {
+                SystemCall(RkSys.SYS_KILL, pid, RkConst.SIGKILL, 0)
+                ws = Allocate(8)
+                MemorySet(ws, 0, 8)
+                SystemCall(RkSys.SYS_WAIT4, pid, ws, 0, 0)
+                Deallocate(ws, 8)
+            }
+        }
+    }
+}
+
+Function.Svc_StopAll {
+    Body: {
+        SvcState.stopping = 1
+        i = SvcState.count
+        WhileLoop GreaterThan(i, 0) {
+            i = Subtract(i, 1)
+            e = Svc_Entry(i)
+            pid = RDMEM_64(e, 0)
+            name = RDMEM_64(e, 8)
+            IfCondition GreaterThan(pid, 0) ThenBlock: {
+                msg = StringConcat("stop ", name)
+                Svc_Note(msg)
+                Svc_StopOne(pid)
+                WRMEM_64(e, 0, 0)
+            }
+        }
+    }
+}
+
+// Delay before restart number n (1-based): 0.5 s doubling, at most 30 s.
+Function.Svc_Backoff {
+    Input: n: Integer
+    Output: Integer
+    Body: {
+        ms = 500
+        i = 1
+        WhileLoop LessThan(i, n) {
+            ms = Multiply(ms, 2)
+            IfCondition GreaterThan(ms, 30000) ThenBlock: {
+                ms = 30000
+            }
+            i = Add(i, 1)
+        }
+        ReturnValue(ms)
+    }
+}
+
+// Count one more restart for entry e and set when it may run, or give up.
+Function.Svc_Schedule {
+    Input: e: Address
+    Body: {
+        name = RDMEM_64(e, 8)
+        restarts = RDMEM_64(e, 48)
+        restarts = Add(restarts, 1)
+        WRMEM_64(e, 48, restarts)
+        WRMEM_64(e, 0, 0)
+        IfCondition GreaterThan(restarts, 10) ThenBlock: {
+            WRMEM_64(e, 72, 0)
+            msg = StringConcat("giving up ", name)
+            Svc_Note(msg)
+        }
+        IfCondition LessEqual(restarts, 10) ThenBlock: {
+            delay = Svc_Backoff(restarts)
+            now = Rk_NowMs()
+            retry_at = Add(now, delay)
+            WRMEM_64(e, 72, retry_at)
+            ds = NumberToString(delay)
+            a = StringConcat("restart ", name)
+            b = StringConcat(a, " in ")
+            c = StringConcat(b, ds)
+            msg = StringConcat(c, " ms")
+            Svc_Note(msg)
+        }
+    }
+}
+
+Function.Svc_OnExit {
+    Input: pid: Integer
+    Input: status: Integer
+    Body: {
+        idx = Svc_FindPid(pid)
+        IfCondition GreaterEqual(idx, 0) ThenBlock: {
+            e = Svc_Entry(idx)
+            WRMEM_64(e, 0, 0)
+            IfCondition EqualTo(SvcState.stopping, 0) ThenBlock: {
+                pol = RDMEM_64(e, 40)
+                code = Rk_ExitCode(status)
+                again = 0
+                IfCondition EqualTo(pol, 2) ThenBlock: {
+                    again = 1
+                }
+                IfCondition EqualTo(pol, 1) ThenBlock: {
+                    IfCondition NotEqual(code, 0) ThenBlock: {
+                        again = 1
+                    }
+                }
+                name = RDMEM_64(e, 8)
+                cs = NumberToString(code)
+                a = StringConcat("exit ", name)
+                b = StringConcat(a, " code ")
+                msg = StringConcat(b, cs)
+                Svc_Note(msg)
+                IfCondition EqualTo(again, 1) ThenBlock: {
+                    started = RDMEM_64(e, 64)
+                    now = Rk_NowMs()
+                    up = Subtract(now, started)
+                    IfCondition GreaterEqual(up, 60000) ThenBlock: {
+                        WRMEM_64(e, 48, 0)
+                    }
+                    Svc_Schedule(e)
+                }
+            }
+        }
+    }
+}
+
+// Relaunch every service whose delay has passed and whose dependencies are
+// up. A dependency that is down pushes the attempt back half a second
+// without counting it.
+Function.Svc_RetryDue {
+    Body: {
+        IfCondition EqualTo(SvcState.stopping, 0) ThenBlock: {
+            i = 0
+            WhileLoop LessThan(i, SvcState.count) {
+                e = Svc_Entry(i)
+                pid = RDMEM_64(e, 0)
+                retry_at = RDMEM_64(e, 72)
+                now = Rk_NowMs()
+                due = 0
+                IfCondition EqualTo(pid, 0) ThenBlock: {
+                    IfCondition GreaterThan(retry_at, 0) ThenBlock: {
+                        IfCondition GreaterEqual(now, retry_at) ThenBlock: {
+                            due = 1
+                        }
+                    }
+                }
+                IfCondition EqualTo(due, 1) ThenBlock: {
+                    deps = RDMEM_64(e, 80)
+                    ready = Svc_DepsReady(deps)
+                    IfCondition EqualTo(ready, 0) ThenBlock: {
+                        later = Add(now, 500)
+                        WRMEM_64(e, 72, later)
+                    }
+                    IfCondition EqualTo(ready, 1) ThenBlock: {
+                        WRMEM_64(e, 72, 0)
+                        name = RDMEM_64(e, 8)
+                        path = RDMEM_64(e, 32)
+                        uid = RDMEM_64(e, 16)
+                        gid = RDMEM_64(e, 24)
+                        envv = RDMEM_64(e, 56)
+                        np = Svc_Launch(path, name, uid, gid, envv)
+                        IfCondition GreaterThan(np, 0) ThenBlock: {
+                            WRMEM_64(e, 0, np)
+                            t = Rk_NowMs()
+                            WRMEM_64(e, 64, t)
+                            msg = StringConcat("start ", name)
+                            Svc_Note(msg)
+                        }
+                        IfCondition EqualTo(np, 0) ThenBlock: {
+                            msg = StringConcat("missing ", name)
+                            Svc_Note(msg)
+                        }
+                        IfCondition EqualTo(np, -2) ThenBlock: {
+                            msg = StringConcat("run_as failed ", name)
+                            Svc_Note(msg)
+                        }
+                        // Died inside the half-second check, or exec
+                        // failed (a binary being replaced): try again later.
+                        IfCondition EqualTo(np, -1) ThenBlock: {
+                            Svc_Schedule(e)
+                        }
+                        IfCondition LessThan(np, -2) ThenBlock: {
+                            Svc_Schedule(e)
+                        }
+                    }
+                }
+                i = Add(i, 1)
+            }
+        }
+    }
+}
+
+// Reap every child that has exited, not one per loop.
+Function.Svc_Reap {
+    Body: {
+        more = 1
+        WhileLoop EqualTo(more, 1) {
+            more = 0
+            IfCondition EqualTo(SvcState.stopping, 0) ThenBlock: {
+                ws = Allocate(8)
+                MemorySet(ws, 0, 8)
+                rc = SystemCall(RkSys.SYS_WAIT4, -1, ws, RkConst.WNOHANG, 0)
+                st = RDMEM_32(ws, 0)
+                Deallocate(ws, 8)
+                IfCondition GreaterThan(rc, 0) ThenBlock: {
+                    Svc_OnExit(rc, st)
+                    more = 1
+                }
+            }
+        }
+    }
+}
+
+Function.Svc_Connect {
+    Output: Integer
+    Body: {
+        host = Rk_EnvOr("KANSO_PG_HOST", "127.0.0.1")
+        user = Rk_EnvOr("KANSO_PG_USER", "postgres")
+        db = Rk_EnvOr("KANSO_PG_DB", "kanso")
+        pass = Rk_EnvOr("KANSO_PG_PASS", "")
+        port = Rk_EnvInt("KANSO_PG_PORT", 5432)
+        limit = SvcState.ready_secs
+        IfCondition LessThan(limit, 1) ThenBlock: {
+            limit = 1
+        }
+        i = 0
+        WhileLoop LessThan(i, limit) {
+            c = PG_Connect(host, port, db, user, pass)
+            IfCondition NotEqual(c, 0) ThenBlock: {
+                ReturnValue(c)
+            }
+            Rk_SleepMs(1000)
+            i = Add(i, 1)
+        }
+        ReturnValue(0)
+    }
+}
+
+Function.Svc_Main {
+    Output: Integer
+    Body: {
+        Rk_IgnorePipe()
+        ok = Rk_IsX86_64()
+        IfCondition EqualTo(ok, 0) ThenBlock: {
+            PrintMessage("[SVC] refusing to run: machine is not x86_64\n")
+            ReturnValue(1)
+        }
+        SvcState.ready_secs = Rk_EnvInt("KANSO_READY_SECS", 30)
+        SvcState.log_path = Env.Get("KANSO_SVC_LOG")
+        SvcState.table = Allocate(3072)
+        MemorySet(SvcState.table, 0, 3072)
+        conn = Svc_Connect()
+        IfCondition EqualTo(conn, 0) ThenBlock: {
+            Svc_Note("postgres connect failed")
+            ReturnValue(1)
+        }
+        SvcState.conn = conn
+        fd = Ctrl_Listen("@kanso/init/svcctl")
+        SvcState.listen_fd = fd
+        IfCondition LessThan(fd, 0) ThenBlock: {
+            Svc_Note("svcctl listen failed")
+        }
+        Svc_LaunchAll()
+        WhileLoop EqualTo(SvcState.stopping, 0) {
+            hit = 0
+            IfCondition GreaterEqual(fd, 0) ThenBlock: {
+                hit = Ctrl_Poll(fd, 200)
+            }
+            IfCondition LessThan(fd, 0) ThenBlock: {
+                Rk_SleepMs(200)
+            }
+            IfCondition EqualTo(hit, 1) ThenBlock: {
+                act = Svc_HandleCtl(fd)
+                IfCondition EqualTo(act, 1) ThenBlock: {
+                    Svc_StopAll()
+                }
+            }
+            Svc_Reap()
+            Svc_RetryDue()
+        }
+        ReturnValue(0)
+    }
+}

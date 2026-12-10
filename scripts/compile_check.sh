@@ -11,7 +11,7 @@ cmake -S . -B build
 kits=(support app storage interface media locale textencoding translation shared network)
 targets=()
 for kit in "${kits[@]}"; do
-	targets+=(renku_"${kit}")
+	targets+=(kanso_"${kit}")
 done
 
 log=$(mktemp)
@@ -31,7 +31,7 @@ fi
 rm -f "$log"
 
 for kit in "${kits[@]}"; do
-	lib=$(find build -name "librenku_${kit}.a" -print -quit)
+	lib=$(find build -name "libkanso_${kit}.a" -print -quit)
 	if [[ -z "$lib" ]]; then
 		echo "${kit}: FAILED (no archive)" >&2
 		exit 1

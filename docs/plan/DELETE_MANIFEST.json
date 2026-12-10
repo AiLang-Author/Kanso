@@ -1184,7 +1184,7 @@
   "src/system/libroot/posix/musl/time/strftime.c",
   "src/system/libroot/posix/musl/time/strptime.c",
   "src/system/libroot/posix/musl/time/time_impl.h",
-  "src/system/libroot/posix/musl/time/time_impl_haiku.h",
+  "src/system/libroot/posix/musl/time/time_impl_kanso.h",
   "src/system/libroot/posix/musl/time/wcsftime.c",
   "src/system/libroot/posix/poll.cpp",
   "src/system/libroot/posix/pthread/pthread.cpp",

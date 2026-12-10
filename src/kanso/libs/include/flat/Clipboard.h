@@ -1,0 +1,1 @@
+../kanso/app/Clipboard.h

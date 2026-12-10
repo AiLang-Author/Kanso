@@ -1,28 +1,28 @@
 # Grok 4: L5 filesystem (_kern_* VFS, attributes, volumes, node monitoring)
 
-Lane: `L5`. Directory: `librenku/fs/`. Task IDs: TX-016 (VFS part), FS-001,
+Lane: `L5`. Directory: `libkanso/fs/`. Task IDs: TX-016 (VFS part), FS-001,
 FS-004, RT-011. Read `COMMON.md` first. You can start now.
 
-This lane is also the future integration point for Renku's own filesystem
-(Ext4BFS: ext4 plus Haiku-style typed attributes and queries). Keep the
+This lane is also the future integration point for Kanso's own filesystem
+(Ext4BFS: ext4 plus Kanso-style typed attributes and queries). Keep the
 attribute and query backends behind small internal interfaces so that backend
 can slot in later.
 
-## Start from Haiku's own POSIX implementation
+## Start from Kanso's own POSIX implementation
 
-Haiku builds itself on Linux, so its build tools carry a POSIX implementation
+Kanso builds itself on Linux, so its build tools carry a POSIX implementation
 of exactly these calls: `src/haiku-upstream/src/build/libroot/`:
 `fs.cpp` (1586 lines: `_kern_open*`, `_kern_read_stat`, `_kern_entry_ref_to_path`,
 directory iteration, with a (dev, inode) → path mapping in `NodeRef.h`),
 `fs_descriptors.cpp/.h` (descriptor table), `fs_attr_untyped.cpp` +
-`fs_attr_xattr.h` (Haiku typed attributes over Linux xattr), `errors.cpp`.
-**Port these** into `librenku/fs/` rather than writing new code. Then fix what a
+`fs_attr_xattr.h` (Kanso typed attributes over Linux xattr), `errors.cpp`.
+**Port these** into `libkanso/fs/` rather than writing new code. Then fix what a
 build-tool shim gets away with and a desktop runtime can't:
 
 - **Thread safety.** The build libroot assumes one thread. Every table needs
   locking; descriptors are used across threads.
 - **Native Linux types.** Use glibc `dev_t`/`ino_t` (64-bit) everywhere inside.
-  Today `src/renku/libs/include/renku/posix/sys/types.h` overlays `dev_t` as int32
+  Today `src/kanso/libs/include/kanso/posix/sys/types.h` overlays `dev_t` as int32
   in some translation units. That's an ABI hazard (struct stat and node_ref
   disagree between files) and the cause of the `Entry.cpp:764` `-Wformat`
   warning. Remove the overlay, make `node_ref`/`entry_ref` use native types, and
@@ -47,7 +47,7 @@ build-tool shim gets away with and a desktop runtime can't:
 - VFS: `_kern_open`, `_kern_open_entry_ref`, `_kern_open_dir(_entry_ref)`,
   `_kern_open_parent_dir`, `_kern_close`, `_kern_dup`, `_kern_fsync`,
   `_kern_seek`, `_kern_read`/`_kern_write` (positioned: pread/pwrite;
-  pos -1 = current), `_kern_read_dir` (`getdents64` into Haiku `dirent`),
+  pos -1 = current), `_kern_read_dir` (`getdents64` into Kanso `dirent`),
   `_kern_rewind_dir`, `_kern_read_stat`/`_kern_write_stat` (statmask fields →
   `fchmodat`/`fchownat`/`utimensat`/`truncate`), `_kern_read_link`,
   `_kern_create_symlink`, `_kern_create_dir`, `_kern_remove_dir`, `_kern_unlink`,
@@ -55,8 +55,8 @@ build-tool shim gets away with and a desktop runtime can't:
   (`flock`), `_kern_entry_ref_to_path`. Use `*at` calls with directory fds.
 - Attributes over xattr: `fs_read_attr`, `fs_write_attr`, `fs_stat_attr`,
   `fs_remove_attr`, `_kern_remove_attr`, `_kern_rename_attr`,
-  `_kern_open_attr_dir`. Haiku attributes are typed; store the type the way
-  `fs_attr_xattr.h`/`fs_attr_untyped.cpp` do (namespace `user.haiku.*` and type
+  `_kern_open_attr_dir`. Kanso attributes are typed; store the type the way
+  `fs_attr_xattr.h`/`fs_attr_untyped.cpp` do (namespace `user.kanso.*` and type
   encoding) and keep that format documented in `docs/plan/FILESYSTEM_LAYOUT.md`
   (a section; another lane writes the paths part of that file, so add your
   section, don't rewrite theirs). Large attributes: xattr size limits differ per
@@ -73,7 +73,7 @@ build-tool shim gets away with and a desktop runtime can't:
   fields generically → `B_NOT_SUPPORTED`.
 - Node monitoring: `_kern_start_watching`, `_kern_stop_watching`,
   `_kern_stop_notifying` over `inotify`. One inotify instance and one watcher
-  thread per process; translate events to Haiku node-monitor messages
+  thread per process; translate events to Kanso node-monitor messages
   (`B_ENTRY_CREATED`, `B_ENTRY_REMOVED`, `B_ENTRY_MOVED` with
   `IN_MOVED_FROM/TO` cookie pairing, `B_STAT_CHANGED`, `B_ATTR_CHANGED` from
   `IN_ATTRIB`). Delivery goes to a `BMessenger`, which needs ports (lane L6). Write the
@@ -86,9 +86,9 @@ build-tool shim gets away with and a desktop runtime can't:
 These are part of L5, not optional cleanup:
 - **S-01** `posix/sys/types.h` (shadows `<sys/types.h>`, dev_t/ino_t overlay):
   delete, as described above.
-- **S-02** `posix/dirent.h` shadows glibc `<dirent.h>` with Haiku's
+- **S-02** `posix/dirent.h` shadows glibc `<dirent.h>` with Kanso's
   `struct dirent` (`d_dev`, `d_pdev`, `d_pino`). **Live bug**:
-  `kits/locale/LocaleRosterData.cpp` calls glibc `readdir()` against the Haiku
+  `kits/locale/LocaleRosterData.cpp` calls glibc `readdir()` against the Kanso
   layout. Delete the header and its `flat/dirent.h` link; `_kern_read_dir` and
   `BDirectory::GetNextDirents` return the native glibc `struct dirent`. Callers
   that read `d_dev`/`d_pdev`/`d_pino` (`kits/storage/Directory.cpp`,
@@ -100,7 +100,7 @@ These are part of L5, not optional cleanup:
 - **S-04/S-05** `storage/Statable.h`, `storage/StorageDefs.h`: `st_crtime` →
   `statx`; `O_NOTRAVERSE` (0x2000, which the kernel reads as a different flag)
   → `O_NOFOLLOW` at call sites, delete the define; one definition of the
-  remaining Haiku constants, none colliding with glibc names.
+  remaining Kanso constants, none colliding with glibc names.
 - **S-06** `drivers/fs_interface.h`: move the few constants to their users,
   delete the header.
 - Platform guards in `kits/storage/CopyEngine.cpp`, `Resources.cpp`,

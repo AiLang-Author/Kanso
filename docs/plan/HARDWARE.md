@@ -1,6 +1,6 @@
-# Renku on a real PC
+# Kanso on a real PC
 
-The USB image is `images/renku-usb.img` (buildroot output, not in git).
+The USB image is `images/kanso-usb.img` (buildroot output, not in git).
 One kernel and one root filesystem feed both QEMU and the PC. `run-qemu.sh`
 without `--pc` still boots `rootfs.ext4` with `-kernel` and virtio. That
 file keeps the empty root password. The USB image does not. `--usb` on that
@@ -70,11 +70,11 @@ are concatenated only when the extracted linux-firmware tree contains
 
 ## First boot grow
 
-`/usr/lib/renku/renku-growroot.sh` runs from `renku-boot.sh` when
-`/etc/renku/image-kind` is `usb` or `installed`. It moves the backup GPT to
+`/usr/lib/kanso/kanso-growroot.sh` runs from `kanso-boot.sh` when
+`/etc/kanso/image-kind` is `usb` or `installed`. It moves the backup GPT to
 the end of the disk, grows the last partition with `sfdisk`, then
-`resize2fs`. It writes `/var/lib/renku/grow-root.done` and does not run
-again. `renku-install` does not copy that stamp, so the installed disk can
+`resize2fs`. It writes `/var/lib/kanso/grow-root.done` and does not run
+again. `kanso-install` does not copy that stamp, so the installed disk can
 grow on its own first boot.
 
 If the disk is smaller than the partition, it prints `disk is smaller than
@@ -125,17 +125,17 @@ Kernel image size before this lane: 13108224 bytes. After the wired
 drivers and NIC firmware: 21103616 bytes.
 
 `usbutils` is not in the image. It depends on udev. BusyBox `lsusb` and
-pciutils `lspci -nnk` feed `/var/log/renku-hw.txt`.
+pciutils `lspci -nnk` feed `/var/log/kanso-hw.txt`.
 
 ## SSH
 
-`RENKU_SSH_PUBKEY` (default `~/.ssh/id_ed25519.pub`) is read at build time.
-`post-build.sh` copies that one file to `images/renku-usb.pub` and still
+`KANSO_SSH_PUBKEY` (default `~/.ssh/id_ed25519.pub`) is read at build time.
+`post-build.sh` copies that one file to `images/kanso-usb.pub` and still
 installs every `~/.ssh/*.pub` into the QEMU rootfs. `post-image.sh` copies
 `rootfs.ext4` and edits only the copy, with `debugfs`:
 
-- `/etc/renku/image-kind` = `usb`
-- `/etc/renku/ssh-mode` = `key-only`, or `off` when the key file is missing
+- `/etc/kanso/image-kind` = `usb`
+- `/etc/kanso/ssh-mode` = `key-only`, or `off` when the key file is missing
 - `/root/.ssh/authorized_keys` is replaced with that one key
 - `/etc/shadow` root password field is set to `!`
 
@@ -144,7 +144,7 @@ empty. Dropbear on the USB image is `dropbear -R -s` (password logins off).
 With no key, dropbear is not started and the console says `no SSH key was
 installed at build time; SSH is off`. The key is not committed.
 
-`renku-boot.sh` brings up the first wired NIC: the byte-order first name
+`kanso-boot.sh` brings up the first wired NIC: the byte-order first name
 under `/sys/class/net` that has a `device` link and is not wireless. It
 does not hardcode `eth0`. When `net_server` is installed, that server does
 DHCP and the boot script does not start a second `udhcpc`. The address is
@@ -155,11 +155,11 @@ No service row waits on a virtio or QEMU-only device.
 
 ## Installing to an internal disk
 
-`renku-install` is not run by boot. It requires a device argument, refuses
+`kanso-install` is not run by boot. It requires a device argument, refuses
 the boot disk, prints model, size, and partition count, and requires the
-device name again (`RENKU_INSTALL_CONFIRM` or stdin). `--apply` checks
-`/etc/renku/image-kind` is `usb` or `installed` before it writes. A fake
-device table (`RENKU_INSTALL_TABLE`) is for the host tests: it does not
+device name again (`KANSO_INSTALL_CONFIRM` or stdin). `--apply` checks
+`/etc/kanso/image-kind` is `usb` or `installed` before it writes. A fake
+device table (`KANSO_INSTALL_TABLE`) is for the host tests: it does not
 read sysfs and it does not write. The apply path writes a new GPT with new
 UUIDs, copies the root except the grow stamp, and installs both boot
 paths. The ESP gets `/bzImage` and `EFI/BOOT/BOOTX64.EFI` (the same
@@ -179,7 +179,7 @@ cannot hold it.
 
 ```
 lsblk
-sudo dd if=~/renku-br/images/renku-usb.img of=/dev/sdX bs=4M conv=fsync status=progress
+sudo dd if=~/kanso-br/images/kanso-usb.img of=/dev/sdX bs=4M conv=fsync status=progress
 ```
 
 Replace `/dev/sdX` with the stick from `lsblk`, not the internal disk.
@@ -191,7 +191,7 @@ On the PC, check:
 - keyboard and mouse
 - an IP address on the console (and in `/etc/issue`)
 - SSH with the key (`ssh root@<that-ip>`), and that a password is refused
-- `/var/log/renku-hw.txt`
+- `/var/log/kanso-hw.txt`
 
 A sample of that log taken from QEMU is labeled QEMU. It is not the PC.
 

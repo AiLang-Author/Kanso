@@ -1,5 +1,5 @@
 #!/bin/sh
-# H56cd: pull updated Ailang, compile cad_app.x, relaunch Haiku host, --nohost.
+# H56cd: pull updated Ailang, compile cad_app.x, relaunch Kanso host, --nohost.
 # License: Public Domain / CC0 1.0 Universal
 set -x
 HOST="http://10.0.2.2:8083"
@@ -18,7 +18,7 @@ echo GO_H56CD_PULL | tee /tmp/go_h56cd_pull.txt
 curl -s --max-time 8 -X POST --data-binary @/tmp/go_h56cd_pull.txt "$HOST/results/go_h56cd_pull.txt" || true
 
 mkdir -p test-stl /tmp/cad_app
-ls -l test-stl/test-dxf-files/cube.dxf CAD/cad_app.ailang /boot/home/ailang_new.x /boot/home/cad_shell_haiku
+ls -l test-stl/test-dxf-files/cube.dxf CAD/cad_app.ailang /boot/home/ailang_new.x /boot/home/cad_shell_kanso
 
 echo "=== compile cad_app.ailang ==="
 /boot/home/sys_compat_run /boot/home/ailang_new.x CAD/cad_app.ailang /boot/home/cad_app.x
@@ -36,7 +36,7 @@ curl -s --max-time 8 -X POST --data-binary @/tmp/go_h56cd_headless.txt "$HOST/re
 
 echo "=== relaunch native host + nohost kernel ==="
 rm -f /tmp/cad_app/cmd.txt /tmp/cad_app/frame.raw /tmp/cad_app/gen.txt
-/boot/home/cad_shell_haiku /tmp/cad_app &
+/boot/home/cad_shell_kanso /tmp/cad_app &
 echo HOSTPID=$!
 sleep 1
 /boot/home/sys_compat_run /boot/home/cad_app.x --nohost -i test-stl/test-dxf-files/cube.dxf -H 8 &

@@ -8,7 +8,7 @@
 
 ## Problem
 
-Haiku apps (Mail, Tracker, MIME database, Deskbar) store typed attributes on files and query them. The xattr boot path caps at ~4KB per file, 255-byte names, no index, no query, no copy survival, no symlink support. The `files.metadata` text column is unused and cannot hold typed, indexed, per-name attributes.
+Kanso apps (Mail, Tracker, MIME database, Deskbar) store typed attributes on files and query them. The xattr boot path caps at ~4KB per file, 255-byte names, no index, no query, no copy survival, no symlink support. The `files.metadata` text column is unused and cannot hold typed, indexed, per-name attributes.
 
 ## Solution
 
@@ -33,8 +33,8 @@ CREATE INDEX IF NOT EXISTS idx_fileattr_name ON file_attributes(name);
 **Column rationale**:
 
 - `file_id BIGINT` — matches `files.id`. `ON DELETE CASCADE` means deleting a file cleans up its attributes automatically. No orphans.
-- `name TEXT` — the Haiku attribute name (`BEOS:TYPE`, `MAIL:status`, `META:email`, etc.). No `user.haiku.` prefix — that's a boot-path encoding artifact. No 255-byte cap. Names are what the Haiku API uses.
-- `type_code INTEGER` — the `uint32` Haiku type code (`B_STRING_TYPE`, `B_INT32_TYPE`, `B_MIME_STRING_TYPE`, etc.). Stored as a PG integer (signed 32-bit), which covers the full uint32 range when treated as bits. This is the same type code the xattr header stores.
+- `name TEXT` — the Kanso attribute name (`BEOS:TYPE`, `MAIL:status`, `META:email`, etc.). No `user.kanso.` prefix — that's a boot-path encoding artifact. No 255-byte cap. Names are what the Kanso API uses.
+- `type_code INTEGER` — the `uint32` Kanso type code (`B_STRING_TYPE`, `B_INT32_TYPE`, `B_MIME_STRING_TYPE`, etc.). Stored as a PG integer (signed 32-bit), which covers the full uint32 range when treated as bits. This is the same type code the xattr header stores.
 - `value BYTEA` — the raw payload bytes. No size cap in the schema. PG TOAST compresses and stores out-of-line automatically for values over ~2KB. A Mail `MAIL:rawbody` attribute or a large icon attribute just works. The xattr 4KB wall is gone.
 
 **What about the `files.metadata` column?**
