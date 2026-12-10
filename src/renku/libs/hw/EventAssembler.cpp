@@ -151,6 +151,10 @@ void EventAssembler::EmitButton(const input_event& ev) {
 	out.timeUs = TimeOf(ev);
 	out.modifiers = keys_ != nullptr ? keys_->Modifiers() : 0;
 	out.buttons = buttons_;
+	// Same position as the last absolute sample. Commit() overwrites this
+	// if this frame also carries ABS_X/ABS_Y after the button.
+	out.absX = Scale(absValue_[0], 0);
+	out.absY = Scale(absValue_[1], 1);
 	PushFrame(out);
 }
 
@@ -278,6 +282,15 @@ void EventAssembler::Commit() {
 		out.wheelX = wx;
 		out.wheelY = wy;
 		PushFrame(out);
+	}
+	// A button event is emitted mid-frame, before a later ABS sample in the
+	// same report is folded into ax/ay. The click belongs at that position,
+	// not at (0, 0).
+	for (int i = 0; i < frameCount_; i++) {
+		if (frame_[i].type != InputEvent::MouseButton)
+			continue;
+		frame_[i].absX = Scale(ax, 0);
+		frame_[i].absY = Scale(ay, 1);
 	}
 }
 

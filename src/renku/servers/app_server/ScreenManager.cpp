@@ -15,9 +15,12 @@
 #include "ServerConfig.h"
 
 #include "LinuxFBHWInterface.h"
+#include "LinuxKMSHWInterface.h"
 
 #include <Autolock.h>
 
+#include <cstdlib>
+#include <cstring>
 #include <new>
 
 using std::nothrow;
@@ -157,6 +160,14 @@ ScreenManager::ScreenChanged(Screen* screen)
 void
 ScreenManager::_ScanDrivers()
 {
+	// KMS owns the card behind fb0. RENKU_HW=fbdev keeps the mapping.
+	// A failed KMS init drops master and restores the VT, then fbdev runs.
+	const char* hw = getenv("RENKU_HW");
+	if (hw == NULL || strcmp(hw, "fbdev") != 0) {
+		HWInterface* kms = new(nothrow) LinuxKMSHWInterface();
+		if (kms != NULL && _AddHWInterface(kms) != NULL)
+			return;
+	}
 	_AddHWInterface(new(nothrow) LinuxFBHWInterface());
 }
 
