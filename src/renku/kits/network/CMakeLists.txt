@@ -14,9 +14,11 @@ target_compile_definitions(renku_network PRIVATE
 	OPENSSL_API_COMPAT=30000
 	OPENSSL_NO_DEPRECATED=1
 )
+find_package(CURL REQUIRED)
 target_link_libraries(renku_network PUBLIC
 	renku_app
 	renku_shared
 	OpenSSL::SSL
 	OpenSSL::Crypto
+	CURL::libcurl
 )
