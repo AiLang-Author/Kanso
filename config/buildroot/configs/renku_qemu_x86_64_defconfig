@@ -53,9 +53,13 @@ BR2_LINUX_KERNEL_NEEDS_HOST_LIBELF=y
 # Hardware Gallium only: radeonsi (GCN, needs LLVM AMDGPU), r600 (older
 # Radeon), iris and crocus (Intel), nouveau, virgl (QEMU). No softpipe, no
 # llvmpipe, no swrast, no OSMesa, no GLX, no Vulkan. EGL selects GBM.
-# OpenGL ES stays on. There is no libGL (GLX is off), and Iceweasel WebGL
-# dlopens libGLESv2. Without it the context fails FEATURE_FAILURE_EGL_LOAD_3
-# and YouTube stops after the first authorized media window.
+# FIXED 2026-12-10. Do not turn OpenGL ES off and do not delete the line
+# below. GLX is off, so the image has no libGL. Iceweasel WebGL dlopens
+# libGLESv2.so, then libGLESv2.so.2. Without that library the context
+# fails FEATURE_FAILURE_EGL_LOAD_3. YouTube then plays one authorized
+# window (about 20 seconds on some videos, about 46 on others) and
+# reports that something went wrong. The 2026-12-10 image rebuild
+# dropped GLES and brought that bug back. Keep the library in the image.
 BR2_PACKAGE_MESA3D=y
 BR2_PACKAGE_MESA3D_LLVM=y
 BR2_PACKAGE_MESA3D_GALLIUM_DRIVER=y
