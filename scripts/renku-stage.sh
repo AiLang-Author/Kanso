@@ -108,15 +108,6 @@ if [ -x "$IW/bin/iceweasel" ]; then
 		install -m 0644 "$DATA_IW/distribution/policies.json" \
 			"$DEST/usr/lib/iceweasel/distribution/policies.json"
 	fi
-	# Blocks WebGL getContext on YouTube only. Sideloaded from distribution/.
-	NOWEBGL="$DATA_IW/distribution/youtube-nowebgl"
-	if [ -f "$NOWEBGL/manifest.json" ] && [ -f "$NOWEBGL/block.js" ]; then
-		mkdir -p "$DEST/usr/lib/iceweasel/distribution/extensions"
-		xpi="$DEST/usr/lib/iceweasel/distribution/extensions/youtube-nowebgl@renku.xpi"
-		rm -f "$xpi"
-		(cd "$NOWEBGL" && zip -q -X "$xpi" manifest.json block.js)
-		chmod 0644 "$xpi"
-	fi
 fi
 DEPS_LIB=${ICEWEASEL_DEPS:-$HOME/renku-wt/BROWSER-obj/deps/lib}
 if [ -d "$DEPS_LIB" ]; then

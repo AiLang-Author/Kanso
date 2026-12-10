@@ -9,6 +9,10 @@ grep -q '0001-haiku-widget.patch' "$ROOT/patches/series"
 grep -q '0002-linux-toolkit.patch' "$ROOT/patches/series"
 grep -q '0003-wheel-fraction.patch' "$ROOT/patches/series"
 grep -q '0004-wheel-ticks.patch' "$ROOT/patches/series"
+grep -q '0005-drm-app-debug.patch' "$ROOT/patches/series"
+grep -q 'RenkuAppDebug' "$ROOT/patches/0005-drm-app-debug.patch"
+grep -q '/tmp/iceweasel-app-debug.log' "$ROOT/patches/0005-drm-app-debug.patch"
+grep -q 'hdmi=not-consulted' "$ROOT/patches/0005-drm-app-debug.patch"
 grep -q '^+.*mWheelTicksY(aWheelEvent.mWheelTicksY)' \
 	"$ROOT/patches/0004-wheel-ticks.patch"
 if grep -q '^+.*mWheelTicksY(aWheelEvent.mWheelTicksX)' \
