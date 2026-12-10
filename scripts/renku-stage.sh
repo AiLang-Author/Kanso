@@ -110,13 +110,16 @@ if [ -x "$IW/bin/iceweasel" ]; then
 	# Gecko source. Copy the targets. A preserved symlink does not exist
 	# on the image, and XPCOM exits before it opens libxul.
 	cp -aL "$IW/bin/." "$DEST/usr/lib/iceweasel/"
-	# policies.json next to the engine, where Firefox reads distribution/.
-	DATA_IW=$(cd "$(dirname "$0")/../src/renku/apps/iceweasel" && pwd)
-	if [ -f "$DATA_IW/distribution/policies.json" ]; then
-		mkdir -p "$DEST/usr/lib/iceweasel/distribution"
-		install -m 0644 "$DATA_IW/distribution/policies.json" \
-			"$DEST/usr/lib/iceweasel/distribution/policies.json"
-	fi
+fi
+# policies.json is what Firefox reads at startup, next to the engine.
+# Install it on every restage, including one that leaves the engine in
+# place. Skipping it kept the previous file, so the next image update
+# put the 10 second script watchdog back and playback stopped again.
+DATA_IW=$(cd "$(dirname "$0")/../src/renku/apps/iceweasel" && pwd)
+if [ -d "$DEST/usr/lib/iceweasel" ] && [ -f "$DATA_IW/distribution/policies.json" ]; then
+	mkdir -p "$DEST/usr/lib/iceweasel/distribution"
+	install -m 0644 "$DATA_IW/distribution/policies.json" \
+		"$DEST/usr/lib/iceweasel/distribution/policies.json"
 fi
 DEPS_LIB=${ICEWEASEL_DEPS:-$HOME/renku-wt/BROWSER-obj/deps/lib}
 if [ -d "$DEPS_LIB" ]; then

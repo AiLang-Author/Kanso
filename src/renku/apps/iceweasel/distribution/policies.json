@@ -3,6 +3,16 @@
     "DisableTelemetry": true,
     "DisableFirefoxStudies": true,
     "DontCheckDefaultBrowser": true,
-    "OfferToSaveLogins": false
+    "OfferToSaveLogins": false,
+    "Preferences": {
+      "dom.max_script_run_time": {
+        "Value": 0,
+        "Status": "locked"
+      },
+      "dom.max_chrome_script_run_time": {
+        "Value": 0,
+        "Status": "locked"
+      }
+    }
   }
 }
