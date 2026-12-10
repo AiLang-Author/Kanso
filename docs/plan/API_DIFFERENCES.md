@@ -780,6 +780,7 @@ stays on `LinuxFBHWInterface`. Nothing listens for monitor hotplug: a
 display that goes away and comes back stays on the last mode until
 app_server starts again.
 
+
 ## Native SDK
 
 The development image installs the flat Haiku headers at
@@ -794,6 +795,16 @@ The toolchain file sets the same flags in `CMAKE_C_FLAGS_INIT` and
 `CMAKE_CXX_FLAGS_INIT`. The clang wrapper passes them on the command
 line. `rustc` and `cargo` set `RUSTFLAGS=-C target-cpu=x86-64` only
 when `RUSTFLAGS` is unset.
+
+when `RUSTFLAGS` is unset. The official 1.74.1 libLLVM is BOLTed, and
+its new `.text` is 0x5418 bytes off the executable `PT_LOAD`. Without
+the install-time copy in `fix-llvm-init.py`, `rustc` SIGSEGVs in
+`DT_INIT` before `main`. `-C target-cpu` does not affect that, because
+the fault is in the compiler's own library, not in the code it emits.
+
+`-lpthread`, `-lrt`, `-ldl`, `-lutil`, and `-lanl` resolve to 8-byte
+archives. The functions are in libc. A link that expects
+`libpthread.so` as a linker script will not find one.
 
 `pip` is installed with `no-index`, so it does not contact the network.
 A user who wants an index passes

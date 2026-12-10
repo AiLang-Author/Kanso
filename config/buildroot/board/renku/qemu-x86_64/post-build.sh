@@ -80,6 +80,19 @@ if [ -e "$TARGET_DIR/usr/bin/gcc" ]; then
 			cp -a "$f" "$TARGET_DIR/usr/lib/"
 		fi
 	done
+	# glibc 2.34 folded libpthread, librt, libdl, libutil and libanl into
+	# libc. The leftovers are 8-byte archives, and -lpthread needs them.
+	# target-finalize has already deleted every *.a.
+	for f in "$STAGING"/usr/lib/*.a; do
+		if [ -f "$f" ] && [ "$(stat -c %s "$f")" -lt 64 ]; then
+			cp -a "$f" "$TARGET_DIR/usr/lib/"
+		fi
+	done
+	# libcrypt is shipped as libcrypt.so.1. -lcrypt needs the unversioned
+	# name, and target-finalize does not keep that symlink.
+	if [ -e "$TARGET_DIR/lib/libcrypt.so.1" ] && [ ! -e "$TARGET_DIR/usr/lib/libcrypt.so" ]; then
+		ln -sfn ../../lib/libcrypt.so.1 "$TARGET_DIR/usr/lib/libcrypt.so"
+	fi
 	for f in "$STAGING"/usr/lib/libgtest*.a "$STAGING"/usr/lib/libgmock*.a; do
 		if [ -f "$f" ]; then
 			cp -a "$f" "$TARGET_DIR/usr/lib/"

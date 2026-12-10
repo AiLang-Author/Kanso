@@ -189,8 +189,10 @@ if(RENKU_BUILD_KITS)
     include(${CMAKE_SOURCE_DIR}/cmake/RenkuShared.cmake)
 endif()
 
-# Native builds compile renku-rc. A cross build must be given -DRENKU_RC.
-if(NOT CMAKE_CROSSCOMPILING AND NOT RENKU_RC AND TARGET renku)
+# Native builds compile renku-rc when the kits it links are part of this
+# build. Kits off has no interface or storage targets for it. A cross
+# build must be given -DRENKU_RC.
+if(NOT CMAKE_CROSSCOMPILING AND NOT RENKU_RC AND RENKU_BUILD_KITS AND TARGET renku)
     add_subdirectory(src/renku/tools/rc)
     set(RENKU_RC "$<TARGET_FILE:renku-rc>")
 endif()

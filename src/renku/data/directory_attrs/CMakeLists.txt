@@ -24,7 +24,7 @@ function(_renku_attr_rc src out)
 	add_custom_command(
 		OUTPUT "${out}"
 		COMMAND ${CMAKE_COMMAND} -E make_directory "${dir}"
-		COMMAND /bin/bash "${CMAKE_SOURCE_DIR}/cmake/renku-rc-compile.sh"
+		COMMAND /bin/sh "${CMAKE_SOURCE_DIR}/cmake/renku-rc-compile.sh"
 			"${CMAKE_C_COMPILER}" "${rc_tool}" "${out}" -- "${src}"
 		DEPENDS ${deps}
 		VERBATIM)

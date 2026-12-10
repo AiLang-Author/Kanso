@@ -66,7 +66,7 @@ RENKU_GCC_CONF_OPTS = \
 	--without-isl \
 	--without-zstd \
 	--with-pkgversion="Renku GCC $(RENKU_GCC_VERSION)" \
-	--with-bugurl="https://github.com/AiLang-Author/Kanso"
+	--with-bugurl="https://github.com/AiLang-Author/RenkuLin"
 
 define RENKU_GCC_APPLY_UPSTREAM_PATCHES
 	$(APPLY_PATCHES) $(@D) $(TOPDIR)/package/gcc/$(RENKU_GCC_VERSION) \*.patch

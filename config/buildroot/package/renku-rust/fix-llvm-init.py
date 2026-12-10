@@ -1,36 +1,30 @@
 #!/usr/bin/env python3
-"""Point Rust's BOLTed libLLVM DT_INIT at a ret.
+"""Align Rust's BOLTed libLLVM so the loader executes .text.
 
-llvm-bolt rewrites this shared object so the bytes the loader maps at
-the DT_INIT virtual address are not the _init symbol the section
-headers describe. glibc calls that address exactly (l_addr + d_ptr).
-On the 1.74.1 tarball the mapped bytes begin `and $0x18, %al` and the
-next instruction faults, so rustc dies in DT_INIT before main. The
-real constructors are in DT_INIT_ARRAY. The legacy _init is only a
-gmon hook.
+llvm-bolt writes the new .text, .text.cold, .eh_frame and .rodata at
+their section file offsets, and points DT_INIT, symbols and
+relocations at those virtual addresses. The executable PT_LOAD that
+covers those addresses maps a file offset 0x5418 bytes later, so the
+loader runs the wrong bytes and rustc SIGSEGVs in DT_INIT before main.
+The shift is not a page multiple, so the program header cannot be
+corrected and still be mmap-congruent. Copy each shifted PROGBITS
+section onto the file offset the segment actually maps.
 
-If the mapped byte is already ret, leave the file alone. If it is the
-real `sub $8, %rsp` prologue, the segment and the symbol agree. Any
-other byte means the segment and the symbol disagree: retarget DT_INIT
-at a ret that already sits in an executable PT_LOAD. Do not store 0.
-The loader would call the load base.
+A second run sees that the start of the section already matches the
+mapped bytes and leaves the file alone. The first 0x5418 bytes of the
+section are not overwritten, which is what makes that check true.
 """
 import os
 import struct
 import sys
 
 PT_LOAD = 1
-PT_DYNAMIC = 2
 PF_X = 1
-DT_NULL = 0
-DT_INIT = 12
-PROLOGUE = b"\x48\x83\xec\x08"
-RET_PAD = b"\xc3\xcc\xcc\xcc"
+SHT_PROGBITS = 1
+HEAD = 16
 
 
 def phdrs(data):
-    if data[:4] != b"\x7fELF" or data[4] != 2 or data[5] != 1:
-        raise ValueError("not a little-endian ELF64")
     e_phoff = struct.unpack_from("<Q", data, 32)[0]
     e_phentsize, e_phnum = struct.unpack_from("<HH", data, 54)
     out = []
@@ -43,87 +37,73 @@ def phdrs(data):
     return out
 
 
-def va_to_off(phdr, va):
-    for p_type, _flags, p_offset, p_vaddr, p_filesz in phdr:
+def shdrs(data):
+    e_shoff = struct.unpack_from("<Q", data, 40)[0]
+    e_shentsize, e_shnum, e_shstrndx = struct.unpack_from("<HHH", data, 58)
+    hdrs = []
+    for i in range(e_shnum):
+        off = e_shoff + i * e_shentsize
+        hdrs.append(struct.unpack_from("<IIQQQQIIQQ", data, off))
+    str_off, str_size = hdrs[e_shstrndx][4], hdrs[e_shstrndx][5]
+    names = data[str_off : str_off + str_size]
+    return hdrs, names
+
+
+def sname(names, sh):
+    return names[sh[0] :].split(b"\0", 1)[0].decode()
+
+
+def covering_load(phdr, va):
+    for p_type, p_flags, p_offset, p_vaddr, p_filesz in phdr:
         if p_type == PT_LOAD and p_vaddr <= va < p_vaddr + p_filesz:
-            return p_offset + (va - p_vaddr)
-    return None
-
-
-def dt_init_field(data, phdr):
-    for p_type, _flags, p_offset, _pv, p_filesz in phdr:
-        if p_type != PT_DYNAMIC:
-            continue
-        pos = p_offset
-        end = p_offset + p_filesz
-        while pos + 16 <= end:
-            tag, val = struct.unpack_from("<qQ", data, pos)
-            if tag == DT_INIT:
-                return pos + 8, val
-            if tag == DT_NULL:
-                break
-            pos += 16
-    return None, None
-
-
-def find_ret(data, phdr):
-    exec_loads = [
-        (p_offset, p_vaddr, p_filesz)
-        for p_type, p_flags, p_offset, p_vaddr, p_filesz in phdr
-        if p_type == PT_LOAD and (p_flags & PF_X)
-    ]
-    for p_offset, p_vaddr, p_filesz in exec_loads:
-        blob = data[p_offset : p_offset + p_filesz]
-        at = blob.find(RET_PAD)
-        if at >= 0:
-            return p_vaddr + at
-    for p_offset, p_vaddr, p_filesz in exec_loads:
-        blob = data[p_offset : p_offset + p_filesz]
-        at = blob.find(b"\xc3")
-        if at >= 0:
-            return p_vaddr + at
-    return None
+            return p_flags, p_offset + (va - p_vaddr), p_filesz - (va - p_vaddr)
+    return None, None, None
 
 
 def patch(path):
     with open(path, "r+b") as f:
         data = f.read()
+        if data[:4] != b"\x7fELF" or data[4] != 2:
+            print(f"not ELF64 {path}")
+            return 1
         phdr = phdrs(data)
-        field, init = dt_init_field(data, phdr)
-        if field is None:
-            print(f"no DT_INIT {path}")
+        hdrs, names = shdrs(data)
+        moved = []
+        deltas = set()
+        for sh in hdrs:
+            if sh[1] != SHT_PROGBITS or sh[3] == 0 or sh[5] == 0:
+                continue
+            flags, mapped, fit = covering_load(phdr, sh[3])
+            if mapped is None or not (flags & PF_X):
+                continue
+            delta = mapped - sh[4]
+            if delta == 0:
+                continue
+            if delta < 0:
+                print(f"refuse negative delta {delta:#x} for {sname(names, sh)} {path}")
+                return 1
+            n = min(sh[5], fit)
+            moved.append((sname(names, sh), sh[4], n, delta))
+            deltas.add(delta)
+        if not moved:
+            print(f"no bolted shift {path}")
             return 0
-        off = va_to_off(phdr, init)
-        if off is None:
-            print(f"DT_INIT {init:#x} is not in a LOAD {path}")
+        if len(deltas) != 1:
+            print(f"mixed deltas {sorted(deltas)} {path}")
             return 1
-        cur = data[off : off + 4]
-        if cur.startswith(b"\xc3"):
-            print(f"already ret at {init:#x} {path}")
+        delta = deltas.pop()
+        name0, off0, _n0, _d0 = moved[0]
+        if data[off0 : off0 + HEAD] == data[off0 + delta : off0 + delta + HEAD]:
+            print(f"already aligned ({name0} +{delta:#x}) {path}")
             return 0
-        if cur.startswith(PROLOGUE):
-            print(f"prologue intact at {init:#x} {path}")
-            return 0
-        ret_at = find_ret(data, phdr)
-        if ret_at is None:
-            print(f"no ret in an executable LOAD {path}")
-            return 1
-        ret_off = va_to_off(phdr, ret_at)
-        if ret_off is None or data[ret_off] != 0xC3:
-            print(f"ret candidate {ret_at:#x} is not mapped {path}")
-            return 1
-        f.seek(field)
-        f.write(struct.pack("<Q", ret_at))
+        buf = bytearray(data)
+        for name, off, n, delta in moved:
+            buf[off + delta : off + delta + n] = data[off : off + n]
+            print(f"aligned {name} {n:#x} bytes +{delta:#x}")
+        f.seek(0)
+        f.write(buf)
         f.flush()
-        f.seek(field)
-        got = struct.unpack("<Q", f.read(8))[0]
-        if got != ret_at:
-            print(f"write failed at {field:#x} {path}")
-            return 1
-        print(
-            f"retargeted DT_INIT {init:#x} ({cur.hex()}) -> {ret_at:#x} "
-            f"field {field:#x} {path}"
-        )
+        print(f"patched {path}")
         return 0
 
 
@@ -132,10 +112,8 @@ def main(argv):
     status = 0
     seen = set()
     for root in roots:
-        paths = []
-        if os.path.isfile(root):
-            paths.append(root)
-        else:
+        paths = [root] if os.path.isfile(root) else []
+        if not paths:
             for dirpath, _dirs, files in os.walk(root):
                 for name in files:
                     if name.startswith("libLLVM-") and "rust" in name and name.endswith(".so"):

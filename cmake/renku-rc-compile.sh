@@ -1,8 +1,8 @@
-#!/bin/bash
+#!/bin/sh
 # Preprocess concatenated .rdef files, then compile them with renku-rc.
 # Arguments: cc rc output -I... -- rdef...
+# The dev image has no bash. Paths here do not contain spaces.
 set -eu
-set -o pipefail
 cc=$1
 rc=$2
 out=$3
@@ -24,14 +24,23 @@ fi
 # gcc accepts -Idir. renku-rc only accepts -I and the directory as two
 # arguments, and import paths are resolved against those directories.
 # Stdin has no source directory of its own.
-rc_includes=()
+rc_includes=""
 for inc in $includes; do
 	case "$inc" in
 		-I*)
-			rc_includes+=(-I "${inc#-I}")
+			rc_includes="$rc_includes -I ${inc#-I}"
 			;;
 	esac
 done
+pre=$(mktemp)
+filt=$(mktemp)
+trap 'rm -f "$pre" "$filt"' EXIT INT TERM
 # shellcheck disable=SC2086
-cat "$@" | "$cc" -E -P -DHAIKU_TARGET_PLATFORM_HAIKU $includes - \
-	| grep -E -v '^#' | "$rc" --auto-names "${rc_includes[@]}" -o "$out" -
+cat "$@" | "$cc" -E -P -DHAIKU_TARGET_PLATFORM_HAIKU $includes - > "$pre"
+status=$?
+if [ "$status" -ne 0 ]; then
+	exit "$status"
+fi
+grep -E -v '^#' "$pre" > "$filt" || true
+# shellcheck disable=SC2086
+"$rc" --auto-names $rc_includes -o "$out" - < "$filt"

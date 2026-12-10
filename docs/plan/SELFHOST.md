@@ -24,7 +24,7 @@ this host's RAM.
 
 `BR2_PACKAGE_RENKU_DEV` selects the pieces. Packages Buildroot already
 builds for the target are selected as-is: binutils (with the target
-binaries), cmake and ctest, pkgconf, flex, libtool, make, perl,
+binaries), bash 5.2.15 in `/bin/bash`, cmake and ctest, pkgconf, flex's libfl, libtool, make, perl,
 python3 and pip, git, patch, diffutils, tar, xz, zstd, gtest, clang
 (which selects LLVM 15), gmp, mpfr, mpc, zlib. Patch, diffutils, and
 tar also need `BR2_PACKAGE_BUSYBOX_SHOW_OTHERS`, which the dev package
@@ -40,6 +40,7 @@ packages under `config/buildroot/package/`:
 | renku-autoconf | 2.72 | autoconf |
 | renku-automake | 1.16.5 | automake |
 | renku-bison | 3.8.2 | bison, built with `make -j1` |
+| renku-flex | 2.6.4 | `/usr/bin/flex`. Buildroot's flex package is `--disable-program` |
 | renku-ninja | 1.11.1 Kitware jobserver fork | ninja |
 | renku-rust | 1.74.1 official tarball | rustc and cargo |
 | renku-sdk | — | headers, CMake package, wrappers |
@@ -91,6 +92,19 @@ demand x86-64-v2. Wrappers set `RUSTFLAGS=-C target-cpu=x86-64` when
 the variable is unset, so programs this rustc builds stay on the
 baseline too. Docs and the rustlib src tree are not installed.
 
+The tarball's `libLLVM-17-rust-1.74.1-stable.so` is rewritten by
+llvm-bolt. The new `.text`, `.text.cold`, `.eh_frame`, and `.rodata`
+sit 0x5418 bytes before the file offset of the executable `PT_LOAD`
+that covers their virtual addresses. That gap is not a multiple of
+the page size, so the program header cannot be moved and stay
+mmap-congruent. glibc calls `DT_INIT` at the recorded address and
+executes those wrong bytes, and `rustc` SIGSEGVs before `main`.
+`fix-llvm-init.py` copies each of those sections onto the file offset
+the segment maps. It runs from `renku-rust.mk` after `install.sh`.
+A second run sees that the start of `.text` already matches the mapped
+bytes and does nothing. `DT_INIT_ARRAY` is left alone. Only this
+BOLTed libLLVM is rewritten; `librustc_driver` is not.
+
 ## SDK
 
 `/usr/lib/cmake/Renku/RenkuConfig.cmake` defines `Renku::be`.
@@ -126,8 +140,12 @@ same script leaves it unchanged.
 
 That restore copies glibc headers, the C++ headers, the text linker
 scripts (`libc.so`, `libm.so`), `crt*.o`, and `*_nonshared.a` from
-staging. `libgcc_s.so` on the target is a linker script that pulls in
-`libgcc.a`, so that archive has to sit in the gcc private directory.
+staging. It also copies the 8-byte glibc compatibility archives
+(`libpthread.a`, `librt.a`, `libdl.a`, `libutil.a`, `libanl.a`). Since
+glibc 2.34 those libraries live in libc, and `-lpthread` still has to
+find the empty archive. `libgcc_s.so` on the target is a linker script
+that pulls in `libgcc.a`, so that archive has to sit in the gcc
+private directory.
 GTest's static libraries and its CMake package are copied too; the
 image build sets `FETCHCONTENT_FULLY_DISCONNECTED`, and an installed
 GTest wins over FetchContent. pkg-config files under `usr/lib/pkgconfig`
@@ -175,13 +193,41 @@ cmake --build build
 ctest --test-dir build
 ```
 
-Init is skipped when `AILANG_COMPILER` does not exist. The default cache
-path is `/home/bob/Ailang-Self-Hosting-/ailang.x`, which is not on the
-target. Building `Init.ailang` needs an AILang compiler that is itself
-an x86-64-baseline ELF (SSE2, no SSE4.2). A compiler built on the host
-with a higher `-march` will not run on the Phenom. Until that compiler
-is on the machine, point `-DAILANG_COMPILER` at it or leave Init out.
-The image's `/sbin/init` is still the one the host cross-built.
+Init is built when `AILANG_COMPILER` exists. The default path is
+`/home/bob/Ailang-Self-Hosting-/ailang.x`. `ailangc.sh` reads `Librarys`
+from the directory that contains that binary and replaces `Library.Hash`
+with `src/renku/init/ailang-lib/Library.Hash.ailang`, because the
+upstream hash uses the SSE4.2 `crc32` instruction. The compiler in
+`~/Ailang-Self-Hosting-` is a static ELF with no dynamic linker. Copy
+`ailang.x` and `Librarys` together. The `Librarys/Ecu` symlink points
+outside that tree and is not needed to compile Init.
+
+On the QEMU guest (`-cpu phenom`) `ailang.x --help` reports
+`ISA native level=0`. The same compiler compiled the stub in 4 s, the
+service daemon in 10 s, and `Init.ailang` in 10 s.
+`RENKU_INIT_TEST=1 RENKU_PG_EXTERNAL=1 RENKU_BOOTSTRAP_ONLY=1` ran the
+new `renku-init`, printed the schema bootstrap, and exited 0. A scan of
+that ELF found no `crc32`, `pcmpestri`, or `pshufb` bytes. The stub
+printed `start unnamed uid=0` and kept running. `/sbin/init` on the
+image is still the host-cross-built binary.
+
+`tests/run_init_tests.sh` is a bash script and calls `timeout`. The dev
+image has bash and does not have `timeout`, and `initdb` refuses to run
+as root, so `init_lane`
+was not run on the guest. PostgreSQL 16.1 is already installed at
+`/usr/bin/postgres`, and the guest's own database is listening on
+`127.0.0.1:5432`. The bootstrap above talked to that database; the seed
+statements are `ON CONFLICT DO NOTHING` except Deskbar's `depends_on`,
+which is set to `app_server`.
+
+The Phenom at `10.42.0.240` boots the lean 2G root. The dev toolchain
+lives on the 16G partition `sda3`. A chroot there sees `gcc -dM` define
+`__SSE__` and `__SSE2__` only. `ailangc.sh` passes `-march=sse2`, and
+rebuilding Init printed `[ISA] -march level=0`. The kits-on build with
+programs linked produced 109 apps under `renku-bin`, including Deskbar,
+plus `PoorMan.so` and `renku-rc`. The last resume, after the objects
+through the PoorMan link were already built, took 27 s. The lean root's
+`libc` was not replaced.
 
 ## Proof
 
@@ -194,14 +240,84 @@ cap is 2, on its own SSH port and monitor socket.
 
 The Phenom is `root@10.42.0.240` on the ethernet port `enp6s0`. The
 toolchain is copied onto the running system after `resize2fs` grows the
-root filesystem. `rsync --ignore-existing` does not replace the running
-`libc.so.6` or the dynamic linker. The make, cmake, and ninja wrappers
-are copied over the files they wrap.
+root filesystem. The running system has no `rsync`. BusyBox `tar -k`
+errors on an existing symlink (`./lib64` → `lib`) and writes nothing.
+GNU tar from the dev tree (`bin/tar`, which needs only `libc.so.6`)
+extracts with `--skip-old-files`, so the running `libc.so.6` and
+`ld-linux-x86-64.so.2` stay the files that were already mapped.
+
+`--skip-old-files` also keeps a BusyBox applet when a GNU tool has the
+same path. CMake calls `ar -q`. BusyBox `ar` rejects `-q`, so the
+extract has to overwrite those applets in a second pass with no
+`--skip-old-files`: `bin/tar` and `usr/bin/ar`, `strings`, `diff`,
+`cmp`, `patch`, `xz`, `xzcat`, `unxz`, `bunzip2`, `bzcat`, `lzma`,
+`lzcat`, `unlzma`. The same second pass replaces the make, cmake,
+ninja, clang, rustc, and cargo wrappers, plus `flex` and `lex`,
+because a later copy must not leave the previous wrapper in place.
 
 ## Sizes
 
-Filled from the built dev image. Not measured yet.
+Measured on the dev output `~/renku-br-dev` after the image build.
+`du` reports disk use. The rootfs is an 8G sparse ext2; `stat` block
+count times 512 is the allocated size.
+
+| Path | Size |
+| --- | --- |
+| `target/` | 1.1G |
+| `images/rootfs.ext2` apparent | 8.0G |
+| `images/rootfs.ext2` allocated | 1256456192 bytes (about 1.2G) |
+| `images/bzImage` | 13M |
+| `target/usr/bin` | 117M |
+| `target/usr/include` | 97M |
+| `target/usr/lib` | 514M |
+| `target/usr/lib/rustlib` | 130M |
+| `target/usr/lib/libLLVM-17-rust-1.74.1-stable.so` | 119M |
+| `target/usr/bin/cargo.renku` | 25M |
+| `target/usr/bin/rustc.renku` | 476K |
+| `target/usr/lib/libLLVM-15.so` | 55M |
+| `target/usr/lib/libclang-cpp.so.15` | 53M |
+| `target/usr/libexec/gcc` | 65M |
+| `target/usr/lib/gcc` | 15M |
+| `target/usr/bin/gcc` | 1.3M |
 
 ## Build times
 
-Filled from the QEMU guest and the Phenom. Not measured yet.
+QEMU guest: TCG, `-cpu phenom`, 4G RAM, 4 cpus, so the job cap is 2.
+Phenom: 7.8 GiB, 6 cpus, job cap 5. The clock is whole seconds, so a
+0 is under one second and is written `<1 s`.
+
+| Step | QEMU | Phenom |
+| --- | --- | --- |
+| hello C | 5 s | <1 s |
+| hello C++ | 26 s | 1 s |
+| clang hello | 6 s | <1 s |
+| rustc hello | 9 s | <1 s |
+| autotools | 119 s | 4 s |
+| Haiku app cmake | 69 s | 1 s |
+| librenku cmake | 55 s | 1 s |
+| librenku build | 1927 s | 20 s |
+| librenku ctest | 110.62 s, then Stress32x10k 182.83 s | 6 s |
+
+The Phenom librenku cells are a clean configure, build, and ctest in
+an empty directory: 138 of 138 passed. An earlier build had already
+linked `librenku.so` and then stopped because `/usr/bin/ar` was still
+BusyBox and rejected `ar -q`. After GNU ar replaced that applet,
+resuming the same directory took 14 s and its ctest also passed 138
+of 138 in 6 s.
+
+The Haiku app painted. `/dev/fb0` contained the yellow pixel
+(255, 220, 40) and `Draw` wrote `/tmp/selfhost-drawn`.
+
+`L3_Sem.Stress32x10k` arms a 10 second `SIGALRM`. Under TCG that
+32-by-10000 semaphore loop took 183 seconds, so the default scale
+killed it. `RENKU_TEST_TIME_SCALE=20` stretches the watchdog to 200
+seconds and the test passed. The other 137 tests passed at scale 1.
+On the Phenom, at the default scale, that test passed in 2.22 s on
+the clean tree and in 2.13 s on the resumed tree. The other 137 tests
+passed with it both times.
+
+`renku-rc` is compiled only when the kits are part of the build. The
+on-target librenku test passes `-DRENKU_BUILD_KITS=OFF`, and rc links
+interface and storage. Buildroot's target flex package is libfl only.
+`renku-flex` installs `/usr/bin/flex` for a native build that does
+include the kits.
