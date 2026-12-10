@@ -31,7 +31,7 @@ RENKU_CONF_OPTS = \
 
 ifeq ($(BR2_PACKAGE_RENKU_KITS),y)
 RENKU_DEPENDENCIES += icu zlib zstd openssl freetype \
-	libpng jpeg-turbo tiff webp
+	libpng jpeg-turbo tiff webp libcurl
 RENKU_CONF_OPTS += -DRENKU_BUILD_KITS=ON
 else
 RENKU_CONF_OPTS += -DRENKU_BUILD_KITS=OFF
