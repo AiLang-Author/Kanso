@@ -42,7 +42,7 @@ pointless: buildroot already builds the real Linux versions against glibc.
 
 ### 2. The fork and the converter
 
-- Fork: **https://github.com/AiLang-Author/RenkuLin-Ports**, a full-history clone of
+- Fork: **https://github.com/AiLang-Author/Kanso-Ports**, a full-history clone of
   HaikuPorts (`master`), checked out at `~/RenkuLin-Ports`. Remotes: `origin` is
   RenkuLin-Ports, `upstream` is haikuports/haikuports with pushes disabled. Pull
   upstream fixes with `git fetch upstream && git merge upstream/master`. Work

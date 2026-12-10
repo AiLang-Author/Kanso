@@ -217,7 +217,7 @@ Taken from the fifty above, skipping hybrids and apps another lane owns:
 ## 2. The fork and the converter
 
 **Where the fork lives** is decided. It is
-`https://github.com/AiLang-Author/RenkuLin-Ports`, a full-history
+`https://github.com/AiLang-Author/Kanso-Ports`, a full-history
 clone of HaikuPorts, checked out at `~/RenkuLin-Ports`. `origin` is
 that repository. `upstream` is haikuports/haikuports, with pushes
 disabled. The RenkuLin tree does not vendor the recipes. Upstream
