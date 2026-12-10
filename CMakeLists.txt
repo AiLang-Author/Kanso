@@ -21,7 +21,7 @@ set(RENKU_SOURCE_DIR ${CMAKE_SOURCE_DIR}/src/renku)
 include_directories(${RENKU_SOURCE_DIR}/libs/include)
 
 # Kits are static libraries for the tests. Shared libraries and the
-# server/app programs are added in cmake/RenkuShared.cmake once librenku
+# server/app programs are added in cmake/KansoShared.cmake once librenku
 # and renku_hw exist. A static archive does not need stub symbols resolved.
 include(${CMAKE_SOURCE_DIR}/cmake/RenkuKit.cmake)
 include(${CMAKE_SOURCE_DIR}/cmake/RenkuResources.cmake)
@@ -184,7 +184,7 @@ if(RENKU_BUILD_TESTS AND RENKU_BUILD_KITS AND TARGET renku_app_server)
     add_subdirectory(src/renku/servers/app_server/tests)
 endif()
 if(RENKU_BUILD_KITS)
-    include(${CMAKE_SOURCE_DIR}/cmake/RenkuShared.cmake)
+    include(${CMAKE_SOURCE_DIR}/cmake/KansoShared.cmake)
 endif()
 
 # Native builds compile renku-rc when the kits it links are part of this
@@ -225,7 +225,7 @@ if(RENKU_BUILD_KITS AND TARGET renku_be AND TARGET renku_translation_so)
 	add_subdirectory(src/renku/add-ons/translators)
 endif()
 
-# Media add-ons (G27). Kits create renku_media_plugin; RenkuShared creates
+# Media add-ons (G27). Kits create renku_media_plugin; KansoShared creates
 # renku_be and RENKU_LIB_DIR. The plugin list skips itself when pkg-config
 # has no ffmpeg.
 if(RENKU_BUILD_KITS AND TARGET renku_be AND TARGET renku_media_plugin)
@@ -233,7 +233,7 @@ if(RENKU_BUILD_KITS AND TARGET renku_be AND TARGET renku_media_plugin)
 endif()
 
 # Mail protocol and filter add-ons. They link renku_be, so this stays
-# after RenkuShared.
+# after KansoShared.
 if(RENKU_BUILD_KITS AND TARGET renku_be AND TARGET renku_mail)
 	add_subdirectory(src/renku/add-ons/mail_daemon)
 endif()

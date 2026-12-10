@@ -181,7 +181,7 @@ function(renku_port_addon target)
 	endforeach()
 endfunction()
 
-# Link the add-on modules after renku_be exists. Called from RenkuShared.
+# Link the add-on modules after renku_be exists. Called from KansoShared.
 function(renku_finish_ported_addons)
 	if(NOT RENKU_LINK_PROGRAMS)
 		return()

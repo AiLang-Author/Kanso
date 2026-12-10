@@ -1,6 +1,6 @@
 # Grok 22: replicants from apps (lane REPL)
 
-Lane: `REPL`. Directories: `cmake/RenkuApps.cmake` (and `cmake/RenkuShared.cmake`
+Lane: `REPL`. Directories: `cmake/RenkuApps.cmake` (and `cmake/KansoShared.cmake`
 where apps are linked), `src/renku/libs/librenku/image/`,
 `src/renku/kits/support/Archivable.cpp`, `src/renku/kits/interface/Shelf.cpp`,
 Deskbar's tray (`src/renku/apps/Deskbar/StatusView*.cpp` only), Tracker's desktop
