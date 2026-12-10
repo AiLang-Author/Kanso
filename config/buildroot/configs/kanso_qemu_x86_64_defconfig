@@ -238,6 +238,11 @@ BR2_PACKAGE_WIRELESS_REGDB=y
 
 # Guest tools for the installer, grow, and the hardware report.
 # usbutils is not enabled: it depends on udev. BusyBox provides lsusb.
+# GNU wget. BusyBox wget has no HTTPS and is not the Linux client.
+# SHOW_OTHERS lets this package replace the BusyBox applet.
+BR2_PACKAGE_BUSYBOX_SHOW_OTHERS=y
+BR2_PACKAGE_WGET=y
+BR2_PACKAGE_CA_CERTIFICATES=y
 BR2_PACKAGE_PCIUTILS=y
 BR2_PACKAGE_DOSFSTOOLS=y
 BR2_PACKAGE_DOSFSTOOLS_MKFS_FAT=y
