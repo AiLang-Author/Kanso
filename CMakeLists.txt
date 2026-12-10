@@ -107,24 +107,11 @@ if(RENKU_BUILD_KITS)
     # G17 tier-1 apps and preference panels. Each directory calls
     # renku_port_program().
     set(RENKU_TIER1_APPS
-        2dphysicsdemo 2pow 8dock a_book aboutsystem activitymonitor aesaddon animator
-        app2png autoraise backup bafx bamkeys bdhcalc bebattle belife beohms beostilink
-        bephonebook betex bevexed
-        binaryclock bong bookmarkconverter bsnow butterfly cdplayer charactermap clipup clock colors
-        commandtimer connect4 conway copynametoclipboard debugmonitor
-        deeperpeople deskcalc desknotes diskprobe diskusage expander filwip
-        flyingtroll foldershaper fontdemo functionplotter getconf gradients haiku2048 hdialog
-        hexvexed icon-o-matic jammin joystickutilizer keycursor keymapswitcher launchbox lingua lockworkstation magnify mandelbrot
-        matching-columns memochip netpulse networkstatus openoriginpackage
-        overlayimage pad pairs pecorename
-        people ponpokodiff powerstatus ppviewer processcontroller pulse quicklaunch
-        randomizer rawaes remember rename resedit resourceedit runprogram
-        screenkeyboard screenshot serialconnect serviceswatcher shredder showimage
-        simplebackup slayer snapshot stylededit sudoku superprefs switcher taresizer
-        text_search timetracker tipster tolmach transplus unicode_input_method universalscroller
-        vcardpeople webwatch whereismymouse
-        wordclock workspacenumber
-        workspaces zookeeper
+        aboutsystem activitymonitor autoraise beohms charactermap clock deskcalc
+        diskprobe diskusage expander fontdemo gradients haiku2048 icon-o-matic
+        launchbox magnify mandelbrot networkstatus overlayimage pairs people
+        powerstatus processcontroller pulse resedit screenshot serialconnect
+        showimage stylededit sudoku switcher text_search workspaces
         devices musiccollection poorman mediaconverter mail iceweasel)
     foreach(app IN LISTS RENKU_TIER1_APPS)
         add_subdirectory(src/renku/apps/${app})
