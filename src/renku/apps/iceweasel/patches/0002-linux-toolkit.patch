@@ -425,10 +425,9 @@ diff --git a/widget/haiku/moz.build b/widget/haiku/moz.build
 diff --git a/toolkit/library/moz.build b/toolkit/library/moz.build
 --- a/toolkit/library/moz.build
 +++ b/toolkit/library/moz.build
-@@ -191,6 +191,9 @@
+@@ -191,5 +191,8 @@
          "freetype",
      ]
- 
 +if CONFIG["MOZ_WIDGET_TOOLKIT"] == "haiku":
 +    # Linux gamepad and webserial call glib. GTK is not linked.
 +    OS_LIBS += CONFIG["GLIB_LIBS"]
