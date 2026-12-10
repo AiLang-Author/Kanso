@@ -49,6 +49,7 @@ FixedPool.RkSys {
     "SYS_MOUNT":       Initialize=165
     "SYS_REBOOT":      Initialize=169
     "SYS_SETHOSTNAME": Initialize=170
+    "SYS_CLOCK_GETTIME": Initialize=228
 }
 
 // SYSCHECK anchors. The numbers above must match these names in syscall_64.tbl.
@@ -90,6 +91,7 @@ FixedPool.RkSys {
 // 165 mount
 // 169 reboot
 // 170 sethostname
+// 228 clock_gettime
 
 FixedPool.RkConst {
     "AF_UNIX":       Initialize=1

@@ -329,4 +329,73 @@ wait "$RPID" 2>/dev/null || true
 grep -q "POWEROFF" "$ROOT_ACTION" || { cat "$ROOT_ACTION" 2>/dev/null >&2; cat "$WORKDIR/root.out" >&2; fail "action file is not POWEROFF"; }
 pass "uid 0 may POWEROFF when it is not the registrar uid"
 
+echo "phase C restart backoff and dependencies"
+"$PSQL" -h 127.0.0.1 -p "$PORT" -U "$USER_NAME" -d renku -v ON_ERROR_STOP=1 \
+    >"$WORKDIR/sqlc.log" 2>&1 <<SQL || { cat "$WORKDIR/sqlc.log" >&2; fail "phase C sql"; }
+DELETE FROM services;
+INSERT INTO services (name, display_name, binary_path, autostart, restart_policy, depends_on, run_as, priority, enabled, env_vars)
+VALUES
+('base', 'base', '$STUB', true, 'always', '', '$USER_NAME', 10, true, ''),
+('needy', 'needy', '$STUB', true, 'always', 'base', '$USER_NAME', 20, true, ''),
+('crashy', 'crashy', '$STUB', true, 'always', '', '$USER_NAME', 30, true, 'RENKU_STUB_EXIT_MS=800');
+SQL
+DLOGC=$WORKDIR/daemon-c.log
+: >"$DLOGC"
+export RENKU_SVC_LOG=$DLOGC
+export RENKU_STUB_LOG=$WORKDIR/stub-c.log
+unset RENKU_SKIP_DAEMON RENKU_REGISTRAR_UID RENKU_INIT_TEST || true
+"$SVCBIN" >"$WORKDIR/svc-c.out" 2>&1 &
+CPID=$!
+PIDS+=("$CPID")
+for _i in $(seq 1 80); do
+    grep -q "start needy" "$DLOGC" && grep -q "start crashy" "$DLOGC" && break
+    sleep 0.2
+done
+grep -q "start needy" "$DLOGC" || { cat "$DLOGC" >&2; fail "phase C services did not start"; }
+svc_pid() {  # the stub whose RENKU_SERVICE_NAME is $1
+    local p
+    for p in $(pgrep -P "$CPID"); do
+        tr '\0' '\n' <"/proc/$p/environ" 2>/dev/null | grep -qx "RENKU_SERVICE_NAME=$1" && { echo "$p"; return 0; }
+    done
+    return 1
+}
+# Kill a service and the one that depends on it together, as app_server
+# and input_server were. needy must come back, after base is up again.
+BASE=$(svc_pid base) || fail "no base pid"
+NEEDY=$(svc_pid needy) || fail "no needy pid"
+kill "$BASE" "$NEEDY"
+sleep 6
+STOPC=$(sock_cmd "renku/init/svcctl" "STOP" || true)
+echo "$STOPC" | grep -q "OK" || { echo "$STOPC" >&2; fail "phase C STOP reply"; }
+for _i in $(seq 1 50); do
+    kill -0 "$CPID" 2>/dev/null || break
+    sleep 0.1
+done
+wait "$CPID" 2>/dev/null || true
+python3 - "$DLOGC" <<'PY' || { cat "$DLOGC" >&2; fail "phase C"; }
+import sys
+lines = [l.strip() for l in open(sys.argv[1])]
+def idx(text, nth=1):
+    hits = [i for i, l in enumerate(lines) if l == text]
+    return hits[nth - 1] if len(hits) >= nth else None
+err = 0
+crashy = sum(1 for l in lines if l == "start crashy")
+if not 2 <= crashy <= 4:
+    print("FAIL crashy started %d times in ~6 s; backoff should allow 2-4" % crashy); err = 1
+for want in ("restart crashy in 500 ms", "restart crashy in 1000 ms"):
+    if want not in lines:
+        print("FAIL missing", want); err = 1
+b2, n2 = idx("start base", 2), idx("start needy", 2)
+if b2 is None:
+    print("FAIL base was not restarted"); err = 1
+if n2 is None:
+    print("FAIL needy was not restarted (the input_server bug)"); err = 1
+if b2 is not None and n2 is not None and n2 < b2:
+    print("FAIL needy restarted before base was back"); err = 1
+if any(l.startswith("giving up") for l in lines):
+    print("FAIL gave up within 6 s"); err = 1
+sys.exit(err)
+PY
+pass "phase C backoff, restart after a dependency, no give-up"
+
 echo "ALL INIT TESTS PASSED"

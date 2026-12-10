@@ -23,8 +23,18 @@ Import.Syscalls
 Import.Util
 Import.Control
 
-// 64-byte launch record:
-//   0 pid, 8 name, 16 uid, 24 gid, 32 path, 40 policy, 48 restarts, 56 env
+// 96-byte launch record:
+//   0 pid, 8 name, 16 uid, 24 gid, 32 path, 40 policy, 48 restarts, 56 env,
+//   64 started (monotonic ms), 72 retry_at (monotonic ms, 0 = none),
+//   80 depends_on
+//
+// Restarts. A service that exits (or dies within Svc_WaitAlive's half second
+// after a relaunch) is not started again at once: it waits 0.5 s, doubling to
+// 30 s, and until every depends_on service is up. Ten restarts without a
+// minute of uptime between them is a give-up, logged. A minute of uptime
+// clears the count. Without this, input_server killed together with
+// app_server was relaunched before app_server listened, died inside the
+// half-second check, and was never tried again: no keyboard or mouse.
 FixedPool.SvcState {
     "conn":       Initialize=0, CanChange=True
     "table":      Initialize=0, CanChange=True
@@ -48,7 +58,7 @@ Function.Svc_Entry {
     Input: index: Integer
     Output: Address
     Body: {
-        off = Multiply(index, 64)
+        off = Multiply(index, 96)
         base = SvcState.table
         ReturnValue(Add(base, off))
     }
@@ -470,6 +480,10 @@ Function.Svc_Insert {
         WRMEM_64(e, 40, pcode)
         WRMEM_64(e, 48, 0)
         WRMEM_64(e, 56, 0)
+        now = Rk_NowMs()
+        WRMEM_64(e, 64, now)
+        WRMEM_64(e, 72, 0)
+        WRMEM_64(e, 80, 0)
         SvcState.count = Add(SvcState.count, 1)
         }
     }
@@ -511,6 +525,8 @@ Function.Svc_Consider {
                         e2 = Svc_Entry(last)
                         kept_env = Svc_Copy(envv)
                         WRMEM_64(e2, 56, kept_env)
+                        kept_deps = Svc_Copy(deps)
+                        WRMEM_64(e2, 80, kept_deps)
                         msg = StringConcat("start ", name)
                         Svc_Note(msg)
                         WRMEM_8(settled, index, 1)
@@ -659,6 +675,53 @@ Function.Svc_StopAll {
     }
 }
 
+// Delay before restart number n (1-based): 0.5 s doubling, at most 30 s.
+Function.Svc_Backoff {
+    Input: n: Integer
+    Output: Integer
+    Body: {
+        ms = 500
+        i = 1
+        WhileLoop LessThan(i, n) {
+            ms = Multiply(ms, 2)
+            IfCondition GreaterThan(ms, 30000) ThenBlock: {
+                ms = 30000
+            }
+            i = Add(i, 1)
+        }
+        ReturnValue(ms)
+    }
+}
+
+// Count one more restart for entry e and set when it may run, or give up.
+Function.Svc_Schedule {
+    Input: e: Address
+    Body: {
+        name = RDMEM_64(e, 8)
+        restarts = RDMEM_64(e, 48)
+        restarts = Add(restarts, 1)
+        WRMEM_64(e, 48, restarts)
+        WRMEM_64(e, 0, 0)
+        IfCondition GreaterThan(restarts, 10) ThenBlock: {
+            WRMEM_64(e, 72, 0)
+            msg = StringConcat("giving up ", name)
+            Svc_Note(msg)
+        }
+        IfCondition LessEqual(restarts, 10) ThenBlock: {
+            delay = Svc_Backoff(restarts)
+            now = Rk_NowMs()
+            retry_at = Add(now, delay)
+            WRMEM_64(e, 72, retry_at)
+            ds = NumberToString(delay)
+            a = StringConcat("restart ", name)
+            b = StringConcat(a, " in ")
+            c = StringConcat(b, ds)
+            msg = StringConcat(c, " ms")
+            Svc_Note(msg)
+        }
+    }
+}
+
 Function.Svc_OnExit {
     Input: pid: Integer
     Input: status: Integer
@@ -666,12 +729,9 @@ Function.Svc_OnExit {
         idx = Svc_FindPid(pid)
         IfCondition GreaterEqual(idx, 0) ThenBlock: {
             e = Svc_Entry(idx)
-            IfCondition EqualTo(SvcState.stopping, 1) ThenBlock: {
-                WRMEM_64(e, 0, 0)
-            }
+            WRMEM_64(e, 0, 0)
             IfCondition EqualTo(SvcState.stopping, 0) ThenBlock: {
                 pol = RDMEM_64(e, 40)
-                restarts = RDMEM_64(e, 48)
                 code = Rk_ExitCode(status)
                 again = 0
                 IfCondition EqualTo(pol, 2) ThenBlock: {
@@ -682,45 +742,122 @@ Function.Svc_OnExit {
                         again = 1
                     }
                 }
-                IfCondition GreaterEqual(restarts, 10) ThenBlock: {
-                    again = 0
-                }
-                IfCondition EqualTo(again, 0) ThenBlock: {
-                    WRMEM_64(e, 0, 0)
-                }
+                name = RDMEM_64(e, 8)
+                cs = NumberToString(code)
+                a = StringConcat("exit ", name)
+                b = StringConcat(a, " code ")
+                msg = StringConcat(b, cs)
+                Svc_Note(msg)
                 IfCondition EqualTo(again, 1) ThenBlock: {
-                    name = RDMEM_64(e, 8)
-                    path = RDMEM_64(e, 32)
-                    uid = RDMEM_64(e, 16)
-                    gid = RDMEM_64(e, 24)
-                    envv = RDMEM_64(e, 56)
-                    restarts = Add(restarts, 1)
-                    WRMEM_64(e, 48, restarts)
-                    np = Svc_Launch(path, name, uid, gid, envv)
-                    IfCondition GreaterThan(np, 0) ThenBlock: {
-                        WRMEM_64(e, 0, np)
-                        msg = StringConcat("start ", name)
-                        Svc_Note(msg)
+                    now = Rk_NowMs()
+                    up = Subtract(now, RDMEM_64(e, 64))
+                    IfCondition GreaterEqual(up, 60000) ThenBlock: {
+                        WRMEM_64(e, 48, 0)
                     }
-                    IfCondition LessEqual(np, 0) ThenBlock: {
-                        WRMEM_64(e, 0, 0)
-                    }
+                    Svc_Schedule(e)
                 }
             }
         }
     }
 }
 
-Function.Svc_Reap {
+// 1 when entry e is stopped and its restart time has come. Early returns,
+// and the record is read again after the clock call: written as one nested
+// test inside Svc_RetryDue's loop it never fired, and flattened it always
+// fired (AILang codegen around the Rk_NowMs call; see the commit message).
+Function.Svc_IsDue {
+    Input: e: Address
+    Output: Integer
+    Body: {
+        pid = RDMEM_64(e, 0)
+        IfCondition NotEqual(pid, 0) ThenBlock: {
+            ReturnValue(0)
+        }
+        first = RDMEM_64(e, 72)
+        IfCondition LessEqual(first, 0) ThenBlock: {
+            ReturnValue(0)
+        }
+        now = Rk_NowMs()
+        when = RDMEM_64(e, 72)
+        IfCondition LessThan(now, when) ThenBlock: {
+            ReturnValue(0)
+        }
+        ReturnValue(1)
+    }
+}
+
+// Relaunch every service whose delay has passed and whose dependencies are
+// up. A dependency that is down pushes the attempt back half a second
+// without counting it.
+Function.Svc_RetryDue {
     Body: {
         IfCondition EqualTo(SvcState.stopping, 0) ThenBlock: {
-            ws = Allocate(8)
-            MemorySet(ws, 0, 8)
-            rc = SystemCall(RkSys.SYS_WAIT4, -1, ws, RkConst.WNOHANG, 0)
-            st = RDMEM_32(ws, 0)
-            Deallocate(ws, 8)
-            IfCondition GreaterThan(rc, 0) ThenBlock: {
-                Svc_OnExit(rc, st)
+            i = 0
+            WhileLoop LessThan(i, SvcState.count) {
+                e = Svc_Entry(i)
+                due = Svc_IsDue(e)
+                IfCondition EqualTo(due, 1) ThenBlock: {
+                    deps = RDMEM_64(e, 80)
+                    ready = Svc_DepsReady(deps)
+                    IfCondition EqualTo(ready, 0) ThenBlock: {
+                        later = Add(Rk_NowMs(), 500)
+                        WRMEM_64(e, 72, later)
+                    }
+                    IfCondition EqualTo(ready, 1) ThenBlock: {
+                        WRMEM_64(e, 72, 0)
+                        name = RDMEM_64(e, 8)
+                        path = RDMEM_64(e, 32)
+                        uid = RDMEM_64(e, 16)
+                        gid = RDMEM_64(e, 24)
+                        envv = RDMEM_64(e, 56)
+                        np = Svc_Launch(path, name, uid, gid, envv)
+                        IfCondition GreaterThan(np, 0) ThenBlock: {
+                            WRMEM_64(e, 0, np)
+                            t = Rk_NowMs()
+                            WRMEM_64(e, 64, t)
+                            msg = StringConcat("start ", name)
+                            Svc_Note(msg)
+                        }
+                        IfCondition EqualTo(np, 0) ThenBlock: {
+                            msg = StringConcat("missing ", name)
+                            Svc_Note(msg)
+                        }
+                        IfCondition EqualTo(np, -2) ThenBlock: {
+                            msg = StringConcat("run_as failed ", name)
+                            Svc_Note(msg)
+                        }
+                        // Died inside the half-second check, or exec
+                        // failed (a binary being replaced): try again later.
+                        IfCondition EqualTo(np, -1) ThenBlock: {
+                            Svc_Schedule(e)
+                        }
+                        IfCondition LessThan(np, -2) ThenBlock: {
+                            Svc_Schedule(e)
+                        }
+                    }
+                }
+                i = Add(i, 1)
+            }
+        }
+    }
+}
+
+// Reap every child that has exited, not one per loop.
+Function.Svc_Reap {
+    Body: {
+        more = 1
+        WhileLoop EqualTo(more, 1) {
+            more = 0
+            IfCondition EqualTo(SvcState.stopping, 0) ThenBlock: {
+                ws = Allocate(8)
+                MemorySet(ws, 0, 8)
+                rc = SystemCall(RkSys.SYS_WAIT4, -1, ws, RkConst.WNOHANG, 0)
+                st = RDMEM_32(ws, 0)
+                Deallocate(ws, 8)
+                IfCondition GreaterThan(rc, 0) ThenBlock: {
+                    Svc_OnExit(rc, st)
+                    more = 1
+                }
             }
         }
     }
@@ -762,8 +899,8 @@ Function.Svc_Main {
         }
         SvcState.ready_secs = Rk_EnvInt("RENKU_READY_SECS", 30)
         SvcState.log_path = Env.Get("RENKU_SVC_LOG")
-        SvcState.table = Allocate(2048)
-        MemorySet(SvcState.table, 0, 2048)
+        SvcState.table = Allocate(3072)
+        MemorySet(SvcState.table, 0, 3072)
         conn = Svc_Connect()
         IfCondition EqualTo(conn, 0) ThenBlock: {
             Svc_Note("postgres connect failed")
@@ -791,6 +928,7 @@ Function.Svc_Main {
                 }
             }
             Svc_Reap()
+            Svc_RetryDue()
         }
         ReturnValue(0)
     }

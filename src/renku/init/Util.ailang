@@ -32,6 +32,22 @@ Function.Rk_SleepMs {
     }
 }
 
+// Milliseconds on CLOCK_MONOTONIC (1). Not wall time: it does not jump when
+// the clock is set, so restart delays measured with it stay right.
+Function.Rk_NowMs {
+    Output: Integer
+    Body: {
+        ts = Allocate(16)
+        MemorySet(ts, 0, 16)
+        SystemCall(RkSys.SYS_CLOCK_GETTIME, 1, ts, 0)
+        sec = RDMEM_64(ts, 0)
+        nsec = RDMEM_64(ts, 8)
+        Deallocate(ts, 16)
+        ms = Add(Multiply(sec, 1000), Divide(nsec, 1000000))
+        ReturnValue(ms)
+    }
+}
+
 Function.Rk_EnvSet {
     Input: name: Address
     Output: Integer

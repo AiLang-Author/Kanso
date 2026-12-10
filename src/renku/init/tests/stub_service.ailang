@@ -62,6 +62,13 @@ Function.Stub_Run {
         path = StringConcat(p2, name)
         // Same socket type as a published port. Svc_SockUp connects with
         // SOCK_SEQPACKET; a stream listener never looks ready.
+        // RENKU_STUB_EXIT_MS: exit with status 3 after that many ms, so a
+        // test can watch the daemon restart a crashing service.
+        exit_ms = Rk_EnvInt("RENKU_STUB_EXIT_MS", 0)
+        IfCondition GreaterThan(exit_ms, 0) ThenBlock: {
+            Rk_SleepMs(exit_ms)
+            SystemCall(RkSys.SYS_EXIT, 3, 0, 0)
+        }
         fd = Stub_Listen(path)
         IfCondition LessThan(fd, 0) ThenBlock: {
             PrintMessage("[STUB] listen failed\n")
