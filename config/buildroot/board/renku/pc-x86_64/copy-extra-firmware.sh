@@ -26,5 +26,7 @@ for rel in "$@"; do
 		exit 1
 	fi
 	mkdir -p "$(dirname "$dst")"
-	cp -a "$src" "$dst"
+	# WHENCE names are symlinks (intel/ice/ddp/ice.pkg -> ice-1.3.35.0.pkg).
+	# The kernel embeds the bytes under the name the driver requests.
+	cp -L "$src" "$dst"
 done

@@ -110,11 +110,16 @@ those Kconfig files, keep bool and tristate, drop names matching
 `CONFIG_<name>=y`, and append the three wireless lines. Do not edit the
 fragment by hand.
 
+`linux-wifi.fragment` is merged after the display fragment, so its `=m`
+wins over those three lines. Wi-Fi and Bluetooth are modules. Coldplug
+loads them after the root filesystem is mounted, which is where
+`/lib/firmware` lives. Do not move the blobs into `CONFIG_EXTRA_FIRMWARE`.
+
 - Input: USB HID (already), `i8042`, `atkbd`, `psmouse`.
 - Display before amdgpu: `SYSFB_SIMPLEFB`, `DRM_SIMPLEDRM`, `FB_EFI`, `FB_VESA`, plus the existing bochs and virtio-gpu DRM for QEMU. BIOS sets VESA 1024x768x32 before the kernel. Every other practical display driver is a module in `linux-display.fragment` (BUILD-013). Coldplug loads the fbdev module only when that device has no sysfs driver link. A KMS module that loaded but did not claim the card does not count.
 - Sound, kernel only: `SND_HDA_INTEL`, Realtek codec, generic codec, HDMI codec.
 - RTC: `RTC_DRV_CMOS`.
-- `CONFIG_EXTRA_FIRMWARE` is one sorted line: the files the wired firmware packages install (`rtl_nic/` for r8169 and rtl815x, `bnx2/`, `bnx2x/`, `e100/`, `tigon/`). G28 appends GPU firmware to that same line. This lane does not add amdgpu or radeon blobs.
+- `CONFIG_EXTRA_FIRMWARE` is one sorted line: the files the wired firmware packages install (`rtl_nic/` for r8169 and rtl815x, `bnx2/`, `bnx2x/`, `e100/`, `tigon/`, `intel/ice/ddp/ice.pkg`). The ice driver is built in and enters safe mode when that package is missing. G28 appends GPU firmware to that same line. This lane does not add amdgpu or radeon blobs. Wi-Fi, Bluetooth, and `regulatory.db` stay on the root filesystem (about 260 MiB). Server NIC trees (qed, netronome, mellanox) are not packed.
 
 Kernel image size before this lane: 13108224 bytes. After the wired
 drivers and NIC firmware: 21103616 bytes.
