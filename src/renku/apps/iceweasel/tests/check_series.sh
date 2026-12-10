@@ -13,6 +13,9 @@ grep -q '0005-drm-app-debug.patch' "$ROOT/patches/series"
 grep -q 'RenkuAppDebug' "$ROOT/patches/0005-drm-app-debug.patch"
 grep -q '/tmp/iceweasel-app-debug.log' "$ROOT/patches/0005-drm-app-debug.patch"
 grep -q 'hdmi=not-consulted' "$ROOT/patches/0005-drm-app-debug.patch"
+grep -q '0006-videoplayback-log.patch' "$ROOT/patches/series"
+grep -q 'RenkuLogVideoPlayback' "$ROOT/patches/0006-videoplayback-log.patch"
+grep -q 'videoplayback' "$ROOT/patches/0006-videoplayback-log.patch"
 grep -q '^+.*mWheelTicksY(aWheelEvent.mWheelTicksY)' \
 	"$ROOT/patches/0004-wheel-ticks.patch"
 if grep -q '^+.*mWheelTicksY(aWheelEvent.mWheelTicksX)' \
