@@ -749,8 +749,9 @@ Function.Svc_OnExit {
                 msg = StringConcat(b, cs)
                 Svc_Note(msg)
                 IfCondition EqualTo(again, 1) ThenBlock: {
+                    started = RDMEM_64(e, 64)
                     now = Rk_NowMs()
-                    up = Subtract(now, RDMEM_64(e, 64))
+                    up = Subtract(now, started)
                     IfCondition GreaterEqual(up, 60000) ThenBlock: {
                         WRMEM_64(e, 48, 0)
                     }
@@ -758,31 +759,6 @@ Function.Svc_OnExit {
                 }
             }
         }
-    }
-}
-
-// 1 when entry e is stopped and its restart time has come. Early returns,
-// and the record is read again after the clock call: written as one nested
-// test inside Svc_RetryDue's loop it never fired, and flattened it always
-// fired (AILang codegen around the Rk_NowMs call; see the commit message).
-Function.Svc_IsDue {
-    Input: e: Address
-    Output: Integer
-    Body: {
-        pid = RDMEM_64(e, 0)
-        IfCondition NotEqual(pid, 0) ThenBlock: {
-            ReturnValue(0)
-        }
-        first = RDMEM_64(e, 72)
-        IfCondition LessEqual(first, 0) ThenBlock: {
-            ReturnValue(0)
-        }
-        now = Rk_NowMs()
-        when = RDMEM_64(e, 72)
-        IfCondition LessThan(now, when) ThenBlock: {
-            ReturnValue(0)
-        }
-        ReturnValue(1)
     }
 }
 
@@ -795,12 +771,22 @@ Function.Svc_RetryDue {
             i = 0
             WhileLoop LessThan(i, SvcState.count) {
                 e = Svc_Entry(i)
-                due = Svc_IsDue(e)
+                pid = RDMEM_64(e, 0)
+                retry_at = RDMEM_64(e, 72)
+                now = Rk_NowMs()
+                due = 0
+                IfCondition EqualTo(pid, 0) ThenBlock: {
+                    IfCondition GreaterThan(retry_at, 0) ThenBlock: {
+                        IfCondition GreaterEqual(now, retry_at) ThenBlock: {
+                            due = 1
+                        }
+                    }
+                }
                 IfCondition EqualTo(due, 1) ThenBlock: {
                     deps = RDMEM_64(e, 80)
                     ready = Svc_DepsReady(deps)
                     IfCondition EqualTo(ready, 0) ThenBlock: {
-                        later = Add(Rk_NowMs(), 500)
+                        later = Add(now, 500)
                         WRMEM_64(e, 72, later)
                     }
                     IfCondition EqualTo(ready, 1) ThenBlock: {
