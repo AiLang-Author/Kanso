@@ -67,7 +67,7 @@ Kanso deliberately does not ship:
 
 ```text
 src/
-  haiku-upstream/   # Read-only Kanso source reference
+  haiku-upstream/   # Read-only Haiku source reference
   linux-upstream/   # Read-only Linux kernel-header reference
   kanso/            # New and ported Kanso code (rename in progress)
     kits/           # Ported Kanso kits: app, interface, storage, support
@@ -85,14 +85,14 @@ scripts/            # Build automation and CI helpers
 config/             # Buildroot defconfig and CMake toolchain files
 ```
 
-The two upstream directories are read-only submodules. All implementation work goes under `src/kanso/` during the ongoing Kanso → Kanso rename; public branding is Kanso OS.
+The two upstream directories are read-only submodules. All implementation work goes under `src/kanso/`. Public branding is Kanso OS.
 
 - [Master plan](docs/plan/MASTER_PLAN.md)
 - [Stub audit and Linux mapping](docs/plan/STUB_AUDIT.md)
 - [Planning documents](docs/plan/)
 - [Kanso dependency analysis](docs/analysis/)
 - [Historical bridge archive](docs/bridge-archive/)
-- [Official Kanso Project](https://haiku-os.org)
+- [Official Haiku Project](https://haiku-os.org)
 
 Kanso is based on Haiku and is not the official Haiku distribution. Copyright lines naming Haiku, Inc. remain; app signatures, `__HAIKU__`, `libbe`, and `user.haiku.*` compatibility prefixes remain part of the implementation contract.
 
