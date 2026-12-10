@@ -433,7 +433,7 @@ BBufferProducer::LatencyChanged(const media_source& source,
 
 namespace {
 
-constexpr uint32_t kRingStride = 1920;
+constexpr uint32_t kRingStride = 1024;
 constexpr uint32_t kRingMagic = 0x52494e47;
 
 struct RingHello {
@@ -470,7 +470,10 @@ publish_samples(const media_source& source, const void* data, size_t size)
 	}
 	if (slot == nullptr && gRingCount < 32) {
 		slot = &gRings[gRingCount];
-		if (renku::media::ring_create(2, kRingStride, &slot->ring) != B_OK) {
+		// 256 frames is 5.3 ms. Two slots are smaller than the guest's
+		// schedule jitter, so the player drops buffers and the mixer plays
+		// silence. 16 slots is about 85 ms.
+		if (renku::media::ring_create(16, kRingStride, &slot->ring) != B_OK) {
 			pthread_mutex_unlock(&gRingLock);
 			return;
 		}
@@ -495,7 +498,7 @@ publish_samples(const media_source& source, const void* data, size_t size)
 			hello.magic = kRingMagic;
 			hello.source = source.id;
 			hello.stride = kRingStride;
-			hello.slots = 2;
+			hello.slots = 16;
 			hello.rate = 48000;
 			hello.channels = 2;
 			int fds[2] = { slot->ring.memfd, slot->ring.eventfd };
@@ -542,9 +545,16 @@ BBufferProducer::SendBuffer(BBuffer* buffer, const media_source& source,
 		CONSUMER_BUFFER_RECEIVED, &command, sizeof(command));
 	// The bytes are already in the ring. Semaphores are process-local, so
 	// the other team cannot recycle this buffer. Recycle it here.
-	port_info info;
-	bool remote = get_port_info(destination.port, &info) == B_OK
-		&& info.team > 0 && info.team != BPrivate::current_team();
+	// get_port_info only sees this team's ports. A remote port id is either
+	// missing or collides with a local one, so the team on the destination
+	// is the one the message was addressed to.
+	team_id destTeam = destination.Team();
+	if (destTeam <= 0) {
+		port_info info;
+		if (get_port_info(destination.port, &info) == B_OK)
+			destTeam = info.team;
+	}
+	bool remote = destTeam > 0 && destTeam != BPrivate::current_team();
 	if (sent == B_OK && remote)
 		buffer->Recycle();
 	return sent;

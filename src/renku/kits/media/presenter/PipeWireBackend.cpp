@@ -105,6 +105,9 @@ connect_stream(pw_loop* loop, const char* name, pw_direction direction,
 		PW_KEY_MEDIA_ROLE, "Music",
 		PW_KEY_APP_NAME, "Renku",
 		PW_KEY_NODE_NAME, name,
+		"adapter.auto-port-config",
+		"{ mode = dsp monitor = false control = false position = preserve }",
+		PW_KEY_NODE_LATENCY, "256/48000",
 		NULL);
 	pw_stream* stream = pw_stream_new_simple(loop, name, props, stored,
 		backend);

@@ -80,7 +80,7 @@ MixerNode::ForceFormat(media_format* format)
 	format->u.raw_audio.channel_count = 2;
 	format->u.raw_audio.format = media_raw_audio_format::B_AUDIO_SHORT;
 	format->u.raw_audio.byte_order = B_MEDIA_LITTLE_ENDIAN;
-	format->u.raw_audio.buffer_size = 1920;
+	format->u.raw_audio.buffer_size = 1024;
 }
 
 

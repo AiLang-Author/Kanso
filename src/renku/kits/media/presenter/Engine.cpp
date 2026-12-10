@@ -28,7 +28,7 @@ namespace media {
 namespace {
 
 constexpr int kMaxRings = 16;
-constexpr uint32_t kFrames = 480;
+constexpr uint32_t kFrames = 256;
 constexpr uint32_t kChannels = 2;
 
 struct RingSlot {

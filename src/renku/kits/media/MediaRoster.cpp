@@ -57,6 +57,7 @@ char __dont_remove_copyright_from_binary[] = "Copyright (c) 2002-2006 Marcus "
 #include <locks.h>
 
 #include <new>
+#include <string.h>
 
 #include <AppMisc.h>
 #include <DataExchange.h>
@@ -697,6 +698,14 @@ BTimeSource*
 BMediaRosterEx::MakeTimeSourceObject(media_node_id timeSourceID)
 {
 	media_node clone;
+	if (timeSourceID == NODE_SYSTEM_TIMESOURCE_ID) {
+		// Id 1 is the realtime clock. The server does not keep a node for
+		// it, so GetNodeFor cannot find it. The shadow object is realtime.
+		memset(&clone, 0, sizeof(clone));
+		clone.node = NODE_SYSTEM_TIMESOURCE_ID;
+		clone.kind = B_TIME_SOURCE;
+		return gTimeSourceObjectManager->GetTimeSource(clone);
+	}
 	status_t status = GetNodeFor(timeSourceID, &clone);
 	if (status != B_OK) {
 		ERROR("BMediaRosterEx::MakeTimeSourceObject: GetNodeFor failed: %s\n",

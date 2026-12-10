@@ -7,6 +7,8 @@
 #include <alsa/asoundlib.h>
 
 #include <dirent.h>
+#include <errno.h>
+#include <fcntl.h>
 #include <signal.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -554,9 +556,19 @@ write_node(FILE* file, const PcmDev* dev)
 		"            node.suspend-on-idle = true\n",
 		factory, dev->node, dev->card, dev->device, mediaClass);
 	write_position(file, channels);
+	// Without this the adapter stays at 0 ports, so nothing can link.
+	fputs(
+		"            adapter.auto-port-config = {\n"
+		"                mode = dsp\n"
+		"                monitor = false\n"
+		"                control = false\n"
+		"                position = preserve\n"
+		"            }\n",
+		file);
 	fprintf(file,
 		"            api.alsa.path = \"hw:%d,%d\"\n"
 		"            api.alsa.period-size = 256\n"
+		"            api.alsa.headroom = 2048\n"
 		"            audio.format = S16LE\n"
 		"            audio.rate = 48000\n"
 		"            audio.channels = %d\n"
@@ -576,10 +588,12 @@ write_conf(const PcmDev* devs, int count)
 		return -1;
 	fputs(
 		"context.properties = {\n"
+		"    core.daemon = true\n"
+		"    core.name = pipewire-0\n"
 		"    default.clock.rate = 48000\n"
-		"    default.clock.quantum = 480\n"
+		"    default.clock.quantum = 256\n"
 		"    default.clock.min-quantum = 256\n"
-		"    default.clock.max-quantum = 1024\n"
+		"    default.clock.max-quantum = 256\n"
 		"}\n"
 		"\n"
 		"context.spa-libs = {\n"
@@ -592,6 +606,9 @@ write_conf(const PcmDev* devs, int count)
 		"    { name = libpipewire-module-protocol-native }\n"
 		"    { name = libpipewire-module-metadata }\n"
 		"    { name = libpipewire-module-adapter }\n"
+		"    { name = libpipewire-module-client-node }\n"
+		"    { name = libpipewire-module-link-factory }\n"
+		"    { name = libpipewire-module-access }\n"
 		"    { name = libpipewire-module-rt\n"
 		"        flags = [ ifexists nofail ]\n"
 		"        args = { rt.prio = 20 nice.level = -11 }\n"
@@ -675,6 +692,26 @@ maybe_restart(const PcmDev* devs, int count)
 	kill_pipewire();
 }
 
+// pw-link blocks forever when the daemon accepts the client and never
+// answers. Two seconds is enough for a live reply. A stuck child is killed.
+int
+wait_for(pid_t pid)
+{
+	for (int i = 0; i < 40; i++) {
+		int status = 0;
+		pid_t got = waitpid(pid, &status, WNOHANG);
+		if (got == pid)
+			return status;
+		if (got < 0)
+			return -1;
+		usleep(50000);
+	}
+	kill(pid, SIGKILL);
+	int status = 0;
+	waitpid(pid, &status, 0);
+	return -1;
+}
+
 int
 run_argv(char* const argv[])
 {
@@ -685,10 +722,7 @@ run_argv(char* const argv[])
 		execv(argv[0], argv);
 		_exit(127);
 	}
-	int status = 0;
-	if (waitpid(pid, &status, 0) < 0)
-		return -1;
-	return status;
+	return wait_for(pid);
 }
 
 void
@@ -832,18 +866,70 @@ pw_link_ports(const char* out, const char* in)
 char*
 read_pipe(const char* command)
 {
-	FILE* pipe = popen(command, "r");
-	if (pipe == NULL)
+	int fds[2];
+	if (pipe(fds) != 0)
 		return NULL;
+	pid_t pid = fork();
+	if (pid < 0) {
+		close(fds[0]);
+		close(fds[1]);
+		return NULL;
+	}
+	if (pid == 0) {
+		if (dup2(fds[1], STDOUT_FILENO) < 0)
+			_exit(127);
+		close(fds[0]);
+		close(fds[1]);
+		execl("/bin/sh", "sh", "-c", command, (char*)NULL);
+		_exit(127);
+	}
+	close(fds[1]);
+	if (fcntl(fds[0], F_SETFL, O_NONBLOCK) < 0) {
+		close(fds[0]);
+		kill(pid, SIGKILL);
+		wait_for(pid);
+		return NULL;
+	}
 	size_t cap = 65536;
 	char* text = static_cast<char*>(malloc(cap));
 	if (text == NULL) {
-		pclose(pipe);
+		close(fds[0]);
+		kill(pid, SIGKILL);
+		wait_for(pid);
 		return NULL;
 	}
-	size_t n = fread(text, 1, cap - 1, pipe);
+	size_t n = 0;
+	for (int i = 0; i < 40 && n + 1 < cap; i++) {
+		ssize_t got = read(fds[0], text + n, cap - 1 - n);
+		if (got > 0) {
+			n += (size_t)got;
+			continue;
+		}
+		if (got == 0)
+			break;
+		if (errno != EAGAIN && errno != EWOULDBLOCK)
+			break;
+		int status = 0;
+		if (waitpid(pid, &status, WNOHANG) == pid) {
+			pid = -1;
+			for (;;) {
+				got = read(fds[0], text + n, cap - 1 - n);
+				if (got <= 0)
+					break;
+				n += (size_t)got;
+				if (n + 1 >= cap)
+					break;
+			}
+			break;
+		}
+		usleep(50000);
+	}
 	text[n] = '\0';
-	pclose(pipe);
+	close(fds[0]);
+	if (pid > 0) {
+		kill(pid, SIGKILL);
+		waitpid(pid, NULL, 0);
+	}
 	return text;
 }
 

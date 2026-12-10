@@ -63,7 +63,7 @@ alsa_right(void*)
 	snd_pcm_hw_params_set_channels(pcm, params, 2);
 	unsigned rate = 48000;
 	snd_pcm_hw_params_set_rate_near(pcm, params, &rate, NULL);
-	snd_pcm_uframes_t frames = 480;
+	snd_pcm_uframes_t frames = 256;
 	snd_pcm_hw_params_set_period_size_near(pcm, params, &frames, NULL);
 	err = snd_pcm_hw_params(pcm, params);
 	if (err < 0) {
@@ -73,7 +73,13 @@ alsa_right(void*)
 	}
 	double phase = 0;
 	double step = 2.0 * 3.141592653589793 * 880.0 / (double)rate;
-	int16_t buffer[480 * 2];
+	if (frames > 256) {
+		fprintf(stderr, "media_check: period %lu is above 256\n",
+			(unsigned long)frames);
+		snd_pcm_close(pcm);
+		return NULL;
+	}
+	int16_t buffer[256 * 2];
 	for (int period = 0; period < (int)(rate / frames) * 3; period++) {
 		for (snd_pcm_uframes_t i = 0; i < frames; i++) {
 			int16_t sample = (int16_t)(sin(phase) * 8000.0);
@@ -111,7 +117,7 @@ public:
 		format.channel_count = 2;
 		format.format = media_raw_audio_format::B_AUDIO_SHORT;
 		format.byte_order = B_MEDIA_LITTLE_ENDIAN;
-		format.buffer_size = 1920;
+		format.buffer_size = 1024;
 		fTone.phase = 0;
 		fTone.hz = 440;
 		fTone.channel = 0;
@@ -123,7 +129,10 @@ public:
 		} else {
 			fPlayer->Start();
 			fPlayer->SetHasData(true);
-			snooze(3000000);
+			// The ALSA client is linked by the policy after its ports
+			// appear. Keep the mixer tone running long enough that the
+			// two still overlap for more than half a second.
+			snooze(5000000);
 			fPlayer->Stop();
 		}
 		pthread_join(thread, NULL);
