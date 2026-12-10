@@ -22,6 +22,36 @@ RENKU_OVERRIDE_SRCDIR_RSYNC_EXCLUSIONS = \
 	--exclude=/build-* \
 	--exclude=/config/buildroot/output
 
+# Buildroot copies the checkout with rsync and no --delete, and CMake builds
+# inside that copy. A source file deleted in git, or one that only existed in
+# the checkout built before (a lane worktree), stayed in the copy and was
+# still globbed into the build. After each copy, list the checkout's source
+# files in .renku-sources; delete the files the previous list had and this
+# one does not, and touch the top CMakeLists.txt so CMake globs again.
+# Files CMake generates in the copy are never in a list, so they stay.
+RENKU_SOURCE_FIND = find src cmake scripts config \
+	\( -path src/linux-upstream -o -path config/buildroot/output \) -prune \
+	-o -type f \
+	\( -name '*.c' -o -name '*.cpp' -o -name '*.cc' -o -name '*.h' \
+	-o -name '*.ailang' -o -name '*.rdef' -o -name '*.cmake' \
+	-o -name 'CMakeLists.txt' -o -name '*.sh' -o -name '*.patch' \) \
+	-print 2>/dev/null | LC_ALL=C sort
+
+define RENKU_DROP_STALE_SOURCES
+	cd $(call qstrip,$(SRCDIR)) && $(RENKU_SOURCE_FIND) >$(@D)/.renku-sources.new
+	if [ -f $(@D)/.renku-sources ]; then \
+		cd $(@D) && LC_ALL=C comm -23 .renku-sources .renku-sources.new >.renku-sources.gone; \
+		n=$$(wc -l <.renku-sources.gone); \
+		if [ "$$n" -gt 0 ]; then \
+			xargs -d '\n' rm -f -- <.renku-sources.gone; \
+			echo "renku: dropped $$n stale source file(s) from the build copy"; \
+			touch CMakeLists.txt; \
+		fi; \
+	fi
+	mv -f $(@D)/.renku-sources.new $(@D)/.renku-sources
+endef
+RENKU_POST_RSYNC_HOOKS += RENKU_DROP_STALE_SOURCES
+
 RENKU_DEPENDENCIES += host-renku-rc
 
 RENKU_CONF_OPTS = \
