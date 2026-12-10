@@ -23,6 +23,7 @@ find_package(PkgConfig REQUIRED)
 pkg_check_modules(RENKU_ICU REQUIRED icu-uc icu-i18n)
 pkg_check_modules(RENKU_SSL REQUIRED openssl)
 pkg_check_modules(RENKU_FT REQUIRED freetype2)
+pkg_check_modules(RENKU_DRM REQUIRED libdrm)
 pkg_check_modules(RENKU_BLKID REQUIRED blkid)
 find_package(Threads REQUIRED)
 
@@ -148,8 +149,9 @@ set_target_properties(renku_app_server_bin PROPERTIES OUTPUT_NAME app_server)
 renku_adopt_build(renku_app_server_bin renku_app_server)
 renku_program(renku_app_server_bin)
 renku_whole_archive(renku_app_server_bin renku_app_server renku_hw)
+# Whole-archive names the .a, so renku_hw's public -ldrm does not come along.
 target_link_libraries(renku_app_server_bin PRIVATE
-	renku_be renku ${RENKU_FT_LIBRARIES})
+	renku_be renku ${RENKU_FT_LIBRARIES} ${RENKU_DRM_LIBRARIES})
 renku_add_resources(renku_app_server_bin
 	"${RENKU_SOURCE_DIR}/servers/app_server/app_server.rdef")
 
@@ -159,7 +161,7 @@ renku_adopt_build(app_server_fbsmoke renku_app_server)
 renku_program(app_server_fbsmoke)
 renku_whole_archive(app_server_fbsmoke renku_app_server renku_hw)
 target_link_libraries(app_server_fbsmoke PRIVATE
-	renku_be renku ${RENKU_FT_LIBRARIES})
+	renku_be renku ${RENKU_FT_LIBRARIES} ${RENKU_DRM_LIBRARIES})
 
 renku_program(renku_registrar_bin)
 renku_adopt_build(renku_registrar_bin renku_registrar)
@@ -169,7 +171,8 @@ target_link_libraries(renku_registrar_bin PRIVATE renku_be renku)
 renku_program(renku_input_server_bin)
 renku_adopt_build(renku_input_server_bin renku_input_server)
 renku_whole_archive(renku_input_server_bin renku_input_server renku_hw)
-target_link_libraries(renku_input_server_bin PRIVATE renku_be renku)
+target_link_libraries(renku_input_server_bin PRIVATE
+	renku_be renku ${RENKU_DRM_LIBRARIES})
 
 renku_program(net_server)
 renku_adopt_build(net_server renku_net_server)

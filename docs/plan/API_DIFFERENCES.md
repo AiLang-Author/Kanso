@@ -770,6 +770,16 @@ that module has bound). A GL context is not created. `BGLView` returns
 `B_ERROR` when EGL cannot initialize and `B_UNSUPPORTED` when the only
 renderer Mesa offers is llvmpipe, softpipe, or swrast.
 
+app_server presents through DRM/KMS when `/dev/dri/cardN` is the device
+behind `/dev/fb0`. It scans out an XRGB8888 dumb buffer on that CRTC
+and page-flips when the driver accepts it. `drmModeDirtyFB` runs after
+each copy. `ENOSYS` and `EOPNOTSUPP` mean the driver does not need it.
+`EINVAL` is logged once and the next frame tries again. `RENKU_HW=fbdev`
+keeps the fbdev mapping. With no card, or if modeset fails, the desktop
+stays on `LinuxFBHWInterface`. Nothing listens for monitor hotplug: a
+display that goes away and comes back stays on the last mode until
+app_server starts again.
+
 ## Native SDK
 
 The development image installs the flat Haiku headers at

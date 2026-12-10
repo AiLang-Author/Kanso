@@ -1,14 +1,21 @@
+find_package(PkgConfig REQUIRED)
+pkg_check_modules(LIBDRM REQUIRED libdrm)
+
 add_library(renku_hw STATIC
 	PixelConvert.cpp
 	FramebufferPick.cpp
 	FBDevice.cpp
 	ConsoleGuard.cpp
+	DRMPick.cpp
+	DRMDevice.cpp
 	KeyMap.cpp
 	EventAssembler.cpp
 	EvdevDevice.cpp
 	InputManager.cpp
 )
 target_include_directories(renku_hw PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
+target_include_directories(renku_hw PRIVATE ${LIBDRM_INCLUDE_DIRS})
+target_link_libraries(renku_hw PUBLIC ${LIBDRM_LIBRARIES})
 target_compile_features(renku_hw PUBLIC cxx_std_17)
 target_compile_options(renku_hw PRIVATE -Wall -Wextra)
 # The link probe links this archive into a shared object. The objects have

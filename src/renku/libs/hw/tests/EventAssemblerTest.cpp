@@ -103,6 +103,35 @@ bool Report(renku::EventAssembler& asmblr, std::initializer_list<input_event> ev
 	return asmblr.Push(Ev(EV_SYN, SYN_REPORT, 0)) == renku::EventAssembler::Frame;
 }
 
+TEST(EventAssembler, ButtonKeepsAbsolutePosition) {
+	renku::EventAssembler asmblr;
+	asmblr.SetScreen(1280, 800);
+	asmblr.SetAbsRange(0, 0, 32767);
+	asmblr.SetAbsRange(1, 0, 32767);
+	ASSERT_TRUE(Report(asmblr, {
+		Ev(EV_ABS, ABS_X, 16384),
+		Ev(EV_ABS, ABS_Y, 8192),
+		Ev(EV_KEY, BTN_LEFT, 1),
+	}));
+	ASSERT_EQ(asmblr.FrameCount(), 2);
+	const renku::InputEvent* button = nullptr;
+	for (int i = 0; i < asmblr.FrameCount(); i++) {
+		if (asmblr.FrameAt(i).type == renku::InputEvent::MouseButton)
+			button = &asmblr.FrameAt(i);
+	}
+	ASSERT_NE(button, nullptr);
+	EXPECT_NEAR(button->absX, 16384.f / 32767.f * 1279.f, 0.2f);
+	EXPECT_NEAR(button->absY, 8192.f / 32767.f * 799.f, 0.2f);
+	EXPECT_EQ(button->buttons, renku::kButtonLeft);
+
+	// A later click with no new sample stays where the pointer already is.
+	ASSERT_TRUE(Report(asmblr, {Ev(EV_KEY, BTN_LEFT, 0)}));
+	ASSERT_TRUE(Report(asmblr, {Ev(EV_KEY, BTN_LEFT, 1)}));
+	EXPECT_EQ(asmblr.FrameAt(0).type, renku::InputEvent::MouseButton);
+	EXPECT_NEAR(asmblr.FrameAt(0).absX, 16384.f / 32767.f * 1279.f, 0.2f);
+	EXPECT_NEAR(asmblr.FrameAt(0).absY, 8192.f / 32767.f * 799.f, 0.2f);
+}
+
 TEST(EventAssembler, WheelAndButton) {
 	renku::EventAssembler asmblr;
 	ASSERT_EQ(asmblr.Push(Ev(EV_KEY, BTN_LEFT, 1)), renku::EventAssembler::Pending);

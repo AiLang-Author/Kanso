@@ -63,8 +63,9 @@ VERSCRIPT="$OUT/versions.ver"
 bash "$ROOT/scripts/symbol_versions.sh" "$ROOT/src/renku" >"$VERSCRIPT"
 
 # Third-party libraries the kits link (not Renku work): ICU, zlib, zstd,
-# OpenSSL, FreeType. app_server's font engine calls FT_*.
-EXTRA_LIBS="$(pkg-config --libs icu-uc icu-i18n openssl freetype2 blkid 2>/dev/null || true) -lz -lzstd -lm -lcrypt"
+# OpenSSL, FreeType, libdrm. app_server's font engine calls FT_*.
+# renku_hw calls drmMode* for scanout. libdrm is the only DRM library.
+EXTRA_LIBS="$(pkg-config --libs icu-uc icu-i18n openssl freetype2 blkid libdrm 2>/dev/null || true) -lz -lzstd -lm -lcrypt"
 
 set +e
 # shellcheck disable=SC2086

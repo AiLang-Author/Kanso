@@ -1,3 +1,4 @@
+#include "DRMPick.h"
 #include "FramebufferPick.h"
 
 #include <cerrno>
@@ -223,4 +224,152 @@ TEST(HW_Install, RefusesUnknownAndUnconfirmed) {
 	struct stat st;
 	EXPECT_NE(stat(marker.c_str(), &st), 0);
 	EXPECT_EQ(system(("rm -rf '" + root + "'").c_str()), 0);
+}
+
+namespace {
+
+struct DrmTree {
+	std::string root;
+	std::string drm;
+};
+
+DrmTree MakeDrmTree() {
+	DrmTree tree;
+	tree.root = TmpDir();
+	if (tree.root.empty())
+		return tree;
+	tree.drm = tree.root + "/drm";
+	mkdir((tree.root + "/devices").c_str(), 0755);
+	mkdir((tree.root + "/drivers").c_str(), 0755);
+	mkdir(tree.drm.c_str(), 0755);
+	return tree;
+}
+
+void MakeDevice(const DrmTree& tree, const char* name) {
+	std::string device = tree.root + "/devices/" + name;
+	std::string driver = tree.root + "/drivers/" + name;
+	mkdir(device.c_str(), 0755);
+	WriteFile(driver, "x");
+	symlink(driver.c_str(), (device + "/driver").c_str());
+}
+
+void MakeCard(const DrmTree& tree, int index, const char* name, const char* status) {
+	MakeDevice(tree, name);
+	std::string card = tree.drm + "/card" + std::to_string(index);
+	mkdir(card.c_str(), 0755);
+	symlink((tree.root + "/devices/" + name).c_str(), (card + "/device").c_str());
+	if (status == nullptr)
+		return;
+	std::string conn = tree.drm + "/card" + std::to_string(index) + "-HDMI-A-1";
+	mkdir(conn.c_str(), 0755);
+	WriteFile(conn + "/status", status);
+}
+
+std::string FbLink(const DrmTree& tree, const char* name) {
+	std::string path = tree.root + "/fb-device";
+	symlink((tree.root + "/devices/" + name).c_str(), path.c_str());
+	return path;
+}
+
+void RemoveTree(const std::string& root) {
+	if (root.empty())
+		return;
+	EXPECT_EQ(system(("rm -rf '" + root + "'").c_str()), 0);
+}
+
+}  // namespace
+
+TEST(KMS_DRMPick, MatchingCardWins) {
+	DrmTree tree = MakeDrmTree();
+	ASSERT_FALSE(tree.root.empty());
+	MakeCard(tree, 0, "simpledrm", "connected\n");
+	MakeCard(tree, 1, "amdgpu", "disconnected\n");
+	std::string fb = FbLink(tree, "amdgpu");
+	renku::DRMCardChoice choice;
+	ASSERT_EQ(renku::PickDRMCard(tree.drm.c_str(), fb.c_str(), &choice), 0);
+	EXPECT_STREQ(choice.path, "/dev/dri/card1");
+	EXPECT_STREQ(choice.driver, "amdgpu");
+	EXPECT_EQ(choice.index, 1);
+	RemoveTree(tree.root);
+}
+
+TEST(KMS_DRMPick, SimpleDrmLosesWhenAnotherConnected) {
+	DrmTree tree = MakeDrmTree();
+	ASSERT_FALSE(tree.root.empty());
+	MakeCard(tree, 0, "simpledrm", "connected\n");
+	MakeCard(tree, 1, "amdgpu", "connected\n");
+	std::string fb = FbLink(tree, "simpledrm");
+	renku::DRMCardChoice choice;
+	ASSERT_EQ(renku::PickDRMCard(tree.drm.c_str(), fb.c_str(), &choice), 0);
+	EXPECT_STREQ(choice.path, "/dev/dri/card1");
+	EXPECT_STREQ(choice.driver, "amdgpu");
+	RemoveTree(tree.root);
+}
+
+TEST(KMS_DRMPick, IgnoresRenderNode) {
+	DrmTree tree = MakeDrmTree();
+	ASSERT_FALSE(tree.root.empty());
+	mkdir((tree.drm + "/renderD128").c_str(), 0755);
+	MakeDevice(tree, "render");
+	symlink((tree.root + "/devices/render").c_str(),
+		(tree.drm + "/renderD128/device").c_str());
+	MakeCard(tree, 0, "simpledrm", "connected\n");
+	std::string fb = FbLink(tree, "simpledrm");
+	renku::DRMCardChoice choice;
+	ASSERT_EQ(renku::PickDRMCard(tree.drm.c_str(), fb.c_str(), &choice), 0);
+	EXPECT_STREQ(choice.path, "/dev/dri/card0");
+	EXPECT_EQ(choice.index, 0);
+	RemoveTree(tree.root);
+}
+
+TEST(KMS_DRMPick, ConnectorDirIsNotACard) {
+	DrmTree tree = MakeDrmTree();
+	ASSERT_FALSE(tree.root.empty());
+	mkdir((tree.drm + "/card0-HDMI-A-1").c_str(), 0755);
+	WriteFile(tree.drm + "/card0-HDMI-A-1/status", "connected\n");
+	renku::DRMCardChoice choice;
+	EXPECT_EQ(renku::PickDRMCard(tree.drm.c_str(), nullptr, &choice), -ENOENT);
+	RemoveTree(tree.root);
+}
+
+TEST(KMS_DRMPick, OnlySimpleDrmWhenAlone) {
+	DrmTree tree = MakeDrmTree();
+	ASSERT_FALSE(tree.root.empty());
+	MakeCard(tree, 0, "simpledrm", "connected\n");
+	std::string fb = FbLink(tree, "simpledrm");
+	renku::DRMCardChoice choice;
+	ASSERT_EQ(renku::PickDRMCard(tree.drm.c_str(), fb.c_str(), &choice), 0);
+	EXPECT_STREQ(choice.path, "/dev/dri/card0");
+	EXPECT_STREQ(choice.driver, "simpledrm");
+	RemoveTree(tree.root);
+}
+
+TEST(KMS_DRMPick, NoFbPrefersConnectedReal) {
+	DrmTree tree = MakeDrmTree();
+	ASSERT_FALSE(tree.root.empty());
+	MakeCard(tree, 0, "simpledrm", "connected\n");
+	MakeCard(tree, 2, "bochs-drm", "connected\n");
+	renku::DRMCardChoice choice;
+	ASSERT_EQ(renku::PickDRMCard(tree.drm.c_str(),
+		(tree.root + "/missing-fb").c_str(), &choice), 0);
+	EXPECT_STREQ(choice.path, "/dev/dri/card2");
+	EXPECT_STREQ(choice.driver, "bochs-drm");
+	RemoveTree(tree.root);
+}
+
+TEST(KMS_DRMPick, EmptyDirReturnsEnoent) {
+	DrmTree tree = MakeDrmTree();
+	ASSERT_FALSE(tree.root.empty());
+	renku::DRMCardChoice choice;
+	EXPECT_EQ(renku::PickDRMCard(tree.drm.c_str(), nullptr, &choice), -ENOENT);
+	RemoveTree(tree.root);
+}
+
+TEST(KMS_DRMPick, DisconnectedDoesNotCount) {
+	DrmTree tree = MakeDrmTree();
+	ASSERT_FALSE(tree.root.empty());
+	MakeCard(tree, 0, "amdgpu", "disconnected\n");
+	renku::DRMCardChoice choice;
+	EXPECT_EQ(renku::PickDRMCard(tree.drm.c_str(), nullptr, &choice), -ENOENT);
+	RemoveTree(tree.root);
 }
