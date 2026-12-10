@@ -1,0 +1,12 @@
+diff --git a/widget/InputData.cpp b/widget/InputData.cpp
+--- a/widget/InputData.cpp
++++ b/widget/InputData.cpp
+@@ -866,7 +866,7 @@ ScrollWheelInput::ScrollWheelInput(const WidgetWheelEvent& aWheelEvent)
+       mDeltaX(aWheelEvent.mDeltaX),
+       mDeltaY(aWheelEvent.mDeltaY),
+       mWheelTicksX(aWheelEvent.mWheelTicksX),
+-      mWheelTicksY(aWheelEvent.mWheelTicksX),
++      mWheelTicksY(aWheelEvent.mWheelTicksY),
+       mLineOrPageDeltaX(aWheelEvent.mLineOrPageDeltaX),
+       mLineOrPageDeltaY(aWheelEvent.mLineOrPageDeltaY),
+       mScrollSeriesNumber(0),
