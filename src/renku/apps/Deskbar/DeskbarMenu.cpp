@@ -240,19 +240,10 @@ TDeskbarMenu::AddStandardDeskbarMenuItems()
 
 	BMenuItem* item;
 
-// One of them is used if HAIKU_DISTRO_COMPATIBILITY_OFFICIAL, and the other if
-// not. However, we want both of them to end up in the catalog, so we have to
-// make them visible to collectcatkeys in either case.
-B_TRANSLATE_MARK_VOID("About Haiku")
-B_TRANSLATE_MARK_VOID("About this system")
+	B_TRANSLATE_MARK_VOID("About Kanso")
 
-	item = new BMenuItem(
-#ifdef HAIKU_DISTRO_COMPATIBILITY_OFFICIAL
-	B_TRANSLATE_NOCOLLECT("About Haiku")
-#else
-	B_TRANSLATE_NOCOLLECT("About this system")
-#endif
-		, new BMessage(kShowSplash));
+	item = new BMenuItem(B_TRANSLATE_NOCOLLECT("About Kanso"),
+		new BMessage(kShowSplash));
 	item->SetEnabled(!dragging);
 	AddItem(item);
 

@@ -3,9 +3,9 @@ resource(0, "BEOS:TYPE") #'MIMS' "application/x-vnd.Be-meta-mime";
 
 resource(1, "META:TYPE") "application/x-vnd.haiku-package";
 
-resource(2, "META:S:DESC") #'MSDC' "Haiku package";
+resource(2, "META:S:DESC") #'MSDC' "Kanso package";
 
-resource(3, "META:L:DESC") #'MLDC' "Haiku software package file";
+resource(3, "META:L:DESC") #'MLDC' "Kanso software package file";
 
 resource(4, "META:SNIFF_RULE") "0.60 (\"hpkg\")";
 

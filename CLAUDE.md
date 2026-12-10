@@ -1,11 +1,17 @@
-# Renku OS — Agent Guide
+# Kanso OS — Agent Guide
 
 ## What is this
 
-Renku OS is a Linux-native operating system with Haiku's userland UX.
-We keep Haiku's application framework (kits, servers, apps) but replace
-every kernel-level primitive with Linux/POSIX equivalents. The kernel is
+Kanso OS is a Linux-native operating system. The product name is Kanso.
+It keeps the Haiku application kits and stays out of the way. The kernel is
 unmodified Linux. The libc is glibc. Binaries are standard ELF x86-64.
+
+User-visible strings name the system Kanso. The Deskbar mark is a sword.
+Do not put the Haiku wordmark, the leaf, Walter, or "this system is Haiku"
+back into the UI. Copyright lines that name Haiku, Inc. stay. App signatures
+(`application/x-vnd.Haiku-*`), `__HAIKU__`, `libbe`, and the `user.haiku.`
+attribute prefix stay. Kanso is based on Haiku and is not the official
+distribution. https://haiku-os.org
 
 ## Repository layout
 

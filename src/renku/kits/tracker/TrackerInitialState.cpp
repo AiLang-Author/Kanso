@@ -189,36 +189,6 @@ ExtraAttributeLazyInstaller::AddExtraAttribute(const char* publicName,
 // #pragma mark - static functions
 
 
-static void
-InstallTemporaryBackgroundImages(BNode* node, BMessage* message)
-{
-	ssize_t size = message->FlattenedSize();
-	try {
-		ThrowIfNotSize(size);
-		char* buffer = new char[(size_t)size];
-		message->Flatten(buffer, size);
-		node->WriteAttr(kBackgroundImageInfo, B_MESSAGE_TYPE, 0, buffer,
-			(size_t)size);
-		delete[] buffer;
-	} catch (...) {
-		;
-	}
-}
-
-
-static void
-AddTemporaryBackgroundImages(BMessage* message, const char* imagePath,
-	BackgroundImage::Mode mode, BPoint offset, uint32 workspaces,
-	bool textWidgetOutlines)
-{
-	message->AddString(kBackgroundImageInfoPath, imagePath);
-	message->AddInt32(kBackgroundImageInfoWorkspaces, (int32)workspaces);
-	message->AddInt32(kBackgroundImageInfoMode, mode);
-	message->AddBool(kBackgroundImageInfoTextOutline, textWidgetOutlines);
-	message->AddPoint(kBackgroundImageInfoOffset, offset);
-}
-
-
 static size_t
 mkColumnsBits(BMallocIO& stream, const ColumnData* src, int32 nelm,
 	const char* context)
@@ -742,41 +712,5 @@ TTracker::InstallDefaultTemplates()
 void
 TTracker::InstallTemporaryBackgroundImages()
 {
-	// make the large Haiku Logo the default background
-
-	BPath path;
-	status_t status = find_directory(B_SYSTEM_DATA_DIRECTORY, &path);
-	if (status < B_OK) {
-		// TODO: this error shouldn't be shown to the regular user
-		BString errorMessage(B_TRANSLATE("At %func \nfind_directory() "
-			"failed. \nReason: %error"));
-		errorMessage.ReplaceFirst("%func", __PRETTY_FUNCTION__);
-		errorMessage.ReplaceFirst("%error", strerror(status));
-		BAlert* alert = new BAlert("AlertError", errorMessage.String(),
-			B_TRANSLATE("OK"), NULL, NULL, B_WIDTH_AS_USUAL, B_STOP_ALERT);
-		alert->SetFlags(alert->Flags() | B_CLOSE_ON_ESCAPE);
-		alert->Go();
-		return;
-	}
-	path.Append("artwork");
-
-	BString defaultBackgroundImage("/HAIKU logo - white on blue - big.png");
-
-	BDirectory dir;
-	if (FSGetBootDeskDir(&dir) == B_OK) {
-		// install a default background if there is no background defined yet
-		attr_info info;
-		if (dir.GetAttrInfo(kBackgroundImageInfo, &info) != B_OK) {
-			BScreen screen(B_MAIN_SCREEN_ID);
-			BPoint logoPos;
-			logoPos.x
-				= floorf((screen.Frame().Width() - 605) * (sqrtf(5) - 1) / 2);
-			logoPos.y = floorf((screen.Frame().Height() - 190) * 0.9);
-			BMessage message;
-			AddTemporaryBackgroundImages(&message,
-				(BString(path.Path()) << defaultBackgroundImage).String(),
-				BackgroundImage::kAtOffset, logoPos, 0xffffffff, false);
-			::InstallTemporaryBackgroundImages(&dir, &message);
-		}
-	}
+	// No default wallpaper. The desktop stays empty.
 }

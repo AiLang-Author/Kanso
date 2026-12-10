@@ -5,7 +5,7 @@ resource(1, "META:TYPE") "application/x-vnd.Be.URL.query";
 
 resource(2, "META:S:DESC") #'MSDC' "Query URL";
 
-resource(3, "META:L:DESC") #'MLDC' "Haiku Query URL";
+resource(3, "META:L:DESC") #'MLDC' "Kanso Query URL";
 
 resource(4, "META:PREF_APP") #'MSIG' "application/x-vnd.Haiku-urlwrapper";
 
