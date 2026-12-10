@@ -6,8 +6,10 @@ and that ships with no patches. 150 ports. The VFS work is
 handed off and is not tracked here.
 
 Checked 2026-12-09 against the kit headers with host g++.
-Green means every translation unit compiles. None of these
-are linked into an image yet.
+Green means every translation unit compiles. The application
+programs are not linked into an image. Input-server add-ons
+from these ports are modules. Image staging copies them to
+`/usr/lib/renku/add-ons/input_server/`.
 
 | Status | Meaning |
 |---|---|
@@ -42,7 +44,7 @@ Depot: the green and yellow apps are the catalog. No package is published yet. T
 | app2png | green | dev-util | 1000 | Turn legacy BeOS application icons into PNGs | No source change. Sources are in `src/renku/apps/app2png`, output name `app2png`. |
 | backup | green | haiku-apps | 1000 | A backup application for Haiku | No source change. Sources are in `src/renku/apps/backup`. |
 | bafx | green | haiku-apps | 1000 | A file manager for Haiku | `kernel/fs_attr.h` is the flat `<fs_attr.h>`. `struct tm` needs `<ctime>`. A missing file reports `B_ENTRY_NOT_FOUND`. Sources are in `src/renku/apps/bafx`. |
-| bamkeys | green | haiku-apps | 1000 | Spatially map your display to navigate windows with the keyboard | The preflet and the input-server filter compile. `add-ons/input_server/InputServerFilter.h` is `<InputServerFilter.h>`. Also provides an add-on. Sources are in `src/renku/apps/bamkeys`. |
+| bamkeys | green | haiku-apps | 1000 | Spatially map your display to navigate windows with the keyboard | The preflet and the input-server filter compile. `add-ons/input_server/InputServerFilter.h` is `<InputServerFilter.h>`. `shared/Prefs.cpp` replaces the gcc2 `libPrefs.a`. Also provides an add-on. Sources are in `src/renku/apps/bamkeys`. |
 | bebattle | green | haiku-games | 1000 | A fun strategy board game | No source change. Sources are in `src/renku/apps/bebattle`. |
 | belife | green | haiku-apps | 1000 | Conway's Game of Life | `map.h` is `<map>`. The debug print uses `std::cout`. Sources are in `src/renku/apps/belife`. |
 | beohms | green | haiku-apps | 1000 | Ohm's Law calculator | `main()` had no return type. It is `int main` now. Sources are in `src/renku/apps/beohms`. |

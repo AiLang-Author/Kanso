@@ -2,6 +2,7 @@
 # Installed path contains input_server/devices.
 renku_port_addon(ScreenKeyboard
 	KIND devices
+	OUTPUT_NAME screen_keyboard
 	SOURCES
 		KeyboardDevice.cpp
 		KeyboardHandler.cpp

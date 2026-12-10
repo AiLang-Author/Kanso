@@ -170,6 +170,9 @@ renku_program(renku_input_server_bin)
 renku_adopt_build(renku_input_server_bin renku_input_server)
 renku_whole_archive(renku_input_server_bin renku_input_server renku_hw)
 target_link_libraries(renku_input_server_bin PRIVATE renku_be renku)
+# Add-ons subclass the classes in this binary. dlopen resolves them
+# only if the executable exports its dynamic symbols.
+target_link_options(renku_input_server_bin PRIVATE "-Wl,--export-dynamic")
 
 renku_program(net_server)
 renku_adopt_build(net_server renku_net_server)
@@ -203,6 +206,7 @@ target_link_libraries(Terminal PRIVATE
 	renku_be renku_translation_so renku_tracker_so renku)
 
 renku_finish_ported_apps()
+renku_finish_ported_addons()
 
 # Host checks for the app-module rule. The probe executable is a ported
 # app; these binaries are not installed.

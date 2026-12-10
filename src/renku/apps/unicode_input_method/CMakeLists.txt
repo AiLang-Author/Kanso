@@ -1,6 +1,7 @@
-# Installed path contains input_server/methods. The same file also
-# exports instantiate_input_filter.
+# One image exports instantiate_input_method and instantiate_input_filter.
+# BInputServerMethod is a BInputServerFilter. The directory selects which
+# instantiate function the server calls.
 renku_port_addon(UnicodeInputMethod
-	KIND methods
+	KIND methods filters
 	SOURCES UnicodeInputServerMethod.cpp
 )

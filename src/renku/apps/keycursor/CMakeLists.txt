@@ -17,7 +17,7 @@ endif()
 # One image exports instantiate_input_filter and instantiate_input_device.
 # input_server tells them apart by the directory the module is installed in.
 renku_port_addon(KeyCursorAddOn
-	KIND filters
+	KIND filters devices
 	SOURCES
 		src/AboutHelpWin.cpp
 		src/KeyCursorDevice.cpp

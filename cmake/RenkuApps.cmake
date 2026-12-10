@@ -113,16 +113,19 @@ int main(int argc, char **argv)
 endfunction()
 
 # An input_server add-on. The server dlopens a module whose path contains
-# input_server/<kind> and calls instantiate_input_*. KIND is devices,
-# filters, or methods. This archive is the syntax check. Nothing is installed.
+# input_server/<kind> and calls instantiate_input_*. KIND is one or more of
+# devices, filters, and methods. The same module is copied into each kind:
+# the directory is how the server tells a device from a filter. The static
+# archive is the syntax check. The module is what the image stages.
 function(renku_port_addon target)
-	cmake_parse_arguments(ADDON "" "KIND" "SOURCES;INCLUDES" ${ARGN})
+	cmake_parse_arguments(ADDON "" "OUTPUT_NAME" "KIND;SOURCES;INCLUDES" ${ARGN})
 	if(NOT ADDON_SOURCES)
 		message(FATAL_ERROR "renku_port_addon(${target}): no sources")
 	endif()
-	set(archive "renku_port_${target}")
-	add_library(${archive} STATIC ${ADDON_SOURCES})
-	target_include_directories(${archive} PRIVATE
+	if(NOT ADDON_KIND)
+		message(FATAL_ERROR "renku_port_addon(${target}): KIND is required")
+	endif()
+	set(includes
 		${RENKU_SOURCE_DIR}/libs/include/flat
 		${CMAKE_CURRENT_SOURCE_DIR}
 		${RENKU_SOURCE_DIR}/kits/support
@@ -138,7 +141,64 @@ function(renku_port_addon target)
 		${RENKU_SOURCE_DIR}/kits/media
 		${RENKU_SOURCE_DIR}/libs/librenku
 		${ADDON_INCLUDES})
-	set_target_properties(${archive} PROPERTIES RENKU_INPUT_KIND "${ADDON_KIND}")
+	set(archive "renku_port_${target}")
+	add_library(${archive} STATIC ${ADDON_SOURCES})
+	target_include_directories(${archive} PRIVATE ${includes})
+	renku_configure_kit(${archive})
+	list(GET ADDON_KIND 0 primary)
+	set_target_properties(${archive} PROPERTIES RENKU_INPUT_KIND "${primary}")
+	if(NOT RENKU_LINK_PROGRAMS)
+		return()
+	endif()
+
+	if(ADDON_OUTPUT_NAME)
+		set(oname "${ADDON_OUTPUT_NAME}")
+	else()
+		set(oname "${target}")
+	endif()
+	set(dir "${CMAKE_BINARY_DIR}/renku-addons/input_server/${primary}")
+	file(MAKE_DIRECTORY "${dir}")
+	add_library(${target} MODULE ${ADDON_SOURCES})
+	target_include_directories(${target} PRIVATE ${includes})
+	renku_configure_kit(${target})
+	set_target_properties(${target} PROPERTIES
+		PREFIX ""
+		SUFFIX ""
+		OUTPUT_NAME "${oname}"
+		LIBRARY_OUTPUT_DIRECTORY "${dir}"
+		NO_SONAME ON)
+	set_property(TARGET ${target} PROPERTY RENKU_INPUT_KINDS "${ADDON_KIND}")
+	set_property(GLOBAL APPEND PROPERTY RENKU_PORTED_ADDONS "${target}")
+	# Extra kinds are copies. add_custom_command has to be issued in the
+	# directory that created the target.
+	list(POP_FRONT ADDON_KIND)
+	foreach(kind IN LISTS ADDON_KIND)
+		set(dest "${CMAKE_BINARY_DIR}/renku-addons/input_server/${kind}/${oname}")
+		add_custom_command(TARGET ${target} POST_BUILD
+			COMMAND ${CMAKE_COMMAND} -E make_directory
+				"${CMAKE_BINARY_DIR}/renku-addons/input_server/${kind}"
+			COMMAND ${CMAKE_COMMAND} -E copy "$<TARGET_FILE:${target}>" "${dest}")
+	endforeach()
+endfunction()
+
+# Link the add-on modules after renku_be exists. Called from RenkuShared.
+function(renku_finish_ported_addons)
+	if(NOT RENKU_LINK_PROGRAMS)
+		return()
+	endif()
+	get_property(addons GLOBAL PROPERTY RENKU_PORTED_ADDONS)
+	if(NOT addons)
+		return()
+	endif()
+	foreach(addon IN LISTS addons)
+		target_link_libraries(${addon} PRIVATE renku_be renku)
+		# BInputServerFilter, BInputServerDevice, and BInputServerMethod
+		# are compiled into input_server. That binary is linked
+		# --export-dynamic, and load_add_on uses RTLD_NOW, so these
+		# references resolve when the server opens the module. -z defs
+		# would reject them at link time.
+		renku_catalog_stub(${addon})
+	endforeach()
 endfunction()
 
 function(renku_finish_ported_apps)

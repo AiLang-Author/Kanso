@@ -24,6 +24,7 @@ renku_port_addon(BamKeysFilter
         input_filter/InfoWindow.cpp
         shared/MessagePort.cpp
         shared/BKKeyView.cpp
+        shared/Prefs.cpp
     INCLUDES
         ${CMAKE_CURRENT_SOURCE_DIR}/shared
         ${CMAKE_CURRENT_SOURCE_DIR}/input_filter
