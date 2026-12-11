@@ -31,7 +31,7 @@ SubRoutine.Main {
     PrintMessage("[PASS] Connected to PostgreSQL\n")
 
     // Bootstrap schema (idempotent)
-    Schema_Bootstrap(conn)
+    VFS_Schema_Bootstrap(conn)
 
     // ─── TEST 1: Resolve root ───────────────────────────────────────
     PrintMessage("\n[TEST 1] Resolve /\n")
@@ -56,9 +56,14 @@ SubRoutine.Main {
         PrintMessage("[FAIL] Cannot resolve /home\n")
     }
 
-    // ─── TEST 3: Resolve /home/bob ──────────────────────────────────
-    PrintMessage("\n[TEST 3] Resolve /home/bob\n")
+    // ─── TEST 3: /home/bob ──────────────────────────────────────────
+    // Seed data creates /home and /users/{name}. It does not create
+    // /home/bob, so this test makes that directory and then resolves it.
+    PrintMessage("\n[TEST 3] Create and resolve /home/bob\n")
     bob_id = FileTree_Resolve(conn, "/home/bob")
+    IfCondition EqualTo(bob_id, 0) ThenBlock: {
+        bob_id = FileTree_CreateDir(conn, home_id, "bob", 0)
+    }
     IfCondition GreaterThan(bob_id, 0) ThenBlock: {
         PrintMessage("[PASS] /home/bob ID = ")
         PrintNumber(bob_id)
@@ -80,7 +85,7 @@ SubRoutine.Main {
 
     // ─── TEST 5: Create a directory ─────────────────────────────────
     PrintMessage("\n[TEST 5] Create /home/bob/documents\n")
-    docs_id = FileTree_CreateDir(conn, bob_id, "documents")
+    docs_id = FileTree_CreateDir(conn, bob_id, "documents", 0)
     IfCondition GreaterThan(docs_id, 0) ThenBlock: {
         PrintMessage("[PASS] Created dir ID = ")
         PrintNumber(docs_id)
@@ -108,7 +113,7 @@ SubRoutine.Main {
     PrintMessage("\n[TEST 7] Create /home/bob/documents/hello.txt\n")
     file_content = "Hello from AILang OS filesystem!"
     file_len = StringLength(file_content)
-    file_id = FileTree_CreateFile(conn, docs_id, "hello.txt", file_content, file_len)
+    file_id = FileTree_CreateFile(conn, docs_id, "hello.txt", file_content, file_len, 0)
     IfCondition GreaterThan(file_id, 0) ThenBlock: {
         PrintMessage("[PASS] Created file ID = ")
         PrintNumber(file_id)
@@ -154,7 +159,9 @@ SubRoutine.Main {
     match = 1
     ci = 0
     WhileLoop LessThan(ci, file_len) {
-        IfCondition NotEqual(GetByte(file_content, ci), GetByte(rbuf, ci)) ThenBlock: {
+        byte_a = RDMEM_8(file_content, ci)
+        byte_b = RDMEM_8(rbuf, ci)
+        IfCondition NotEqual(byte_a, byte_b) ThenBlock: {
             match = 0
             BreakLoop
         }

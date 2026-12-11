@@ -1,5 +1,5 @@
 // TestFolderLayout.ailang
-// Shared, per-user, and sandbox directory layout from Schema_SeedData.
+// Shared, per-user, and sandbox directory layout from VFS_Schema_SeedData.
 // Build from a directory where OS/ is this folder:
 //   ./ailang.x OS/TestFolderLayout.ailang -o test_folder.x
 
@@ -76,6 +76,8 @@ Function.TFL_Cleanup {
         IfCondition NotEqual(rows, 0) ThenBlock: { PG_DestroyResult(rows) }
         box = PG_Query(conn, "DELETE FROM sandboxes WHERE id='testbox'")
         IfCondition NotEqual(box, 0) ThenBlock: { PG_DestroyResult(box) }
+        role = PG_Query(conn, "DROP ROLE IF EXISTS testuser_user")
+        IfCondition NotEqual(role, 0) ThenBlock: { PG_DestroyResult(role) }
     }
 }
 
@@ -90,7 +92,7 @@ SubRoutine.Main {
         HaltProgram
     }
     PrintMessage("[PASS] Connected to PostgreSQL\n")
-    Schema_Bootstrap(conn)
+    VFS_Schema_Bootstrap(conn)
     TFL_Cleanup(conn)
 
     PrintMessage("\n[TEST 1] Seeded shared, users, sandboxes\n")
@@ -132,8 +134,8 @@ SubRoutine.Main {
     }
     TFL_Check(chrome_ok, "chrome sandbox catalog row")
 
-    PrintMessage("\n[TEST 2] Schema_CreateUser\n")
-    home_id = Schema_CreateUser(conn, "testuser")
+    PrintMessage("\n[TEST 2] VFS_Schema_CreateUser\n")
+    home_id = VFS_Schema_CreateUser(conn, "testuser")
     home_ok = GreaterThan(home_id, 0)
     TFL_Check(home_ok, "create testuser")
     TFL_ResolveOk(conn, "/users/testuser", "/users/testuser")
@@ -142,7 +144,7 @@ SubRoutine.Main {
     TFL_ResolveOk(conn, "/users/testuser/Desktop", "/users/testuser/Desktop")
     TFL_ResolveOk(conn, "/users/testuser/Projects", "/users/testuser/Projects")
 
-    home_id2 = Schema_CreateUser(conn, "testuser")
+    home_id2 = VFS_Schema_CreateUser(conn, "testuser")
     same_home = EqualTo(home_id, home_id2)
     TFL_Check(same_home, "create testuser again keeps the same id")
     listing = FileTree_ListDir(conn, home_id)
@@ -154,8 +156,8 @@ SubRoutine.Main {
     }
     TFL_Check(list_ok, "testuser has four subdirectories")
 
-    PrintMessage("\n[TEST 3] Schema_CreateSandbox\n")
-    box_rc = Schema_CreateSandbox(conn, "testbox", "testpkg")
+    PrintMessage("\n[TEST 3] VFS_Schema_CreateSandbox\n")
+    box_rc = VFS_Schema_CreateSandbox(conn, "testbox", "testpkg")
     box_ok = EqualTo(box_rc, 0)
     TFL_Check(box_ok, "create testbox")
     TFL_ResolveOk(conn, "/sandboxes/testbox/private", "/sandboxes/testbox/private")

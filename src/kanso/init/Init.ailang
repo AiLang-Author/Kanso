@@ -39,6 +39,7 @@ Import.Syscalls
 Import.Util
 Import.Control
 Import.Schema
+Import.VFS_Schema
 
 FixedPool.InitRun {
     "stopping":    Initialize=0, CanChange=True
@@ -53,6 +54,7 @@ FixedPool.InitRun {
     "pg_uid":      Initialize=0, CanChange=True
     "pg_gid":      Initialize=0, CanChange=True
     "have_pg":     Initialize=0, CanChange=True
+    "sys_conn":    Initialize=0, CanChange=True
 }
 
 Function.Init_Mount {
@@ -598,16 +600,17 @@ Function.Init_DaemonEnv {
         idx = Init_Push(envp, idx, "PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin")
         idx = Init_Push(envp, idx, "HOME=/root")
         host = Rk_EnvOr("KANSO_PG_HOST", "127.0.0.1")
-        user = Rk_EnvOr("KANSO_PG_USER", "postgres")
         db = Rk_EnvOr("KANSO_PG_DB", "kanso")
         portn = Rk_EnvInt("KANSO_PG_PORT", 5432)
         ports = NumberToString(portn)
         h = StringConcat("KANSO_PG_HOST=", host)
-        u = StringConcat("KANSO_PG_USER=", user)
         d = StringConcat("KANSO_PG_DB=", db)
         p = StringConcat("KANSO_PG_PORT=", ports)
         idx = Init_Push(envp, idx, h)
-        idx = Init_Push(envp, idx, u)
+        // The daemon never receives the bootstrap superuser or its password.
+        // display_server is LOGIN and a member of ailang_system_role.
+        idx = Init_Push(envp, idx, "KANSO_PG_USER=display_server")
+        idx = Init_Push(envp, idx, "KANSO_PG_ROLE=ailang_system_role")
         idx = Init_Push(envp, idx, d)
         idx = Init_Push(envp, idx, p)
         secs = Rk_EnvOr("KANSO_READY_SECS", "30")
@@ -615,9 +618,40 @@ Function.Init_DaemonEnv {
         idx = Init_Push(envp, idx, sline)
         idx = Init_PushIf(envp, idx, "KANSO_STUB_LOG")
         idx = Init_PushIf(envp, idx, "KANSO_SVC_LOG")
-        idx = Init_PushIf(envp, idx, "KANSO_PG_PASS")
         idx = Init_PushIf(envp, idx, "KANSO_INIT_TEST")
         ReturnValue(envp)
+    }
+}
+
+// Drop the bootstrap superuser connection. Reconnect as display_server
+// and SET ROLE ailang_system_role. That role is NOLOGIN, so it cannot
+// be the startup user. Returns the system connection, or 0.
+Function.Init_Handoff {
+    Input: conn: Integer
+    Output: Integer
+    Body: {
+        IfCondition NotEqual(conn, 0) ThenBlock: {
+            PG_Disconnect(conn)
+        }
+        PrintMessage("[INIT] superuser connection closed\n")
+        host = Rk_EnvOr("KANSO_PG_HOST", "127.0.0.1")
+        db = Rk_EnvOr("KANSO_PG_DB", "kanso")
+        pass = ""
+        port = Rk_EnvInt("KANSO_PG_PORT", 5432)
+        c = PG_Connect(host, port, db, "display_server", pass)
+        IfCondition EqualTo(c, 0) ThenBlock: {
+            PrintMessage("[INIT] display_server connect failed\n")
+            ReturnValue(0)
+        }
+        r = PG_Query(c, "SET ROLE ailang_system_role")
+        IfCondition EqualTo(r, 0) ThenBlock: {
+            PrintMessage("[INIT] SET ROLE ailang_system_role failed\n")
+            PG_Disconnect(c)
+            ReturnValue(0)
+        }
+        PG_DestroyResult(r)
+        PrintMessage("[INIT] system role ailang_system_role\n")
+        ReturnValue(c)
     }
 }
 
@@ -793,11 +827,14 @@ Function.Init_Boot {
             Init_StartDatabase()
         }
         conn = Init_OpenSchema()
-        IfCondition NotEqual(conn, 0) ThenBlock: {
-            Schema_Bootstrap(conn)
-        }
         IfCondition EqualTo(conn, 0) ThenBlock: {
             PrintMessage("[INIT] schema bootstrap skipped\n")
+        }
+        IfCondition NotEqual(conn, 0) ThenBlock: {
+            Schema_Bootstrap(conn)
+            VFS_Schema_Bootstrap(conn)
+            VFS_Schema_SeedData(conn)
+            InitRun.sys_conn = Init_Handoff(conn)
         }
         boot_only = Rk_EnvSet("KANSO_BOOTSTRAP_ONLY")
         IfCondition EqualTo(boot_only, 1) ThenBlock: {

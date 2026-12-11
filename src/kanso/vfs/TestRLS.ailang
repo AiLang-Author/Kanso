@@ -1,0 +1,552 @@
+// TestRLS.ailang
+// Row-level security: own + shared + system files, hidden foreign trees,
+// read-only service and package tables, system role sees every row.
+// Build from a directory where OS/ is src/kanso/vfs:
+//   ./ailang.x OS/TestRLS.ailang -o /tmp/test_rls.x
+
+LibraryImport.Arena
+LibraryImport.Socket
+LibraryImport.Hash
+LibraryImport.Arrays
+LibraryImport.StringUtils
+LibraryImport.PostgreSQL_Complete
+
+Import.OS.UUIDStore
+Import.OS.Schema
+Import.OS.FileTree
+
+FixedPool.RLS {
+    "fails":  Initialize=0, CanChange=True
+    "tu2":    Initialize=0, CanChange=True
+    "secret": Initialize=0, CanChange=True
+    "own":    Initialize=0, CanChange=True
+}
+
+Function.RLS_Eq {
+    Input: a: Integer
+    Input: b: Integer
+    Output: Integer
+    Body: {
+        IfCondition EqualTo(a, 0) ThenBlock: { ReturnValue(0) }
+        IfCondition EqualTo(b, 0) ThenBlock: { ReturnValue(0) }
+        la = StringLength(a)
+        lb = StringLength(b)
+        IfCondition NotEqual(la, lb) ThenBlock: { ReturnValue(0) }
+        i = 0
+        WhileLoop LessThan(i, la) {
+            ca = RDMEM_8(a, i)
+            cb = RDMEM_8(b, i)
+            IfCondition NotEqual(ca, cb) ThenBlock: { ReturnValue(0) }
+            i = Add(i, 1)
+        }
+        ReturnValue(1)
+    }
+}
+
+Function.RLS_Check {
+    Input: ok: Integer
+    Input: name: Integer
+    Body: {
+        IfCondition EqualTo(ok, 1) ThenBlock: {
+            PrintMessage("[PASS] ")
+            PrintString(name)
+            PrintMessage("\n")
+        } ElseBlock: {
+            PrintMessage("[FAIL] ")
+            PrintString(name)
+            PrintMessage("\n")
+            RLS.fails = Add(RLS.fails, 1)
+        }
+    }
+}
+
+Function.RLS_Count {
+    Input: conn: Integer
+    Input: sql: Integer
+    Output: Integer
+    Body: {
+        r = PG_Query(conn, sql)
+        IfCondition EqualTo(r, 0) ThenBlock: { ReturnValue(-1) }
+        n = Array.Size(r)
+        IfCondition EqualTo(n, 0) ThenBlock: {
+            PG_DestroyResult(r)
+            ReturnValue(0)
+        }
+        row = Array.Get(r, 0)
+        s = Hash.Get(row, "n")
+        IfCondition EqualTo(s, 0) ThenBlock: {
+            PG_DestroyResult(r)
+            ReturnValue(-1)
+        }
+        v = StringToNumber(s)
+        PG_DestroyResult(r)
+        ReturnValue(v)
+    }
+}
+
+Function.RLS_ExpectCount {
+    Input: conn: Integer
+    Input: sql: Integer
+    Input: expect: Integer
+    Input: label: Integer
+    Body: {
+        n = RLS_Count(conn, sql)
+        ok = EqualTo(n, expect)
+        IfCondition EqualTo(ok, 0) ThenBlock: {
+            PrintMessage("       got ")
+            PrintNumber(n)
+            PrintMessage("\n")
+        }
+        RLS_Check(ok, label)
+    }
+}
+
+Function.RLS_ExpectSome {
+    Input: conn: Integer
+    Input: sql: Integer
+    Input: label: Integer
+    Body: {
+        n = RLS_Count(conn, sql)
+        ok = GreaterThan(n, 0)
+        IfCondition EqualTo(ok, 0) ThenBlock: {
+            PrintMessage("       got ")
+            PrintNumber(n)
+            PrintMessage("\n")
+        }
+        RLS_Check(ok, label)
+    }
+}
+
+Function.RLS_SqlOk {
+    Input: conn: Integer
+    Input: sql: Integer
+    Input: label: Integer
+    Body: {
+        r = PG_Query(conn, sql)
+        ok = NotEqual(r, 0)
+        IfCondition NotEqual(r, 0) ThenBlock: { PG_DestroyResult(r) }
+        RLS_Check(ok, label)
+    }
+}
+
+Function.RLS_SqlFail {
+    Input: conn: Integer
+    Input: sql: Integer
+    Input: label: Integer
+    Body: {
+        r = PG_Query(conn, sql)
+        ok = EqualTo(r, 0)
+        IfCondition NotEqual(r, 0) ThenBlock: { PG_DestroyResult(r) }
+        RLS_Check(ok, label)
+    }
+}
+
+Function.RLS_IdCount {
+    Input: conn: Integer
+    Input: file_id: Integer
+    Output: Integer
+    Body: {
+        id_s = NumberToString(file_id)
+        params = Array.Create(1)
+        Array.Push(params, id_s)
+        r = PG_QueryParamsText(conn, "SELECT count(*) AS n FROM files WHERE id=$1::bigint", 1, params)
+        Array.Destroy(params)
+        IfCondition EqualTo(r, 0) ThenBlock: { ReturnValue(-1) }
+        n = Array.Size(r)
+        IfCondition EqualTo(n, 0) ThenBlock: {
+            PG_DestroyResult(r)
+            ReturnValue(0)
+        }
+        row = Array.Get(r, 0)
+        s = Hash.Get(row, "n")
+        IfCondition EqualTo(s, 0) ThenBlock: {
+            PG_DestroyResult(r)
+            ReturnValue(-1)
+        }
+        v = StringToNumber(s)
+        PG_DestroyResult(r)
+        ReturnValue(v)
+    }
+}
+
+Function.RLS_AttrCount {
+    Input: conn: Integer
+    Input: file_id: Integer
+    Input: attr_name: Integer
+    Output: Integer
+    Body: {
+        id_s = NumberToString(file_id)
+        params = Array.Create(2)
+        Array.Push(params, id_s)
+        Array.Push(params, attr_name)
+        r = PG_QueryParamsText(conn, "SELECT count(*) AS n FROM file_attributes WHERE file_id=$1::bigint AND name=$2", 2, params)
+        Array.Destroy(params)
+        IfCondition EqualTo(r, 0) ThenBlock: { ReturnValue(-1) }
+        n = Array.Size(r)
+        IfCondition EqualTo(n, 0) ThenBlock: {
+            PG_DestroyResult(r)
+            ReturnValue(0)
+        }
+        row = Array.Get(r, 0)
+        s = Hash.Get(row, "n")
+        IfCondition EqualTo(s, 0) ThenBlock: {
+            PG_DestroyResult(r)
+            ReturnValue(-1)
+        }
+        v = StringToNumber(s)
+        PG_DestroyResult(r)
+        ReturnValue(v)
+    }
+}
+
+Function.RLS_IdRole {
+    Input: conn: Integer
+    Input: file_id: Integer
+    Input: expect: Integer
+    Input: label: Integer
+    Body: {
+        id_s = NumberToString(file_id)
+        params = Array.Create(1)
+        Array.Push(params, id_s)
+        r = PG_QueryParamsText(conn, "SELECT owner_role AS role FROM files WHERE id=$1::bigint", 1, params)
+        Array.Destroy(params)
+        ok = 0
+        IfCondition NotEqual(r, 0) ThenBlock: {
+            n = Array.Size(r)
+            IfCondition GreaterThan(n, 0) ThenBlock: {
+                row = Array.Get(r, 0)
+                role = Hash.Get(row, "role")
+                ok = RLS_Eq(role, expect)
+                IfCondition EqualTo(ok, 0) ThenBlock: {
+                    IfCondition NotEqual(role, 0) ThenBlock: {
+                        PrintMessage("       role ")
+                        PrintString(role)
+                        PrintMessage("\n")
+                    }
+                }
+            }
+            PG_DestroyResult(r)
+        }
+        RLS_Check(ok, label)
+    }
+}
+
+Function.RLS_PathRole {
+    Input: conn: Integer
+    Input: path: Integer
+    Input: expect: Integer
+    Input: label: Integer
+    Body: {
+        id = FileTree_Resolve(conn, path)
+        RLS_IdRole(conn, id, expect, label)
+    }
+}
+
+Function.RLS_Table {
+    Input: conn: Integer
+    Input: name: Integer
+    Body: {
+        params = Array.Create(1)
+        Array.Push(params, name)
+        r = PG_QueryParamsText(conn, "SELECT c.relrowsecurity AS rls FROM pg_class c JOIN pg_namespace ns ON ns.oid=c.relnamespace WHERE ns.nspname='public' AND c.relname=$1", 1, params)
+        Array.Destroy(params)
+        ok = 0
+        IfCondition NotEqual(r, 0) ThenBlock: {
+            n = Array.Size(r)
+            IfCondition GreaterThan(n, 0) ThenBlock: {
+                row = Array.Get(r, 0)
+                flag = Hash.Get(row, "rls")
+                ok = RLS_Eq(flag, "t")
+            }
+            PG_DestroyResult(r)
+        }
+        label = StringConcat("RLS enabled on ", name)
+        RLS_Check(ok, label)
+    }
+}
+
+Function.RLS_Resolved {
+    Input: conn: Integer
+    Input: path: Integer
+    Input: label: Integer
+    Body: {
+        id = FileTree_Resolve(conn, path)
+        ok = GreaterThan(id, 0)
+        RLS_Check(ok, label)
+    }
+}
+
+Function.RLS_HiddenPath {
+    Input: conn: Integer
+    Input: path: Integer
+    Input: label: Integer
+    Body: {
+        id = FileTree_Resolve(conn, path)
+        ok = EqualTo(id, 0)
+        RLS_Check(ok, label)
+    }
+}
+
+Function.RLS_Cleanup {
+    Input: conn: Integer
+    Body: {
+        a = PG_Query(conn, "DELETE FROM file_attributes WHERE name IN ('RLS:visible', 'RLS:secret', 'RLS:own', 'RLS:nope')")
+        IfCondition NotEqual(a, 0) ThenBlock: { PG_DestroyResult(a) }
+        b = PG_Query(conn, "DELETE FROM files WHERE name IN ('rls_own.txt', 'rls_secret.txt', 'rls_foreign.txt', 'rls_sys_probe')")
+        IfCondition NotEqual(b, 0) ThenBlock: { PG_DestroyResult(b) }
+        c = PG_Query(conn, "DELETE FROM files WHERE parent_id IN (SELECT id FROM files WHERE name='testuser2' AND owner_role='testuser2')")
+        IfCondition NotEqual(c, 0) ThenBlock: { PG_DestroyResult(c) }
+        d = PG_Query(conn, "DELETE FROM files WHERE name='testuser2' AND owner_role='testuser2'")
+        IfCondition NotEqual(d, 0) ThenBlock: { PG_DestroyResult(d) }
+        e = PG_Query(conn, "DELETE FROM users WHERE username='testuser2'")
+        IfCondition NotEqual(e, 0) ThenBlock: { PG_DestroyResult(e) }
+        f = PG_Query(conn, "DROP ROLE IF EXISTS testuser2_user")
+        IfCondition NotEqual(f, 0) ThenBlock: { PG_DestroyResult(f) }
+        g = PG_Query(conn, "DELETE FROM services WHERE name='rls_probe_svc'")
+        IfCondition NotEqual(g, 0) ThenBlock: { PG_DestroyResult(g) }
+        h = PG_Query(conn, "DELETE FROM service_status WHERE service_name='rls_probe_svc'")
+        IfCondition NotEqual(h, 0) ThenBlock: { PG_DestroyResult(h) }
+        i = PG_Query(conn, "DELETE FROM package_files WHERE package_name='rls_probe_pkg'")
+        IfCondition NotEqual(i, 0) ThenBlock: { PG_DestroyResult(i) }
+        j = PG_Query(conn, "DELETE FROM packages WHERE name='rls_probe_pkg'")
+        IfCondition NotEqual(j, 0) ThenBlock: { PG_DestroyResult(j) }
+        k = PG_Query(conn, "DELETE FROM sandboxes WHERE id='rlsbox'")
+        IfCondition NotEqual(k, 0) ThenBlock: { PG_DestroyResult(k) }
+        m = PG_Query(conn, "DELETE FROM attribute_indexes WHERE name='RLS:probe'")
+        IfCondition NotEqual(m, 0) ThenBlock: { PG_DestroyResult(m) }
+    }
+}
+
+Function.RLS_Policies {
+    Input: conn: Integer
+    Input: label: Integer
+    Body: {
+        sql = "SELECT count(*) AS n FROM pg_policy p JOIN pg_class c ON c.oid=p.polrelid JOIN pg_namespace ns ON ns.oid=c.relnamespace WHERE ns.nspname='public' AND c.relname IN ('files','file_attributes','attribute_indexes','package_files','users','sessions','settings','services','service_status','packages','sandboxes','capabilities')"
+        RLS_ExpectCount(conn, sql, 24, label)
+    }
+}
+
+SubRoutine.Main {
+    Arena_Init()
+    PrintMessage("=== RLS Policy Test ===\n")
+    RLS.fails = 0
+    UUIDStore.base_path = "/tmp/blobs/"
+    UUID_Init()
+
+    conn = PG_Connect("127.0.0.1", 5432, "ailang_system", "bob", "")
+    IfCondition EqualTo(conn, 0) ThenBlock: {
+        PrintMessage("[FAIL] Cannot connect to PostgreSQL\n")
+        SystemCall(60, 1)
+    }
+    RLS_Check(1, "connect as bootstrap superuser")
+
+    b1 = VFS_Schema_Bootstrap(conn)
+    b1_ok = EqualTo(b1, 1)
+    RLS_Check(b1_ok, "first bootstrap")
+    RLS_Cleanup(conn)
+    b2 = VFS_Schema_Bootstrap(conn)
+    b2_ok = EqualTo(b2, 1)
+    RLS_Check(b2_ok, "second bootstrap")
+
+    RLS_Table(conn, "files")
+    RLS_Table(conn, "file_attributes")
+    RLS_Table(conn, "attribute_indexes")
+    RLS_Table(conn, "package_files")
+    RLS_Table(conn, "users")
+    RLS_Table(conn, "sessions")
+    RLS_Table(conn, "settings")
+    RLS_Table(conn, "services")
+    RLS_Table(conn, "service_status")
+    RLS_Table(conn, "packages")
+    RLS_Table(conn, "sandboxes")
+    RLS_Table(conn, "capabilities")
+    RLS_Policies(conn, "24 policies after second bootstrap")
+
+    RLS_PathRole(conn, "/", "system", "root owner_role system")
+    RLS_PathRole(conn, "/home", "system", "/home owner_role system")
+    RLS_PathRole(conn, "/system", "system", "/system owner_role system")
+    RLS_PathRole(conn, "/system/bin", "system", "/system/bin owner_role system")
+    RLS_PathRole(conn, "/data", "system", "/data owner_role system")
+    RLS_PathRole(conn, "/tmp", "system", "/tmp owner_role system")
+    RLS_PathRole(conn, "/users", "system", "/users owner_role system")
+    RLS_PathRole(conn, "/sandboxes", "system", "/sandboxes owner_role system")
+    RLS_PathRole(conn, "/shared", "shared", "/shared owner_role shared")
+    RLS_PathRole(conn, "/shared/Documents", "shared", "/shared/Documents owner_role shared")
+    RLS_PathRole(conn, "/shared/Downloads", "shared", "/shared/Downloads owner_role shared")
+    RLS_PathRole(conn, "/users/user", "user", "/users/user owner_role user")
+    RLS_PathRole(conn, "/users/user/Documents", "user", "/users/user/Documents owner_role user")
+    RLS_PathRole(conn, "/sandboxes/chrome", "sandbox_chrome", "chrome owner_role sandbox_chrome")
+    RLS_PathRole(conn, "/sandboxes/chrome/private", "sandbox_chrome", "chrome/private owner_role")
+    RLS_PathRole(conn, "/sandboxes/chrome/shared", "sandbox_chrome", "chrome/shared owner_role")
+    RLS_PathRole(conn, "/sandboxes/grok", "sandbox_grok", "grok owner_role sandbox_grok")
+    RLS_PathRole(conn, "/sandboxes/grok/private", "sandbox_grok", "grok/private owner_role")
+
+    RLS_SqlOk(conn, "INSERT INTO users (username, display_name) VALUES ('testuser2', 'Test User 2') ON CONFLICT (username) DO NOTHING", "insert testuser2 account")
+    home2 = VFS_Schema_CreateUser(conn, "testuser2")
+    home2_ok = GreaterThan(home2, 0)
+    RLS_Check(home2_ok, "create /users/testuser2")
+    RLS.tu2 = home2
+    RLS_PathRole(conn, "/users/testuser2", "testuser2", "testuser2 owner_role")
+    RLS_PathRole(conn, "/users/testuser2/Documents", "testuser2", "testuser2/Documents owner_role")
+
+    body = "secret"
+    blen = StringLength(body)
+    secret = FileTree_CreateFile(conn, RLS.tu2, "rls_secret.txt", body, blen, "testuser2")
+    secret_ok = GreaterThan(secret, 0)
+    RLS_Check(secret_ok, "secret file created as superuser")
+    RLS.secret = secret
+    RLS_IdRole(conn, RLS.secret, "testuser2", "secret file owner_role testuser2")
+
+    shared_id = FileTree_Resolve(conn, "/shared")
+    mark = "v"
+    mlen = StringLength(mark)
+    vis_rc = FileTree_SetAttr(conn, shared_id, "RLS:visible", 1296649555, mark, mlen)
+    vis_ok = EqualTo(vis_rc, 0)
+    RLS_Check(vis_ok, "attribute on a visible file")
+    hid_rc = FileTree_SetAttr(conn, RLS.secret, "RLS:secret", 1296649555, mark, mlen)
+    hid_ok = EqualTo(hid_rc, 0)
+    RLS_Check(hid_ok, "attribute on a hidden file")
+
+    usr = PG_Connect("127.0.0.1", 5432, "ailang_system", "user_user", "")
+    usr_ok = GreaterThan(usr, 0)
+    RLS_Check(usr_ok, "connect as user_user")
+    IfCondition GreaterThan(usr, 0) ThenBlock: {
+        RLS_Resolved(usr, "/shared", "user resolves /shared")
+        RLS_Resolved(usr, "/system", "user resolves /system")
+        RLS_Resolved(usr, "/data", "user resolves /data")
+        RLS_Resolved(usr, "/tmp", "user resolves /tmp")
+        RLS_Resolved(usr, "/users/user", "user resolves own home")
+        RLS_HiddenPath(usr, "/users/testuser2", "user cannot resolve /users/testuser2")
+        RLS_HiddenPath(usr, "/sandboxes/chrome", "user cannot resolve sandbox tree")
+
+        RLS_ExpectSome(usr, "SELECT count(*) AS n FROM files WHERE owner_role='system'", "user sees system files")
+        RLS_ExpectSome(usr, "SELECT count(*) AS n FROM files WHERE owner_role='shared'", "user sees shared files")
+        RLS_ExpectSome(usr, "SELECT count(*) AS n FROM files WHERE owner_role='user'", "user sees own files")
+        RLS_ExpectCount(usr, "SELECT count(*) AS n FROM files WHERE owner_role='testuser2'", 0, "user sees no testuser2 rows")
+        RLS_ExpectCount(usr, "SELECT count(*) AS n FROM files WHERE owner_role LIKE 'sandbox_%'", 0, "user sees no sandbox file rows")
+        RLS_ExpectCount(usr, "SELECT count(*) AS n FROM files WHERE name='shared'", 1, "user sees one shared directory")
+        RLS_ExpectCount(usr, "SELECT count(*) AS n FROM files WHERE name='testuser2'", 0, "user does not see testuser2 by name")
+
+        seen_secret = RLS_IdCount(usr, RLS.secret)
+        secret_hidden = EqualTo(seen_secret, 0)
+        RLS_Check(secret_hidden, "user cannot see the secret file id")
+        seen_home = RLS_IdCount(usr, RLS.tu2)
+        home_hidden = EqualTo(seen_home, 0)
+        RLS_Check(home_hidden, "user cannot see the testuser2 directory id")
+
+        own_home = FileTree_Resolve(usr, "/users/user")
+        own = FileTree_CreateFile(usr, own_home, "rls_own.txt", body, blen, 0)
+        own_ok = GreaterThan(own, 0)
+        RLS_Check(own_ok, "INSERT under /users/user succeeds")
+        RLS.own = own
+        RLS_IdRole(conn, RLS.own, "user", "own file inherited owner_role user")
+
+        foreign = FileTree_CreateFile(usr, RLS.tu2, "rls_foreign.txt", body, blen, "testuser2")
+        foreign_ok = EqualTo(foreign, 0)
+        RLS_Check(foreign_ok, "INSERT under /users/testuser2 fails")
+        RLS_ExpectCount(conn, "SELECT count(*) AS n FROM files WHERE name='rls_foreign.txt'", 0, "foreign insert wrote no row")
+
+        vis_n = RLS_AttrCount(usr, shared_id, "RLS:visible")
+        vis_seen = EqualTo(vis_n, 1)
+        RLS_Check(vis_seen, "user sees the attribute of a visible file")
+        hid_n = RLS_AttrCount(usr, RLS.secret, "RLS:secret")
+        hid_unseen = EqualTo(hid_n, 0)
+        RLS_Check(hid_unseen, "user does not see the attribute of a hidden file")
+
+        own_mark = FileTree_SetAttr(usr, RLS.own, "RLS:own", 1296649555, mark, mlen)
+        own_mark_ok = EqualTo(own_mark, 0)
+        RLS_Check(own_mark_ok, "user can write an attribute on an own file")
+        nope = FileTree_SetAttr(usr, RLS.secret, "RLS:nope", 1296649555, mark, mlen)
+        nope_ok = EqualTo(nope, -1)
+        RLS_Check(nope_ok, "user cannot write an attribute on a hidden file")
+
+        uc = RLS_Count(usr, "SELECT count(*) AS n FROM files")
+        bc = RLS_Count(conn, "SELECT count(*) AS n FROM files")
+        fewer = LessThan(uc, bc)
+        RLS_Check(fewer, "user sees fewer files than the superuser")
+
+        RLS_ExpectCount(usr, "SELECT count(*) AS n FROM users", 1, "user sees one users row")
+        RLS_ExpectCount(usr, "SELECT count(*) AS n FROM users WHERE username='user'", 1, "user sees own users row")
+        RLS_ExpectCount(usr, "SELECT count(*) AS n FROM users WHERE username='testuser2'", 0, "user does not see testuser2 account")
+
+        RLS_ExpectCount(usr, "SELECT count(*) AS n FROM settings", 0, "user sees no settings until app.current_app is set")
+        appset = PG_Query(usr, "SELECT set_config('app.current_app', 'display', false)")
+        IfCondition NotEqual(appset, 0) ThenBlock: { PG_DestroyResult(appset) }
+        RLS_ExpectSome(usr, "SELECT count(*) AS n FROM settings WHERE app_id='display'", "user sees the current app settings")
+        RLS_ExpectCount(usr, "SELECT count(*) AS n FROM settings WHERE app_id='system'", 0, "user does not see another app's settings")
+
+        RLS_SqlOk(usr, "SELECT count(*) AS n FROM services", "user SELECT services")
+        RLS_SqlOk(usr, "SELECT count(*) AS n FROM service_status", "user SELECT service_status")
+        RLS_SqlOk(usr, "SELECT count(*) AS n FROM packages", "user SELECT packages")
+        RLS_SqlOk(usr, "SELECT count(*) AS n FROM package_files", "user SELECT package_files")
+        RLS_SqlOk(usr, "SELECT count(*) AS n FROM attribute_indexes", "user SELECT attribute_indexes")
+        RLS_ExpectSome(usr, "SELECT count(*) AS n FROM sandboxes", "user SELECT sandboxes")
+        RLS_SqlFail(usr, "INSERT INTO services (name) VALUES ('rls_probe_svc')", "user cannot INSERT services")
+        RLS_SqlFail(usr, "INSERT INTO service_status (service_name) VALUES ('rls_probe_svc')", "user cannot INSERT service_status")
+        RLS_SqlFail(usr, "INSERT INTO packages (name) VALUES ('rls_probe_pkg')", "user cannot INSERT packages")
+        RLS_SqlFail(usr, "INSERT INTO package_files (package_name, file_id, file_path) VALUES ('rls_probe_pkg', 1, '/nope')", "user cannot INSERT package_files")
+        RLS_SqlFail(usr, "INSERT INTO attribute_indexes (name, type_code) VALUES ('RLS:probe', 1)", "user cannot INSERT attribute_indexes")
+        RLS_SqlFail(usr, "INSERT INTO sandboxes (id, package, root_path) VALUES ('rlsbox', 'rls', '/tmp/rls')", "user cannot INSERT sandboxes")
+
+        PG_Disconnect(usr)
+    }
+
+    sys = PG_Connect("127.0.0.1", 5432, "ailang_system", "display_server", "")
+    sys_ok = GreaterThan(sys, 0)
+    RLS_Check(sys_ok, "connect as display_server")
+    IfCondition GreaterThan(sys, 0) ThenBlock: {
+        setr = PG_Query(sys, "SET ROLE ailang_system_role")
+        set_ok = NotEqual(setr, 0)
+        IfCondition NotEqual(setr, 0) ThenBlock: { PG_DestroyResult(setr) }
+        RLS_Check(set_ok, "SET ROLE ailang_system_role")
+
+        bc2 = RLS_Count(conn, "SELECT count(*) AS n FROM files")
+        sc = RLS_Count(sys, "SELECT count(*) AS n FROM files")
+        same = EqualTo(bc2, sc)
+        IfCondition EqualTo(same, 0) ThenBlock: {
+            PrintMessage("       ")
+            PrintNumber(bc2)
+            PrintMessage(" vs ")
+            PrintNumber(sc)
+            PrintMessage("\n")
+        }
+        RLS_Check(same, "system role sees every file")
+
+        sys_secret = RLS_IdCount(sys, RLS.secret)
+        sys_secret_ok = EqualTo(sys_secret, 1)
+        RLS_Check(sys_secret_ok, "system role sees the secret file")
+        sys_attr = RLS_AttrCount(sys, RLS.secret, "RLS:secret")
+        sys_attr_ok = EqualTo(sys_attr, 1)
+        RLS_Check(sys_attr_ok, "system role sees the hidden attribute")
+        RLS_ExpectSome(sys, "SELECT count(*) AS n FROM files WHERE owner_role='testuser2'", "system role sees testuser2 files")
+        RLS_ExpectSome(sys, "SELECT count(*) AS n FROM files WHERE owner_role LIKE 'sandbox_%'", "system role sees sandbox files")
+        RLS_ExpectCount(sys, "SELECT count(*) AS n FROM users WHERE username='testuser2'", 1, "system role sees the testuser2 account")
+
+        RLS_SqlOk(sys, "INSERT INTO files (parent_id, name, type, owner_role) VALUES (1, 'rls_sys_probe', 'file', 'system')", "system role INSERT files")
+        RLS_SqlOk(sys, "DELETE FROM files WHERE name='rls_sys_probe'", "system role DELETE files")
+        RLS_SqlOk(sys, "INSERT INTO services (name) VALUES ('rls_probe_svc')", "system role INSERT services")
+        RLS_SqlOk(sys, "DELETE FROM services WHERE name='rls_probe_svc'", "system role DELETE services")
+        PG_Disconnect(sys)
+    }
+
+    RLS_Cleanup(conn)
+    left = RLS_Count(conn, "SELECT count(*) AS n FROM pg_roles WHERE rolname='testuser2_user'")
+    left_ok = EqualTo(left, 0)
+    RLS_Check(left_ok, "testuser2_user dropped")
+    b3 = VFS_Schema_Bootstrap(conn)
+    b3_ok = EqualTo(b3, 1)
+    RLS_Check(b3_ok, "third bootstrap")
+    RLS_Policies(conn, "24 policies after third bootstrap")
+    PG_Disconnect(conn)
+
+    IfCondition GreaterThan(RLS.fails, 0) ThenBlock: {
+        PrintMessage("=== FAILURES: ")
+        fn = NumberToString(RLS.fails)
+        PrintString(fn)
+        PrintMessage(" ===\n")
+        SystemCall(60, 1)
+    }
+    PrintMessage("=== ALL PASSED ===\n")
+}
+
+RunTask(Main)

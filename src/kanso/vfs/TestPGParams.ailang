@@ -99,7 +99,7 @@ SubRoutine.Main {
         HaltProgram
     }
     PrintMessage("[PASS] Connected to PostgreSQL\n")
-    Schema_Bootstrap(conn)
+    VFS_Schema_Bootstrap(conn)
 
     // Text parameter that contains a single quote.
     PrintMessage("\n[TEST 1] Text param with a quote\n")

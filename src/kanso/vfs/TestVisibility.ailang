@@ -1,0 +1,321 @@
+// TestVisibility.ailang
+// User sessions hide other users' files. Sandbox sessions honor path grants.
+// A miss and a denial both come back as not found.
+// Build from a directory where OS/ is src/kanso/vfs:
+//   ./ailang.x OS/TestVisibility.ailang -o /tmp/test_vis.x
+
+LibraryImport.Arena
+LibraryImport.Socket
+LibraryImport.Hash
+LibraryImport.Arrays
+LibraryImport.StringUtils
+LibraryImport.PostgreSQL_Complete
+
+Import.OS.UUIDStore
+Import.OS.Schema
+Import.OS.FileTree
+Import.OS.Login
+
+FixedPool.TV {
+    "fails": Initialize=0, CanChange=True
+}
+
+Function.TV_Eq {
+    Input: a: Integer
+    Input: b: Integer
+    Output: Integer
+    Body: {
+        IfCondition EqualTo(a, 0) ThenBlock: { ReturnValue(0) }
+        IfCondition EqualTo(b, 0) ThenBlock: { ReturnValue(0) }
+        la = StringLength(a)
+        lb = StringLength(b)
+        IfCondition NotEqual(la, lb) ThenBlock: { ReturnValue(0) }
+        i = 0
+        WhileLoop LessThan(i, la) {
+            ca = RDMEM_8(a, i)
+            cb = RDMEM_8(b, i)
+            IfCondition NotEqual(ca, cb) ThenBlock: { ReturnValue(0) }
+            i = Add(i, 1)
+        }
+        ReturnValue(1)
+    }
+}
+
+Function.TV_Check {
+    Input: ok: Integer
+    Input: name: Integer
+    Body: {
+        IfCondition EqualTo(ok, 1) ThenBlock: {
+            PrintMessage("[PASS] ")
+            PrintString(name)
+            PrintMessage("\n")
+        } ElseBlock: {
+            PrintMessage("[FAIL] ")
+            PrintString(name)
+            PrintMessage("\n")
+            TV.fails = Add(TV.fails, 1)
+        }
+    }
+}
+
+Function.TV_Is {
+    Input: got: Integer
+    Input: expect: Integer
+    Input: name: Integer
+    Body: {
+        ok = EqualTo(got, expect)
+        IfCondition EqualTo(ok, 0) ThenBlock: {
+            PrintMessage("       got ")
+            PrintNumber(got)
+            PrintMessage("\n")
+        }
+        TV_Check(ok, name)
+    }
+}
+
+Function.TV_Count {
+    Input: conn: Integer
+    Input: sql: Integer
+    Output: Integer
+    Body: {
+        r = PG_Query(conn, sql)
+        IfCondition EqualTo(r, 0) ThenBlock: { ReturnValue(-1) }
+        n = Array.Size(r)
+        IfCondition EqualTo(n, 0) ThenBlock: {
+            PG_DestroyResult(r)
+            ReturnValue(0)
+        }
+        row = Array.Get(r, 0)
+        s = Hash.Get(row, "n")
+        IfCondition EqualTo(s, 0) ThenBlock: {
+            PG_DestroyResult(r)
+            ReturnValue(-1)
+        }
+        v = StringToNumber(s)
+        PG_DestroyResult(r)
+        ReturnValue(v)
+    }
+}
+
+Function.TV_HasName {
+    Input: rows: Integer
+    Input: name: Integer
+    Output: Integer
+    Body: {
+        IfCondition EqualTo(rows, 0) ThenBlock: { ReturnValue(0) }
+        n = Array.Size(rows)
+        i = 0
+        WhileLoop LessThan(i, n) {
+            row = Array.Get(rows, i)
+            nm = Hash.Get(row, "name")
+            eq = TV_Eq(nm, name)
+            IfCondition EqualTo(eq, 1) ThenBlock: { ReturnValue(1) }
+            i = Add(i, 1)
+        }
+        ReturnValue(0)
+    }
+}
+
+Function.TV_Cleanup {
+    Input: conn: Integer
+    Body: {
+        a = PG_Query(conn, "DELETE FROM files WHERE name IN ('secret.txt', 'file.pdf', 'file.txt', 'vis_ok.txt', 'vis_nope.txt')")
+        IfCondition NotEqual(a, 0) ThenBlock: { PG_DestroyResult(a) }
+        b = PG_Query(conn, "DELETE FROM files WHERE parent_id IN (SELECT id FROM files WHERE name IN ('a', 'b') AND owner_role IN ('a', 'b'))")
+        IfCondition NotEqual(b, 0) ThenBlock: { PG_DestroyResult(b) }
+        c = PG_Query(conn, "DELETE FROM files WHERE name IN ('a', 'b') AND owner_role IN ('a', 'b')")
+        IfCondition NotEqual(c, 0) ThenBlock: { PG_DestroyResult(c) }
+        d = PG_Query(conn, "DELETE FROM users WHERE username IN ('a', 'b')")
+        IfCondition NotEqual(d, 0) ThenBlock: { PG_DestroyResult(d) }
+        e = PG_Query(conn, "DROP ROLE IF EXISTS a_user")
+        IfCondition NotEqual(e, 0) ThenBlock: { PG_DestroyResult(e) }
+        f = PG_Query(conn, "DROP ROLE IF EXISTS b_user")
+        IfCondition NotEqual(f, 0) ThenBlock: { PG_DestroyResult(f) }
+    }
+}
+
+Function.Main {
+    Body: {
+        PrintMessage("=== Visibility Test ===\n")
+        UUIDStore.base_path = "/tmp/blobs/"
+        UUID_Init()
+        conn = PG_Connect("127.0.0.1", 5432, "ailang_system", "bob", "")
+        ok = NotEqual(conn, 0)
+        TV_Check(ok, "connect as bootstrap superuser")
+        IfCondition EqualTo(conn, 0) ThenBlock: {
+            SystemCall(60, 1)
+        }
+
+        TV_Cleanup(conn)
+        VFS_Schema_Bootstrap(conn)
+        TV_Check(1, "first bootstrap")
+        VFS_Schema_Bootstrap(conn)
+        TV_Check(1, "second bootstrap")
+
+        chrome_n = TV_Count(conn, "SELECT count(*) AS n FROM pg_roles WHERE rolname='sandbox_chrome'")
+        TV_Is(chrome_n, 1, "one sandbox_chrome role")
+        grok_n = TV_Count(conn, "SELECT count(*) AS n FROM pg_roles WHERE rolname='sandbox_grok'")
+        TV_Is(grok_n, 1, "one sandbox_grok role")
+        login_n = TV_Count(conn, "SELECT count(*) AS n FROM pg_roles WHERE rolname IN ('sandbox_chrome', 'sandbox_grok') AND rolcanlogin")
+        TV_Is(login_n, 2, "sandbox roles can log in")
+        mem_n = TV_Count(conn, "SELECT count(*) AS n FROM pg_roles r JOIN pg_auth_members m ON m.member=r.oid JOIN pg_roles g ON g.oid=m.roleid WHERE g.rolname='app_user' AND r.rolname IN ('sandbox_chrome', 'sandbox_grok')")
+        TV_Is(mem_n, 2, "sandbox roles are in app_user")
+
+        ins_a = PG_Query(conn, "INSERT INTO users (username, display_name) VALUES ('a', 'A') ON CONFLICT (username) DO NOTHING")
+        IfCondition NotEqual(ins_a, 0) ThenBlock: { PG_DestroyResult(ins_a) }
+        ins_b = PG_Query(conn, "INSERT INTO users (username, display_name) VALUES ('b', 'B') ON CONFLICT (username) DO NOTHING")
+        IfCondition NotEqual(ins_b, 0) ThenBlock: { PG_DestroyResult(ins_b) }
+        home_a = VFS_Schema_CreateUser(conn, "a")
+        home_b = VFS_Schema_CreateUser(conn, "b")
+        a_ok = GreaterThan(home_a, 0)
+        b_ok = GreaterThan(home_b, 0)
+        TV_Check(a_ok, "create /users/a")
+        TV_Check(b_ok, "create /users/b")
+
+        body = "secret"
+        blen = StringLength(body)
+        secret = FileTree_CreateFile(conn, home_a, "secret.txt", body, blen, 0)
+        secret_ok = GreaterThan(secret, 0)
+        TV_Check(secret_ok, "secret file created")
+
+        downs = FileTree_Resolve(conn, "/shared/Downloads")
+        docs = FileTree_Resolve(conn, "/shared/Documents")
+        pdf_body = "pdf"
+        pdf_len = StringLength(pdf_body)
+        doc_body = "doc"
+        doc_len = StringLength(doc_body)
+        pdf = FileTree_CreateFile(conn, downs, "file.pdf", pdf_body, pdf_len, 0)
+        doc = FileTree_CreateFile(conn, docs, "file.txt", doc_body, doc_len, 0)
+        pdf_ok = GreaterThan(pdf, 0)
+        doc_ok = GreaterThan(doc, 0)
+        TV_Check(pdf_ok, "downloads file created")
+        TV_Check(doc_ok, "documents file created")
+
+        bob_secret = FileTree_Resolve(conn, "/users/a/secret.txt")
+        bob_sees = GreaterThan(bob_secret, 0)
+        TV_Check(bob_sees, "superuser resolves the secret")
+        missing = FileTree_Resolve(conn, "/shared/Downloads/missing-no-such.pdf")
+        TV_Is(missing, 0, "superuser missing path is 0")
+
+        bconn = Login_OpenSession("127.0.0.1", 5432, "ailang_system", "b")
+        b_ok2 = NotEqual(bconn, 0)
+        TV_Check(b_ok2, "session as b_user")
+        IfCondition NotEqual(bconn, 0) ThenBlock: {
+            hidden = FileTree_Resolve(bconn, "/users/a/secret.txt")
+            TV_Is(hidden, 0, "b cannot resolve a's secret")
+            gone = FileTree_Resolve(bconn, "/users/a/no-such.txt")
+            TV_Is(gone, 0, "b missing path is the same 0")
+            users_id = FileTree_Resolve(conn, "/users")
+            listing = FileTree_ListDir(bconn, users_id)
+            has_b = TV_HasName(listing, "b")
+            has_a = TV_HasName(listing, "a")
+            TV_Check(has_b, "b sees /users/b")
+            no_a = EqualTo(has_a, 0)
+            TV_Check(no_a, "b does not see /users/a")
+            IfCondition NotEqual(listing, 0) ThenBlock: { PG_DestroyResult(listing) }
+            buf = Allocate(32)
+            MemorySet(buf, 0, 32)
+            got = FileTree_ReadFile(bconn, secret, buf, 32)
+            TV_Is(got, -1, "b cannot read a's secret")
+            Deallocate(buf, 32)
+            PG_Disconnect(bconn)
+        }
+
+        chrome = Login_OpenSandbox("127.0.0.1", 5432, "ailang_system", "chrome")
+        c_ok = NotEqual(chrome, 0)
+        TV_Check(c_ok, "session as sandbox_chrome")
+        IfCondition NotEqual(chrome, 0) ThenBlock: {
+            seen = FileTree_Resolve(chrome, "/shared/Downloads/file.pdf")
+            seen_ok = GreaterThan(seen, 0)
+            TV_Check(seen_ok, "chrome reads a file under Downloads")
+            denied_doc = FileTree_Resolve(chrome, "/shared/Documents/file.txt")
+            TV_Is(denied_doc, 0, "chrome cannot resolve Documents")
+            denied_user = FileTree_Resolve(chrome, "/users/a/secret.txt")
+            TV_Is(denied_user, 0, "chrome cannot resolve a user's file")
+            denied_grok = FileTree_Resolve(chrome, "/sandboxes/grok/private")
+            TV_Is(denied_grok, 0, "chrome cannot resolve grok private")
+            miss = FileTree_Resolve(chrome, "/shared/Downloads/missing-no-such.pdf")
+            TV_Is(miss, 0, "chrome missing path is the same 0")
+            shared_id = FileTree_Resolve(conn, "/shared")
+            kids = FileTree_ListDir(chrome, shared_id)
+            has_down = TV_HasName(kids, "Downloads")
+            has_doc = TV_HasName(kids, "Documents")
+            TV_Check(has_down, "chrome list keeps Downloads")
+            no_doc = EqualTo(has_doc, 0)
+            TV_Check(no_doc, "chrome list omits Documents")
+            IfCondition NotEqual(kids, 0) ThenBlock: { PG_DestroyResult(kids) }
+            priv = FileTree_Resolve(conn, "/sandboxes/chrome/private")
+            made = FileTree_CreateFile(chrome, priv, "vis_ok.txt", pdf_body, pdf_len, 0)
+            made_ok = GreaterThan(made, 0)
+            TV_Check(made_ok, "chrome writes its private tree")
+            blocked = FileTree_CreateFile(chrome, downs, "vis_nope.txt", pdf_body, pdf_len, 0)
+            TV_Is(blocked, 0, "chrome cannot write Downloads")
+            cbuf = Allocate(32)
+            MemorySet(cbuf, 0, 32)
+            cread = FileTree_ReadFile(chrome, pdf, cbuf, 32)
+            read_ok = GreaterThan(cread, 0)
+            TV_Check(read_ok, "chrome reads the Downloads bytes")
+            dbuf = Allocate(32)
+            MemorySet(dbuf, 0, 32)
+            dread = FileTree_ReadFile(chrome, doc, dbuf, 32)
+            TV_Is(dread, -1, "chrome cannot read the Documents bytes")
+            Deallocate(cbuf, 32)
+            Deallocate(dbuf, 32)
+            PG_Disconnect(chrome)
+        }
+
+        sys = PG_Connect("127.0.0.1", 5432, "ailang_system", "display_server", "")
+        sys_ok = NotEqual(sys, 0)
+        TV_Check(sys_ok, "connect as display_server")
+        IfCondition NotEqual(sys, 0) ThenBlock: {
+            role = PG_Query(sys, "SET ROLE ailang_system_role")
+            role_ok = NotEqual(role, 0)
+            TV_Check(role_ok, "SET ROLE ailang_system_role")
+            IfCondition NotEqual(role, 0) ThenBlock: { PG_DestroyResult(role) }
+            s1 = FileTree_Resolve(sys, "/users/a/secret.txt")
+            s1_ok = GreaterThan(s1, 0)
+            TV_Check(s1_ok, "system resolves the secret")
+            s2 = FileTree_Resolve(sys, "/shared/Documents/file.txt")
+            s2_ok = GreaterThan(s2, 0)
+            TV_Check(s2_ok, "system resolves Documents")
+            s3 = FileTree_Resolve(sys, "/sandboxes/grok/private")
+            s3_ok = GreaterThan(s3, 0)
+            TV_Check(s3_ok, "system resolves grok private")
+            s4 = FileTree_Resolve(sys, "/shared/Downloads/file.pdf")
+            s4_ok = GreaterThan(s4, 0)
+            TV_Check(s4_ok, "system resolves Downloads")
+            PG_Disconnect(sys)
+        }
+
+        nope = TV_Count(conn, "SELECT count(*) AS n FROM files WHERE name='vis_nope.txt'")
+        TV_Is(nope, 0, "denied write left no row")
+        still = TV_Count(conn, "SELECT count(*) AS n FROM files WHERE name='secret.txt'")
+        TV_Is(still, 1, "superuser still sees the secret row")
+
+        VFS_Schema_Bootstrap(conn)
+        chrome_again = TV_Count(conn, "SELECT count(*) AS n FROM pg_roles WHERE rolname='sandbox_chrome'")
+        TV_Is(chrome_again, 1, "re-seed does not duplicate sandbox_chrome")
+        caps = TV_Count(conn, "SELECT count(*) AS n FROM capabilities")
+        TV_Is(caps, 7, "seven grants remain")
+
+        TV_Cleanup(conn)
+        left_a = TV_Count(conn, "SELECT count(*) AS n FROM pg_roles WHERE rolname='a_user'")
+        TV_Is(left_a, 0, "a_user dropped")
+        left_b = TV_Count(conn, "SELECT count(*) AS n FROM pg_roles WHERE rolname='b_user'")
+        TV_Is(left_b, 0, "b_user dropped")
+        kept = TV_Count(conn, "SELECT count(*) AS n FROM pg_roles WHERE rolname IN ('sandbox_chrome', 'sandbox_grok')")
+        TV_Is(kept, 2, "sandbox roles stay")
+        PG_Disconnect(conn)
+
+        IfCondition GreaterThan(TV.fails, 0) ThenBlock: {
+            PrintMessage("=== FAILURES: ")
+            fn = NumberToString(TV.fails)
+            PrintString(fn)
+            PrintMessage(" ===\n")
+            SystemCall(60, 1)
+        }
+        PrintMessage("=== ALL PASSED ===\n")
+    }
+}
+
+RunTask(Main)

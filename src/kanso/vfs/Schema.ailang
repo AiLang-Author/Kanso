@@ -12,12 +12,13 @@ LibraryImport.StringUtils
 LibraryImport.PostgreSQL_Complete
 
 Import.OS.FileTree
+Import.OS.Capabilities
 
 // =============================================================================
 // SCHEMA BOOTSTRAP — called by Init after PG is ready
 // Creates all tables, adds columns, seeds default data.
 // =============================================================================
-Function.Schema_Bootstrap {
+Function.VFS_Schema_Bootstrap {
     Input: conn: Integer
     Output: Integer
     Body: {
@@ -82,6 +83,8 @@ Function.Schema_Bootstrap {
         IfCondition NotEqual(r, 0) ThenBlock: { PG_DestroyResult(r) }
         r = PG_Query(conn, "ALTER TABLE files ADD COLUMN IF NOT EXISTS metadata TEXT")
         IfCondition NotEqual(r, 0) ThenBlock: { PG_DestroyResult(r) }
+        r = PG_Query(conn, "ALTER TABLE files ADD COLUMN IF NOT EXISTS owner_role TEXT DEFAULT 'system'")
+        IfCondition NotEqual(r, 0) ThenBlock: { PG_DestroyResult(r) }
 
         r = PG_Query(conn, "CREATE INDEX IF NOT EXISTS idx_files_parent ON files(parent_id)")
         IfCondition NotEqual(r, 0) ThenBlock: { PG_DestroyResult(r) }
@@ -91,7 +94,7 @@ Function.Schema_Bootstrap {
         PrintMessage("[SCHEMA]   files table OK\n")
 
         // =====================================================================
-        // TABLE: file_attributes — typed per-name attributes (Kanso attr store)
+        // TABLE: file_attributes — typed per-name attributes (Haiku attr store)
         // =====================================================================
         r = PG_Query(conn, "CREATE TABLE IF NOT EXISTS file_attributes (file_id BIGINT NOT NULL REFERENCES files(id) ON DELETE CASCADE, name TEXT NOT NULL, type_code INTEGER NOT NULL, value BYTEA NOT NULL, PRIMARY KEY (file_id, name))")
         IfCondition NotEqual(r, 0) ThenBlock: { PG_DestroyResult(r) }
@@ -259,6 +262,18 @@ Function.Schema_Bootstrap {
         PrintMessage("[SCHEMA]   sandboxes table OK\n")
 
         // =====================================================================
+        // TABLE: capabilities — per-principal grants. RLS is who can read
+        // the catalog. A row is who may touch a path, a file id, or the net.
+        // =====================================================================
+        r = PG_Query(conn, "CREATE TABLE IF NOT EXISTS capabilities (id BIGSERIAL PRIMARY KEY, principal TEXT NOT NULL, object_kind TEXT NOT NULL, object TEXT NOT NULL, verb TEXT NOT NULL, granted_at BIGINT DEFAULT 0, granted_by TEXT DEFAULT 'system', UNIQUE (principal, object_kind, object, verb))")
+        IfCondition NotEqual(r, 0) ThenBlock: { PG_DestroyResult(r) }
+        r = PG_Query(conn, "CREATE INDEX IF NOT EXISTS idx_cap_principal ON capabilities(principal)")
+        IfCondition NotEqual(r, 0) ThenBlock: { PG_DestroyResult(r) }
+        r = PG_Query(conn, "CREATE INDEX IF NOT EXISTS idx_cap_object ON capabilities(object_kind, object)")
+        IfCondition NotEqual(r, 0) ThenBlock: { PG_DestroyResult(r) }
+        PrintMessage("[SCHEMA]   capabilities table OK\n")
+
+        // =====================================================================
         // TABLE: themes — theme package registry
         // =====================================================================
         r = PG_Query(conn, "CREATE TABLE IF NOT EXISTS themes (name TEXT PRIMARY KEY, display_name TEXT, description TEXT DEFAULT '')")
@@ -274,10 +289,15 @@ Function.Schema_Bootstrap {
 
         PrintMessage("[SCHEMA]   theme_values table OK\n")
 
+        // Roles and pgcrypto run as the bootstrap superuser, before seed,
+        // so gen_salt exists for the default user insert.
+        VFS_Schema_InstallRoles(conn)
+        VFS_Schema_EnableRLS(conn)
+
         // =====================================================================
         // SEED DATA
         // =====================================================================
-        Schema_SeedData(conn)
+        VFS_Schema_SeedData(conn)
 
         PrintMessage("[SCHEMA] Bootstrap complete.\n")
         ReturnValue(1)
@@ -288,47 +308,54 @@ Function.Schema_Bootstrap {
 // SEED DATA — filesystem root, admin user, settings, themes
 // Services are registered by the Installer — NOT seeded here.
 // =============================================================================
-Function.Schema_SeedData {
+Function.VFS_Schema_SeedData {
     Input: conn: Integer
     Body: {
         PrintMessage("[SCHEMA] Seeding default data...\n")
 
         // --- Root filesystem hierarchy ---
-        r = PG_Query(conn, "INSERT INTO files (id, parent_id, name, type) VALUES (1, NULL, '/', 'dir') ON CONFLICT (id) DO NOTHING")
+        // owner_role on a new row is set here. Rows that already exist are
+        // corrected by VFS_Schema_AssignOwners, because WHERE NOT EXISTS
+        // does not update them and ADD COLUMN fills them with 'system'.
+        r = PG_Query(conn, "INSERT INTO files (id, parent_id, name, type, owner_role) VALUES (1, NULL, '/', 'dir', 'system') ON CONFLICT (id) DO NOTHING")
+        IfCondition NotEqual(r, 0) ThenBlock: { PG_DestroyResult(r) }
+        // The root row is id 1. The sequence is still at 1 until this,
+        // so the next insert would collide on files_pkey. Next value is max(id)+1.
+        r = PG_Query(conn, "SELECT setval(pg_get_serial_sequence('files','id'), (SELECT GREATEST(COALESCE(MAX(id), 1), 1) FROM files))")
         IfCondition NotEqual(r, 0) ThenBlock: { PG_DestroyResult(r) }
 
-        r = PG_Query(conn, "INSERT INTO files (parent_id, name, type) SELECT 1, 'home', 'dir' WHERE NOT EXISTS (SELECT 1 FROM files WHERE parent_id=1 AND name='home')")
+        r = PG_Query(conn, "INSERT INTO files (parent_id, name, type, owner_role) SELECT 1, 'home', 'dir', 'system' WHERE NOT EXISTS (SELECT 1 FROM files WHERE parent_id=1 AND name='home')")
         IfCondition NotEqual(r, 0) ThenBlock: { PG_DestroyResult(r) }
-        r = PG_Query(conn, "INSERT INTO files (parent_id, name, type) SELECT 1, 'system', 'dir' WHERE NOT EXISTS (SELECT 1 FROM files WHERE parent_id=1 AND name='system')")
+        r = PG_Query(conn, "INSERT INTO files (parent_id, name, type, owner_role) SELECT 1, 'system', 'dir', 'system' WHERE NOT EXISTS (SELECT 1 FROM files WHERE parent_id=1 AND name='system')")
         IfCondition NotEqual(r, 0) ThenBlock: { PG_DestroyResult(r) }
-        r = PG_Query(conn, "INSERT INTO files (parent_id, name, type) SELECT 1, 'data', 'dir' WHERE NOT EXISTS (SELECT 1 FROM files WHERE parent_id=1 AND name='data')")
+        r = PG_Query(conn, "INSERT INTO files (parent_id, name, type, owner_role) SELECT 1, 'data', 'dir', 'system' WHERE NOT EXISTS (SELECT 1 FROM files WHERE parent_id=1 AND name='data')")
         IfCondition NotEqual(r, 0) ThenBlock: { PG_DestroyResult(r) }
-        r = PG_Query(conn, "INSERT INTO files (parent_id, name, type) SELECT 1, 'tmp', 'dir' WHERE NOT EXISTS (SELECT 1 FROM files WHERE parent_id=1 AND name='tmp')")
+        r = PG_Query(conn, "INSERT INTO files (parent_id, name, type, owner_role) SELECT 1, 'tmp', 'dir', 'system' WHERE NOT EXISTS (SELECT 1 FROM files WHERE parent_id=1 AND name='tmp')")
         IfCondition NotEqual(r, 0) ThenBlock: { PG_DestroyResult(r) }
 
-        // /home stays. The user home is /users/{name}/, created by Schema_CreateUser.
+        // /home stays. The user home is /users/{name}/, created by VFS_Schema_CreateUser.
         // /shared and its standard subdirectories
-        r = PG_Query(conn, "INSERT INTO files (parent_id, name, type) SELECT 1, 'shared', 'dir' WHERE NOT EXISTS (SELECT 1 FROM files WHERE parent_id=1 AND name='shared')")
+        r = PG_Query(conn, "INSERT INTO files (parent_id, name, type, owner_role) SELECT 1, 'shared', 'dir', 'shared' WHERE NOT EXISTS (SELECT 1 FROM files WHERE parent_id=1 AND name='shared')")
         IfCondition NotEqual(r, 0) ThenBlock: { PG_DestroyResult(r) }
-        r = PG_Query(conn, "INSERT INTO files (parent_id, name, type) SELECT f.id, 'Downloads', 'dir' FROM files f WHERE f.name='shared' AND f.parent_id=1 AND NOT EXISTS (SELECT 1 FROM files WHERE parent_id=f.id AND name='Downloads')")
+        r = PG_Query(conn, "INSERT INTO files (parent_id, name, type, owner_role) SELECT f.id, 'Downloads', 'dir', 'shared' FROM files f WHERE f.name='shared' AND f.parent_id=1 AND NOT EXISTS (SELECT 1 FROM files WHERE parent_id=f.id AND name='Downloads')")
         IfCondition NotEqual(r, 0) ThenBlock: { PG_DestroyResult(r) }
-        r = PG_Query(conn, "INSERT INTO files (parent_id, name, type) SELECT f.id, 'Documents', 'dir' FROM files f WHERE f.name='shared' AND f.parent_id=1 AND NOT EXISTS (SELECT 1 FROM files WHERE parent_id=f.id AND name='Documents')")
+        r = PG_Query(conn, "INSERT INTO files (parent_id, name, type, owner_role) SELECT f.id, 'Documents', 'dir', 'shared' FROM files f WHERE f.name='shared' AND f.parent_id=1 AND NOT EXISTS (SELECT 1 FROM files WHERE parent_id=f.id AND name='Documents')")
         IfCondition NotEqual(r, 0) ThenBlock: { PG_DestroyResult(r) }
-        r = PG_Query(conn, "INSERT INTO files (parent_id, name, type) SELECT f.id, 'Videos', 'dir' FROM files f WHERE f.name='shared' AND f.parent_id=1 AND NOT EXISTS (SELECT 1 FROM files WHERE parent_id=f.id AND name='Videos')")
+        r = PG_Query(conn, "INSERT INTO files (parent_id, name, type, owner_role) SELECT f.id, 'Videos', 'dir', 'shared' FROM files f WHERE f.name='shared' AND f.parent_id=1 AND NOT EXISTS (SELECT 1 FROM files WHERE parent_id=f.id AND name='Videos')")
         IfCondition NotEqual(r, 0) ThenBlock: { PG_DestroyResult(r) }
-        r = PG_Query(conn, "INSERT INTO files (parent_id, name, type) SELECT f.id, 'Music', 'dir' FROM files f WHERE f.name='shared' AND f.parent_id=1 AND NOT EXISTS (SELECT 1 FROM files WHERE parent_id=f.id AND name='Music')")
+        r = PG_Query(conn, "INSERT INTO files (parent_id, name, type, owner_role) SELECT f.id, 'Music', 'dir', 'shared' FROM files f WHERE f.name='shared' AND f.parent_id=1 AND NOT EXISTS (SELECT 1 FROM files WHERE parent_id=f.id AND name='Music')")
         IfCondition NotEqual(r, 0) ThenBlock: { PG_DestroyResult(r) }
-        r = PG_Query(conn, "INSERT INTO files (parent_id, name, type) SELECT f.id, 'Pictures', 'dir' FROM files f WHERE f.name='shared' AND f.parent_id=1 AND NOT EXISTS (SELECT 1 FROM files WHERE parent_id=f.id AND name='Pictures')")
+        r = PG_Query(conn, "INSERT INTO files (parent_id, name, type, owner_role) SELECT f.id, 'Pictures', 'dir', 'shared' FROM files f WHERE f.name='shared' AND f.parent_id=1 AND NOT EXISTS (SELECT 1 FROM files WHERE parent_id=f.id AND name='Pictures')")
         IfCondition NotEqual(r, 0) ThenBlock: { PG_DestroyResult(r) }
 
         // /users (container for per-user home dirs) and /sandboxes (VFS namespace)
-        r = PG_Query(conn, "INSERT INTO files (parent_id, name, type) SELECT 1, 'users', 'dir' WHERE NOT EXISTS (SELECT 1 FROM files WHERE parent_id=1 AND name='users')")
+        r = PG_Query(conn, "INSERT INTO files (parent_id, name, type, owner_role) SELECT 1, 'users', 'dir', 'system' WHERE NOT EXISTS (SELECT 1 FROM files WHERE parent_id=1 AND name='users')")
         IfCondition NotEqual(r, 0) ThenBlock: { PG_DestroyResult(r) }
-        r = PG_Query(conn, "INSERT INTO files (parent_id, name, type) SELECT 1, 'sandboxes', 'dir' WHERE NOT EXISTS (SELECT 1 FROM files WHERE parent_id=1 AND name='sandboxes')")
+        r = PG_Query(conn, "INSERT INTO files (parent_id, name, type, owner_role) SELECT 1, 'sandboxes', 'dir', 'system' WHERE NOT EXISTS (SELECT 1 FROM files WHERE parent_id=1 AND name='sandboxes')")
         IfCondition NotEqual(r, 0) ThenBlock: { PG_DestroyResult(r) }
 
         // /system/bin
-        r = PG_Query(conn, "INSERT INTO files (parent_id, name, type) SELECT f.id, 'bin', 'dir' FROM files f WHERE f.name='system' AND f.parent_id=1 AND NOT EXISTS (SELECT 1 FROM files WHERE parent_id=f.id AND name='bin')")
+        r = PG_Query(conn, "INSERT INTO files (parent_id, name, type, owner_role) SELECT f.id, 'bin', 'dir', 'system' FROM files f WHERE f.name='system' AND f.parent_id=1 AND NOT EXISTS (SELECT 1 FROM files WHERE parent_id=f.id AND name='bin')")
         IfCondition NotEqual(r, 0) ThenBlock: { PG_DestroyResult(r) }
 
         PrintMessage("[SCHEMA]   filesystem seeded\n")
@@ -336,11 +363,17 @@ Function.Schema_SeedData {
         // --- Default user (user / password), then their VFS home ---
         r = PG_Query(conn, "INSERT INTO users (username, password_hash, display_name, is_admin, created_at) VALUES ('user', crypt('password', gen_salt('bf', 12)), 'User', true, 0) ON CONFLICT (username) DO NOTHING")
         IfCondition NotEqual(r, 0) ThenBlock: { PG_DestroyResult(r) }
-        Schema_CreateUser(conn, "user")
+        VFS_Schema_CreateUser(conn, "user")
         PrintMessage("[SCHEMA]   default user seeded\n")
 
-        Schema_CreateSandbox(conn, "chrome", "chrome")
-        Schema_CreateSandbox(conn, "grok", "grok")
+        VFS_Schema_CreateSandbox(conn, "chrome", "chrome")
+        VFS_Schema_CreateSandbox(conn, "grok", "grok")
+        r = PG_Query(conn, "INSERT INTO packages (name, display_name, binary_path, has_binary, installed) VALUES ('iceweasel', 'Iceweasel', '/usr/bin/Iceweasel', true, true) ON CONFLICT (name) DO UPDATE SET binary_path = EXCLUDED.binary_path, display_name = EXCLUDED.display_name, has_binary = true")
+        IfCondition NotEqual(r, 0) ThenBlock: { PG_DestroyResult(r) }
+        r = PG_Query(conn, "INSERT INTO packages (name, display_name, binary_path, has_binary, installed) VALUES ('stylededit', 'StyledEdit', '/usr/bin/StyledEdit', true, true) ON CONFLICT (name) DO UPDATE SET binary_path = EXCLUDED.binary_path, display_name = EXCLUDED.display_name, has_binary = true")
+        IfCondition NotEqual(r, 0) ThenBlock: { PG_DestroyResult(r) }
+        VFS_Schema_CreateSandbox(conn, "iceweasel", "iceweasel")
+        VFS_Schema_CreateSandbox(conn, "stylededit", "stylededit")
         PrintMessage("[SCHEMA]   sandboxes seeded\n")
 
         // --- Default settings ---
@@ -376,6 +409,25 @@ Function.Schema_SeedData {
         PrintMessage("[SCHEMA]   themes seeded\n")
 
         Schema_SeedAttrIndexes(conn)
+        VFS_Schema_AssignOwners(conn)
+        VFS_Schema_SeedCapabilities(conn)
+    }
+}
+
+// Default sandbox grants. Cap_Grant is ON CONFLICT DO NOTHING.
+// chrome reads /shared/Downloads/. grok reads and writes /shared/Documents/.
+// Each sandbox reads and writes its own private tree.
+Function.VFS_Schema_SeedCapabilities {
+    Input: conn: Integer
+    Body: {
+        Cap_Grant(conn, "chrome", "path_prefix", "/shared/Downloads/", "read")
+        Cap_Grant(conn, "chrome", "path_prefix", "/sandboxes/chrome/private/", "read")
+        Cap_Grant(conn, "chrome", "path_prefix", "/sandboxes/chrome/private/", "write")
+        Cap_Grant(conn, "grok", "path_prefix", "/shared/Documents/", "read")
+        Cap_Grant(conn, "grok", "path_prefix", "/shared/Documents/", "write")
+        Cap_Grant(conn, "grok", "path_prefix", "/sandboxes/grok/private/", "read")
+        Cap_Grant(conn, "grok", "path_prefix", "/sandboxes/grok/private/", "write")
+        PrintMessage("[SCHEMA]   capabilities seeded\n")
     }
 }
 
@@ -393,12 +445,196 @@ Function.Schema_SeedAttrIndexes {
     }
 }
 
+// Run one statement and free the result. A failure is already printed by PG.
+Function.VFS_Schema_Exec {
+    Input: conn: Integer
+    Input: sql: Integer
+    Body: {
+        r = PG_Query(conn, sql)
+        IfCondition EqualTo(r, 0) ThenBlock: {
+            PrintMessage("[SCHEMA]   SQL failed\n")
+        }
+        IfCondition NotEqual(r, 0) ThenBlock: {
+            PG_DestroyResult(r)
+        }
+    }
+}
+
+// Set owner_role on one row. root_id or role 0 is a no-op.
+Function.VFS_Schema_SetRowRole {
+    Input: conn: Integer
+    Input: root_id: Integer
+    Input: role: Integer
+    Output: Integer
+    Body: {
+        IfCondition EqualTo(root_id, 0) ThenBlock: { ReturnValue(0) }
+        IfCondition EqualTo(role, 0) ThenBlock: { ReturnValue(0) }
+        id_s = NumberToString(root_id)
+        params = Array.Create(2)
+        Array.Push(params, id_s)
+        Array.Push(params, role)
+        r = PG_QueryParamsText(conn, "UPDATE files SET owner_role=$2 WHERE id=$1::bigint", 2, params)
+        Array.Destroy(params)
+        IfCondition EqualTo(r, 0) ThenBlock: { ReturnValue(0) }
+        PG_DestroyResult(r)
+        ReturnValue(1)
+    }
+}
+
+// Set owner_role on a directory and every descendant.
+Function.VFS_Schema_SetTreeRole {
+    Input: conn: Integer
+    Input: root_id: Integer
+    Input: role: Integer
+    Output: Integer
+    Body: {
+        IfCondition EqualTo(root_id, 0) ThenBlock: { ReturnValue(0) }
+        IfCondition EqualTo(role, 0) ThenBlock: { ReturnValue(0) }
+        id_s = NumberToString(root_id)
+        params = Array.Create(2)
+        Array.Push(params, id_s)
+        Array.Push(params, role)
+        sql = "WITH RECURSIVE tree AS (SELECT id FROM files WHERE id=$1::bigint UNION ALL SELECT c.id FROM files c JOIN tree t ON c.parent_id=t.id) UPDATE files SET owner_role=$2 FROM tree WHERE files.id=tree.id"
+        r = PG_QueryParamsText(conn, sql, 2, params)
+        Array.Destroy(params)
+        IfCondition EqualTo(r, 0) ThenBlock: { ReturnValue(0) }
+        PG_DestroyResult(r)
+        ReturnValue(1)
+    }
+}
+
+// Correct owner_role on trees that already existed before this column.
+// System trees run first. Shared, user, and sandbox updates win after that.
+// /users and /sandboxes themselves stay 'system'. Their children do not.
+Function.VFS_Schema_AssignOwners {
+    Input: conn: Integer
+    Body: {
+        home_id = FileTree_Resolve(conn, "/home")
+        VFS_Schema_SetTreeRole(conn, home_id, "system")
+        sys_id = FileTree_Resolve(conn, "/system")
+        VFS_Schema_SetTreeRole(conn, sys_id, "system")
+        data_id = FileTree_Resolve(conn, "/data")
+        VFS_Schema_SetTreeRole(conn, data_id, "system")
+        tmp_id = FileTree_Resolve(conn, "/tmp")
+        VFS_Schema_SetTreeRole(conn, tmp_id, "system")
+
+        root_id = FileTree_Resolve(conn, "/")
+        VFS_Schema_SetRowRole(conn, root_id, "system")
+        users_id = FileTree_Resolve(conn, "/users")
+        VFS_Schema_SetRowRole(conn, users_id, "system")
+        box_id = FileTree_Resolve(conn, "/sandboxes")
+        VFS_Schema_SetRowRole(conn, box_id, "system")
+
+        shared_id = FileTree_Resolve(conn, "/shared")
+        VFS_Schema_SetTreeRole(conn, shared_id, "shared")
+        user_id = FileTree_Resolve(conn, "/users/user")
+        VFS_Schema_SetTreeRole(conn, user_id, "user")
+        chrome_id = FileTree_Resolve(conn, "/sandboxes/chrome")
+        VFS_Schema_SetTreeRole(conn, chrome_id, "sandbox_chrome")
+        grok_id = FileTree_Resolve(conn, "/sandboxes/grok")
+        VFS_Schema_SetTreeRole(conn, grok_id, "sandbox_grok")
+        PrintMessage("[SCHEMA]   owner roles assigned\n")
+    }
+}
+
+// Policies key on current_user. ailang_system_role is NOLOGIN, so a service
+// connects as display_server and SET ROLE ailang_system_role. user_user is
+// a member of app_user, so the app_user policies apply to it.
+// app_user can write files and file_attributes. Service and package tables
+// stay SELECT-only at the grant, matching their SELECT policies.
+Function.VFS_Schema_EnableRLS {
+    Input: conn: Integer
+    Body: {
+        PrintMessage("[SCHEMA] Enabling row security...\n")
+        VFS_Schema_Exec(conn, "GRANT INSERT, UPDATE, DELETE ON TABLE files TO app_user")
+        VFS_Schema_Exec(conn, "GRANT INSERT, UPDATE, DELETE ON TABLE file_attributes TO app_user")
+        VFS_Schema_Exec(conn, "GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA public TO app_user")
+
+        VFS_Schema_Exec(conn, "ALTER TABLE files ENABLE ROW LEVEL SECURITY")
+        VFS_Schema_Exec(conn, "ALTER TABLE file_attributes ENABLE ROW LEVEL SECURITY")
+        VFS_Schema_Exec(conn, "ALTER TABLE attribute_indexes ENABLE ROW LEVEL SECURITY")
+        VFS_Schema_Exec(conn, "ALTER TABLE package_files ENABLE ROW LEVEL SECURITY")
+        VFS_Schema_Exec(conn, "ALTER TABLE users ENABLE ROW LEVEL SECURITY")
+        VFS_Schema_Exec(conn, "ALTER TABLE sessions ENABLE ROW LEVEL SECURITY")
+        VFS_Schema_Exec(conn, "ALTER TABLE settings ENABLE ROW LEVEL SECURITY")
+        VFS_Schema_Exec(conn, "ALTER TABLE services ENABLE ROW LEVEL SECURITY")
+        VFS_Schema_Exec(conn, "ALTER TABLE service_status ENABLE ROW LEVEL SECURITY")
+        VFS_Schema_Exec(conn, "ALTER TABLE packages ENABLE ROW LEVEL SECURITY")
+        VFS_Schema_Exec(conn, "ALTER TABLE sandboxes ENABLE ROW LEVEL SECURITY")
+        VFS_Schema_Exec(conn, "ALTER TABLE capabilities ENABLE ROW LEVEL SECURITY")
+
+        VFS_Schema_Exec(conn, "DROP POLICY IF EXISTS files_user ON files")
+        VFS_Schema_Exec(conn, "CREATE POLICY files_user ON files FOR ALL TO app_user USING (owner_role = replace(current_user, '_user', '') OR owner_role = 'shared' OR owner_role = 'system')")
+        VFS_Schema_Exec(conn, "DROP POLICY IF EXISTS files_system ON files")
+        VFS_Schema_Exec(conn, "CREATE POLICY files_system ON files FOR ALL TO ailang_system_role USING (true)")
+
+        VFS_Schema_Exec(conn, "DROP POLICY IF EXISTS fileattr_user ON file_attributes")
+        VFS_Schema_Exec(conn, "CREATE POLICY fileattr_user ON file_attributes FOR ALL TO app_user USING (file_id IN (SELECT id FROM files))")
+        VFS_Schema_Exec(conn, "DROP POLICY IF EXISTS fileattr_system ON file_attributes")
+        VFS_Schema_Exec(conn, "CREATE POLICY fileattr_system ON file_attributes FOR ALL TO ailang_system_role USING (true)")
+
+        VFS_Schema_Exec(conn, "DROP POLICY IF EXISTS users_self ON users")
+        VFS_Schema_Exec(conn, "CREATE POLICY users_self ON users FOR ALL TO app_user USING (username = replace(current_user, '_user', ''))")
+        VFS_Schema_Exec(conn, "DROP POLICY IF EXISTS users_system ON users")
+        VFS_Schema_Exec(conn, "CREATE POLICY users_system ON users FOR ALL TO ailang_system_role USING (true)")
+
+        VFS_Schema_Exec(conn, "DROP POLICY IF EXISTS sessions_own ON sessions")
+        VFS_Schema_Exec(conn, "CREATE POLICY sessions_own ON sessions FOR SELECT TO app_user USING (user_id = (SELECT id FROM users WHERE username = replace(current_user, '_user', '')))")
+        VFS_Schema_Exec(conn, "DROP POLICY IF EXISTS sessions_system ON sessions")
+        VFS_Schema_Exec(conn, "CREATE POLICY sessions_system ON sessions FOR ALL TO ailang_system_role USING (true)")
+
+        VFS_Schema_Exec(conn, "DROP POLICY IF EXISTS settings_app ON settings")
+        VFS_Schema_Exec(conn, "CREATE POLICY settings_app ON settings FOR ALL TO app_user USING (app_id = current_setting('app.current_app', true))")
+        VFS_Schema_Exec(conn, "DROP POLICY IF EXISTS settings_system ON settings")
+        VFS_Schema_Exec(conn, "CREATE POLICY settings_system ON settings FOR ALL TO ailang_system_role USING (true)")
+
+        VFS_Schema_Exec(conn, "DROP POLICY IF EXISTS services_read ON services")
+        VFS_Schema_Exec(conn, "CREATE POLICY services_read ON services FOR SELECT TO app_user USING (true)")
+        VFS_Schema_Exec(conn, "DROP POLICY IF EXISTS services_system ON services")
+        VFS_Schema_Exec(conn, "CREATE POLICY services_system ON services FOR ALL TO ailang_system_role USING (true)")
+
+        VFS_Schema_Exec(conn, "DROP POLICY IF EXISTS svcstatus_read ON service_status")
+        VFS_Schema_Exec(conn, "CREATE POLICY svcstatus_read ON service_status FOR SELECT TO app_user USING (true)")
+        VFS_Schema_Exec(conn, "DROP POLICY IF EXISTS svcstatus_system ON service_status")
+        VFS_Schema_Exec(conn, "CREATE POLICY svcstatus_system ON service_status FOR ALL TO ailang_system_role USING (true)")
+
+        VFS_Schema_Exec(conn, "DROP POLICY IF EXISTS packages_read ON packages")
+        VFS_Schema_Exec(conn, "CREATE POLICY packages_read ON packages FOR SELECT TO app_user USING (true)")
+        VFS_Schema_Exec(conn, "DROP POLICY IF EXISTS packages_system ON packages")
+        VFS_Schema_Exec(conn, "CREATE POLICY packages_system ON packages FOR ALL TO ailang_system_role USING (true)")
+
+        VFS_Schema_Exec(conn, "DROP POLICY IF EXISTS pkgfiles_read ON package_files")
+        VFS_Schema_Exec(conn, "CREATE POLICY pkgfiles_read ON package_files FOR SELECT TO app_user USING (true)")
+        VFS_Schema_Exec(conn, "DROP POLICY IF EXISTS pkgfiles_system ON package_files")
+        VFS_Schema_Exec(conn, "CREATE POLICY pkgfiles_system ON package_files FOR ALL TO ailang_system_role USING (true)")
+
+        VFS_Schema_Exec(conn, "DROP POLICY IF EXISTS attridx_read ON attribute_indexes")
+        VFS_Schema_Exec(conn, "CREATE POLICY attridx_read ON attribute_indexes FOR SELECT TO app_user USING (true)")
+        VFS_Schema_Exec(conn, "DROP POLICY IF EXISTS attridx_system ON attribute_indexes")
+        VFS_Schema_Exec(conn, "CREATE POLICY attridx_system ON attribute_indexes FOR ALL TO ailang_system_role USING (true)")
+
+        VFS_Schema_Exec(conn, "DROP POLICY IF EXISTS sandboxes_read ON sandboxes")
+        VFS_Schema_Exec(conn, "CREATE POLICY sandboxes_read ON sandboxes FOR SELECT TO app_user USING (true)")
+        VFS_Schema_Exec(conn, "DROP POLICY IF EXISTS sandboxes_system ON sandboxes")
+        VFS_Schema_Exec(conn, "CREATE POLICY sandboxes_system ON sandboxes FOR ALL TO ailang_system_role USING (true)")
+
+        VFS_Schema_Exec(conn, "DROP POLICY IF EXISTS caps_read ON capabilities")
+        VFS_Schema_Exec(conn, "CREATE POLICY caps_read ON capabilities FOR SELECT TO app_user USING (true)")
+        VFS_Schema_Exec(conn, "DROP POLICY IF EXISTS caps_system ON capabilities")
+        VFS_Schema_Exec(conn, "CREATE POLICY caps_system ON capabilities FOR ALL TO ailang_system_role USING (true)")
+
+        PrintMessage("[SCHEMA]   row security OK\n")
+    }
+}
+
 // Look up a directory child. Create it with FileTree_CreateDir when missing.
-// Returns the directory id, or 0 on error. Safe to call on every bootstrap.
+// owner_role 0 inherits the parent. A role string is stored on the row,
+// including a row that already existed. Returns the directory id, or 0.
 Function.Schema_DirChild {
     Input: conn: Integer
     Input: parent_id: Integer
     Input: name: Integer
+    Input: owner_role: Integer
     Output: Integer
     Body: {
         IfCondition EqualTo(parent_id, 0) ThenBlock: { ReturnValue(0) }
@@ -412,13 +648,25 @@ Function.Schema_DirChild {
         cnt = Array.Size(r)
         IfCondition EqualTo(cnt, 0) ThenBlock: {
             PG_DestroyResult(r)
-            new_id = FileTree_CreateDir(conn, parent_id, name)
+            new_id = FileTree_CreateDir(conn, parent_id, name, owner_role)
             ReturnValue(new_id)
         }
         row = Array.Get(r, 0)
         id_str = Hash.Get(row, "id")
         existing = StringToNumber(id_str)
         PG_DestroyResult(r)
+        IfCondition NotEqual(owner_role, 0) ThenBlock: {
+            role_len = StringLength(owner_role)
+            IfCondition GreaterThan(role_len, 0) ThenBlock: {
+                eid = NumberToString(existing)
+                params2 = Array.Create(2)
+                Array.Push(params2, owner_role)
+                Array.Push(params2, eid)
+                ur = PG_QueryParamsText(conn, "UPDATE files SET owner_role=$1 WHERE id=$2::bigint", 2, params2)
+                Array.Destroy(params2)
+                IfCondition NotEqual(ur, 0) ThenBlock: { PG_DestroyResult(ur) }
+            }
+        }
         ReturnValue(existing)
     }
 }
@@ -426,23 +674,24 @@ Function.Schema_DirChild {
 // Create /users/{username}/ and Documents, Downloads, Desktop, Projects.
 // Returns the home directory id, or 0 on error.
 // Sets users.home_dir_id when that account row already exists.
-Function.Schema_CreateUser {
+Function.VFS_Schema_CreateUser {
     Input: conn: Integer
     Input: username: Integer
     Output: Integer
     Body: {
         users_id = FileTree_Resolve(conn, "/users")
         IfCondition EqualTo(users_id, 0) ThenBlock: { ReturnValue(0) }
-        home_id = Schema_DirChild(conn, users_id, username)
+        home_id = Schema_DirChild(conn, users_id, username, username)
         IfCondition EqualTo(home_id, 0) ThenBlock: { ReturnValue(0) }
-        docs = Schema_DirChild(conn, home_id, "Documents")
+        docs = Schema_DirChild(conn, home_id, "Documents", 0)
         IfCondition EqualTo(docs, 0) ThenBlock: { ReturnValue(0) }
-        downs = Schema_DirChild(conn, home_id, "Downloads")
+        downs = Schema_DirChild(conn, home_id, "Downloads", 0)
         IfCondition EqualTo(downs, 0) ThenBlock: { ReturnValue(0) }
-        desk = Schema_DirChild(conn, home_id, "Desktop")
+        desk = Schema_DirChild(conn, home_id, "Desktop", 0)
         IfCondition EqualTo(desk, 0) ThenBlock: { ReturnValue(0) }
-        projs = Schema_DirChild(conn, home_id, "Projects")
+        projs = Schema_DirChild(conn, home_id, "Projects", 0)
         IfCondition EqualTo(projs, 0) ThenBlock: { ReturnValue(0) }
+        VFS_Schema_SetTreeRole(conn, home_id, username)
 
         hid_s = NumberToString(home_id)
         params = Array.Create(2)
@@ -451,13 +700,163 @@ Function.Schema_CreateUser {
         r = PG_QueryParamsText(conn, "UPDATE users SET home_dir_id=$1::bigint WHERE username=$2", 2, params)
         Array.Destroy(params)
         IfCondition NotEqual(r, 0) ThenBlock: { PG_DestroyResult(r) }
+        VFS_Schema_CreateUserRole(conn, username)
         ReturnValue(home_id)
+    }
+}
+
+// A role name is letters, digits, and underscore, and it does not start
+// with a digit. Returns 1 when the name can be spliced into CREATE ROLE.
+Function.VFS_Schema_IdentOk {
+    Input: name: Integer
+    Output: Integer
+    Body: {
+        IfCondition EqualTo(name, 0) ThenBlock: { ReturnValue(0) }
+        n = StringLength(name)
+        IfCondition EqualTo(n, 0) ThenBlock: { ReturnValue(0) }
+        IfCondition GreaterThan(n, 48) ThenBlock: { ReturnValue(0) }
+        i = 0
+        WhileLoop LessThan(i, n) {
+            c = RDMEM_8(name, i)
+            ok = 0
+            IfCondition EqualTo(i, 0) ThenBlock: {
+                IfCondition GreaterEqual(c, 65) ThenBlock: {
+                    IfCondition LessEqual(c, 90) ThenBlock: { ok = 1 }
+                }
+                IfCondition GreaterEqual(c, 97) ThenBlock: {
+                    IfCondition LessEqual(c, 122) ThenBlock: { ok = 1 }
+                }
+                IfCondition EqualTo(c, 95) ThenBlock: { ok = 1 }
+            }
+            IfCondition GreaterThan(i, 0) ThenBlock: {
+                IfCondition GreaterEqual(c, 48) ThenBlock: {
+                    IfCondition LessEqual(c, 57) ThenBlock: { ok = 1 }
+                }
+                IfCondition GreaterEqual(c, 65) ThenBlock: {
+                    IfCondition LessEqual(c, 90) ThenBlock: { ok = 1 }
+                }
+                IfCondition GreaterEqual(c, 97) ThenBlock: {
+                    IfCondition LessEqual(c, 122) ThenBlock: { ok = 1 }
+                }
+                IfCondition EqualTo(c, 95) ThenBlock: { ok = 1 }
+            }
+            IfCondition EqualTo(ok, 0) ThenBlock: { ReturnValue(0) }
+            i = Add(i, 1)
+        }
+        ReturnValue(1)
+    }
+}
+
+// {username}_user is LOGIN and a member of app_user. Idempotent.
+// Returns 1 on success, 0 when the name is unsafe or the statement fails.
+Function.VFS_Schema_CreateUserRole {
+    Input: conn: Integer
+    Input: username: Integer
+    Output: Integer
+    Body: {
+        ok = VFS_Schema_IdentOk(username)
+        IfCondition EqualTo(ok, 0) ThenBlock: {
+            PrintMessage("[SCHEMA]   user role skipped: unsafe name\n")
+            ReturnValue(0)
+        }
+        role = StringConcat(username, "_user")
+        a = StringConcat("DO $$ BEGIN IF NOT EXISTS (SELECT FROM pg_roles WHERE rolname = '", role)
+        b = StringConcat(a, "') THEN CREATE ROLE ")
+        c = StringConcat(b, role)
+        sql = StringConcat(c, " LOGIN IN ROLE app_user; END IF; END $$")
+        r = PG_Query(conn, sql)
+        IfCondition EqualTo(r, 0) ThenBlock: { ReturnValue(0) }
+        PG_DestroyResult(r)
+        g = StringConcat("GRANT app_user TO ", role)
+        r2 = PG_Query(conn, g)
+        IfCondition EqualTo(r2, 0) ThenBlock: { ReturnValue(0) }
+        PG_DestroyResult(r2)
+        ReturnValue(1)
+    }
+}
+
+// sandbox_{id} is LOGIN and a member of app_user. The name matches
+// files.owner_role, so the files policy shows that tree plus shared
+// and system. Idempotent. Returns 1 on success.
+Function.VFS_Schema_CreateSandboxRole {
+    Input: conn: Integer
+    Input: sandbox_id: Integer
+    Output: Integer
+    Body: {
+        ok = VFS_Schema_IdentOk(sandbox_id)
+        IfCondition EqualTo(ok, 0) ThenBlock: {
+            PrintMessage("[SCHEMA]   sandbox role skipped: unsafe name\n")
+            ReturnValue(0)
+        }
+        role = StringConcat("sandbox_", sandbox_id)
+        a = StringConcat("DO $$ BEGIN IF NOT EXISTS (SELECT FROM pg_roles WHERE rolname = '", role)
+        b = StringConcat(a, "') THEN CREATE ROLE ")
+        c = StringConcat(b, role)
+        sql = StringConcat(c, " LOGIN IN ROLE app_user; END IF; END $$")
+        r = PG_Query(conn, sql)
+        IfCondition EqualTo(r, 0) ThenBlock: {
+            PrintMessage("[SCHEMA]   sandbox role failed\n")
+            ReturnValue(0)
+        }
+        PG_DestroyResult(r)
+        g = StringConcat("GRANT app_user TO ", role)
+        r2 = PG_Query(conn, g)
+        IfCondition EqualTo(r2, 0) ThenBlock: {
+            PrintMessage("[SCHEMA]   sandbox role failed\n")
+            ReturnValue(0)
+        }
+        PG_DestroyResult(r2)
+        ReturnValue(1)
+    }
+}
+
+// pgcrypto plus the four boot roles. Runs as the bootstrap superuser.
+// ailang_system_role is NOLOGIN. display_server is the LOGIN member Init
+// and the service daemon connect as, then SET ROLE ailang_system_role.
+// app_user is NOLOGIN. user_user is the default LOGIN member of app_user.
+Function.VFS_Schema_InstallRoles {
+    Input: conn: Integer
+    Body: {
+        PrintMessage("[SCHEMA] Installing pgcrypto and roles...\n")
+        r = PG_Query(conn, "CREATE EXTENSION IF NOT EXISTS pgcrypto")
+        IfCondition EqualTo(r, 0) ThenBlock: {
+            PrintMessage("[SCHEMA]   pgcrypto extension failed\n")
+        }
+        IfCondition NotEqual(r, 0) ThenBlock: {
+            PG_DestroyResult(r)
+            PrintMessage("[SCHEMA]   pgcrypto OK\n")
+        }
+
+        r = PG_Query(conn, "DO $$ BEGIN IF NOT EXISTS (SELECT FROM pg_roles WHERE rolname = 'ailang_system_role') THEN CREATE ROLE ailang_system_role NOLOGIN; END IF; END $$")
+        IfCondition NotEqual(r, 0) ThenBlock: { PG_DestroyResult(r) }
+        r = PG_Query(conn, "DO $$ BEGIN IF NOT EXISTS (SELECT FROM pg_roles WHERE rolname = 'display_server') THEN CREATE ROLE display_server LOGIN IN ROLE ailang_system_role; END IF; END $$")
+        IfCondition NotEqual(r, 0) ThenBlock: { PG_DestroyResult(r) }
+        r = PG_Query(conn, "DO $$ BEGIN IF NOT EXISTS (SELECT FROM pg_roles WHERE rolname = 'app_user') THEN CREATE ROLE app_user NOLOGIN; END IF; END $$")
+        IfCondition NotEqual(r, 0) ThenBlock: { PG_DestroyResult(r) }
+        r = PG_Query(conn, "DO $$ BEGIN IF NOT EXISTS (SELECT FROM pg_roles WHERE rolname = 'user_user') THEN CREATE ROLE user_user LOGIN IN ROLE app_user; END IF; END $$")
+        IfCondition NotEqual(r, 0) ThenBlock: { PG_DestroyResult(r) }
+
+        r = PG_Query(conn, "GRANT ailang_system_role TO display_server")
+        IfCondition NotEqual(r, 0) ThenBlock: { PG_DestroyResult(r) }
+        r = PG_Query(conn, "GRANT app_user TO user_user")
+        IfCondition NotEqual(r, 0) ThenBlock: { PG_DestroyResult(r) }
+        r = PG_Query(conn, "GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA public TO ailang_system_role")
+        IfCondition NotEqual(r, 0) ThenBlock: { PG_DestroyResult(r) }
+        r = PG_Query(conn, "GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA public TO ailang_system_role")
+        IfCondition NotEqual(r, 0) ThenBlock: { PG_DestroyResult(r) }
+        r = PG_Query(conn, "GRANT SELECT ON ALL TABLES IN SCHEMA public TO app_user")
+        IfCondition NotEqual(r, 0) ThenBlock: { PG_DestroyResult(r) }
+        r = PG_Query(conn, "REVOKE CREATE ON SCHEMA public FROM PUBLIC")
+        IfCondition NotEqual(r, 0) ThenBlock: { PG_DestroyResult(r) }
+        r = PG_Query(conn, "GRANT CREATE ON SCHEMA public TO ailang_system_role")
+        IfCondition NotEqual(r, 0) ThenBlock: { PG_DestroyResult(r) }
+        PrintMessage("[SCHEMA]   roles OK\n")
     }
 }
 
 // Create /sandboxes/{sandbox_id}/private and /shared, and upsert the catalog row.
 // root_path stays the host quarantine directory. Returns 0 on success, -1 on error.
-Function.Schema_CreateSandbox {
+Function.VFS_Schema_CreateSandbox {
     Input: conn: Integer
     Input: sandbox_id: Integer
     Input: package: Integer
@@ -465,12 +864,14 @@ Function.Schema_CreateSandbox {
     Body: {
         parent = FileTree_Resolve(conn, "/sandboxes")
         IfCondition EqualTo(parent, 0) ThenBlock: { ReturnValue(-1) }
-        root = Schema_DirChild(conn, parent, sandbox_id)
+        role = StringConcat("sandbox_", sandbox_id)
+        root = Schema_DirChild(conn, parent, sandbox_id, role)
         IfCondition EqualTo(root, 0) ThenBlock: { ReturnValue(-1) }
-        priv = Schema_DirChild(conn, root, "private")
+        priv = Schema_DirChild(conn, root, "private", 0)
         IfCondition EqualTo(priv, 0) ThenBlock: { ReturnValue(-1) }
-        sh = Schema_DirChild(conn, root, "shared")
+        sh = Schema_DirChild(conn, root, "shared", 0)
         IfCondition EqualTo(sh, 0) ThenBlock: { ReturnValue(-1) }
+        VFS_Schema_SetTreeRole(conn, root, role)
 
         params = Array.Create(2)
         Array.Push(params, sandbox_id)
@@ -479,6 +880,7 @@ Function.Schema_CreateSandbox {
         Array.Destroy(params)
         IfCondition EqualTo(r, 0) ThenBlock: { ReturnValue(-1) }
         PG_DestroyResult(r)
+        VFS_Schema_CreateSandboxRole(conn, sandbox_id)
         ReturnValue(0)
     }
 }

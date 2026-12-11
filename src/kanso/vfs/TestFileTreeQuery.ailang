@@ -85,7 +85,7 @@ Function.TFQ_Make {
     Body: {
         body = "x"
         blen = StringLength(body)
-        fid = FileTree_CreateFile(conn, parent, name, body, blen)
+        fid = FileTree_CreateFile(conn, parent, name, body, blen, 0)
         IfCondition EqualTo(fid, 0) ThenBlock: { ReturnValue(0) }
         mlen = StringLength(mime)
         rc = FileTree_SetAttr(conn, fid, "BEOS:TYPE", 1296649555, mime, mlen)
@@ -214,7 +214,7 @@ SubRoutine.Main {
         HaltProgram
     }
     PrintMessage("[PASS] Connected to PostgreSQL\n")
-    Schema_Bootstrap(conn)
+    VFS_Schema_Bootstrap(conn)
     TFQ_Cleanup(conn)
 
     PrintMessage("\n[TEST 1] Default indexes\n")
@@ -241,11 +241,11 @@ SubRoutine.Main {
 
     PrintMessage("\n[TEST 2] Files and equality queries\n")
     home_id = FileTree_Resolve(conn, "/home")
-    dir_id = FileTree_CreateDir(conn, home_id, "qrytest")
+    dir_id = FileTree_CreateDir(conn, home_id, "qrytest", 0)
     dir_ok = GreaterThan(dir_id, 0)
     TFQ_Check(dir_ok, "create qrytest")
-    sub_id = FileTree_CreateDir(conn, dir_id, "sub")
-    other_id = FileTree_CreateDir(conn, dir_id, "other")
+    sub_id = FileTree_CreateDir(conn, dir_id, "sub", 0)
+    other_id = FileTree_CreateDir(conn, dir_id, "other", 0)
     a_id = TFQ_Make(conn, dir_id, "a-plain.txt", "text/plain")
     b_id = TFQ_Make(conn, dir_id, "b-plain.txt", "text/plain")
     c_id = TFQ_Make(conn, dir_id, "c-pdf.pdf", "application/pdf")

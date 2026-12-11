@@ -26,10 +26,10 @@ No caller in this architecture requires a kernel-mounted filesystem to access us
 | Phase | Scope | Blocked by |
 |-------|-------|-----------|
 | **1 — Paths work** | Shared/user/sandbox folders, file attributes, attribute queries, package activation | Nothing |
-| **2 — Security model** | Admin/user/sandbox roles, capabilities table, session principal, RLS | Phase 1 RLS (not done in Schema.ailang) |
-| **3 — Encryption** | Blob encryption, per-user keys, login handoff as key source | Phase 2 |
+| **2 — Security model** | Admin/user/sandbox roles, capabilities table, session principal, RLS | Phase 1 |
+| **3 — Encryption** | Blob encryption, per-user keys, login handoff as key source | Phase 2, still deferred |
 
-This plan covers Phase 1. Phase 2 and 3 have their own docs (`phase1-rls-pgcrypto-login.md`, `phase2-luks-secure-boot.md`) and are dispatched separately.
+Phase 1 and the AILang half of Phase 2 are in `src/kanso/vfs` and wired from Init. Schema installs pgcrypto, the boot roles, row security, capabilities, and the visibility rules. Init bootstraps that schema and reconnects as `display_server` with `SET ROLE ailang_system_role`. The service daemon does the same `SET ROLE`. The design writeups are still `phase1-rls-pgcrypto-login.md` and `phase2-luks-secure-boot.md`. Encryption stays deferred. The libkanso Postgres file backend and the pivot_root jail are C++ and are not in this tree.
 
 ## Phase 1 chunks
 

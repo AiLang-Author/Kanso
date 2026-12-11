@@ -230,7 +230,7 @@ SubRoutine.Main {
         HaltProgram
     }
     PrintMessage("[PASS] Connected to PostgreSQL\n")
-    Schema_Bootstrap(conn)
+    VFS_Schema_Bootstrap(conn)
     TPA_Cleanup(conn)
 
     ensured = TPA_EnsurePkg(conn, "pkgtest")

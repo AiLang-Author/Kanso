@@ -11,6 +11,7 @@ LibraryImport.StringUtils
 LibraryImport.PostgreSQL_Complete
 
 Import.OS.UUIDStore
+Import.OS.Capabilities
 
 // =============================================================================
 // SQL BUFFER HELPERS — reduce boilerplate for dynamic query building
@@ -194,6 +195,213 @@ Function.FT_Text4 {
     }
 }
 
+// current_user text, or 0 when the lookup fails. Caller FT_FreeStr.
+Function.FT_CurrentRole {
+    Input: conn: Integer
+    Output: Integer
+    Body: {
+        r = PG_Query(conn, "SELECT current_user AS cur")
+        IfCondition EqualTo(r, 0) ThenBlock: { ReturnValue(0) }
+        n = Array.Size(r)
+        IfCondition EqualTo(n, 0) ThenBlock: {
+            PG_DestroyResult(r)
+            ReturnValue(0)
+        }
+        row = Array.Get(r, 0)
+        cur = Hash.Get(row, "cur")
+        dup = FT_StrDup(cur)
+        PG_DestroyResult(r)
+        ReturnValue(dup)
+    }
+}
+
+// sandbox_chrome is a sandbox. sandbox_chrome_user would be a user role.
+Function.FT_IsSandbox {
+    Input: role: Integer
+    Output: Integer
+    Body: {
+        IfCondition EqualTo(role, 0) ThenBlock: { ReturnValue(0) }
+        pre = StringStartsWith(role, "sandbox_")
+        IfCondition EqualTo(pre, 0) ThenBlock: { ReturnValue(0) }
+        suf = StringEndsWith(role, "_user")
+        IfCondition EqualTo(suf, 1) ThenBlock: { ReturnValue(0) }
+        ReturnValue(1)
+    }
+}
+
+Function.FT_IsSandboxConn {
+    Input: conn: Integer
+    Output: Integer
+    Body: {
+        role = FT_CurrentRole(conn)
+        sand = FT_IsSandbox(role)
+        FT_FreeStr(role)
+        ReturnValue(sand)
+    }
+}
+
+// "sandbox_chrome" -> "chrome". Caller FT_FreeStr.
+Function.FT_SandboxPrincipal {
+    Input: role: Integer
+    Output: Integer
+    Body: {
+        n = StringLength(role)
+        len = Subtract(n, 8)
+        IfCondition LessEqual(len, 0) ThenBlock: { ReturnValue(0) }
+        p = FT_CopySlice(role, 8, len)
+        ReturnValue(p)
+    }
+}
+
+// Full path of a visible row. "/" for the root. 0 when the id is hidden
+// or missing. The string is FT_StrDup / StringConcat storage.
+Function.FT_IdPath {
+    Input: conn: Integer
+    Input: file_id: Integer
+    Output: Integer
+    Body: {
+        IfCondition EqualTo(file_id, 0) ThenBlock: { ReturnValue(0) }
+        id_s = NumberToString(file_id)
+        sql = "WITH RECURSIVE up AS (SELECT id, parent_id, name, 1 AS lvl FROM files WHERE id = $1::bigint UNION ALL SELECT f.id, f.parent_id, f.name, up.lvl + 1 FROM files f JOIN up ON f.id = up.parent_id) SELECT name FROM up ORDER BY lvl DESC"
+        r = FT_Text1(conn, sql, id_s)
+        IfCondition EqualTo(r, 0) ThenBlock: { ReturnValue(0) }
+        n = Array.Size(r)
+        path = 0
+        i = 0
+        WhileLoop LessThan(i, n) {
+            row = Array.Get(r, i)
+            nm = Hash.Get(row, "name")
+            IfCondition EqualTo(path, 0) ThenBlock: {
+                path = FT_StrDup(nm)
+            } ElseBlock: {
+                plen = StringLength(path)
+                IfCondition EqualTo(plen, 1) ThenBlock: {
+                    path = StringConcat(path, nm)
+                }
+                IfCondition GreaterThan(plen, 1) ThenBlock: {
+                    mid = StringConcat(path, "/")
+                    path = StringConcat(mid, nm)
+                }
+            }
+            i = Add(i, 1)
+        }
+        PG_DestroyResult(r)
+        ReturnValue(path)
+    }
+}
+
+Function.FT_JoinChild {
+    Input: parent: Integer
+    Input: name: Integer
+    Output: Integer
+    Body: {
+        IfCondition EqualTo(parent, 0) ThenBlock: { ReturnValue(0) }
+        IfCondition EqualTo(name, 0) ThenBlock: { ReturnValue(0) }
+        plen = StringLength(parent)
+        IfCondition EqualTo(plen, 1) ThenBlock: {
+            joined = StringConcat(parent, name)
+            ReturnValue(joined)
+        }
+        mid = StringConcat(parent, "/")
+        child = StringConcat(mid, name)
+        ReturnValue(child)
+    }
+}
+
+// 1 when this connection may use the path for verb.
+// User roles and the system role rely on RLS. A sandbox role must hold
+// a path_prefix grant. Directory grants are stored with a trailing slash,
+// so a path that does not already end in "/" is also tried with one.
+// Returns 0 for a sandbox miss. That is the same code as "not found".
+Function.FT_CheckAccess {
+    Input: conn: Integer
+    Input: path: Integer
+    Input: verb: Integer
+    Output: Integer
+    Body: {
+        role = FT_CurrentRole(conn)
+        IfCondition EqualTo(role, 0) ThenBlock: { ReturnValue(1) }
+        sand = FT_IsSandbox(role)
+        IfCondition EqualTo(sand, 0) ThenBlock: {
+            FT_FreeStr(role)
+            ReturnValue(1)
+        }
+        principal = FT_SandboxPrincipal(role)
+        FT_FreeStr(role)
+        IfCondition EqualTo(principal, 0) ThenBlock: { ReturnValue(0) }
+        IfCondition EqualTo(path, 0) ThenBlock: {
+            FT_FreeStr(principal)
+            ReturnValue(0)
+        }
+        hit = Cap_Check(conn, principal, "path_prefix", path, verb)
+        IfCondition EqualTo(hit, 1) ThenBlock: {
+            FT_FreeStr(principal)
+            ReturnValue(1)
+        }
+        slash = StringEndsWith(path, "/")
+        IfCondition EqualTo(slash, 1) ThenBlock: {
+            FT_FreeStr(principal)
+            ReturnValue(0)
+        }
+        slashed = StringConcat(path, "/")
+        hit2 = Cap_Check(conn, principal, "path_prefix", slashed, verb)
+        FT_FreeStr(principal)
+        IfCondition EqualTo(hit2, 1) ThenBlock: { ReturnValue(1) }
+        ReturnValue(0)
+    }
+}
+
+// 1 to continue the call. 0 when a sandbox must get the not-found return.
+// A hidden id and a missing id take the same path for a sandbox.
+Function.FT_Gate {
+    Input: conn: Integer
+    Input: file_id: Integer
+    Input: verb: Integer
+    Output: Integer
+    Body: {
+        src = FT_IdPath(conn, file_id)
+        IfCondition NotEqual(src, 0) ThenBlock: {
+            allowed = FT_CheckAccess(conn, src, verb)
+            IfCondition EqualTo(allowed, 0) ThenBlock: { ReturnValue(0) }
+            ReturnValue(1)
+        }
+        sand = FT_IsSandboxConn(conn)
+        IfCondition EqualTo(sand, 1) ThenBlock: { ReturnValue(0) }
+        ReturnValue(1)
+    }
+}
+
+// Drop sandbox children whose path has no read grant. Same array, so
+// the caller still frees it with PG_DestroyResult.
+Function.FT_FilterDir {
+    Input: conn: Integer
+    Input: parent_id: Integer
+    Input: rows: Integer
+    Output: Integer
+    Body: {
+        IfCondition EqualTo(rows, 0) ThenBlock: { ReturnValue(0) }
+        sand = FT_IsSandboxConn(conn)
+        IfCondition EqualTo(sand, 0) ThenBlock: { ReturnValue(rows) }
+        parent = FT_IdPath(conn, parent_id)
+        n = Array.Size(rows)
+        i = Subtract(n, 1)
+        WhileLoop GreaterEqual(i, 0) {
+            keep = 0
+            IfCondition NotEqual(parent, 0) ThenBlock: {
+                row = Array.Get(rows, i)
+                nm = Hash.Get(row, "name")
+                child = FT_JoinChild(parent, nm)
+                keep = FT_CheckAccess(conn, child, "read")
+            }
+            IfCondition EqualTo(keep, 0) ThenBlock: {
+                Array.Delete(rows, i)
+            }
+            i = Subtract(i, 1)
+        }
+        ReturnValue(rows)
+    }
+}
+
 // =============================================================================
 // RESOLVE PATH — walk path components from root to find file ID
 // Input: conn (PG connection), path (string like "/home/bob/doc.txt")
@@ -210,6 +418,9 @@ Function.FileTree_Resolve {
         IfCondition LessEqual(plen, 0) ThenBlock: { ReturnValue(0) }
         path0 = RDMEM_8(path, 0)
         IfCondition NotEqual(path0, 47) ThenBlock: { ReturnValue(0) }
+
+        allowed = FT_CheckAccess(conn, path, "read")
+        IfCondition EqualTo(allowed, 0) ThenBlock: { ReturnValue(0) }
 
         // Path is just "/" — return root ID
         IfCondition EqualTo(plen, 1) ThenBlock: {
@@ -303,22 +514,33 @@ Function.FileTree_ListDir {
     Body: {
         id_s = NumberToString(dir_id)
         r = FT_Text1(conn, "SELECT id, name, type, blob_uuid, blob_size, owner, permissions FROM files WHERE parent_id=$1 ORDER BY type DESC, name ASC", id_s)
-        ReturnValue(r)
+        filtered = FT_FilterDir(conn, dir_id, r)
+        ReturnValue(filtered)
     }
 }
 
 // =============================================================================
 // CREATE DIRECTORY — insert a dir row in files table
+// owner_role 0 inherits the parent directory, then 'system'.
 // Returns new dir ID or 0 on error.
 // =============================================================================
 Function.FileTree_CreateDir {
-    Input: conn:      Integer
-    Input: parent_id: Integer
-    Input: name:      Integer
+    Input: conn:       Integer
+    Input: parent_id:  Integer
+    Input: name:       Integer
+    Input: owner_role: Integer
     Output: Integer
     Body: {
+        parent_path = FT_IdPath(conn, parent_id)
+        child_path = FT_JoinChild(parent_path, name)
+        allowed = FT_CheckAccess(conn, child_path, "write")
+        IfCondition EqualTo(allowed, 0) ThenBlock: { ReturnValue(0) }
         id_s = NumberToString(parent_id)
-        r = FT_Text2(conn, "INSERT INTO files (parent_id, name, type) VALUES ($1, $2, 'dir') RETURNING id", id_s, name)
+        role = owner_role
+        IfCondition EqualTo(owner_role, 0) ThenBlock: {
+            role = ""
+        }
+        r = FT_Text3(conn, "INSERT INTO files (parent_id, name, type, owner_role) VALUES ($1::bigint, $2, 'dir', COALESCE(NULLIF($3, ''), (SELECT owner_role FROM files WHERE id = $1::bigint), 'system')) RETURNING id", id_s, name, role)
 
         IfCondition EqualTo(r, 0) ThenBlock: { ReturnValue(0) }
         cnt = Array.Size(r)
@@ -337,16 +559,22 @@ Function.FileTree_CreateDir {
 
 // =============================================================================
 // CREATE FILE — generate UUID, write blob to disk, insert PG row
+// owner_role 0 inherits the parent directory, then 'system'.
 // Returns new file ID or 0 on error.
 // =============================================================================
 Function.FileTree_CreateFile {
-    Input: conn:      Integer
-    Input: parent_id: Integer
-    Input: name:      Integer
-    Input: data:      Integer
-    Input: size:      Integer
+    Input: conn:       Integer
+    Input: parent_id:  Integer
+    Input: name:       Integer
+    Input: data:       Integer
+    Input: size:       Integer
+    Input: owner_role: Integer
     Output: Integer
     Body: {
+        parent_path = FT_IdPath(conn, parent_id)
+        child_path = FT_JoinChild(parent_path, name)
+        allowed = FT_CheckAccess(conn, child_path, "write")
+        IfCondition EqualTo(allowed, 0) ThenBlock: { ReturnValue(0) }
         // Generate UUID for blob storage
         uuid = UUID_Generate()
         IfCondition EqualTo(uuid, 0) ThenBlock: {
@@ -361,10 +589,21 @@ Function.FileTree_CreateFile {
             ReturnValue(0)
         }
 
-        // Insert row in files table
+        // Insert row in files table. Five binds: FT_Text4 is already at six inputs.
         id_s = NumberToString(parent_id)
         sz_s = NumberToString(size)
-        r = FT_Text4(conn, "INSERT INTO files (parent_id, name, type, blob_uuid, blob_size) VALUES ($1, $2, 'file', $3, $4) RETURNING id", id_s, name, uuid, sz_s)
+        role = owner_role
+        IfCondition EqualTo(owner_role, 0) ThenBlock: {
+            role = ""
+        }
+        params = Array.Create(5)
+        Array.Push(params, id_s)
+        Array.Push(params, name)
+        Array.Push(params, uuid)
+        Array.Push(params, sz_s)
+        Array.Push(params, role)
+        r = PG_QueryParamsText(conn, "INSERT INTO files (parent_id, name, type, blob_uuid, blob_size, owner_role) VALUES ($1::bigint, $2, 'file', $3, $4::bigint, COALESCE(NULLIF($5, ''), (SELECT owner_role FROM files WHERE id = $1::bigint), 'system')) RETURNING id", 5, params)
+        Array.Destroy(params)
 
         IfCondition EqualTo(r, 0) ThenBlock: {
             // PG insert failed — clean up the blob
@@ -399,6 +638,8 @@ Function.FileTree_ReadFile {
     Input: max:     Integer
     Output: Integer
     Body: {
+        gate = FT_Gate(conn, file_id, "read")
+        IfCondition EqualTo(gate, 0) ThenBlock: { ReturnValue(-1) }
         // Get blob_uuid from files table
         id_s = NumberToString(file_id)
         r = FT_Text1(conn, "SELECT blob_uuid FROM files WHERE id=$1", id_s)
@@ -439,6 +680,8 @@ Function.FileTree_GetInfo {
     Input: file_id: Integer
     Output: Integer
     Body: {
+        gate = FT_Gate(conn, file_id, "read")
+        IfCondition EqualTo(gate, 0) ThenBlock: { ReturnValue(0) }
         id_s = NumberToString(file_id)
         r = FT_Text1(conn, "SELECT id, parent_id, name, type, blob_uuid, blob_size, owner, permissions FROM files WHERE id=$1", id_s)
         ReturnValue(r)
@@ -454,6 +697,8 @@ Function.FileTree_Delete {
     Input: file_id: Integer
     Output: Integer
     Body: {
+        gate = FT_Gate(conn, file_id, "write")
+        IfCondition EqualTo(gate, 0) ThenBlock: { ReturnValue(-1) }
         // First get the blob_uuid so we can delete the blob
         id_s = NumberToString(file_id)
         r = FT_Text1(conn, "SELECT blob_uuid, type FROM files WHERE id=$1", id_s)
@@ -533,6 +778,18 @@ Function.FileTree_Move {
     Input: new_name:   Integer
     Output: Integer
     Body: {
+        gate = FT_Gate(conn, file_id, "write")
+        IfCondition EqualTo(gate, 0) ThenBlock: { ReturnValue(-1) }
+        dest_parent = FT_IdPath(conn, new_parent)
+        IfCondition EqualTo(dest_parent, 0) ThenBlock: {
+            sand = FT_IsSandboxConn(conn)
+            IfCondition EqualTo(sand, 1) ThenBlock: { ReturnValue(-1) }
+        }
+        IfCondition NotEqual(dest_parent, 0) ThenBlock: {
+            dest = FT_JoinChild(dest_parent, new_name)
+            dest_ok = FT_CheckAccess(conn, dest, "write")
+            IfCondition EqualTo(dest_ok, 0) ThenBlock: { ReturnValue(-1) }
+        }
         parent_s = NumberToString(new_parent)
         id_s = NumberToString(file_id)
         r = FT_Text3(conn, "UPDATE files SET parent_id=$1, name=$2 WHERE id=$3", parent_s, new_name, id_s)
@@ -554,6 +811,8 @@ Function.FileTree_UpdateFile {
     Input: size:    Integer
     Output: Integer
     Body: {
+        gate = FT_Gate(conn, file_id, "write")
+        IfCondition EqualTo(gate, 0) ThenBlock: { ReturnValue(-1) }
         // Get current blob_uuid
         id_s = NumberToString(file_id)
         r = FT_Text1(conn, "SELECT blob_uuid FROM files WHERE id=$1", id_s)
@@ -638,8 +897,8 @@ Function.FileTree_ResolveMkdir {
             r = FT_Text2(conn, "SELECT id FROM files WHERE parent_id=$1 AND name=$2", id_s, comp_buf)
 
             IfCondition EqualTo(r, 0) ThenBlock: {
-                // Query failed — create directory
-                new_id = FileTree_CreateDir(conn, current_id, comp_buf)
+                // Query failed — create directory. 0 inherits the parent role.
+                new_id = FileTree_CreateDir(conn, current_id, comp_buf, 0)
                 IfCondition EqualTo(new_id, 0) ThenBlock: {
                     Deallocate(comp_buf, 256)
                     ReturnValue(0)
@@ -651,8 +910,8 @@ Function.FileTree_ResolveMkdir {
             cnt = Array.Size(r)
             IfCondition EqualTo(cnt, 0) ThenBlock: {
                 PG_DestroyResult(r)
-                // Component doesn't exist — create directory
-                new_id = FileTree_CreateDir(conn, current_id, comp_buf)
+                // Component doesn't exist — create directory. 0 inherits the parent role.
+                new_id = FileTree_CreateDir(conn, current_id, comp_buf, 0)
                 IfCondition EqualTo(new_id, 0) ThenBlock: {
                     Deallocate(comp_buf, 256)
                     ReturnValue(0)
@@ -1469,7 +1728,7 @@ Function.FT_ActivateEntry {
                 ReturnValue(-1)
             }
             parent_s = NumberToString(parent_id)
-            ins = FT_Text2(conn, "INSERT INTO files (parent_id, name, type) VALUES ($1, $2, 'file') RETURNING id", parent_s, name)
+            ins = FT_Text2(conn, "INSERT INTO files (parent_id, name, type, owner_role) VALUES ($1::bigint, $2, 'file', COALESCE((SELECT owner_role FROM files WHERE id = $1::bigint), 'system')) RETURNING id", parent_s, name)
             FT_FreeStr(parent)
             FT_FreeStr(name)
             IfCondition EqualTo(ins, 0) ThenBlock: { ReturnValue(-1) }

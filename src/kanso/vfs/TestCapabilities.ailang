@@ -1,0 +1,312 @@
+// TestCapabilities.ailang
+// Capability grants, prefix checks, the sandbox seed, and the C pool.
+// Build from a directory where OS/ is src/kanso/vfs:
+//   ./ailang.x OS/TestCapabilities.ailang -o /tmp/test_caps.x
+
+LibraryImport.Arena
+LibraryImport.Socket
+LibraryImport.Hash
+LibraryImport.Arrays
+LibraryImport.StringUtils
+LibraryImport.PostgreSQL_Complete
+
+Import.OS.Schema
+Import.OS.Capabilities
+Import.OS.CapabilitiesExports
+
+FixedPool.TC {
+    "fails": Initialize=0, CanChange=True
+}
+
+Function.TC_Eq {
+    Input: a: Integer
+    Input: b: Integer
+    Output: Integer
+    Body: {
+        IfCondition EqualTo(a, 0) ThenBlock: { ReturnValue(0) }
+        IfCondition EqualTo(b, 0) ThenBlock: { ReturnValue(0) }
+        la = StringLength(a)
+        lb = StringLength(b)
+        IfCondition NotEqual(la, lb) ThenBlock: { ReturnValue(0) }
+        i = 0
+        WhileLoop LessThan(i, la) {
+            ca = RDMEM_8(a, i)
+            cb = RDMEM_8(b, i)
+            IfCondition NotEqual(ca, cb) ThenBlock: { ReturnValue(0) }
+            i = Add(i, 1)
+        }
+        ReturnValue(1)
+    }
+}
+
+Function.TC_Check {
+    Input: ok: Integer
+    Input: name: Integer
+    Body: {
+        IfCondition EqualTo(ok, 1) ThenBlock: {
+            PrintMessage("[PASS] ")
+            PrintString(name)
+            PrintMessage("\n")
+        } ElseBlock: {
+            PrintMessage("[FAIL] ")
+            PrintString(name)
+            PrintMessage("\n")
+            TC.fails = Add(TC.fails, 1)
+        }
+    }
+}
+
+Function.TC_Count {
+    Input: conn: Integer
+    Input: sql: Integer
+    Output: Integer
+    Body: {
+        r = PG_Query(conn, sql)
+        IfCondition EqualTo(r, 0) ThenBlock: { ReturnValue(-1) }
+        n = Array.Size(r)
+        IfCondition EqualTo(n, 0) ThenBlock: {
+            PG_DestroyResult(r)
+            ReturnValue(0)
+        }
+        row = Array.Get(r, 0)
+        s = Hash.Get(row, "n")
+        IfCondition EqualTo(s, 0) ThenBlock: {
+            PG_DestroyResult(r)
+            ReturnValue(-1)
+        }
+        v = StringToNumber(s)
+        PG_DestroyResult(r)
+        ReturnValue(v)
+    }
+}
+
+Function.TC_Expect {
+    Input: conn: Integer
+    Input: sql: Integer
+    Input: expect: Integer
+    Input: label: Integer
+    Body: {
+        n = TC_Count(conn, sql)
+        ok = EqualTo(n, expect)
+        IfCondition EqualTo(ok, 0) ThenBlock: {
+            PrintMessage("       got ")
+            PrintNumber(n)
+            PrintMessage("\n")
+        }
+        TC_Check(ok, label)
+    }
+}
+
+Function.TC_Is {
+    Input: got: Integer
+    Input: expect: Integer
+    Input: label: Integer
+    Body: {
+        ok = EqualTo(got, expect)
+        IfCondition EqualTo(ok, 0) ThenBlock: {
+            PrintMessage("       got ")
+            PrintNumber(got)
+            PrintMessage("\n")
+        }
+        TC_Check(ok, label)
+    }
+}
+
+// 1 when the list result contains this kind, object, and verb.
+Function.TC_Listed {
+    Input: rows: Integer
+    Input: kind: Integer
+    Input: object: Integer
+    Input: verb: Integer
+    Output: Integer
+    Body: {
+        IfCondition EqualTo(rows, 0) ThenBlock: { ReturnValue(0) }
+        n = Array.Size(rows)
+        i = 0
+        found = 0
+        WhileLoop LessThan(i, n) {
+            row = Array.Get(rows, i)
+            k = Hash.Get(row, "object_kind")
+            o = Hash.Get(row, "object")
+            v = Hash.Get(row, "verb")
+            k_ok = TC_Eq(k, kind)
+            o_ok = TC_Eq(o, object)
+            v_ok = TC_Eq(v, verb)
+            hit = BitwiseAnd(k_ok, o_ok)
+            hit = BitwiseAnd(hit, v_ok)
+            IfCondition EqualTo(hit, 1) ThenBlock: { found = 1 }
+            i = Add(i, 1)
+        }
+        ReturnValue(found)
+    }
+}
+
+Function.TC_Cleanup {
+    Input: conn: Integer
+    Body: {
+        Cap_Revoke(conn, "chrome", "path_prefix", "/shared/Downloads/", "write")
+        Cap_Revoke(conn, "chrome", "files_id", "42", "read")
+    }
+}
+
+SubRoutine.Main {
+    Arena_Init()
+    PrintMessage("=== Capabilities Test ===\n")
+    TC.fails = 0
+
+    conn = PG_Connect("127.0.0.1", 5432, "ailang_system", "bob", "")
+    IfCondition EqualTo(conn, 0) ThenBlock: {
+        PrintMessage("[FAIL] Cannot connect to PostgreSQL\n")
+        SystemCall(60, 1)
+    }
+    TC_Check(1, "connect as bootstrap superuser")
+
+    b1 = VFS_Schema_Bootstrap(conn)
+    TC_Is(b1, 1, "first bootstrap")
+    b2 = VFS_Schema_Bootstrap(conn)
+    TC_Is(b2, 1, "second bootstrap")
+    TC_Cleanup(conn)
+
+    exists = TC_Count(conn, "SELECT count(*) AS n FROM information_schema.tables WHERE table_schema='public' AND table_name='capabilities'")
+    TC_Is(exists, 1, "capabilities table exists")
+    TC_Expect(conn, "SELECT count(*) AS n FROM capabilities", 7, "seven default grants")
+    TC_Expect(conn, "SELECT count(*) AS n FROM capabilities WHERE principal='chrome'", 3, "chrome has three grants")
+    TC_Expect(conn, "SELECT count(*) AS n FROM capabilities WHERE principal='grok'", 4, "grok has four grants")
+
+    b3 = VFS_Schema_Bootstrap(conn)
+    TC_Is(b3, 1, "third bootstrap")
+    TC_Expect(conn, "SELECT count(*) AS n FROM capabilities", 7, "re-seed does not duplicate")
+
+    g = Cap_Grant(conn, "chrome", "path_prefix", "/shared/Downloads/", "read")
+    TC_Is(g, 1, "grant chrome read on /shared/Downloads/")
+    read_pdf = Cap_Check(conn, "chrome", "path_prefix", "/shared/Downloads/test.pdf", "read")
+    TC_Is(read_pdf, 1, "chrome can read a file under Downloads")
+    read_deep = Cap_Check(conn, "chrome", "path_prefix", "/shared/Downloads/a/b/c.pdf", "read")
+    TC_Is(read_deep, 1, "prefix covers a nested path")
+    read_edge = Cap_Check(conn, "chrome", "path_prefix", "/shared/DownloadsX/nope.pdf", "read")
+    TC_Is(read_edge, 0, "a longer sibling name is not a sub-path")
+    read_secret = Cap_Check(conn, "chrome", "path_prefix", "/shared/Documents/secret.txt", "read")
+    TC_Is(read_secret, 0, "chrome cannot read Documents")
+    write_pdf = Cap_Check(conn, "chrome", "path_prefix", "/shared/Downloads/test.pdf", "write")
+    TC_Is(write_pdf, 0, "chrome has no write on Downloads")
+
+    gw = Cap_Grant(conn, "chrome", "path_prefix", "/shared/Downloads/", "write")
+    TC_Is(gw, 1, "grant chrome write on Downloads")
+    write_yes = Cap_Check(conn, "chrome", "path_prefix", "/shared/Downloads/test.pdf", "write")
+    TC_Is(write_yes, 1, "chrome can write under Downloads")
+    rv = Cap_Revoke(conn, "chrome", "path_prefix", "/shared/Downloads/", "write")
+    TC_Is(rv, 1, "revoke chrome write")
+    write_no = Cap_Check(conn, "chrome", "path_prefix", "/shared/Downloads/test.pdf", "write")
+    TC_Is(write_no, 0, "chrome write is gone")
+
+    grok_read = Cap_Check(conn, "grok", "path_prefix", "/shared/Documents/notes.txt", "read")
+    TC_Is(grok_read, 1, "grok can read Documents")
+    grok_write = Cap_Check(conn, "grok", "path_prefix", "/shared/Documents/notes.txt", "write")
+    TC_Is(grok_write, 1, "grok can write Documents")
+    grok_dl = Cap_Check(conn, "grok", "path_prefix", "/shared/Downloads/test.pdf", "read")
+    TC_Is(grok_dl, 0, "grok cannot read Downloads")
+    grok_priv = Cap_Check(conn, "grok", "path_prefix", "/sandboxes/grok/private/cache", "write")
+    TC_Is(grok_priv, 1, "grok can write its private tree")
+    grok_other = Cap_Check(conn, "grok", "path_prefix", "/sandboxes/chrome/private/x", "read")
+    TC_Is(grok_other, 0, "grok cannot read chrome private")
+    chrome_priv = Cap_Check(conn, "chrome", "path_prefix", "/sandboxes/chrome/private/x", "write")
+    TC_Is(chrome_priv, 1, "chrome can write its private tree")
+
+    before = TC_Count(conn, "SELECT count(*) AS n FROM capabilities WHERE principal='chrome' AND object='/shared/Downloads/' AND verb='read'")
+    g2 = Cap_Grant(conn, "chrome", "path_prefix", "/shared/Downloads/", "read")
+    TC_Is(g2, 1, "second grant succeeds")
+    after = TC_Count(conn, "SELECT count(*) AS n FROM capabilities WHERE principal='chrome' AND object='/shared/Downloads/' AND verb='read'")
+    TC_Is(after, before, "second grant does not duplicate")
+    TC_Is(after, 1, "one read grant remains")
+
+    rows = Cap_List(conn, "chrome")
+    list_ok = NotEqual(rows, 0)
+    TC_Check(list_ok, "Cap_List returns a result")
+    IfCondition NotEqual(rows, 0) ThenBlock: {
+        n = Array.Size(rows)
+        TC_Is(n, 3, "Cap_List(chrome) has three grants")
+        has_dl = TC_Listed(rows, "path_prefix", "/shared/Downloads/", "read")
+        TC_Is(has_dl, 1, "list has Downloads read")
+        has_rd = TC_Listed(rows, "path_prefix", "/sandboxes/chrome/private/", "read")
+        TC_Is(has_rd, 1, "list has private read")
+        has_wr = TC_Listed(rows, "path_prefix", "/sandboxes/chrome/private/", "write")
+        TC_Is(has_wr, 1, "list has private write")
+        no_wr = TC_Listed(rows, "path_prefix", "/shared/Downloads/", "write")
+        TC_Is(no_wr, 0, "list does not have Downloads write")
+        PG_DestroyResult(rows)
+    }
+
+    fid = Cap_Grant(conn, "chrome", "files_id", "42", "read")
+    TC_Is(fid, 1, "grant chrome read on file 42")
+    fid_yes = Cap_Check(conn, "chrome", "files_id", "42", "read")
+    TC_Is(fid_yes, 1, "files_id 42 matches")
+    fid_no = Cap_Check(conn, "chrome", "files_id", "43", "read")
+    TC_Is(fid_no, 0, "files_id 43 does not match")
+    fid_path = Cap_Check(conn, "chrome", "path_prefix", "42", "read")
+    TC_Is(fid_path, 0, "a file id is not a path prefix")
+    fid2 = Cap_Grant(conn, "chrome", "files_id", "42", "read")
+    TC_Is(fid2, 1, "second files_id grant succeeds")
+    TC_Expect(conn, "SELECT count(*) AS n FROM capabilities WHERE principal='chrome' AND object_kind='files_id'", 1, "files_id grant is not duplicated")
+    Cap_Revoke(conn, "chrome", "files_id", "42", "read")
+    fid_gone = Cap_Check(conn, "chrome", "files_id", "42", "read")
+    TC_Is(fid_gone, 0, "files_id grant revoked")
+
+    usr = PG_Connect("127.0.0.1", 5432, "ailang_system", "user_user", "")
+    usr_ok = GreaterThan(usr, 0)
+    TC_Check(usr_ok, "connect as user_user")
+    IfCondition GreaterThan(usr, 0) ThenBlock: {
+        seen = TC_Count(usr, "SELECT count(*) AS n FROM capabilities")
+        TC_Is(seen, 7, "user can read the capability catalog")
+        denied = PG_Query(usr, "INSERT INTO capabilities (principal, object_kind, object, verb) VALUES ('user', 'path_prefix', '/tmp/', 'read')")
+        deny_ok = EqualTo(denied, 0)
+        TC_Check(deny_ok, "user cannot insert a capability")
+        IfCondition NotEqual(denied, 0) ThenBlock: { PG_DestroyResult(denied) }
+        PG_Disconnect(usr)
+    }
+
+    sys = PG_Connect("127.0.0.1", 5432, "ailang_system", "display_server", "")
+    sys_ok = GreaterThan(sys, 0)
+    TC_Check(sys_ok, "connect as display_server")
+    IfCondition GreaterThan(sys, 0) ThenBlock: {
+        setr = PG_Query(sys, "SET ROLE ailang_system_role")
+        set_ok = NotEqual(setr, 0)
+        IfCondition NotEqual(setr, 0) ThenBlock: { PG_DestroyResult(setr) }
+        TC_Check(set_ok, "SET ROLE ailang_system_role")
+        sys_n = TC_Count(sys, "SELECT count(*) AS n FROM capabilities")
+        TC_Is(sys_n, 7, "system role sees every grant")
+        PG_Disconnect(sys)
+    }
+
+    api = CapAPI_Init()
+    api_ok = NotEqual(api, 0)
+    TC_Check(api_ok, "CapAPI_Init")
+    api2 = CapAPI_Init()
+    same = EqualTo(api, api2)
+    TC_Check(same, "second init returns the same pool")
+    slots = PoolFieldCount(LinkagePool.CapabilitiesAPI)
+    TC_Is(slots, 4, "pool has four functions")
+    bytes = PoolSize(LinkagePool.CapabilitiesAPI)
+    TC_Is(bytes, 32, "pool is 32 bytes")
+    off = PoolFieldOffset(LinkagePool.CapabilitiesAPI, "Cap_Check")
+    TC_Is(off, 16, "Cap_Check is the third pointer")
+    IfCondition NotEqual(api, 0) ThenBlock: {
+        fn = api@Cap_Check
+        via = CallIndirect(fn, conn, "chrome", "path_prefix", "/shared/Downloads/test.pdf", "read")
+        TC_Is(via, 1, "Cap_Check through the pool")
+    }
+
+    TC_Cleanup(conn)
+    TC_Expect(conn, "SELECT count(*) AS n FROM capabilities", 7, "probes removed")
+    PG_Disconnect(conn)
+
+    IfCondition GreaterThan(TC.fails, 0) ThenBlock: {
+        PrintMessage("=== FAILURES: ")
+        fn = NumberToString(TC.fails)
+        PrintString(fn)
+        PrintMessage(" ===\n")
+        SystemCall(60, 1)
+    }
+    PrintMessage("=== ALL PASSED ===\n")
+}
+
+RunTask(Main)

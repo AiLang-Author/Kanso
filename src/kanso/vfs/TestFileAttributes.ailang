@@ -87,7 +87,7 @@ SubRoutine.Main {
         HaltProgram
     }
     PrintMessage("[PASS] Connected to PostgreSQL\n")
-    Schema_Bootstrap(conn)
+    VFS_Schema_Bootstrap(conn)
 
     // Drop leftovers from an earlier run. Constant SQL, no user values.
     wipe = PG_Query(conn, "DELETE FROM files WHERE name LIKE 'attrtest%'")
@@ -99,13 +99,13 @@ SubRoutine.Main {
     home_ok = GreaterThan(home_id, 0)
     TFA_Check(home_ok, "resolve /home")
 
-    dir_id = FileTree_CreateDir(conn, home_id, "attrtest-dir")
+    dir_id = FileTree_CreateDir(conn, home_id, "attrtest-dir", 0)
     dir_ok = GreaterThan(dir_id, 0)
     TFA_Check(dir_ok, "create attrtest-dir")
 
     body = "hello attrs"
     body_len = StringLength(body)
-    file_a = FileTree_CreateFile(conn, dir_id, "attrtest-a.txt", body, body_len)
+    file_a = FileTree_CreateFile(conn, dir_id, "attrtest-a.txt", body, body_len, 0)
     a_ok = GreaterThan(file_a, 0)
     TFA_Check(a_ok, "create attrtest-a.txt")
 
@@ -227,7 +227,7 @@ SubRoutine.Main {
 
     // ─── Copy, then remove, then cascade ────────────────────────────
     PrintMessage("\n[TEST 6] Copy, remove, cascade\n")
-    file_b = FileTree_CreateFile(conn, dir_id, "attrtest-b.txt", body, body_len)
+    file_b = FileTree_CreateFile(conn, dir_id, "attrtest-b.txt", body, body_len, 0)
     b_ok = GreaterThan(file_b, 0)
     TFA_Check(b_ok, "create attrtest-b.txt")
 

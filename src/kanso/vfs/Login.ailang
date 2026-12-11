@@ -1,0 +1,90 @@
+// Login.ailang
+// Credential check and the user-role connection.
+// The framebuffer login screen stays out of this file. Kanso PID 1 does
+// not block boot on it. A caller validates against the users table, then
+// opens a connection as {username}_user with app.current_user set.
+// The bootstrap superuser is only for the validation query.
+// Copyright © 2025 Sean Collins, 2 Paws Machine and Engineering. All rights reserved. SCSL.
+
+LibraryImport.Arena
+LibraryImport.Socket
+LibraryImport.Hash
+LibraryImport.Arrays
+LibraryImport.StringUtils
+LibraryImport.PostgreSQL_Complete
+
+// Returns 1 when username and password match users.password_hash.
+// conn must be allowed to SELECT users (bootstrap superuser, or the
+// system role before RLS hides other rows). Returns 0 on mismatch or error.
+Function.Login_Validate {
+    Input: conn: Integer
+    Input: username: Integer
+    Input: password: Integer
+    Output: Integer
+    Body: {
+        IfCondition EqualTo(conn, 0) ThenBlock: { ReturnValue(0) }
+        IfCondition EqualTo(username, 0) ThenBlock: { ReturnValue(0) }
+        IfCondition EqualTo(password, 0) ThenBlock: { ReturnValue(0) }
+        ulen = StringLength(username)
+        plen = StringLength(password)
+        IfCondition EqualTo(ulen, 0) ThenBlock: { ReturnValue(0) }
+        IfCondition EqualTo(plen, 0) ThenBlock: { ReturnValue(0) }
+        params = Array.Create(2)
+        Array.Push(params, username)
+        Array.Push(params, password)
+        r = PG_QueryParamsText(conn, "SELECT id FROM users WHERE username=$1 AND password_hash = crypt($2, password_hash)", 2, params)
+        Array.Destroy(params)
+        IfCondition EqualTo(r, 0) ThenBlock: { ReturnValue(0) }
+        n = Array.Size(r)
+        PG_DestroyResult(r)
+        IfCondition GreaterThan(n, 0) ThenBlock: { ReturnValue(1) }
+        ReturnValue(0)
+    }
+}
+
+// Open a session as {username}_user. Trust auth, empty password.
+// Sets app.current_user to the username for the later RLS policies.
+// Returns the connection, or 0 on failure.
+Function.Login_OpenSession {
+    Input: host: Integer
+    Input: port: Integer
+    Input: db: Integer
+    Input: username: Integer
+    Output: Integer
+    Body: {
+        IfCondition EqualTo(username, 0) ThenBlock: { ReturnValue(0) }
+        ulen = StringLength(username)
+        IfCondition EqualTo(ulen, 0) ThenBlock: { ReturnValue(0) }
+        role = StringConcat(username, "_user")
+        conn = PG_Connect(host, port, db, role, "")
+        IfCondition EqualTo(conn, 0) ThenBlock: { ReturnValue(0) }
+        params = Array.Create(1)
+        Array.Push(params, username)
+        r = PG_QueryParamsText(conn, "SELECT set_config('app.current_user', $1, false)", 1, params)
+        Array.Destroy(params)
+        IfCondition EqualTo(r, 0) ThenBlock: {
+            PG_Disconnect(conn)
+            ReturnValue(0)
+        }
+        PG_DestroyResult(r)
+        ReturnValue(conn)
+    }
+}
+
+// Open a connection as sandbox_{id}. Trust auth, empty password.
+// The role is created with the sandbox. Returns the connection, or 0.
+Function.Login_OpenSandbox {
+    Input: host: Integer
+    Input: port: Integer
+    Input: db: Integer
+    Input: sandbox_id: Integer
+    Output: Integer
+    Body: {
+        IfCondition EqualTo(sandbox_id, 0) ThenBlock: { ReturnValue(0) }
+        n = StringLength(sandbox_id)
+        IfCondition EqualTo(n, 0) ThenBlock: { ReturnValue(0) }
+        role = StringConcat("sandbox_", sandbox_id)
+        conn = PG_Connect(host, port, db, role, "")
+        ReturnValue(conn)
+    }
+}

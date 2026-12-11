@@ -1,0 +1,162 @@
+// Capabilities.ailang
+// Grants of (principal, object_kind, object, verb).
+// path_prefix matches a path and everything under it.
+// files_id matches that file id exactly.
+// Copyright © 2025 Sean Collins, 2 Paws Machine and Engineering. All rights reserved. SCSL.
+
+LibraryImport.Arena
+LibraryImport.Arrays
+LibraryImport.StringUtils
+LibraryImport.PostgreSQL_Complete
+
+// CLOCK_REALTIME. Seconds since the epoch.
+Function.Cap_Now {
+    Output: Integer
+    Body: {
+        ts = Allocate(16)
+        MemorySet(ts, 0, 16)
+        SystemCall(228, 0, ts)
+        sec = RDMEM_64(ts)
+        Deallocate(ts, 16)
+        ReturnValue(sec)
+    }
+}
+
+Function.Cap_Eq {
+    Input: a: Integer
+    Input: b: Integer
+    Output: Integer
+    Body: {
+        IfCondition EqualTo(a, 0) ThenBlock: { ReturnValue(0) }
+        IfCondition EqualTo(b, 0) ThenBlock: { ReturnValue(0) }
+        la = StringLength(a)
+        lb = StringLength(b)
+        IfCondition NotEqual(la, lb) ThenBlock: { ReturnValue(0) }
+        i = 0
+        WhileLoop LessThan(i, la) {
+            ca = RDMEM_8(a, i)
+            cb = RDMEM_8(b, i)
+            IfCondition NotEqual(ca, cb) ThenBlock: { ReturnValue(0) }
+            i = Add(i, 1)
+        }
+        ReturnValue(1)
+    }
+}
+
+// Four text binds. Lengths and formats are 0, so every value is text.
+Function.Cap_Text4 {
+    Input: conn: Integer
+    Input: sql: Integer
+    Input: a: Integer
+    Input: b: Integer
+    Input: c: Integer
+    Input: d: Integer
+    Output: Integer
+    Body: {
+        params = Array.Create(4)
+        Array.Push(params, a)
+        Array.Push(params, b)
+        Array.Push(params, c)
+        Array.Push(params, d)
+        r = PG_QueryParams(conn, sql, 4, params, 0, 0)
+        Array.Destroy(params)
+        ReturnValue(r)
+    }
+}
+
+// Insert one grant. A repeat of the same four columns is a no-op.
+// Returns 1 on success, 0 on error.
+Function.Cap_Grant {
+    Input: conn: Integer
+    Input: principal: Integer
+    Input: object_kind: Integer
+    Input: object: Integer
+    Input: verb: Integer
+    Output: Integer
+    Body: {
+        now = Cap_Now()
+        now_s = NumberToString(now)
+        params = Array.Create(5)
+        Array.Push(params, principal)
+        Array.Push(params, object_kind)
+        Array.Push(params, object)
+        Array.Push(params, verb)
+        Array.Push(params, now_s)
+        sql = "INSERT INTO capabilities (principal, object_kind, object, verb, granted_at, granted_by) VALUES ($1, $2, $3, $4, $5::bigint, 'system') ON CONFLICT (principal, object_kind, object, verb) DO NOTHING"
+        r = PG_QueryParams(conn, sql, 5, params, 0, 0)
+        Array.Destroy(params)
+        IfCondition EqualTo(r, 0) ThenBlock: { ReturnValue(0) }
+        PG_DestroyResult(r)
+        ReturnValue(1)
+    }
+}
+
+// Remove one grant. Returns 1 on success, 0 on error.
+// Deleting a row that is already gone is success.
+Function.Cap_Revoke {
+    Input: conn: Integer
+    Input: principal: Integer
+    Input: object_kind: Integer
+    Input: object: Integer
+    Input: verb: Integer
+    Output: Integer
+    Body: {
+        sql = "DELETE FROM capabilities WHERE principal=$1 AND object_kind=$2 AND object=$3 AND verb=$4"
+        r = Cap_Text4(conn, sql, principal, object_kind, object, verb)
+        IfCondition EqualTo(r, 0) ThenBlock: { ReturnValue(0) }
+        PG_DestroyResult(r)
+        ReturnValue(1)
+    }
+}
+
+// 1 when the principal holds the verb on this object, otherwise 0.
+// path_prefix: the requested path starts with the granted prefix.
+// files_id and every other kind: the object text matches exactly.
+Function.Cap_Check {
+    Input: conn: Integer
+    Input: principal: Integer
+    Input: object_kind: Integer
+    Input: object: Integer
+    Input: verb: Integer
+    Output: Integer
+    Body: {
+        is_prefix = Cap_Eq(object_kind, "path_prefix")
+        r = 0
+        IfCondition EqualTo(is_prefix, 1) ThenBlock: {
+            // $2 is the path. An unused bind has no type, so the prefix
+            // query numbers principal, path, and verb as $1, $2, $3.
+            params = Array.Create(3)
+            Array.Push(params, principal)
+            Array.Push(params, object)
+            Array.Push(params, verb)
+            sql = "SELECT 1 FROM capabilities WHERE principal=$1 AND object_kind='path_prefix' AND verb=$3 AND $2 LIKE object || '%' LIMIT 1"
+            r = PG_QueryParams(conn, sql, 3, params, 0, 0)
+            Array.Destroy(params)
+        }
+        IfCondition EqualTo(is_prefix, 0) ThenBlock: {
+            sql2 = "SELECT 1 FROM capabilities WHERE principal=$1 AND object_kind=$2 AND object=$3 AND verb=$4 LIMIT 1"
+            r = Cap_Text4(conn, sql2, principal, object_kind, object, verb)
+        }
+        IfCondition EqualTo(r, 0) ThenBlock: { ReturnValue(0) }
+        n = Array.Size(r)
+        PG_DestroyResult(r)
+        IfCondition GreaterThan(n, 0) ThenBlock: { ReturnValue(1) }
+        ReturnValue(0)
+    }
+}
+
+// Every grant for this principal. Caller frees the result with PG_DestroyResult.
+// Returns 0 on error.
+Function.Cap_List {
+    Input: conn: Integer
+    Input: principal: Integer
+    Output: Integer
+    Body: {
+        params = Array.Create(1)
+        Array.Push(params, principal)
+        sql = "SELECT object_kind, object, verb, granted_at, granted_by FROM capabilities WHERE principal=$1 ORDER BY object_kind, object"
+        r = PG_QueryParams(conn, sql, 1, params, 0, 0)
+        Array.Destroy(params)
+        ReturnValue(r)
+    }
+}

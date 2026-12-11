@@ -1,0 +1,299 @@
+// TestPGRoles.ailang
+// Four boot roles, grants, pgcrypto, login handoff, and per-user roles.
+// Build from a directory where OS/ is src/kanso/vfs:
+//   ./ailang.x OS/TestPGRoles.ailang -o /tmp/test_pgroles.x
+
+LibraryImport.Arena
+LibraryImport.Socket
+LibraryImport.Hash
+LibraryImport.Arrays
+LibraryImport.StringUtils
+LibraryImport.PostgreSQL_Complete
+
+Import.OS.Schema
+Import.OS.FileTree
+Import.OS.Login
+
+FixedPool.TPR {
+    "fails": Initialize=0, CanChange=True
+}
+
+Function.TPR_Eq {
+    Input: a: Integer
+    Input: b: Integer
+    Output: Integer
+    Body: {
+        IfCondition EqualTo(a, 0) ThenBlock: { ReturnValue(0) }
+        IfCondition EqualTo(b, 0) ThenBlock: { ReturnValue(0) }
+        la = StringLength(a)
+        lb = StringLength(b)
+        IfCondition NotEqual(la, lb) ThenBlock: { ReturnValue(0) }
+        i = 0
+        WhileLoop LessThan(i, la) {
+            ca = RDMEM_8(a, i)
+            cb = RDMEM_8(b, i)
+            IfCondition NotEqual(ca, cb) ThenBlock: { ReturnValue(0) }
+            i = Add(i, 1)
+        }
+        ReturnValue(1)
+    }
+}
+
+Function.TPR_Check {
+    Input: ok: Integer
+    Input: name: Integer
+    Body: {
+        IfCondition EqualTo(ok, 1) ThenBlock: {
+            PrintMessage("[PASS] ")
+            PrintString(name)
+            PrintMessage("\n")
+        } ElseBlock: {
+            PrintMessage("[FAIL] ")
+            PrintString(name)
+            PrintMessage("\n")
+            TPR.fails = Add(TPR.fails, 1)
+        }
+    }
+}
+
+Function.TPR_Role {
+    Input: conn: Integer
+    Input: name: Integer
+    Input: flag: Integer
+    Input: label: Integer
+    Body: {
+        params = Array.Create(1)
+        Array.Push(params, name)
+        r = PG_QueryParamsText(conn, "SELECT rolcanlogin FROM pg_roles WHERE rolname=$1", 1, params)
+        Array.Destroy(params)
+        ok = 0
+        IfCondition NotEqual(r, 0) ThenBlock: {
+            n = Array.Size(r)
+            IfCondition GreaterThan(n, 0) ThenBlock: {
+                row = Array.Get(r, 0)
+                v = Hash.Get(row, "rolcanlogin")
+                ok = TPR_Eq(v, flag)
+            }
+            PG_DestroyResult(r)
+        }
+        TPR_Check(ok, label)
+    }
+}
+
+Function.TPR_Ok {
+    Input: conn: Integer
+    Input: sql: Integer
+    Input: label: Integer
+    Body: {
+        r = PG_Query(conn, sql)
+        ok = NotEqual(r, 0)
+        IfCondition NotEqual(r, 0) ThenBlock: { PG_DestroyResult(r) }
+        TPR_Check(ok, label)
+    }
+}
+
+Function.TPR_Fail {
+    Input: conn: Integer
+    Input: sql: Integer
+    Input: label: Integer
+    Body: {
+        r = PG_Query(conn, sql)
+        ok = EqualTo(r, 0)
+        IfCondition NotEqual(r, 0) ThenBlock: { PG_DestroyResult(r) }
+        TPR_Check(ok, label)
+    }
+}
+
+Function.TPR_Cleanup {
+    Input: conn: Integer
+    Body: {
+        kids = PG_Query(conn, "DELETE FROM files WHERE parent_id IN (SELECT id FROM files WHERE name='jim')")
+        IfCondition NotEqual(kids, 0) ThenBlock: { PG_DestroyResult(kids) }
+        row = PG_Query(conn, "DELETE FROM files WHERE name='jim'")
+        IfCondition NotEqual(row, 0) ThenBlock: { PG_DestroyResult(row) }
+        probe = PG_Query(conn, "DELETE FROM files WHERE name='pgroles_probe'")
+        IfCondition NotEqual(probe, 0) ThenBlock: { PG_DestroyResult(probe) }
+        setting = PG_Query(conn, "DELETE FROM settings WHERE app_id='pgroles'")
+        IfCondition NotEqual(setting, 0) ThenBlock: { PG_DestroyResult(setting) }
+        drop = PG_Query(conn, "DROP ROLE IF EXISTS jim_user")
+        IfCondition NotEqual(drop, 0) ThenBlock: { PG_DestroyResult(drop) }
+        nope = PG_Query(conn, "DROP TABLE IF EXISTS pgroles_nope")
+        IfCondition NotEqual(nope, 0) ThenBlock: { PG_DestroyResult(nope) }
+    }
+}
+
+SubRoutine.Main {
+    Arena_Init()
+    PrintMessage("=== PG Roles Test ===\n")
+    TPR.fails = 0
+
+    conn = PG_Connect("127.0.0.1", 5432, "ailang_system", "bob", "")
+    IfCondition EqualTo(conn, 0) ThenBlock: {
+        PrintMessage("[FAIL] Cannot connect to PostgreSQL\n")
+        SystemCall(60, 1)
+    }
+    TPR_Check(1, "connect as bootstrap superuser")
+    VFS_Schema_Bootstrap(conn)
+    VFS_Schema_Bootstrap(conn)
+    TPR_Cleanup(conn)
+
+    TPR_Role(conn, "ailang_system_role", "f", "ailang_system_role NOLOGIN")
+    TPR_Role(conn, "display_server", "t", "display_server LOGIN")
+    TPR_Role(conn, "app_user", "f", "app_user NOLOGIN")
+    TPR_Role(conn, "user_user", "t", "user_user LOGIN")
+
+    mem = PG_Query(conn, "SELECT r.rolname FROM pg_roles r JOIN pg_auth_members m ON m.member=r.oid JOIN pg_roles g ON g.oid=m.roleid WHERE g.rolname='ailang_system_role' AND r.rolname='display_server'")
+    mem_ok = 0
+    IfCondition NotEqual(mem, 0) ThenBlock: {
+        mem_n = Array.Size(mem)
+        mem_ok = GreaterThan(mem_n, 0)
+        PG_DestroyResult(mem)
+    }
+    TPR_Check(mem_ok, "display_server in ailang_system_role")
+
+    app_mem = PG_Query(conn, "SELECT r.rolname FROM pg_roles r JOIN pg_auth_members m ON m.member=r.oid JOIN pg_roles g ON g.oid=m.roleid WHERE g.rolname='app_user' AND r.rolname='user_user'")
+    app_ok = 0
+    IfCondition NotEqual(app_mem, 0) ThenBlock: {
+        app_n = Array.Size(app_mem)
+        app_ok = GreaterThan(app_n, 0)
+        PG_DestroyResult(app_mem)
+    }
+    TPR_Check(app_ok, "user_user in app_user")
+
+    blocked = PG_Connect("127.0.0.1", 5432, "ailang_system", "ailang_system_role", "")
+    blocked_ok = EqualTo(blocked, 0)
+    TPR_Check(blocked_ok, "ailang_system_role cannot log in")
+    IfCondition NotEqual(blocked, 0) ThenBlock: { PG_Disconnect(blocked) }
+
+    sys = PG_Connect("127.0.0.1", 5432, "ailang_system", "display_server", "")
+    sys_ok = GreaterThan(sys, 0)
+    TPR_Check(sys_ok, "connect as display_server")
+    IfCondition EqualTo(sys, 0) ThenBlock: { SystemCall(60, 1) }
+    setr = PG_Query(sys, "SET ROLE ailang_system_role")
+    set_ok = NotEqual(setr, 0)
+    IfCondition NotEqual(setr, 0) ThenBlock: { PG_DestroyResult(setr) }
+    TPR_Check(set_ok, "SET ROLE ailang_system_role")
+    who = PG_Query(sys, "SELECT current_user AS cur, session_user AS ses")
+    who_ok = 0
+    IfCondition NotEqual(who, 0) ThenBlock: {
+        wn = Array.Size(who)
+        IfCondition GreaterThan(wn, 0) ThenBlock: {
+            wrow = Array.Get(who, 0)
+            cur = Hash.Get(wrow, "cur")
+            ses = Hash.Get(wrow, "ses")
+            cur_ok = TPR_Eq(cur, "ailang_system_role")
+            ses_ok = TPR_Eq(ses, "display_server")
+            who_ok = BitwiseAnd(cur_ok, ses_ok)
+        }
+        PG_DestroyResult(who)
+    }
+    TPR_Check(who_ok, "current_user is the system role")
+
+    TPR_Ok(sys, "SELECT count(*) FROM files", "system SELECT files")
+    TPR_Ok(sys, "SELECT count(*) FROM file_attributes", "system SELECT file_attributes")
+    TPR_Ok(sys, "SELECT count(*) FROM attribute_indexes", "system SELECT attribute_indexes")
+    TPR_Ok(sys, "SELECT count(*) FROM users", "system SELECT users")
+    TPR_Ok(sys, "SELECT count(*) FROM sessions", "system SELECT sessions")
+    TPR_Ok(sys, "SELECT count(*) FROM settings", "system SELECT settings")
+    TPR_Ok(sys, "SELECT count(*) FROM services", "system SELECT services")
+    TPR_Ok(sys, "SELECT count(*) FROM service_status", "system SELECT service_status")
+    TPR_Ok(sys, "SELECT count(*) FROM packages", "system SELECT packages")
+    TPR_Ok(sys, "SELECT count(*) FROM package_files", "system SELECT package_files")
+    TPR_Ok(sys, "SELECT count(*) FROM applets", "system SELECT applets")
+    TPR_Ok(sys, "SELECT count(*) FROM sandboxes", "system SELECT sandboxes")
+    TPR_Ok(sys, "SELECT count(*) FROM themes", "system SELECT themes")
+    TPR_Ok(sys, "SELECT count(*) FROM theme_values", "system SELECT theme_values")
+    TPR_Ok(sys, "INSERT INTO files (parent_id, name, type) VALUES (1, 'pgroles_probe', 'file')", "system INSERT files")
+    TPR_Ok(sys, "UPDATE files SET type='file' WHERE name='pgroles_probe'", "system UPDATE files")
+    TPR_Ok(sys, "DELETE FROM files WHERE name='pgroles_probe'", "system DELETE files")
+    TPR_Ok(sys, "INSERT INTO settings (app_id, key, value) VALUES ('pgroles', 'probe', '1')", "system INSERT settings")
+    TPR_Ok(sys, "UPDATE settings SET value='2' WHERE app_id='pgroles' AND key='probe'", "system UPDATE settings")
+    TPR_Ok(sys, "DELETE FROM settings WHERE app_id='pgroles'", "system DELETE settings")
+
+    usr = PG_Connect("127.0.0.1", 5432, "ailang_system", "user_user", "")
+    usr_ok = GreaterThan(usr, 0)
+    TPR_Check(usr_ok, "connect as user_user")
+    IfCondition EqualTo(usr, 0) ThenBlock: { SystemCall(60, 1) }
+    TPR_Ok(usr, "SELECT count(*) FROM files", "user_user SELECT files")
+    TPR_Ok(usr, "SELECT count(*) FROM users", "user_user SELECT users")
+    TPR_Fail(usr, "CREATE TABLE pgroles_nope (id INTEGER)", "user_user cannot CREATE TABLE")
+    TPR_Fail(usr, "DROP TABLE files", "user_user cannot DROP TABLE")
+    TPR_Fail(usr, "DELETE FROM services", "user_user cannot DELETE services")
+    TPR_Fail(usr, "INSERT INTO files (parent_id, name, type, owner_role) VALUES (1, 'pgroles_probe', 'file', 'hidden')", "user_user cannot insert a foreign owner_role")
+
+    hash = PG_Query(conn, "SELECT crypt('password', gen_salt('bf', 12)) AS h")
+    hash_ok = 0
+    IfCondition NotEqual(hash, 0) ThenBlock: {
+        hn = Array.Size(hash)
+        IfCondition GreaterThan(hn, 0) ThenBlock: {
+            hrow = Array.Get(hash, 0)
+            hv = Hash.Get(hrow, "h")
+            hlen = StringLength(hv)
+            long_ok = GreaterThan(hlen, 10)
+            c0 = RDMEM_8(hv, 0)
+            c1 = RDMEM_8(hv, 1)
+            dol = EqualTo(c0, 36)
+            two = EqualTo(c1, 50)
+            pref = BitwiseAnd(dol, two)
+            hash_ok = BitwiseAnd(long_ok, pref)
+        }
+        PG_DestroyResult(hash)
+    }
+    TPR_Check(hash_ok, "crypt and gen_salt")
+
+    good = Login_Validate(conn, "user", "password")
+    TPR_Check(good, "login accepts user/password")
+    bad = Login_Validate(conn, "user", "nope")
+    bad_ok = EqualTo(bad, 0)
+    TPR_Check(bad_ok, "login rejects a wrong password")
+
+    sess = Login_OpenSession("127.0.0.1", 5432, "ailang_system", "user")
+    sess_up = GreaterThan(sess, 0)
+    TPR_Check(sess_up, "login opens a user connection")
+    IfCondition GreaterThan(sess, 0) ThenBlock: {
+        principal = PG_Query(sess, "SELECT current_user AS cur, current_setting('app.current_user') AS principal")
+        prin_ok = 0
+        IfCondition NotEqual(principal, 0) ThenBlock: {
+            pn = Array.Size(principal)
+            IfCondition GreaterThan(pn, 0) ThenBlock: {
+                prow = Array.Get(principal, 0)
+                pcur = Hash.Get(prow, "cur")
+                pwho = Hash.Get(prow, "principal")
+                pcur_ok = TPR_Eq(pcur, "user_user")
+                pwho_ok = TPR_Eq(pwho, "user")
+                prin_ok = BitwiseAnd(pcur_ok, pwho_ok)
+            }
+            PG_DestroyResult(principal)
+        }
+        TPR_Check(prin_ok, "session current_user and app.current_user")
+        PG_Disconnect(sess)
+    }
+
+    home = VFS_Schema_CreateUser(conn, "jim")
+    home_ok = GreaterThan(home, 0)
+    TPR_Check(home_ok, "create user jim")
+    TPR_Role(conn, "jim_user", "t", "jim_user LOGIN")
+    jim = PG_Connect("127.0.0.1", 5432, "ailang_system", "jim_user", "")
+    jim_ok = GreaterThan(jim, 0)
+    TPR_Check(jim_ok, "connect as jim_user")
+    IfCondition GreaterThan(jim, 0) ThenBlock: { PG_Disconnect(jim) }
+    unsafe = VFS_Schema_CreateUserRole(conn, "bad-name")
+    unsafe_ok = EqualTo(unsafe, 0)
+    TPR_Check(unsafe_ok, "unsafe role name skipped")
+
+    PG_Disconnect(usr)
+    PG_Disconnect(sys)
+    TPR_Cleanup(conn)
+    PG_Disconnect(conn)
+
+    IfCondition GreaterThan(TPR.fails, 0) ThenBlock: {
+        PrintMessage("=== FAILURES: ")
+        fn = NumberToString(TPR.fails)
+        PrintString(fn)
+        PrintMessage(" ===\n")
+        SystemCall(60, 1)
+    }
+    PrintMessage("=== ALL PASSED ===\n")
+}
+
+RunTask(Main)

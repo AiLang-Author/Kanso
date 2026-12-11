@@ -865,6 +865,20 @@ Function.Svc_Connect {
         WhileLoop LessThan(i, limit) {
             c = PG_Connect(host, port, db, user, pass)
             IfCondition NotEqual(c, 0) ThenBlock: {
+                role = Env.Get("KANSO_PG_ROLE")
+                IfCondition NotEqual(role, 0) ThenBlock: {
+                    want = "ailang_system_role"
+                    same = Rk_StrEq(role, want)
+                    IfCondition EqualTo(same, 1) ThenBlock: {
+                        sr = PG_Query(c, "SET ROLE ailang_system_role")
+                        IfCondition EqualTo(sr, 0) ThenBlock: {
+                            Svc_Note("SET ROLE ailang_system_role failed")
+                        }
+                        IfCondition NotEqual(sr, 0) ThenBlock: {
+                            PG_DestroyResult(sr)
+                        }
+                    }
+                }
                 ReturnValue(c)
             }
             Rk_SleepMs(1000)
