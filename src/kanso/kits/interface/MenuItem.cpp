@@ -260,7 +260,7 @@ BMenuItem::SetTrigger(char trigger)
 	}
 
 	if (pos != NULL) {
-		fTriggerIndex = UTF8CountChars(Label(), pos - Label());
+		fTriggerIndex = (int16)UTF8CountChars(Label(), pos - Label());
 		fTrigger = trigger;
 	} else {
 		fTrigger = 0;

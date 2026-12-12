@@ -369,7 +369,7 @@ private:
 
 
 BRect
-AGGTextRenderer::RenderString(const char* string, uint32 length,
+AGGTextRenderer::RenderString(const char* string, ssize_t length,
 	const BPoint& baseLine, const BRect& clippingFrame, bool dryRun,
 	BPoint* nextCharPos, const escapement_delta* delta,
 	FontCacheReference* cacheReference)
@@ -406,7 +406,7 @@ AGGTextRenderer::RenderString(const char* string, uint32 length,
 
 
 BRect
-AGGTextRenderer::RenderString(const char* string, uint32 length,
+AGGTextRenderer::RenderString(const char* string, ssize_t length,
 	const BPoint* offsets, const BRect& clippingFrame, bool dryRun,
 	BPoint* nextCharPos, FontCacheReference* cacheReference)
 {

@@ -28,6 +28,14 @@
 using namespace std;
 
 
+// status_t is the API result. Kernel error codes already fit in it.
+static status_t
+status_from_ssize(ssize_t value)
+{
+	return (status_t)value;
+}
+
+
 // attribute names
 #define NI_BEOS "BEOS"
 static const char* kNITypeAttribute			= NI_BEOS ":TYPE";
@@ -107,7 +115,7 @@ BNodeInfo::GetType(char* type) const
 		ssize_t read = fNode->ReadAttr(kNITypeAttribute, attrInfo.type, 0,
 									   type, attrInfo.size);
 		if (read < 0)
-			result = read;
+			result = status_from_ssize(read);
 		else if (read != attrInfo.size)
 			result = B_ERROR;
 
@@ -139,7 +147,7 @@ BNodeInfo::SetType(const char* type)
 			ssize_t written = fNode->WriteAttr(kNITypeAttribute,
 				B_MIME_STRING_TYPE, 0, type, toWrite);
 			if (written < 0)
-				result = written;
+				result = status_from_ssize(written);
 			else if (written != (ssize_t)toWrite)
 				result = B_ERROR;
 		} else
@@ -222,7 +230,7 @@ BNodeInfo::SetIcon(const BBitmap* icon, icon_size which)
 			}
 			if (result == B_OK) {
 				if (written < 0)
-					result = written;
+					result = status_from_ssize(written);
 				else if (written != (ssize_t)attrSize)
 					result = B_ERROR;
 			}
@@ -326,7 +334,7 @@ BNodeInfo::GetPreferredApp(char* signature, app_verb verb) const
 		ssize_t read = fNode->ReadAttr(kNIPreferredAppAttribute, attrInfo.type,
 			0, signature, attrInfo.size);
 		if (read < 0)
-			result = read;
+			result = status_from_ssize(read);
 		else if (read != attrInfo.size)
 			result = B_ERROR;
 
@@ -358,7 +366,7 @@ BNodeInfo::SetPreferredApp(const char* signature, app_verb verb)
 			ssize_t written = fNode->WriteAttr(kNIPreferredAppAttribute,
 				B_MIME_STRING_TYPE, 0, signature, toWrite);
 			if (written < 0)
-				result = written;
+				result = status_from_ssize(written);
 			else if (written != (ssize_t)toWrite)
 				result = B_ERROR;
 		} else
@@ -396,7 +404,7 @@ BNodeInfo::GetAppHint(entry_ref* ref) const
 		ssize_t read = fNode->ReadAttr(kNIAppHintAttribute, attrInfo.type, 0,
 			path, attrInfo.size);
 		if (read < 0)
-			result = read;
+			result = status_from_ssize(read);
 		else if (read != attrInfo.size)
 			result = B_ERROR;
 
@@ -429,7 +437,7 @@ BNodeInfo::SetAppHint(const entry_ref* ref)
 			ssize_t written = fNode->WriteAttr(kNIAppHintAttribute,
 				B_MIME_STRING_TYPE, 0, path.Path(), toWrite);
 			if (written < 0)
-				result = written;
+				result = status_from_ssize(written);
 			else if (written != (ssize_t)toWrite)
 				result = B_ERROR;
 		}

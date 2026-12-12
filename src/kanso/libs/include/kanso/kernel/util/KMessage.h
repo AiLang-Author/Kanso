@@ -338,7 +338,11 @@ KMessage::AddString(const char* name, const char* value)
 {
 	if (!value)
 		return B_BAD_VALUE;
-	return AddData(name, B_STRING_TYPE, value, strlen(value) + 1, false);
+	// The length prefix is int32 and includes the trailing NUL.
+	size_t raw = strlen(value);
+	if (raw >= (size_t)INT32_MAX)
+		return B_BAD_VALUE;
+	return AddData(name, B_STRING_TYPE, value, (int32)(raw + 1), false);
 }
 
 

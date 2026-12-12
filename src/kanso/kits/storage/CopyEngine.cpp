@@ -31,6 +31,14 @@ static const size_t kDefaultBufferSize = 1024 * 1024;
 static const size_t kSmallBufferSize = 64 * 1024;
 
 
+// status_t is the API result. Kernel error codes already fit in it.
+static status_t
+status_from_ssize(ssize_t value)
+{
+	return (status_t)value;
+}
+
+
 // #pragma mark - BCopyEngine
 
 
@@ -343,9 +351,10 @@ BCopyEngine::_CopyFileData(const char* sourcePath, BFile& source,
 		// read
 		ssize_t bytesRead = source.ReadAt(offset, fBuffer, fBufferSize);
 		if (bytesRead < 0) {
-			_NotifyError(bytesRead, "Failed to read from file \"%s\": %s\n",
-				sourcePath, strerror(bytesRead));
-			return bytesRead;
+			status_t error = status_from_ssize(bytesRead);
+			_NotifyError(error, "Failed to read from file \"%s\": %s\n",
+				sourcePath, strerror(error));
+			return error;
 		}
 
 		if (bytesRead == 0)
@@ -354,9 +363,10 @@ BCopyEngine::_CopyFileData(const char* sourcePath, BFile& source,
 		// write
 		ssize_t bytesWritten = destination.WriteAt(offset, fBuffer, bytesRead);
 		if (bytesWritten < 0) {
-			_NotifyError(bytesWritten, "Failed to write to file \"%s\": %s\n",
-				destPath, strerror(bytesWritten));
-			return bytesWritten;
+			status_t error = status_from_ssize(bytesWritten);
+			_NotifyError(error, "Failed to write to file \"%s\": %s\n",
+				destPath, strerror(error));
+			return error;
 		}
 
 		if (bytesWritten != bytesRead) {
@@ -408,22 +418,32 @@ BCopyEngine::_CopyAttributes(const char* sourcePath, BNode& source,
 
 		// copy the attribute
 		off_t offset = 0;
+		if (attrInfo.size < 0) {
+			error = _HandleAttributeError(sourcePath, attrName, attrInfo.type,
+				B_BAD_DATA, "Attribute \"%s\" of file \"%s\" has a negative "
+				"size\n", attrName, sourcePath);
+			if (error != B_OK)
+				return error;
+			continue;
+		}
+
 		off_t bytesLeft = attrInfo.size;
 		// go at least once through the loop, so that an empty attribute will be
 		// created as well
 		do {
 			size_t toRead = fBufferSize;
-			if ((off_t)toRead > bytesLeft)
-				toRead = bytesLeft;
+			if (bytesLeft < (off_t)toRead)
+				toRead = (size_t)bytesLeft;
 
 			// read
 			ssize_t bytesRead = source.ReadAttr(attrName, attrInfo.type,
 				offset, fBuffer, toRead);
 			if (bytesRead < 0) {
+				status_t readError = status_from_ssize(bytesRead);
 				error = _HandleAttributeError(sourcePath, attrName,
-					attrInfo.type, bytesRead, "Failed to read attribute \"%s\" "
+					attrInfo.type, readError, "Failed to read attribute \"%s\" "
 					"of file \"%s\": %s\n", attrName, sourcePath,
-					strerror(bytesRead));
+					strerror(readError));
 				if (error != B_OK)
 					return error;
 				break;
@@ -431,15 +451,25 @@ BCopyEngine::_CopyAttributes(const char* sourcePath, BNode& source,
 
 			if (bytesRead == 0 && offset > 0)
 				break;
+			if (bytesRead > bytesLeft) {
+				error = _HandleAttributeError(sourcePath, attrName,
+					attrInfo.type, B_BAD_DATA, "Failed to read attribute "
+					"\"%s\" of file \"%s\": %s\n", attrName, sourcePath,
+					strerror(B_BAD_DATA));
+				if (error != B_OK)
+					return error;
+				break;
+			}
 
 			// write
 			ssize_t bytesWritten = destination.WriteAttr(attrName,
 				attrInfo.type, offset, fBuffer, bytesRead);
 			if (bytesWritten < 0) {
+				status_t writeError = status_from_ssize(bytesWritten);
 				error = _HandleAttributeError(sourcePath, attrName,
-					attrInfo.type, bytesWritten, "Failed to write attribute "
+					attrInfo.type, writeError, "Failed to write attribute "
 					"\"%s\" of file \"%s\": %s\n", attrName, destPath,
-					strerror(bytesWritten));
+					strerror(writeError));
 				if (error != B_OK)
 					return error;
 				break;

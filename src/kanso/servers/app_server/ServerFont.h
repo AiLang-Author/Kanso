@@ -153,7 +153,7 @@ class ServerFont {
 									const escapement_delta deltaArray[]);
 
 			float				StringWidth(const char *string,
-									int32 numBytes,
+									ssize_t numBytes,
 									const escapement_delta* delta = NULL) const;
 
 			bool				Lock() const { return fStyle->Lock(); }

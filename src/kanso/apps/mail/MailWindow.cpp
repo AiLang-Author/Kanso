@@ -2791,7 +2791,7 @@ TMailWindow::SaveAsDraft()
 					strlcpy(fileName, fHeaderView->Subject(), sizeof(fileName));
 				}
 
-				uint32 originalLength = strlen(fileName);
+				size_t originalLength = strlen(fileName);
 
 				// convert /, \ and : to -
 				for (char* bad = fileName; (bad = strchr(bad, '/')) != NULL;
@@ -2816,7 +2816,7 @@ TMailWindow::SaveAsDraft()
 						break;
 					char appendix[B_FILE_NAME_LENGTH];
 					sprintf(appendix, " %" B_PRId32, i++);
-					int32 pos = min_c(sizeof(fileName) - strlen(appendix),
+					size_t pos = min_c(sizeof(fileName) - strlen(appendix),
 						originalLength);
 					sprintf(fileName + pos, "%s", appendix);
 				} while (status == B_FILE_EXISTS);

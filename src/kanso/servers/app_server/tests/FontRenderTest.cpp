@@ -180,7 +180,7 @@ InkOf(const ServerFont& font, const char* text)
 	rgb_color black = {0, 0, 0, 255};
 	painter.SetHighColor(black);
 	painter.SetFont(font);
-	painter.DrawString(text, static_cast<uint32>(std::strlen(text)),
+	painter.DrawString(text, std::strlen(text),
 		BPoint(4, 46), nullptr, nullptr);
 	return buffer.InkRight();
 }

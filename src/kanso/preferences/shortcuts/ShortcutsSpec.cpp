@@ -522,7 +522,7 @@ ShortcutsSpec::ProcessColumnKeyStroke(int whichColumn, const char* bytes,
 
 				default:
 				{
-					uint32 newCharLen = strlen(bytes);
+					size_t newCharLen = strlen(bytes);
 					if ((newCharLen > 0) && (bytes[0] >= ' ')) {
 						bool reAllocString = false;
 						// Make sure we have enough room in our command string
@@ -544,7 +544,7 @@ ShortcutsSpec::ProcessColumnKeyStroke(int whichColumn, const char* bytes,
 
 						// Here we should be guaranteed enough room.
 						strncat(fCommand, bytes, fCommandLen);
-						fCommandNul += newCharLen;
+						fCommandNul += (uint32)newCharLen;
 						result = true;
 					}
 				}

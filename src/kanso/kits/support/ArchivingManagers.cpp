@@ -179,8 +179,8 @@ BArchiveManager::ArchiverLeaving(const BArchiver* archiver, status_t err)
 				info.archive = NULL;
 		}
 
-		int32 count = fTokenMap.size();
-		for (int32 i = 0; i < count; i++) {
+		size_t count = fTokenMap.size();
+		for (size_t i = 0; i < count; i++) {
 			const ArchivePair& pair = pairs[i];
 			fError = pair.second->AllArchived(pair.first);
 

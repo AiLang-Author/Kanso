@@ -197,7 +197,7 @@ public:
 	static	bool				LayoutGlyphs(GlyphConsumer& consumer,
 									const ServerFont& font,
 									const char* utf8String,
-									int32 length, int32 maxChars,
+									ssize_t length, int32 maxChars,
 									const escapement_delta* delta = NULL,
 									uint8 spacing = B_BITMAP_SPACING,
 									const BPoint* offsets = NULL,
@@ -256,7 +256,7 @@ template<class GlyphConsumer>
 inline bool
 GlyphLayoutEngine::LayoutGlyphs(GlyphConsumer& consumer,
 	const ServerFont& font,
-	const char* utf8String, int32 length, int32 maxChars,
+	const char* utf8String, ssize_t length, int32 maxChars,
 	const escapement_delta* delta, uint8 spacing,
 	const BPoint* offsets, FontCacheReference* _cacheReference)
 {

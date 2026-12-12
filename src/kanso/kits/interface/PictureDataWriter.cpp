@@ -748,8 +748,8 @@ PictureDataWriter::WriteSetFontFamily(const font_family family)
 	try {
 		BeginOp(B_PIC_SET_FONT_FAMILY);
 		// BeOS writes string size including terminating null character for some reason.
-		uint32 length = strlen(family) + 1;
-		Write<uint32>(length);
+		size_t length = strlen(family) + 1;
+		Write<uint32>((uint32)length);
 		WriteData(family, length);
 		EndOp();
 	} catch (status_t& status) {
@@ -766,8 +766,8 @@ PictureDataWriter::WriteSetFontStyle(const font_style style)
 	try {
 		BeginOp(B_PIC_SET_FONT_STYLE);
 		// BeOS writes string size including terminating null character for some reason.
-		uint32 length = strlen(style) + 1;
-		Write<uint32>(length);
+		size_t length = strlen(style) + 1;
+		Write<uint32>((uint32)length);
 		WriteData(style, length);
 		EndOp();
 	} catch (status_t& status) {

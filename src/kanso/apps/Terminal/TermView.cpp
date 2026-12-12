@@ -1491,9 +1491,9 @@ TermView::Find(const char* query, bool forward)
 			at = line.IFindLast(query, before);
 		}
 		if (at >= 0 && at < (int32)cols.size()) {
-			int endByte = at + (int32)strlen(query) - 1;
-			if (endByte >= (int32)cols.size())
-				endByte = (int32)cols.size() - 1;
+			ssize_t endByte = (ssize_t)at + (ssize_t)strlen(query) - 1;
+			if (endByte >= (ssize_t)cols.size())
+				endByte = (ssize_t)cols.size() - 1;
 			_SelectRange(abs, cols[(size_t)at], abs, cols[(size_t)endByte]);
 			_ScrollToAbs(abs);
 			return true;

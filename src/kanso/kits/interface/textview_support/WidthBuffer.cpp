@@ -53,11 +53,11 @@ struct hashed_escapement {
 	\return The code for the given character,
 */
 static inline uint32
-CharToCode(const char* text, const int32 charLen)
+CharToCode(const char* text, size_t charLen)
 {
 	uint32 value = 0;
 	int32 shiftVal = 24;
-	for (int32 c = 0; c < charLen; c++) {
+	for (size_t c = 0; c < charLen; c++) {
 		value |= ((unsigned char)text[c] << shiftVal);
 		shiftVal -= 8;
 	}
@@ -92,7 +92,7 @@ WidthBuffer::~WidthBuffer()
 	\return The space (in pixels) required to draw the given string.
 */
 float
-WidthBuffer::StringWidth(const char* inText, int32 fromOffset, int32 length,
+WidthBuffer::StringWidth(const char* inText, int32 fromOffset, ssize_t length,
 	const BFont* inStyle)
 {
 	if (inText == NULL || length <= 0)
@@ -105,16 +105,16 @@ WidthBuffer::StringWidth(const char* inText, int32 fromOffset, int32 length,
 		index = InsertTable(inStyle);
 
 	char* text = NULL;
-	int32 numChars = 0;
-	int32 textLen = 0;
+	size_t numChars = 0;
+	size_t textLen = 0;
 
 	const char* sourceText = inText + fromOffset;
 	const float fontSize = inStyle->Size();
 	float stringWidth = 0;
 
-	for (int32 charLen = 0; length > 0;
-			sourceText += charLen, length -= charLen) {
-		charLen = UTF8NextCharLen(sourceText, length);
+	for (size_t charLen = 0; length > 0;
+			sourceText += charLen, length -= (ssize_t)charLen) {
+		charLen = UTF8NextCharLen(sourceText, (size_t)length);
 
 		// End of string, bail out
 		if (charLen <= 0)
@@ -130,7 +130,7 @@ WidthBuffer::StringWidth(const char* inText, int32 fromOffset, int32 length,
 		} else {
 			// Store this character into an array, which we'll
 			// pass to HashEscapements() later
-			int32 offset = textLen;
+			size_t offset = textLen;
 			textLen += charLen;
 			numChars++;
 			char* newText = (char*)realloc(text, textLen + 1);
@@ -282,15 +282,15 @@ WidthBuffer::Hash(uint32 val)
 		the size of the font).
 */
 float
-WidthBuffer::HashEscapements(const char* inText, int32 numChars, int32 textLen,
-	int32 tableIndex, const BFont* inStyle)
+WidthBuffer::HashEscapements(const char* inText, size_t numChars,
+	size_t textLen, int32 tableIndex, const BFont* inStyle)
 {
 	ASSERT(inText != NULL);
 	ASSERT(numChars > 0);
 	ASSERT(textLen > 0);
 
 	float* escapements = new float[numChars];
-	inStyle->GetEscapements(inText, numChars, escapements);
+	inStyle->GetEscapements(inText, (int32)numChars, escapements);
 
 	_width_table_ &table = fBuffer[tableIndex];
 	hashed_escapement* widths = static_cast<hashed_escapement*>(table.widths);
@@ -302,7 +302,7 @@ WidthBuffer::HashEscapements(const char* inText, int32 numChars, int32 textLen,
 	do {
 		// Using this variant is safe as the handed in string is guaranteed to
 		// be 0 terminated.
-		const int32 charLen = UTF8NextCharLen(text);
+		const size_t charLen = UTF8NextCharLen(text);
 		if (charLen == 0)
 			break;
 
@@ -359,7 +359,7 @@ WidthBuffer::HashEscapements(const char* inText, int32 numChars, int32 textLen,
 
 	// Calculate the width of the string
 	float width = 0;
-	for (int32 x = 0; x < numChars; x++)
+	for (size_t x = 0; x < numChars; x++)
 		width += escapements[x];
 
 	delete[] escapements;

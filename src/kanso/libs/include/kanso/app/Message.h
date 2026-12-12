@@ -545,8 +545,8 @@ private:
 
 			status_t			_ValidateMessage();
 
-			void				_UpdateOffsets(uint32 offset, int32 change);
-			status_t			_ResizeData(uint32 offset, int32 change);
+			void				_UpdateOffsets(size_t offset, ssize_t change);
+			status_t			_ResizeData(size_t offset, ssize_t change);
 
 			uint32				_HashName(const char* name) const;
 			status_t			_FindField(const char* name, type_code type,

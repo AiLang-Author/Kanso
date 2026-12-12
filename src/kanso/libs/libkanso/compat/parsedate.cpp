@@ -460,10 +460,10 @@ struct parsed_element {
 	uint8		flags;
 	uint8		unit;
 	uint8		value_type;
-	int8		modifier;
+	int32		modifier;
 	bigtime_t	value;
 
-	void SetCharType(uint8 fieldType, int8 modify = MODIFY_NONE);
+	void SetCharType(uint8 fieldType, int32 modify = MODIFY_NONE);
 
 	void Adopt(const known_identifier& identifier);
 	void AdoptUnit(const known_identifier& identifier);
@@ -472,7 +472,7 @@ struct parsed_element {
 
 
 void
-parsed_element::SetCharType(uint8 fieldType, int8 modify)
+parsed_element::SetCharType(uint8 fieldType, int32 modify)
 {
 	base_type = type = fieldType;
 	value_type = VALUE_CHAR;
@@ -616,7 +616,7 @@ preparseDate(const char* dateString, parsed_element* elements)
 			const char* string = dateString;
 			while (isalpha(dateString[1]))
 				dateString++;
-			int32 length = dateString + 1 - string;
+			size_t length = (size_t)(dateString + 1 - string);
 
 			// compare with known strings
 			// ToDo: should understand other languages as well...
@@ -723,24 +723,25 @@ computeRelativeUnit(parsed_element& element, struct tm& tm, int* _flags)
 		if (element.modifier == MODIFY_MINUS)
 			value = -element.value;
 
+		// struct tm fields are int. The value stays wide until that store.
 		if (element.unit == UNIT_MONTH)
-			tm.tm_mon += value;
+			tm.tm_mon += (int)value;
 		else if (element.unit == UNIT_DAY)
-			tm.tm_mday += value;
+			tm.tm_mday += (int)value;
 		else if (element.unit == UNIT_SECOND) {
-			tm.tm_sec += value;
+			tm.tm_sec += (int)value;
 			*_flags |= PARSEDATE_MINUTE_RELATIVE_TIME;
 		} else if (element.unit == UNIT_YEAR)
-			tm.tm_year += value;
+			tm.tm_year += (int)value;
 	} else if (element.base_type == TYPE_WEEKDAY) {
-		tm.tm_mday += element.value - tm.tm_wday;
+		tm.tm_mday += (int)(element.value - tm.tm_wday);
 
 		if (element.modifier == MODIFY_NEXT)
 			tm.tm_mday += 7;
 		else if (element.modifier == MODIFY_LAST)
 			tm.tm_mday -= 7;
 	} else if (element.base_type == TYPE_MONTH) {
-		tm.tm_mon = element.value - 1;
+		tm.tm_mon = (int)(element.value - 1);
 
 		if (element.modifier == MODIFY_NEXT)
 			tm.tm_year++;
@@ -805,20 +806,20 @@ computeDate(const char* format, bool* optional, parsed_element* elements,
 			case VALUE_NUMERICAL:
 				switch (format[0]) {
 					case 'd':
-						tm.tm_mday = element->value;
+						tm.tm_mday = (int)element->value;
 						break;
 					case 'm':
-						tm.tm_mon = element->value - 1;
+						tm.tm_mon = (int)(element->value - 1);
 						break;
 					case 'H':
 					case 'I':
-						tm.tm_hour = element->value;
+						tm.tm_hour = (int)element->value;
 						break;
 					case 'M':
-						tm.tm_min = element->value;
+						tm.tm_min = (int)element->value;
 						break;
 					case 'S':
-						tm.tm_sec = element->value;
+						tm.tm_sec = (int)element->value;
 						break;
 					case 'y':
 					case 'Y':
@@ -831,7 +832,7 @@ computeDate(const char* format, bool* optional, parsed_element* elements,
 						int nowYearInCentury = nowYear % 100;
 						int nowCentury = 1900 + nowYear - nowYearInCentury;
 
-						tm.tm_year = element->value;
+						tm.tm_year = (int)element->value;
 						if (tm.tm_year < 1900) {
 							// just a relative year like 11 (2011)
 
@@ -855,7 +856,7 @@ computeDate(const char* format, bool* optional, parsed_element* elements,
 								+ (element->value % 100) * 60;
 						if (element->modifier == MODIFY_MINUS)
 							value *= -1;
-						tm.tm_sec -= value + timezone;
+						tm.tm_sec -= (int)(value + timezone);
 						break;
 					}
 					case 'T':
@@ -878,14 +879,14 @@ computeDate(const char* format, bool* optional, parsed_element* elements,
 						break;
 					case 'b':	// month
 					case 'B':
-						tm.tm_mon = element->value - 1;
+						tm.tm_mon = (int)(element->value - 1);
 						break;
 					case 'p':	// meridian
-						tm.tm_sec += element->value;
+						tm.tm_sec += (int)element->value;
 						break;
 					case 'z':	// time zone
 					case 'Z':
-						tm.tm_sec -= element->value + timezone;
+						tm.tm_sec -= (int)(element->value + timezone);
 						break;
 					case 'T':	// time unit
 						if ((element->flags & FLAG_NOW) != 0) {
@@ -1129,7 +1130,7 @@ parsedate_etc(const char* dateString, time_t now, int* _flags)
 		// check if the next format has the same beginning as the skipped one,
 		// and if so, skip that one, too.
 
-		int32 length = format + 1 - sFormatsTable[index];
+		size_t length = (size_t)(format + 1 - sFormatsTable[index]);
 
 		while (sFormatsTable[index + 1]
 			&& !strncmp(sFormatsTable[index], sFormatsTable[index + 1], length))

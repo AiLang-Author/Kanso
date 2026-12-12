@@ -57,7 +57,7 @@ public:
 			status_t			Attach(const void* data, ssize_t size);
 			status_t			AttachFile(int fd);
 			status_t			AttachString(const char* string,
-									int32 length = -1);
+									ssize_t length = -1);
 			status_t			AttachRegion(const BRegion& region);
 			status_t			AttachShape(BShape& shape);
 			status_t			AttachGradient(const BGradient& gradient);
@@ -175,7 +175,7 @@ ServerLink::AttachFile(int fd)
 
 
 inline status_t
-ServerLink::AttachString(const char* string, int32 length)
+ServerLink::AttachString(const char* string, ssize_t length)
 {
 	return fSender->AttachString(string, length);
 }

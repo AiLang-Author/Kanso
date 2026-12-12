@@ -1094,8 +1094,8 @@ BFont::GetEscapements(const char charArray[], int32 numChars,
 	link.Attach<int32>(numChars);
 
 	// TODO: Should we not worry about the port capacity here?!?
-	uint32 bytesInBuffer = UTF8CountBytes(charArray, numChars);
-	link.Attach<int32>(bytesInBuffer);
+	size_t bytesInBuffer = UTF8CountBytes(charArray, numChars);
+	link.Attach<int32>((int32)bytesInBuffer);
 	link.Attach(charArray, bytesInBuffer);
 
 	int32 code;
@@ -1137,8 +1137,8 @@ BFont::GetEscapements(const char charArray[], int32 numChars,
 	link.Attach<int32>(numChars);
 
 	// TODO: Should we not worry about the port capacity here?!?
-	uint32 bytesInBuffer = UTF8CountBytes(charArray, numChars);
-	link.Attach<int32>(bytesInBuffer);
+	size_t bytesInBuffer = UTF8CountBytes(charArray, numChars);
+	link.Attach<int32>((int32)bytesInBuffer);
 	link.Attach(charArray, bytesInBuffer);
 
 	int32 code;
@@ -1166,8 +1166,8 @@ BFont::GetEdges(const char charArray[], int32 numChars,
 	link.Attach<uint16>(fStyleID);
 	link.Attach<int32>(numChars);
 
-	uint32 bytesInBuffer = UTF8CountBytes(charArray, numChars);
-	link.Attach<int32>(bytesInBuffer);
+	size_t bytesInBuffer = UTF8CountBytes(charArray, numChars);
+	link.Attach<int32>((int32)bytesInBuffer);
 	link.Attach(charArray, bytesInBuffer);
 
 	if (link.FlushWithReply(code) != B_OK || code != B_OK)
@@ -1258,8 +1258,8 @@ BFont::_GetBoundingBoxes(const char charArray[], int32 numChars,
 	}
 
 	link.Attach<int32>(numChars);
-	uint32 bytesInBuffer = UTF8CountBytes(charArray, numChars);
-	link.Attach<int32>(bytesInBuffer);
+	size_t bytesInBuffer = UTF8CountBytes(charArray, numChars);
+	link.Attach<int32>((int32)bytesInBuffer);
 	link.Attach(charArray, bytesInBuffer);
 
 	if (link.FlushWithReply(code) != B_OK || code != B_OK)
@@ -1333,8 +1333,8 @@ BFont::GetGlyphShapes(const char charArray[], int32 numChars,
 	link.Attach<uint32>(fFlags);
 	link.Attach<int32>(numChars);
 
-	uint32 bytesInBuffer = UTF8CountBytes(charArray, numChars);
-	link.Attach<int32>(bytesInBuffer);
+	size_t bytesInBuffer = UTF8CountBytes(charArray, numChars);
+	link.Attach<int32>((int32)bytesInBuffer);
 	link.Attach(charArray, bytesInBuffer);
 
 	if (link.FlushWithReply(code) != B_OK || code != B_OK)
@@ -1368,8 +1368,8 @@ BFont::GetHasGlyphs(const char charArray[], int32 numChars, bool hasArray[],
 	link.Attach<uint16>(fStyleID);
 	link.Attach<int32>(numChars);
 
-	uint32 bytesInBuffer = UTF8CountBytes(charArray, numChars);
-	link.Attach<int32>(bytesInBuffer);
+	size_t bytesInBuffer = UTF8CountBytes(charArray, numChars);
+	link.Attach<int32>((int32)bytesInBuffer);
 	link.Attach(charArray, bytesInBuffer);
 
 	link.Attach<bool>(useFallbacks);

@@ -105,7 +105,7 @@ RecentApps::Add(const char *appSig, int32 appFlags)
 		return B_NO_MEMORY;
 	}
 
-	int32 remove = fAppList.size() - kMaxRecentApps;
+	ssize_t remove = (ssize_t)fAppList.size() - kMaxRecentApps;
 	while (remove > 0) {
 		fAppList.pop_back();
 		remove--;

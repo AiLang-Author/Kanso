@@ -4058,7 +4058,7 @@ MostUsedNames::LoadList()
 	int32 index = 0;
 	char line[B_FILE_NAME_LENGTH + 5];
 	while (fgets(line, sizeof(line), file) != NULL) {
-		int32 length = (int32)strlen(line) - 1;
+		ssize_t length = (ssize_t)strlen(line) - 1;
 		if (length >= 0 && line[length] == '\n')
 			line[length] = '\0';
 

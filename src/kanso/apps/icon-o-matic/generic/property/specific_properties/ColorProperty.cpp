@@ -96,7 +96,7 @@ ColorProperty::SetValue(const char* str)
 	rgb_color value = fValue;
 	if (*str == '#') {
 		str++;
-		int32 length = strlen(str);
+		size_t length = strlen(str);
 		unsigned scannedColor = 0;
 		char expanded[7];
 		if (length == 3) {

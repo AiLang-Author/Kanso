@@ -132,7 +132,7 @@ RecentEntries::Add(const entry_ref *ref, const char *appSig)
 		return B_NO_MEMORY;
 	}
 
-	int32 remove = fEntryList.size() - kMaxRecentEntries;
+	ssize_t remove = (ssize_t)fEntryList.size() - kMaxRecentEntries;
 	while (remove > 0) {
 		fEntryList.pop_back();
 		remove--;

@@ -228,6 +228,26 @@ print_type3(const char* format, uint8* pointer)
 }
 
 
+// name_length is a uint16 in the field header and the memcpy length.
+static bool
+field_name_length(const char* name, uint16* out)
+{
+	size_t raw = strlen(name);
+	if (raw >= (size_t)UINT16_MAX)
+		return false;
+	*out = (uint16)(raw + 1);
+	return true;
+}
+
+
+// status_t is the API result. Kernel error codes already fit in it.
+static status_t
+status_from_ssize(ssize_t value)
+{
+	return (status_t)value;
+}
+
+
 static status_t
 handle_reply(port_id replyPort, int32* _code, bigtime_t timeout,
 	BMessage* reply)
@@ -240,22 +260,32 @@ handle_reply(port_id replyPort, int32* _code, bigtime_t timeout,
 	} while (size == B_INTERRUPTED);
 
 	if (size < 0)
-		return size;
+		return status_from_ssize(size);
 
 	BStackOrHeapArray<char, 4096> buffer(size);
 	if (!buffer.IsValid())
 		return B_NO_MEMORY;
 
-	status_t result;
+	ssize_t bytesRead;
 	do {
-		result = read_port(replyPort, _code, buffer, size);
-	} while (result == B_INTERRUPTED);
+		bytesRead = read_port(replyPort, _code, buffer, size);
+	} while (bytesRead == B_INTERRUPTED);
 
-	if (result < 0 || *_code != kPortMessageCode)
-		return result < 0 ? result : B_ERROR;
+	if (bytesRead < 0 || *_code != kPortMessageCode)
+		return bytesRead < 0 ? status_from_ssize(bytesRead) : B_ERROR;
 
-	result = reply->Unflatten(buffer, size);
-	return result;
+	return reply->Unflatten(buffer, size);
+}
+
+
+// A variable-size item is a uint32 length followed by that many bytes.
+static void
+advance_variable_item(size_t* offset, uint8** pointer)
+{
+	uint32 payload = *(uint32*)*pointer;
+	size_t step = (size_t)payload + sizeof(uint32);
+	*offset += step;
+	*pointer += step;
 }
 
 
@@ -943,14 +973,17 @@ BMessage::Rename(const char* oldEntry, const char* newEntry)
 			else
 				WriteFieldNext(&fFields[fromField], index);
 
-			int32 newLength = strlen(newEntry) + 1;
+			uint16 nameLength = 0;
+			if (!field_name_length(newEntry, &nameLength))
+				return B_BAD_VALUE;
+			int32 newLength = nameLength;
 			result = _ResizeData(field->offset + 1,
 				newLength - field->name_length);
 			if (result != B_OK)
 				return result;
 
-			memcpy(fData + field->offset, newEntry, newLength);
-			field->name_length = newLength;
+			memcpy(fData + field->offset, newEntry, (size_t)newLength);
+			field->name_length = nameLength;
 			return B_OK;
 		}
 
@@ -1724,50 +1757,64 @@ BMessage::PopSpecifier()
 
 
 void
-BMessage::_UpdateOffsets(uint32 offset, int32 change)
+BMessage::_UpdateOffsets(size_t offset, ssize_t change)
 {
-	// Update the header to match the new position of the fields
+	// Update the header to match the new position of the fields.
+	// field->offset is uint32 in the packed header.
 	if (offset < fHeader->data_size) {
 		field_header* field = fFields;
 		for (uint32 i = 0; i < fHeader->field_count; i++, field++) {
-			if (field->offset >= offset)
-				field->offset += change;
+			if ((size_t)field->offset >= offset) {
+				field->offset = (uint32)((ssize_t)field->offset + change);
+			}
 		}
 	}
 }
 
 
 status_t
-BMessage::_ResizeData(uint32 offset, int32 change)
+BMessage::_ResizeData(size_t offset, ssize_t change)
 {
 	if (change == 0)
 		return B_OK;
+
+	// data_size is a uint32 in the packed header, and it is the memmove length.
+	if (change > 0) {
+		if ((size_t)change > (size_t)UINT32_MAX
+			|| (size_t)fHeader->data_size
+				> (size_t)UINT32_MAX - (size_t)change) {
+			return B_BAD_VALUE;
+		}
+	} else if ((size_t)(-change) > (size_t)fHeader->data_size) {
+		return B_BAD_VALUE;
+	}
 
 	/* optimize for the most usual case: appending data */
 
 	if (change > 0) {
 		// We need to make the field bigger
 		// check if there is enough free space allocated
-		if (fDataAvailable >= (uint32)change) {
+		if (fDataAvailable >= (size_t)change) {
 			// In this case, we just need to move the data after the growing
 			// field to get the space at the right place
 			if (offset < fHeader->data_size) {
 				memmove(fData + offset + change, fData + offset,
-					fHeader->data_size - offset);
+					(size_t)fHeader->data_size - offset);
 			}
 
 			_UpdateOffsets(offset, change);
 
-			fDataAvailable -= change;
-			fHeader->data_size += change;
+			fDataAvailable -= (size_t)change;
+			fHeader->data_size = (uint32)((size_t)fHeader->data_size
+				+ (size_t)change);
 			return B_OK;
 		}
 
 		// We need to grow the buffer. We try to optimize reallocations by
 		// preallocating space for more fields.
-		size_t size = fHeader->data_size * 2;
-		size = min_c(size, fHeader->data_size + MAX_DATA_PREALLOCATION);
-		size = max_c(size, fHeader->data_size + change);
+		size_t size = (size_t)fHeader->data_size * 2;
+		size = min_c(size, (size_t)fHeader->data_size + MAX_DATA_PREALLOCATION);
+		size = max_c(size, (size_t)fHeader->data_size + (size_t)change);
 
 		uint8* newData = (uint8*)realloc(fData, size);
 		if (size > 0 && newData == NULL)
@@ -1776,23 +1823,25 @@ BMessage::_ResizeData(uint32 offset, int32 change)
 		fData = newData;
 		if (offset < fHeader->data_size) {
 			memmove(fData + offset + change, fData + offset,
-				fHeader->data_size - offset);
+				(size_t)fHeader->data_size - offset);
 		}
 
-		fHeader->data_size += change;
+		fHeader->data_size = (uint32)((size_t)fHeader->data_size
+			+ (size_t)change);
 		fDataAvailable = size - fHeader->data_size;
 	} else {
-		ssize_t length = fHeader->data_size - offset + change;
-		if (length > 0)
-			memmove(fData + offset, fData + offset - change, length);
+		ssize_t length = (ssize_t)fHeader->data_size - (ssize_t)offset + change;
+		if (length > 0) {
+			memmove(fData + offset, fData + offset - change, (size_t)length);
+		}
 
-		// change is negative
-		fHeader->data_size += change;
-		fDataAvailable -= change;
+		// change is negative. data_size is the packed uint32 field.
+		fHeader->data_size = (uint32)((ssize_t)fHeader->data_size + change);
+		fDataAvailable -= (size_t)change;
 
 		if (fDataAvailable > MAX_DATA_PREALLOCATION) {
 			ssize_t available = MAX_DATA_PREALLOCATION / 2;
-			ssize_t size = fHeader->data_size + available;
+			ssize_t size = (ssize_t)fHeader->data_size + available;
 			uint8* newData = (uint8*)realloc(fData, size);
 			if (size > 0 && newData == NULL) {
 				// this is strange, but not really fatal
@@ -1883,6 +1932,12 @@ BMessage::_AddField(const char* name, type_code type, bool isFixedSize,
 		fFieldsAvailable = count - fHeader->field_count;
 	}
 
+	// Refuse before the hash slot is published. A later failure would
+	// leave the chain pointing at a field that was never counted.
+	uint16 nameLength = 0;
+	if (!field_name_length(name, &nameLength))
+		return B_BAD_VALUE;
+
 	uint32 hash = _HashName(name) % fHeader->hash_table_size;
 	int32 link = ReadHashSlot(fHeader, hash);
 	int32 previous = -1;
@@ -1901,7 +1956,7 @@ BMessage::_AddField(const char* name, type_code type, bool isFixedSize,
 	field->data_size = 0;
 	field->next_field = -1;
 	field->offset = fHeader->data_size;
-	field->name_length = strlen(name) + 1;
+	field->name_length = nameLength;
 	status_t status = _ResizeData(field->offset, field->name_length);
 	if (status != B_OK)
 		return status;
@@ -1921,12 +1976,19 @@ BMessage::_AddField(const char* name, type_code type, bool isFixedSize,
 status_t
 BMessage::_RemoveField(field_header* field)
 {
-	status_t result = _ResizeData(field->offset, -(field->data_size
-		+ field->name_length));
+	size_t span = (size_t)field->data_size + field->name_length;
+	status_t result = _ResizeData(field->offset, -(ssize_t)span);
 	if (result != B_OK)
 		return result;
 
-	int32 index = ((uint8*)field - (uint8*)fFields) / sizeof(field_header);
+	const uint8* fieldByte = (const uint8*)field;
+	const uint8* fieldBase = (const uint8*)fFields;
+	if (fieldByte < fieldBase)
+		return B_BAD_DATA;
+	ptrdiff_t fieldBytes = fieldByte - fieldBase;
+	if (fieldBytes % (ptrdiff_t)sizeof(field_header) != 0)
+		return B_BAD_DATA;
+	int32 index = (int32)(fieldBytes / (ptrdiff_t)sizeof(field_header));
 	int32 nextField = field->next_field;
 	if (nextField > index)
 		nextField--;
@@ -1953,7 +2015,7 @@ BMessage::_RemoveField(field_header* field)
 	fFieldsAvailable++;
 
 	if (fFieldsAvailable > MAX_FIELD_PREALLOCATION) {
-		ssize_t available = MAX_FIELD_PREALLOCATION / 2;
+		uint32 available = MAX_FIELD_PREALLOCATION / 2;
 		size = (fHeader->field_count + available) * sizeof(field_header);
 		field_header* newFields = (field_header*)realloc(fFields, size);
 		if (size > 0 && newFields == NULL) {
@@ -1983,6 +2045,11 @@ BMessage::AddData(const char* name, type_code type, const void* data,
 	if (fHeader == NULL)
 		return B_NO_INIT;
 
+	// A variable item records its length as a uint32. That word is the
+	// copy length the next reader trusts.
+	if (!isFixedSize && (size_t)numBytes > (size_t)UINT32_MAX)
+		return B_BAD_VALUE;
+
 	status_t result;
 	if (fHeader->message_area >= 0) {
 		result = _CopyForWrite();
@@ -2001,11 +2068,12 @@ BMessage::AddData(const char* name, type_code type, const void* data,
 	if (field == NULL)
 		return B_ERROR;
 
-	uint32 offset = field->offset + field->name_length + field->data_size;
+	size_t offset = (size_t)field->offset + field->name_length
+		+ field->data_size;
 	if ((field->flags & FIELD_FLAG_FIXED_SIZE) != 0) {
-		if (field->count) {
-			ssize_t size = field->data_size / field->count;
-			if (size != numBytes)
+		if (field->count != 0) {
+			uint32 itemSize = field->data_size / field->count;
+			if ((ssize_t)itemSize != numBytes)
 				return B_BAD_VALUE;
 		}
 
@@ -2016,10 +2084,11 @@ BMessage::AddData(const char* name, type_code type, const void* data,
 			return result;
 		}
 
-		memcpy(fData + offset, data, numBytes);
-		field->data_size += numBytes;
+		memcpy(fData + offset, data, (size_t)numBytes);
+		field->data_size = (uint32)((size_t)field->data_size
+			+ (size_t)numBytes);
 	} else {
-		int32 change = numBytes + sizeof(uint32);
+		ssize_t change = numBytes + (ssize_t)sizeof(uint32);
 		result = _ResizeData(offset, change);
 		if (result != B_OK) {
 			if (field->count == 0)
@@ -2027,10 +2096,10 @@ BMessage::AddData(const char* name, type_code type, const void* data,
 			return result;
 		}
 
-		uint32 size = (uint32)numBytes;
-		memcpy(fData + offset, &size, sizeof(uint32));
-		memcpy(fData + offset + sizeof(uint32), data, size);
-		field->data_size += change;
+		uint32 stored = (uint32)numBytes;
+		memcpy(fData + offset, &stored, sizeof(uint32));
+		memcpy(fData + offset + sizeof(uint32), data, (size_t)numBytes);
+		field->data_size = (uint32)((size_t)field->data_size + (size_t)change);
 	}
 
 	field->count++;
@@ -2066,27 +2135,31 @@ BMessage::RemoveData(const char* name, int32 index)
 	if (field->count == 1)
 		return _RemoveField(field);
 
-	uint32 offset = field->offset + field->name_length;
+	size_t offset = (size_t)field->offset + field->name_length;
 	if ((field->flags & FIELD_FLAG_FIXED_SIZE) != 0) {
-		ssize_t size = field->data_size / field->count;
-		result = _ResizeData(offset + index * size, -size);
+		uint32 itemSize = field->data_size / field->count;
+		size_t itemOffset = (size_t)index * itemSize;
+
+		result = _ResizeData(offset + itemOffset, -(ssize_t)itemSize);
 		if (result != B_OK)
 			return result;
 
-		field->data_size -= size;
+		field->data_size -= itemSize;
 	} else {
 		uint8* pointer = fData + offset;
-		for (int32 i = 0; i < index; i++) {
-			offset += *(uint32*)pointer + sizeof(uint32);
-			pointer = fData + offset;
-		}
+		for (int32 i = 0; i < index; i++)
+			advance_variable_item(&offset, &pointer);
 
-		size_t currentSize = *(uint32*)pointer + sizeof(uint32);
-		result = _ResizeData(offset, -currentSize);
+		uint32 payload = *(uint32*)pointer;
+		size_t currentSize = (size_t)payload + sizeof(uint32);
+		if ((size_t)field->data_size < currentSize)
+			return B_BAD_DATA;
+
+		result = _ResizeData(offset, -(ssize_t)currentSize);
 		if (result != B_OK)
 			return result;
 
-		field->data_size -= currentSize;
+		field->data_size = (uint32)((size_t)field->data_size - currentSize);
 	}
 
 	field->count--;
@@ -2185,32 +2258,35 @@ BMessage::ReplaceData(const char* name, type_code type, int32 index,
 	if (index < 0 || (uint32)index >= field->count)
 		return B_BAD_INDEX;
 
-	if ((field->flags & FIELD_FLAG_FIXED_SIZE) != 0) {
-		ssize_t size = field->data_size / field->count;
-		if (size != numBytes)
-			return B_BAD_VALUE;
+	size_t base = (size_t)field->offset + field->name_length;
 
-		memcpy(fData + field->offset + field->name_length + index * size, data,
-			size);
+	if ((field->flags & FIELD_FLAG_FIXED_SIZE) != 0) {
+		uint32 itemSize = field->data_size / field->count;
+		if ((ssize_t)itemSize != numBytes)
+			return B_BAD_VALUE;
+		size_t itemOffset = (size_t)index * itemSize;
+
+		memcpy(fData + base + itemOffset, data, (size_t)itemSize);
 	} else {
-		uint32 offset = field->offset + field->name_length;
+		size_t offset = base;
 		uint8* pointer = fData + offset;
 
-		for (int32 i = 0; i < index; i++) {
-			offset += *(uint32*)pointer + sizeof(uint32);
-			pointer = fData + offset;
-		}
+		for (int32 i = 0; i < index; i++)
+			advance_variable_item(&offset, &pointer);
 
-		size_t currentSize = *(uint32*)pointer;
-		int32 change = numBytes - currentSize;
-		result = _ResizeData(offset, change);
+		uint32 currentSize = *(uint32*)pointer;
+		if ((size_t)numBytes > (size_t)UINT32_MAX)
+			return B_BAD_VALUE;
+		ssize_t delta = numBytes - (ssize_t)currentSize;
+		uint32 newSize = (uint32)numBytes;
+
+		result = _ResizeData(offset, delta);
 		if (result != B_OK)
 			return result;
 
-		uint32 newSize = (uint32)numBytes;
 		memcpy(fData + offset, &newSize, sizeof(uint32));
-		memcpy(fData + offset + sizeof(uint32), data, newSize);
-		field->data_size += change;
+		memcpy(fData + offset + sizeof(uint32), data, (size_t)newSize);
+		field->data_size = (uint32)((ssize_t)field->data_size + delta);
 	}
 
 	return B_OK;

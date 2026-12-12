@@ -35,7 +35,7 @@ public:
 	virtual						~WidthBuffer();
 
 			float				StringWidth(const char* inText,
-									int32 fromOffset, int32 length,
+									int32 fromOffset, ssize_t length,
 									const BFont* inStyle);
 			float				StringWidth(TextGapBuffer& gapBuffer,
 									int32 fromOffset, int32 length,
@@ -48,7 +48,7 @@ private:
 			bool				GetEscapement(uint32 value, int32 index,
 									float* escapement);
 			float				HashEscapements(const char* chars,
-									int32 numChars, int32 numBytes,
+									size_t numChars, size_t numBytes,
 									int32 tableIndex, const BFont* font);
 
 	static	uint32				Hash(uint32);

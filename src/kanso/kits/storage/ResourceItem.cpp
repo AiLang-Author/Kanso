@@ -58,7 +58,7 @@ ResourceItem::SetSize(off_t size)
 
 // SetLocation
 void
-ResourceItem::SetLocation(int32 offset, size_t initialSize)
+ResourceItem::SetLocation(off_t offset, size_t initialSize)
 {
 	SetOffset(offset);
 	fInitialSize = initialSize;
@@ -75,13 +75,13 @@ ResourceItem::SetIdentity(type_code type, int32 id, const char *name)
 
 // SetOffset
 void
-ResourceItem::SetOffset(int32 offset)
+ResourceItem::SetOffset(off_t offset)
 {
 	fOffset = offset;
 }
 
 // Offset
-int32
+off_t
 ResourceItem::Offset() const
 {
 	return fOffset;

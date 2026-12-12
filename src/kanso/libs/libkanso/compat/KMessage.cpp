@@ -34,6 +34,20 @@
 static const int32 kMessageReallocChunkSize = 64;
 static const size_t kMessageBufferAlignment = 4;
 
+
+// Pointer span inside a buffer whose size is already an int32 field.
+static bool
+int32_span(const void* end, const void* start, int32* out)
+{
+	const uint8* endByte = (const uint8*)end;
+	const uint8* startByte = (const uint8*)start;
+	if (end == NULL || start == NULL || endByte < startByte)
+		return false;
+
+	*out = (int32)(endByte - startByte);
+	return true;
+}
+
 const uint32 KMessage::kMessageHeaderMagic = 'kMsG';
 
 
@@ -600,14 +614,14 @@ KMessage::ReceiveFrom(port_id fromPort, bigtime_t timeout,
 		B_RELATIVE_TIMEOUT, 0);
 	if (realSize < 0) {
 		free(buffer);
-		return realSize;
+		return (status_t)realSize;
 	}
 	if (messageInfo->size != static_cast<size_t>(realSize)) {
 		free(buffer);
 		return B_ERROR;
 	}
 
-	return SetTo(buffer, messageInfo->size, 0,
+	return SetTo(buffer, (int32)messageInfo->size, 0,
 		KMESSAGE_OWNS_BUFFER | KMESSAGE_INIT_FROM_BUFFER);
 }
 
@@ -626,11 +640,13 @@ KMessage::Dump(void (*printFunc)(const char*, ...)) const
 	while (GetNextField(&field) == B_OK) {
 		type_code type = field.TypeCode();
 		uint32 bigEndianType = B_HOST_TO_BENDIAN_INT32(type);
-		int nameSpacing = 17 - strlen(field.Name());
-		if (nameSpacing < 0)
-			nameSpacing = 0;
+		const char* name = field.Name();
+		if (name == NULL)
+			name = "";
+		size_t nameLength = strlen(name);
+		int nameSpacing = nameLength >= 17 ? 0 : (int)(17 - nameLength);
 
-		printFunc("  field: \"%s\"%*s (%.4s): ", field.Name(), nameSpacing, "",
+		printFunc("  field: \"%s\"%*s (%.4s): ", name, nameSpacing, "",
 			(char*)&bigEndianType);
 
 		if (field.CountElements() != 1)
@@ -687,9 +703,10 @@ KMessage::_Header() const
 int32
 KMessage::_BufferOffsetFor(const void* data) const
 {
-	if (!data)
+	int32 offset = 0;
+	if (!int32_span(data, fBuffer, &offset))
 		return -1;
-	return (uint8*)data - (uint8*)fBuffer;
+	return offset;
 }
 
 
@@ -720,21 +737,37 @@ status_t
 KMessage::_AddField(const char* name, type_code type, int32 elementSize,
 	KMessageField* field)
 {
+	if (name == NULL)
+		return B_BAD_VALUE;
+
+	// headerSize is int16. A longer name would be strcpy'd past the allocation.
+	size_t nameLength = strlen(name);
+	if (nameLength > (size_t)INT16_MAX - sizeof(FieldHeader)
+			- (kMessageBufferAlignment - 1)) {
+		return B_BAD_VALUE;
+	}
+	int32 size = (int32)(sizeof(FieldHeader) + nameLength);
+
 	FieldHeader* fieldHeader;
 	int32 alignedSize;
-	status_t error = _AllocateSpace(sizeof(FieldHeader) + strlen(name), true,
-		true, (void**)&fieldHeader, &alignedSize);
+	status_t error = _AllocateSpace(size, true, true, (void**)&fieldHeader,
+		&alignedSize);
 	if (error != B_OK)
 		return error;
+
 	fieldHeader->type = type;
 	fieldHeader->elementSize = elementSize;
 	fieldHeader->elementCount = 0;
 	fieldHeader->fieldSize = alignedSize;
-	fieldHeader->headerSize = alignedSize;
+	fieldHeader->headerSize = (int16)alignedSize;
 	strcpy(fieldHeader->name, name);
-	fLastFieldOffset = _BufferOffsetFor(fieldHeader);
+
+	int32 headerOffset = _BufferOffsetFor(fieldHeader);
+	if (headerOffset < 0)
+		return B_BAD_DATA;
+	fLastFieldOffset = headerOffset;
 	if (field)
-		field->SetTo(this, _BufferOffsetFor(fieldHeader));
+		field->SetTo(this, headerOffset);
 	return B_OK;
 }
 
@@ -757,22 +790,31 @@ KMessage::_AddFieldData(KMessageField* field, const void* data,
 	if (fieldHeader->HasFixedElementSize()) {
 		if (elementSize != fieldHeader->elementSize)
 			return B_BAD_VALUE;
+		if (elementSize > INT32_MAX / elementCount)
+			return B_BAD_VALUE;
+		int32 bytes = elementSize * elementCount;
 		void* address;
 		int32 alignedSize;
-		status_t error = _AllocateSpace(elementSize * elementCount,
+		status_t error = _AllocateSpace(bytes,
 			(fieldHeader->elementCount == 0), false, &address, &alignedSize);
 		if (error != B_OK)
 			return error;
 		fieldHeader = field->_Header();	// might have been relocated
-		memcpy(address, data, elementSize * elementCount);
+		memcpy(address, data, (size_t)bytes);
 		fieldHeader->elementCount += elementCount;
-		fieldHeader->fieldSize = (uint8*)address + alignedSize
-			- (uint8*)fieldHeader;
+		int32 fieldSize = 0;
+		if (!int32_span((const uint8*)address + alignedSize, fieldHeader,
+				&fieldSize)) {
+			return B_BAD_VALUE;
+		}
+		fieldHeader->fieldSize = fieldSize;
 		return B_OK;
 	}
 	// non-fixed size values
 	// add the elements individually (TODO: Optimize!)
 	int32 valueHeaderSize = _Align(sizeof(FieldValueHeader));
+	if (elementSize > INT32_MAX - valueHeaderSize)
+		return B_BAD_VALUE;
 	int32 entrySize = valueHeaderSize + elementSize;
 	for (int32 i = 0; i < elementCount; i++) {
 		void* address;
@@ -784,11 +826,18 @@ KMessage::_AddFieldData(KMessageField* field, const void* data,
 		fieldHeader = field->_Header();	// might have been relocated
 		FieldValueHeader* valueHeader = (FieldValueHeader*)address;
 		valueHeader->size = elementSize;
-		memcpy(valueHeader->Data(), (const uint8*)data + i * elementSize,
-			elementSize);
+		if (i > 0 && elementSize > INT32_MAX / i)
+			return B_BAD_VALUE;
+		memcpy(valueHeader->Data(),
+			(const uint8*)data + (size_t)i * (size_t)elementSize,
+			(size_t)elementSize);
 		fieldHeader->elementCount++;
-		fieldHeader->fieldSize = (uint8*)address + alignedSize
-			- (uint8*)fieldHeader;
+		int32 fieldSize = 0;
+		if (!int32_span((const uint8*)address + alignedSize, fieldHeader,
+				&fieldSize)) {
+			return B_BAD_VALUE;
+		}
+		fieldHeader->fieldSize = fieldSize;
 	}
 	return B_OK;
 }
@@ -842,7 +891,9 @@ KMessage::_InitFromBuffer(bool sizeFromBuffer)
 	// check the fields
 	FieldHeader* fieldHeader = NULL;
 	uint8* data = (uint8*)_FirstFieldHeader();
-	int32 remainingBytes = (uint8*)fBuffer + header->size - data;
+	int32 remainingBytes = 0;
+	if (!int32_span((uint8*)fBuffer + header->size, data, &remainingBytes))
+		return B_BAD_DATA;
 	while (remainingBytes > 0) {
 		if (remainingBytes < (int)sizeof(FieldHeader))
 			return B_BAD_DATA;
@@ -860,38 +911,57 @@ KMessage::_InitFromBuffer(bool sizeFromBuffer)
 			|| fieldHeader->headerSize > fieldHeader->fieldSize) {
 			return B_BAD_DATA;
 		}
-		int32 maxNameLen = data + fieldHeader->headerSize
-			- (uint8*)fieldHeader->name;
-		int32 nameLen = strnlen(fieldHeader->name, maxNameLen);
-		if (nameLen == maxNameLen || nameLen == 0)
+		int32 maxNameLen = 0;
+		if (!int32_span(data + fieldHeader->headerSize,
+				fieldHeader->name, &maxNameLen)) {
 			return B_BAD_DATA;
-		int32 fieldSize =  fieldHeader->headerSize;
+		}
+		size_t rawName = strnlen(fieldHeader->name, (size_t)maxNameLen);
+		if (rawName == (size_t)maxNameLen || rawName == 0)
+			return B_BAD_DATA;
+		int32 fieldSize = fieldHeader->headerSize;
 		if (fieldHeader->HasFixedElementSize()) {
 			// fixed element size
+			if (fieldHeader->elementSize < 0)
+				return B_BAD_DATA;
+			if (fieldHeader->elementCount > 0 && fieldHeader->elementSize
+				> INT32_MAX / fieldHeader->elementCount) {
+				return B_BAD_DATA;
+			}
 			int32 dataSize = fieldHeader->elementSize
 				* fieldHeader->elementCount;
-			fieldSize = (uint8*)fieldHeader->Data() + dataSize - data;
+			if (!int32_span((uint8*)fieldHeader->Data() + dataSize, data,
+					&fieldSize)) {
+				return B_BAD_DATA;
+			}
 		} else {
 			// non-fixed element size
 			FieldValueHeader* valueHeader
 				= (FieldValueHeader*)fieldHeader->Data();
 			for (int32 i = 0; i < fieldHeader->elementCount; i++) {
-				remainingBytes = (uint8*)fBuffer + header->size
-					- (uint8*)valueHeader;
+				if (!int32_span((uint8*)fBuffer + header->size, valueHeader,
+						&remainingBytes)) {
+					return B_BAD_DATA;
+				}
 				if (remainingBytes < (int)sizeof(FieldValueHeader))
 					return B_BAD_DATA;
 				uint8* value = (uint8*)valueHeader->Data();
-				remainingBytes = (uint8*)fBuffer + header->size - (uint8*)value;
-				if (remainingBytes < valueHeader->size)
+				if (!int32_span((uint8*)fBuffer + header->size, value,
+						&remainingBytes)) {
 					return B_BAD_DATA;
-				fieldSize = value + valueHeader->size - data;
+				}
+				if (valueHeader->size < 0 || remainingBytes < valueHeader->size)
+					return B_BAD_DATA;
+				if (!int32_span(value + valueHeader->size, data, &fieldSize))
+					return B_BAD_DATA;
 				valueHeader = valueHeader->NextFieldValueHeader();
 			}
 			if (fieldSize > fieldHeader->fieldSize)
 				return B_BAD_DATA;
 		}
 		data = (uint8*)fieldHeader->NextFieldHeader();
-		remainingBytes = (uint8*)fBuffer + header->size - data;
+		if (!int32_span((uint8*)fBuffer + header->size, data, &remainingBytes))
+			return B_BAD_DATA;
 	}
 	fLastFieldOffset = _BufferOffsetFor(fieldHeader);
 	return B_OK;

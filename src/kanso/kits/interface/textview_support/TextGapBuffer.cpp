@@ -166,23 +166,23 @@ TextGapBuffer::GetString(int32 fromOffset, int32* _numBytes)
 	// TODO: this could be improved. We are overwriting what we did some lines
 	// ago, we could just avoid to do that.
 	if (fPasswordMode) {
-		uint32 numChars = UTF8CountChars(result, numBytes);
-		uint32 charLen = UTF8CountBytes(B_UTF8_BULLET, 1);
-		uint32 newSize = numChars * charLen;
+		size_t numChars = UTF8CountChars(result, numBytes);
+		size_t charLen = UTF8CountBytes(B_UTF8_BULLET, 1);
+		size_t newSize = numChars * charLen;
 
-		if ((uint32)fScratchSize < newSize) {
+		if ((size_t)fScratchSize < newSize) {
 			fScratchBuffer = (char*)realloc(fScratchBuffer, newSize);
-			fScratchSize = newSize;
+			fScratchSize = (int32)newSize;
 		}
 		result = fScratchBuffer;
 
 		char* scratchPtr = fScratchBuffer;
-		for (uint32 i = 0; i < numChars; i++) {
+		for (size_t i = 0; i < numChars; i++) {
 			memcpy(scratchPtr, B_UTF8_BULLET, charLen);
 			scratchPtr += charLen;
 		}
 
-		*_numBytes = newSize;
+		*_numBytes = (int32)newSize;
 	}
 
 	return result;
@@ -213,17 +213,17 @@ TextGapBuffer::Text()
 	const char* realText = RealText();
 
 	if (fPasswordMode) {
-		const uint32 numChars = UTF8CountChars(realText, Length());
-		const uint32 bulletCharLen = UTF8CountBytes(B_UTF8_BULLET, 1);
-		uint32 newSize = numChars * bulletCharLen + 1;
+		const size_t numChars = UTF8CountChars(realText, Length());
+		const size_t bulletCharLen = UTF8CountBytes(B_UTF8_BULLET, 1);
+		size_t newSize = numChars * bulletCharLen + 1;
 
-		if ((uint32)fScratchSize < newSize) {
+		if ((size_t)fScratchSize < newSize) {
 			fScratchBuffer = (char*)realloc(fScratchBuffer, newSize);
-			fScratchSize = newSize;
+			fScratchSize = (int32)newSize;
 		}
 
 		char* scratchPtr = fScratchBuffer;
-		for (uint32 i = 0; i < numChars; i++) {
+		for (size_t i = 0; i < numChars; i++) {
 			memcpy(scratchPtr, B_UTF8_BULLET, bulletCharLen);
 			scratchPtr += bulletCharLen;
 		}

@@ -1241,7 +1241,7 @@ DrawingEngine::StrokeLineArray(int32 numLines,
 
 
 BPoint
-DrawingEngine::DrawString(const char* string, int32 length,
+DrawingEngine::DrawString(const char* string, ssize_t length,
 	const BPoint& pt, escapement_delta* delta)
 {
 	ASSERT_PARALLEL_LOCKED();
@@ -1291,7 +1291,7 @@ DrawingEngine::DrawString(const char* string, int32 length,
 
 
 BPoint
-DrawingEngine::DrawString(const char* string, int32 length,
+DrawingEngine::DrawString(const char* string, ssize_t length,
 	const BPoint* offsets)
 {
 	ASSERT_PARALLEL_LOCKED();
@@ -1318,7 +1318,7 @@ DrawingEngine::DrawString(const char* string, int32 length,
 
 
 float
-DrawingEngine::StringWidth(const char* string, int32 length,
+DrawingEngine::StringWidth(const char* string, ssize_t length,
 	escapement_delta* delta)
 {
 	return fPainter->StringWidth(string, length, delta);
@@ -1326,7 +1326,7 @@ DrawingEngine::StringWidth(const char* string, int32 length,
 
 
 float
-DrawingEngine::StringWidth(const char* string, int32 length,
+DrawingEngine::StringWidth(const char* string, ssize_t length,
 	const ServerFont& font, escapement_delta* delta)
 {
 	return font.StringWidth(string, length, delta);
@@ -1334,7 +1334,7 @@ DrawingEngine::StringWidth(const char* string, int32 length,
 
 
 BPoint
-DrawingEngine::DrawStringDry(const char* string, int32 length,
+DrawingEngine::DrawStringDry(const char* string, ssize_t length,
 	const BPoint& pt, escapement_delta* delta)
 {
 	ASSERT_PARALLEL_LOCKED();
@@ -1355,7 +1355,7 @@ DrawingEngine::DrawStringDry(const char* string, int32 length,
 
 
 BPoint
-DrawingEngine::DrawStringDry(const char* string, int32 length,
+DrawingEngine::DrawStringDry(const char* string, ssize_t length,
 	const BPoint* offsets)
 {
 	ASSERT_PARALLEL_LOCKED();

@@ -352,7 +352,7 @@ query_for_app(const char* signature, entry_ref* appRef)
 				char string[B_MIME_TYPE_LENGTH * 4];
 				strlcpy(string, "application/", sizeof(string));
 
-				int32 length = strlen(string);
+				size_t length = strlen(string);
 				const char* from = signature + length;
 				char* to = string + length;
 

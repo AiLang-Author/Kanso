@@ -317,22 +317,22 @@ LinkSender::CloseQueuedFds()
 
 
 status_t
-LinkSender::AttachString(const char *string, int32 length)
+LinkSender::AttachString(const char *string, ssize_t length)
 {
 	if (string == NULL)
 		string = "";
 
 	size_t maxLength = strlen(string);
-	if (length == -1) {
-		length = (int32)maxLength;
-
-		// we should report an error here
+	if (length < 0) {
+		// Negative means the whole string. The link refuses one past 4 KB.
 		if (maxLength > kMaxStringSize)
 			length = 0;
-	} else if (length > (int32)maxLength)
-		length = maxLength;
+		else
+			length = (ssize_t)maxLength;
+	} else if ((size_t)length > maxLength)
+		length = (ssize_t)maxLength;
 
-	status_t status = Attach<int32>(length);
+	status_t status = Attach<int32>((int32)length);
 	if (status < B_OK)
 		return status;
 

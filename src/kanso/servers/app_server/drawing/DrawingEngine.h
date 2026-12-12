@@ -171,25 +171,25 @@ public:
 
 	// returns the pen position behind the (virtually) drawn
 	// string
-	virtual	BPoint			DrawString(const char* string, int32 length,
+	virtual	BPoint			DrawString(const char* string, ssize_t length,
 								const BPoint& pt,
 								escapement_delta* delta = NULL);
-	virtual	BPoint			DrawString(const char* string, int32 length,
+	virtual	BPoint			DrawString(const char* string, ssize_t length,
 								const BPoint* offsets);
 
-			float			StringWidth(const char* string, int32 length,
+			float			StringWidth(const char* string, ssize_t length,
 								escapement_delta* delta = NULL);
 
 	// convenience function which is independent of graphics
 	// state (to be used by Decorator or ServerApp etc)
 			float			StringWidth(const char* string,
-								int32 length, const ServerFont& font,
+								ssize_t length, const ServerFont& font,
 								escapement_delta* delta = NULL);
 
-			BPoint			DrawStringDry(const char* string, int32 length,
+			BPoint			DrawStringDry(const char* string, ssize_t length,
 								const BPoint& pt,
 								escapement_delta* delta = NULL);
-			BPoint			DrawStringDry(const char* string, int32 length,
+			BPoint			DrawStringDry(const char* string, ssize_t length,
 								const BPoint* offsets);
 
 

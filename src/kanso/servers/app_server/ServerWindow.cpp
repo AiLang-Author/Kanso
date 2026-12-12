@@ -3180,7 +3180,7 @@ ServerWindow::_DispatchViewDrawingMessage(int32 code,
 			if (link.Read(string, stringLength) != B_OK)
 				break;
 			// Count UTF8 glyphs and make sure we have enough locations
-			if ((int32)UTF8CountChars(string, stringLength) > glyphCount)
+			if (UTF8CountChars(string, stringLength) > (size_t)glyphCount)
 				break;
 			if (link.Read(locations, glyphCount * sizeof(BPoint)) != B_OK)
 				break;
@@ -3911,7 +3911,7 @@ ServerWindow::_DispatchPictureMessage(int32 code, BPrivate::LinkReceiver& link)
 			if (link.Read(string, stringLength) != B_OK)
 				break;
 			// Count UTF8 glyphs and make sure we have enough locations
-			if ((int32)UTF8CountChars(string, stringLength) > glyphCount)
+			if (UTF8CountChars(string, stringLength) > (size_t)glyphCount)
 				break;
 			if (link.Read(locations, glyphCount * sizeof(BPoint)) != B_OK)
 				break;

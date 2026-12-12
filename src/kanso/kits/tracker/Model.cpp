@@ -1108,19 +1108,20 @@ MatchMimeTypeString(const BString& documentType, const char* handlerType)
 	// handle every handled type with same supertype,
 	// for everything else a full string match is used
 
-	int32 supertypeOnlyLength = 0;
+	ssize_t supertypeOnlyLength = 0;
 	const char* tmp = strstr(handlerType, "/");
 
 	if (tmp == NULL) {
 		// no subtype - supertype string only
-		supertypeOnlyLength = (int32)strlen(handlerType);
+		supertypeOnlyLength = strlen(handlerType);
 	}
 
 	if (supertypeOnlyLength) {
 		// compare just the supertype
 		tmp = strstr(documentType.String(), "/");
 		if (tmp && (tmp - documentType.String() == supertypeOnlyLength)) {
-			if (documentType.ICompare(handlerType, supertypeOnlyLength) == 0)
+			if (documentType.ICompare(handlerType,
+					(int32)supertypeOnlyLength) == 0)
 				return kMatchSupertype;
 			else
 				return kDontMatch;

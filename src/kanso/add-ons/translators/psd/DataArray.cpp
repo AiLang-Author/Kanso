@@ -6,7 +6,7 @@
 #include "DataArray.h"
 
 
-BDataArray::BDataArray(int32 blockSize)
+BDataArray::BDataArray(size_t blockSize)
 {
 	fBlockSize = blockSize;
 	fData = (uint8*)malloc(blockSize);
@@ -22,10 +22,10 @@ BDataArray::~BDataArray()
 
 
 status_t
-BDataArray::_ReallocArrayFor(int32 size)
+BDataArray::_ReallocArrayFor(size_t size)
 {
 	if (fDataSize + size > fAllocatedDataSize) {
-		int32 blocks = ((fDataSize + size) / fBlockSize) + 1;
+		size_t blocks = ((fDataSize + size) / fBlockSize) + 1;
 		uint8 *newData = (uint8*)realloc(fData, blocks * fBlockSize);
 		if (newData != NULL) {
 			fData = newData;
@@ -43,7 +43,7 @@ BDataArray::Buffer(void)
 }
 
 
-int32
+size_t
 BDataArray::Length(void)
 {
 	return fDataSize;
@@ -138,7 +138,7 @@ BDataArray::Append(int32 val)
 BDataArray&
 BDataArray::Append(const char *str)
 {
-	int32 len = strlen(str);
+	size_t len = strlen(str);
 	status_t status = _ReallocArrayFor(len);
 	if (status == B_OK) {
 		memcpy(fData + fDataSize, str, len);
@@ -163,7 +163,7 @@ BDataArray::Append(BDataArray& array)
 
 
 BDataArray&
-BDataArray::Append(uint8 *ptr, int32 len)
+BDataArray::Append(uint8 *ptr, size_t len)
 {
 	status_t status = _ReallocArrayFor(len);
 	if (status == B_OK) {
@@ -175,7 +175,7 @@ BDataArray::Append(uint8 *ptr, int32 len)
 
 
 BDataArray&
-BDataArray::Repeat(uint8 byte, int32 count)
+BDataArray::Repeat(uint8 byte, size_t count)
 {
 	status_t status = _ReallocArrayFor(count);
 	if (status == B_OK) {

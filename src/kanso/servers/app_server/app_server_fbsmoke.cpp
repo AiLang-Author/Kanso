@@ -49,7 +49,7 @@ main()
 	rgb_color white = {255, 255, 255, 255};
 	engine.SetHighColor(white);
 	const char* text = "Kanso";
-	engine.DrawString(text, (int32)strlen(text), BPoint(48, 80), NULL);
+	engine.DrawString(text, strlen(text), BPoint(48, 80), NULL);
 	engine.UnlockParallelAccess();
 	return 0;
 }

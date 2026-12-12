@@ -217,27 +217,27 @@ public:
 
 								// strings
 			BRect				DrawString(const char* utf8String,
-									uint32 length, BPoint baseLine,
+									ssize_t length, BPoint baseLine,
 									const escapement_delta* delta,
 									FontCacheReference* cacheReference = NULL);
 			BRect				DrawString(const char* utf8String,
-									uint32 length, const BPoint* offsets,
+									ssize_t length, const BPoint* offsets,
 									FontCacheReference* cacheReference = NULL);
 
 			BRect				BoundingBox(const char* utf8String,
-									uint32 length, BPoint baseLine,
+									ssize_t length, BPoint baseLine,
 									BPoint* penLocation,
 									const escapement_delta* delta,
 									FontCacheReference* cacheReference
 										= NULL) const;
 			BRect				BoundingBox(const char* utf8String,
-									uint32 length, const BPoint* offsets,
+									ssize_t length, const BPoint* offsets,
 									BPoint* penLocation,
 									FontCacheReference* cacheReference
 										= NULL) const;
 
 			float				StringWidth(const char* utf8String,
-									uint32 length,
+									ssize_t length,
 									const escapement_delta* delta = NULL);
 
 

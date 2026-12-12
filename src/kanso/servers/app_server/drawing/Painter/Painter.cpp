@@ -1477,7 +1477,7 @@ Painter::FillArc(BPoint center, float xRadius, float yRadius, float angle,
 
 // DrawString
 BRect
-Painter::DrawString(const char* utf8String, uint32 length, BPoint baseLine,
+Painter::DrawString(const char* utf8String, ssize_t length, BPoint baseLine,
 	const escapement_delta* delta, FontCacheReference* cacheReference)
 {
 	CHECK_CLIPPING
@@ -1501,7 +1501,7 @@ Painter::DrawString(const char* utf8String, uint32 length, BPoint baseLine,
 
 // DrawString
 BRect
-Painter::DrawString(const char* utf8String, uint32 length,
+Painter::DrawString(const char* utf8String, ssize_t length,
 	const BPoint* offsets, FontCacheReference* cacheReference)
 {
 	CHECK_CLIPPING
@@ -1522,7 +1522,7 @@ Painter::DrawString(const char* utf8String, uint32 length,
 
 // BoundingBox
 BRect
-Painter::BoundingBox(const char* utf8String, uint32 length, BPoint baseLine,
+Painter::BoundingBox(const char* utf8String, ssize_t length, BPoint baseLine,
 	BPoint* penLocation, const escapement_delta* delta,
 	FontCacheReference* cacheReference) const
 {
@@ -1539,7 +1539,7 @@ Painter::BoundingBox(const char* utf8String, uint32 length, BPoint baseLine,
 
 // BoundingBox
 BRect
-Painter::BoundingBox(const char* utf8String, uint32 length,
+Painter::BoundingBox(const char* utf8String, ssize_t length,
 	const BPoint* offsets, BPoint* penLocation,
 	FontCacheReference* cacheReference) const
 {
@@ -1553,7 +1553,7 @@ Painter::BoundingBox(const char* utf8String, uint32 length,
 
 // StringWidth
 float
-Painter::StringWidth(const char* utf8String, uint32 length,
+Painter::StringWidth(const char* utf8String, ssize_t length,
 	const escapement_delta* delta)
 {
 	return Font().StringWidth(utf8String, length, delta);

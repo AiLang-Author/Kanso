@@ -117,8 +117,8 @@ QueryMenu::~QueryMenu(void)
 	fCancelQuery = true;
 	fQueryLock.Lock();
 
-	int32 queries = fQueries.size();
-	for (int i = 0; i < queries; i++) {
+	size_t queries = fQueries.size();
+	for (size_t i = 0; i < queries; i++) {
 		fQueries[i]->Clear();
 		delete fQueries[i];
 	};
@@ -254,8 +254,8 @@ int32 QueryMenu::QueryThread()
 
 	// Begin resolving query
 	fCancelQuery = false;
-	int32 queries = fQueries.size();
-	for (int i = 0; i < queries; i++) {
+	size_t queries = fQueries.size();
+	for (size_t i = 0; i < queries; i++) {
 		BQuery *query = fQueries[i];
 	
 		query->Fetch();

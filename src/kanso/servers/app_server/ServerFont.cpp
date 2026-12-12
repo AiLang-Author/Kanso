@@ -1081,7 +1081,7 @@ class StringWidthConsumer {
 
 
 float
-ServerFont::StringWidth(const char *string, int32 numBytes,
+ServerFont::StringWidth(const char *string, ssize_t numBytes,
 	const escapement_delta* deltaArray) const
 {
 	if (!string || numBytes <= 0)

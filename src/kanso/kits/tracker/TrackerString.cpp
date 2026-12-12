@@ -132,7 +132,7 @@ TrackerString::EndsWith(const char* string, bool caseSensitivity) const
 {
 	// If "string" is longer than "this",
 	// we should simply return false
-	int32 position = Length() - (int32)strlen(string);
+	ssize_t position = (ssize_t)Length() - (ssize_t)strlen(string);
 	if (position < 0)
 		return false;
 

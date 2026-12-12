@@ -73,7 +73,8 @@ struct TextTable::Column {
 		int32 textWidth = 0;
 		const char* string = text.String(), *stringEnd = text.String() + text.Length();
 		while (string < stringEnd) {
-			uint32 charLen = UTF8NextCharLen(string, stringEnd - string);
+			size_t charLen = UTF8NextCharLen(string,
+				(size_t)(stringEnd - string));
 			if (charLen == 1 && string[0] == '\033') {
 				// ANSI escape code.
 				charLen++;

@@ -784,7 +784,7 @@ BTranslatorRoster::Private::GetTranslators(BPositionIO* source,
 
 	_RescanChanged();
 
-	int32 arraySize = fTranslators.size();
+	size_t arraySize = fTranslators.size();
 	translator_info* array = new (std::nothrow) translator_info[arraySize];
 	if (array == NULL)
 		return B_NO_MEMORY;
@@ -835,7 +835,7 @@ BTranslatorRoster::Private::GetAllTranslators(translator_id** _ids,
 
 	_RescanChanged();
 
-	int32 arraySize = fTranslators.size();
+	size_t arraySize = fTranslators.size();
 	translator_id* array = new (std::nothrow) translator_id[arraySize];
 	if (array == NULL)
 		return B_NO_MEMORY;

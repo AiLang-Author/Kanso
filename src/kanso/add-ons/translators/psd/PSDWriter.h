@@ -49,7 +49,7 @@ private:
 	void			_WriteBlockToStream(BPositionIO *stream,
 						uint8 *block, size_t count);
 
-	BDataArray*		_PackBits(uint8 *buff, int32  len);
+	BDataArray*		_PackBits(uint8 *buff, size_t len);
 	status_t		_LoadChannelsFromRGBA32(void);
 
 	BPositionIO 	*fStream;	

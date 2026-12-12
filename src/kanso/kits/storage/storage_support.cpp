@@ -417,7 +417,7 @@ to_lower(const char *str, std::string &result)
 {
 	if (str) {
 		result = "";
-		for (int i = 0; i < (int)strlen(str); i++)
+		for (size_t i = 0; i < strlen(str); i++)
 			result += tolower((unsigned char)str[i]);
 	} else
 		result = "(null)";
@@ -427,8 +427,8 @@ void
 to_lower(const char *str, char *result)
 {
 	if (str && result) {
-		int i;
-		for (i = 0; i < (int)strlen(str); i++)
+		size_t i;
+		for (i = 0; i < strlen(str); i++)
 			result[i] = tolower((unsigned char)str[i]);
 		result[i] = 0;
 	}	
@@ -443,9 +443,9 @@ to_lower(char *str)
 void escape_path(const char *str, char *result)
 {
 	if (str && result) {
-		int32 len = strlen(str);
-		
-		for (int32 i = 0; i < len; i++) {
+		size_t len = strlen(str);
+
+		for (size_t i = 0; i < len; i++) {
 			char ch = str[i];
 			char escapeChar = 0;
 			

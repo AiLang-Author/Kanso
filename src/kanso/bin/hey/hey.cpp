@@ -833,7 +833,7 @@ add_data(BMessage *to_message, char *argv[], int32 *argx)
 	// try to interpret it as an integer or float
 	bool contains_only_digits = true;
 	bool is_floating_point = false;
-	for (int32 i = 0; i < (int32)strlen(valuestring); i++) {
+	for (size_t i = 0; i < strlen(valuestring); i++) {
 		if (i != 0 || valuestring[i] != '-') {
 			if (valuestring[i] < '0' || valuestring[i] > '9') {
 				if (valuestring[i] == '.') {

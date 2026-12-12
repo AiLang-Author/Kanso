@@ -89,7 +89,7 @@ private:
 									bool peekAhead);
 			void				_ReadInfoTable(resource_parse_info& parseInfo);
 			bool				_ReadInfoTableEnd(const void* data,
-									int32 dataSize);
+									uint32 dataSize);
 			const void*			_ReadResourceInfo(
 									resource_parse_info& parseInfo,
 									const MemArea& area,

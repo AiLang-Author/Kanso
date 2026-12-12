@@ -16,7 +16,7 @@ IsInsideGlyph(uchar ch)
 }
 
 
-static inline uint32
+static inline size_t
 UTF8NextCharLenUnsafe(const char *text)
 {
 	const char *ptr = text;
@@ -25,11 +25,11 @@ UTF8NextCharLenUnsafe(const char *text)
 		ptr++;
 	} while (IsInsideGlyph(*ptr));
 
-	return ptr - text;
+	return (size_t)(ptr - text);
 }
 
 
-static inline uint32
+static inline size_t
 UTF8NextCharLen(const char *text)
 {
 	if (text == NULL || *text == 0)
@@ -39,7 +39,7 @@ UTF8NextCharLen(const char *text)
 }
 
 
-static inline uint32
+static inline size_t
 UTF8NextCharLen(const char *bytes, size_t length)
 {
 	if (bytes == NULL || length == 0 || bytes[0] == 0)
@@ -56,7 +56,7 @@ UTF8NextCharLen(const char *bytes, size_t length)
 	}
 
 	// We already know that we have the upper two bits set due to the above
-	// two checks.
+	// two checks. A well-formed sequence here is at most six bytes.
 	uint8 mask = 0x20;
 	size_t bytesExpected = 2;
 	while ((bytes[0] & mask) != 0) {
@@ -86,7 +86,7 @@ UTF8NextCharLen(const char *bytes, size_t length)
 }
 
 
-static inline uint32
+static inline size_t
 UTF8PreviousCharLen(const char *text, const char *limit)
 {
 	const char *ptr = text;
@@ -100,7 +100,7 @@ UTF8PreviousCharLen(const char *text, const char *limit)
 		ptr--;
 	} while (IsInsideGlyph(*ptr));
 
-	return text - ptr;
+	return (size_t)(text - ptr);
 }
 
 
@@ -108,14 +108,14 @@ UTF8PreviousCharLen(const char *text, const char *limit)
 	numChars characters are read. If numChars is a negative value it is ignored
 	and the string is read up to the terminating 0.
 */
-static inline uint32
-UTF8CountBytes(const char *bytes, int32 numChars)
+static inline size_t
+UTF8CountBytes(const char *bytes, ssize_t numChars)
 {
 	if (bytes == NULL)
 		return 0;
 
 	if (numChars < 0)
-		numChars = INT_MAX;
+		numChars = INT32_MAX;
 
 	const char *base = bytes;
 	while (bytes[0] != '\0') {
@@ -126,7 +126,7 @@ UTF8CountBytes(const char *bytes, int32 numChars)
 		bytes++;
 	}
 
-	return bytes - base;
+	return (size_t)(bytes - base);
 }
 
 
@@ -134,23 +134,25 @@ UTF8CountBytes(const char *bytes, int32 numChars)
 	numBytes bytes are read. If numBytes is a negative value it is ignored
 	and the string is read up to the terminating 0.
 */
-static inline uint32
-UTF8CountChars(const char *bytes, int32 numBytes)
+static inline size_t
+UTF8CountChars(const char *bytes, ssize_t numBytes)
 {
 	if (bytes == NULL)
 		return 0;
 
-	uint32 length = 0;
+	size_t length = 0;
 	if (numBytes < 0) {
 		while (bytes[0]) {
-			if ((bytes++[0] & 0xc0) != 0x80)
+			if ((bytes[0] & 0xc0) != 0x80)
 				length++;
+			bytes++;
 		}
 	} else {
 		const char *last = bytes + numBytes - 1;
 		while (bytes[0] && bytes <= last) {
-			if ((bytes++[0] & 0xc0) != 0x80)
+			if ((bytes[0] & 0xc0) != 0x80)
 				length++;
+			bytes++;
 		}
 	}
 

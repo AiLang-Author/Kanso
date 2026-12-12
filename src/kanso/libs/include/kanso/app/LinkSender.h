@@ -43,7 +43,7 @@ class LinkSender {
 		// Dup fd and queue it on the next Flush. The caller keeps fd.
 		// More than 8 fds in one flush returns B_BAD_VALUE.
 		status_t AttachFile(int fd);
-		status_t AttachString(const char *string, int32 maxLength = -1);
+		status_t AttachString(const char *string, ssize_t maxLength = -1);
 		status_t AttachRegion(const BRegion& region);
 		status_t AttachShape(BShape& shape);
 		status_t AttachGradient(const BGradient& gradient);

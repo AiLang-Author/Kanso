@@ -199,12 +199,13 @@ PSDWriter::Encode(BPositionIO *target)
 	
 	psdColorModeSection.WriteToStream(target);
 	
-	_WriteUInt32ToStream(target, psdImageResourceSection.Length());
+	_WriteUInt32ToStream(target, (uint32)psdImageResourceSection.Length());
 	psdImageResourceSection.WriteToStream(target);
 
 	if (fVersion == PSD_FILE) {
-		_WriteUInt32ToStream(target, psdLayersSection.Length() + sizeof(int32));
-		_WriteUInt32ToStream(target, psdLayersSection.Length());
+		_WriteUInt32ToStream(target,
+			(uint32)(psdLayersSection.Length() + sizeof(int32)));
+		_WriteUInt32ToStream(target, (uint32)psdLayersSection.Length());
 	} else {
 		_WriteUInt64ToStream(target, psdLayersSection.Length() + sizeof(int64));
 		_WriteUInt64ToStream(target, psdLayersSection.Length());		
@@ -227,11 +228,13 @@ PSDWriter::Encode(BPositionIO *target)
 
 
 BDataArray*
-PSDWriter::_PackBits(uint8 *buff, int32  len)
+PSDWriter::_PackBits(uint8 *buff, size_t len)
 {
 	BDataArray *packedBits = new BDataArray();
 
-	int32  count = len;  
+	// count walks backwards and the loop treats a negative remainder as
+	// "past the end". Keep it signed.
+	ssize_t count = len;
 	len = 0;
 
 	while (count > 0) {

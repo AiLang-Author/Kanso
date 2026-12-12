@@ -494,7 +494,7 @@ private:
 	void			_DumpIcon(uint8 *iconData, size_t iconSize);
 	void			_Dump(const char* mimetype);
 	void			_DoEdit();
-	void			_SetIcon(const char* iconData, int32 iconSize);
+	void			_SetIcon(const char* iconData, ssize_t iconSize);
 
 	const char*		_UserArgValue(const char* name);
 
@@ -752,7 +752,7 @@ MimeType::_DumpIcon(uint8 *iconData, size_t iconSize)
 
 
 void
-MimeType::_SetIcon(const char* iconData, int32 iconSize)
+MimeType::_SetIcon(const char* iconData, ssize_t iconSize)
 {
 	uint8* bits = NULL;
 	BRect rect(0, 0, iconSize - 1, iconSize - 1);
@@ -778,7 +778,7 @@ MimeType::_SetIcon(const char* iconData, int32 iconSize)
 	}
 
 	if (bits == NULL)
-		throw Error("cannot create icon of size %d", iconSize);
+		throw Error("cannot create icon of size %" B_PRIdSSIZE, iconSize);
 
 	size_t dataSize = iconSize < 0 ? -iconSize / 2 : iconSize * iconSize;
 
@@ -999,9 +999,10 @@ MimeType::_DoEdit()
 
 	value = _UserArgValue(kMiniIcon);
 	if (value != NULL && (!fDoAdd || fSmallIcon == NULL)) {
-		int32 iconSize = strlen(value);
+		ssize_t iconSize = strlen(value);
 		if (iconSize / 2 != B_MINI_ICON * B_MINI_ICON)
-			throw Error("cannot set %s for '%s'. Hex data size %d is invalid",
+			throw Error("cannot set %s for '%s'. Hex data size %" B_PRIdSSIZE
+					" is invalid",
 					kMiniIcon, Type(), iconSize);
 
 		_SetIcon(value, B_MINI_ICON);
@@ -1009,9 +1010,10 @@ MimeType::_DoEdit()
 
 	value = _UserArgValue(kLargeIcon);
 	if (value != NULL && (!fDoAdd || fBigIcon == NULL)) {
-		int32 iconSize = strlen(value);
+		ssize_t iconSize = strlen(value);
 		if (iconSize / 2 != B_LARGE_ICON * B_LARGE_ICON)
-			throw Error("cannot set %s for '%s'. Hex data size %d is invalid",
+			throw Error("cannot set %s for '%s'. Hex data size %" B_PRIdSSIZE
+					" is invalid",
 					kLargeIcon, Type(), iconSize);
 
 		_SetIcon(value, B_LARGE_ICON);
@@ -1019,9 +1021,10 @@ MimeType::_DoEdit()
 
 	value = _UserArgValue(kVectorIcon);
 	if (value != NULL && (!fDoAdd || fVectorIcon == NULL)) {
-		int32 iconSize = strlen(value);
+		ssize_t iconSize = strlen(value);
 		if ((iconSize % 2) != 0)
-			throw Error("cannot set %s for '%s'. Hex data size %d is invalid",
+			throw Error("cannot set %s for '%s'. Hex data size %" B_PRIdSSIZE
+					" is invalid",
 					kVectorIcon, Type(), iconSize);
 
 		// vector icon size is negative intended

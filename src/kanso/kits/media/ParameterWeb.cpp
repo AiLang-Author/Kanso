@@ -237,14 +237,15 @@ void
 write_string_to_buffer(void **_buffer, const char *string)
 {
 	uint8 *buffer = static_cast<uint8 *>(*_buffer);
-	uint32 length = string ? strlen(string) : 0;
-	if (length > 255)
-		length = 255;
+	// Cap before narrowing. A length above uint32 would wrap and skip the cap.
+	size_t raw = string != NULL ? strlen(string) : 0;
+	if (raw > 255)
+		raw = 255;
 
-	*buffer++ = static_cast<uint8>(length);
-	if (length) {
-		memcpy(buffer, string, length);
-		buffer += length;
+	*buffer++ = (uint8)raw;
+	if (raw != 0) {
+		memcpy(buffer, string, raw);
+		buffer += raw;
 	}
 
 	*_buffer = static_cast<void *>(buffer);
@@ -252,7 +253,7 @@ write_string_to_buffer(void **_buffer, const char *string)
 
 
 static void
-skip_in_buffer(const void **_buffer, uint32 bytes)
+skip_in_buffer(const void **_buffer, size_t bytes)
 {
 	const uint8 *buffer = static_cast<const uint8 *>(*_buffer);
 
@@ -263,7 +264,7 @@ skip_in_buffer(const void **_buffer, uint32 bytes)
 
 
 static void inline
-skip_in_buffer(void **_buffer, uint32 bytes)
+skip_in_buffer(void **_buffer, size_t bytes)
 {
 	// This actually shouldn't be necessary, but I believe it's a
 	// bug in Be's gcc - it complains about "adds cv-quals without intervening `const'"
@@ -271,6 +272,29 @@ skip_in_buffer(void **_buffer, uint32 bytes)
 	// Maybe I am just stupid, though -- axeld.
 
 	skip_in_buffer((const void **)_buffer, bytes);
+}
+
+
+// A negative count is a bad flattened size, not a huge skip.
+static bool
+skip_counted(const void **_buffer, ssize_t bytes)
+{
+	if (bytes < 0)
+		return false;
+
+	skip_in_buffer(_buffer, (size_t)bytes);
+	return true;
+}
+
+
+static bool
+skip_counted(void **_buffer, ssize_t bytes)
+{
+	if (bytes < 0)
+		return false;
+
+	skip_in_buffer(_buffer, (size_t)bytes);
+	return true;
 }
 
 
@@ -533,7 +557,7 @@ BParameterWeb::Flatten(void* buffer, ssize_t size) const
 		}
 
 		ssize_t groupSize = group->FlattenedSize();
-		if (groupSize > size_left(size, bufferStart, buffer)) {
+		if (groupSize < 0 || groupSize > size_left(size, bufferStart, buffer)) {
 			ERROR("BParameterWeb::Flatten(): buffer too small\n");
 			return B_BAD_VALUE;
 		}
@@ -545,7 +569,8 @@ BParameterWeb::Flatten(void* buffer, ssize_t size) const
 		if (status < B_OK)
 			return status;
 
-		skip_in_buffer(&buffer, groupSize);
+		if (!skip_counted(&buffer, groupSize))
+			return B_BAD_VALUE;
 	}
 
 	return B_OK;
@@ -617,7 +642,7 @@ BParameterWeb::Unflatten(type_code code, const void* buffer, ssize_t size)
 	for (int32 i = 0; i < count; i++) {
 		ssize_t groupSize
 			= read_pointer_from_buffer_swap<ssize_t>(&buffer, isSwapped);
-		if (groupSize > size_left(size, bufferStart, buffer)) {
+		if (groupSize < 0 || groupSize > size_left(size, bufferStart, buffer)) {
 			ERROR("BParameterWeb::Unflatten(): buffer too small\n");
 			return B_BAD_DATA;
 		}
@@ -631,7 +656,8 @@ BParameterWeb::Unflatten(type_code code, const void* buffer, ssize_t size)
 			return status;
 		}
 
-		skip_in_buffer(&buffer, groupSize);
+		if (!skip_counted(&buffer, groupSize))
+			return B_BAD_VALUE;
 
 		fGroups->AddItem(group);
 	}
@@ -968,6 +994,8 @@ BParameterGroup::Flatten(void* buffer, ssize_t size) const
 		// flatten parameter into this buffer
 
 		ssize_t parameterSize = parameter->FlattenedSize();
+		if (parameterSize < 0)
+			return B_BAD_VALUE;
 		write_to_buffer<ssize_t>(&buffer, parameterSize);
 
 		status_t status = parameter->Flatten(buffer, parameterSize);
@@ -975,7 +1003,8 @@ BParameterGroup::Flatten(void* buffer, ssize_t size) const
 		if (status < B_OK)
 			return status;
 
-		skip_in_buffer(&buffer, parameterSize);
+		if (!skip_counted(&buffer, parameterSize))
+			return B_BAD_VALUE;
 	}
 
 	count = fGroups->CountItems();
@@ -995,6 +1024,8 @@ BParameterGroup::Flatten(void* buffer, ssize_t size) const
 		// flatten sub group into this buffer
 
 		ssize_t groupSize = group->FlattenedSize();
+		if (groupSize < 0)
+			return B_BAD_VALUE;
 		write_to_buffer<ssize_t>(&buffer, groupSize);
 
 		status_t status = group->Flatten(buffer, groupSize);
@@ -1002,7 +1033,8 @@ BParameterGroup::Flatten(void* buffer, ssize_t size) const
 		if (status < B_OK)
 			return status;
 
-		skip_in_buffer(&buffer, groupSize);
+		if (!skip_counted(&buffer, groupSize))
+			return B_BAD_VALUE;
 	}
 
 	return B_OK;
@@ -1095,7 +1127,8 @@ BParameterGroup::Unflatten(type_code code, const void* buffer, ssize_t size)
 
 		ssize_t parameterSize = read_pointer_from_buffer_swap<ssize_t>(&buffer,
 			isSwapped);
-		if (parameterSize > size_left(size, bufferStart, buffer))
+		if (parameterSize < 0
+			|| parameterSize > size_left(size, bufferStart, buffer))
 			return B_BAD_VALUE;
 
 		BParameter* parameter = MakeControl(mediaType);
@@ -1112,7 +1145,8 @@ BParameterGroup::Unflatten(type_code code, const void* buffer, ssize_t size)
 			return status;
 		}
 
-		skip_in_buffer(&buffer, parameterSize);
+		if (!skip_counted(&buffer, parameterSize))
+			return B_BAD_VALUE;
 
 		// add the item to the list
 		parameter->fGroup = this;
@@ -1145,7 +1179,7 @@ BParameterGroup::Unflatten(type_code code, const void* buffer, ssize_t size)
 
 		ssize_t groupSize
 			= read_pointer_from_buffer_swap<ssize_t>(&buffer, isSwapped);
-		if (groupSize > size_left(size, bufferStart, buffer))
+		if (groupSize < 0 || groupSize > size_left(size, bufferStart, buffer))
 			return B_BAD_VALUE;
 
 		BParameterGroup* group = new BParameterGroup(fWeb, "sub-unnamed");
@@ -1161,7 +1195,8 @@ BParameterGroup::Unflatten(type_code code, const void* buffer, ssize_t size)
 			return status;
 		}
 
-		skip_in_buffer(&buffer, groupSize);
+		if (!skip_counted(&buffer, groupSize))
+			return B_BAD_VALUE;
 
 		fGroups->AddItem(group);
 
@@ -1585,8 +1620,8 @@ BParameter::Flatten(void* buffer, ssize_t size) const
 	write_to_buffer<ssize_t>(&buffer, count);
 
 	if (count > 0) {
-		memcpy(buffer, fInputs->Items(), sizeof(BParameter*) * count);
-		skip_in_buffer(&buffer, sizeof(BParameter*) * count);
+		memcpy(buffer, fInputs->Items(), sizeof(BParameter*) * (size_t)count);
+		skip_in_buffer(&buffer, sizeof(BParameter*) * (size_t)count);
 	}
 
 	// flatten and write the list of outputs
@@ -1594,8 +1629,8 @@ BParameter::Flatten(void* buffer, ssize_t size) const
 	write_to_buffer<ssize_t>(&buffer, count);
 
 	if (count > 0) {
-		memcpy(buffer, fOutputs->Items(), sizeof(BParameter*) * count);
-		skip_in_buffer(&buffer, sizeof(BParameter*) * count);
+		memcpy(buffer, fOutputs->Items(), sizeof(BParameter*) * (size_t)count);
+		skip_in_buffer(&buffer, sizeof(BParameter*) * (size_t)count);
 	}
 
 	write_to_buffer<media_type>(&buffer, fMediaType);
@@ -1651,7 +1686,7 @@ BParameter::Unflatten(type_code code, const void* buffer, ssize_t size)
 
 	ssize_t parameterSize = read_pointer_from_buffer_swap<ssize_t>(&buffer,
 		fSwapDetected);
-	if (parameterSize > size) {
+	if (parameterSize < 0 || parameterSize > size) {
 		ERROR("BParameter::Unflatten(): buffer too small (%ld > %ld)\n",
 			parameterSize, size);
 		return B_BAD_VALUE;
@@ -1891,6 +1926,8 @@ BContinuousParameter::Flatten(void* buffer, ssize_t size) const
 	}
 
 	ssize_t parameterSize = BParameter::FlattenedSize();
+	if (parameterSize < 0)
+		return B_BAD_VALUE;
 	if (size < (parameterSize + kAdditionalContinuousParameterSize)) {
 		ERROR("BContinuousParameter::Flatten(): size to small\n");
 		return B_NO_MEMORY;
@@ -1904,7 +1941,8 @@ BContinuousParameter::Flatten(void* buffer, ssize_t size) const
 
 	// add our data to the general flattened BParameter
 
-	skip_in_buffer(&buffer, parameterSize);
+	if (!skip_counted(&buffer, parameterSize))
+		return B_BAD_VALUE;
 
 	write_to_buffer<float>(&buffer, fMinimum);
 	write_to_buffer<float>(&buffer, fMaximum);
@@ -1951,7 +1989,10 @@ BContinuousParameter::Unflatten(type_code code, const void* buffer,
 	}
 
 	ssize_t parameterSize = BParameter::FlattenedSize();
-	skip_in_buffer(&buffer, parameterSize);
+	if (parameterSize < 0)
+		return B_BAD_VALUE;
+	if (!skip_counted(&buffer, parameterSize))
+		return B_BAD_VALUE;
 
 	if (size < (parameterSize + kAdditionalContinuousParameterSize)) {
 		ERROR("BContinuousParameter::Unflatten(): buffer too small\n");
@@ -2135,6 +2176,8 @@ BDiscreteParameter::Flatten(void* buffer, ssize_t size) const
 	}
 
 	ssize_t parameterSize = BParameter::FlattenedSize();
+	if (parameterSize < 0)
+		return B_BAD_VALUE;
 
 	if (size < FlattenedSize()) {
 		ERROR("BDiscreteParameter::Flatten(): size too small\n");
@@ -2147,7 +2190,8 @@ BDiscreteParameter::Flatten(void* buffer, ssize_t size) const
 		return status;
 	}
 
-	skip_in_buffer(&buffer, parameterSize);
+	if (!skip_counted(&buffer, parameterSize))
+		return B_BAD_VALUE;
 
 	int32 count = fValues->CountItems();
 	write_to_buffer<int32>(&buffer, count);
@@ -2196,7 +2240,10 @@ BDiscreteParameter::Unflatten(type_code code, const void* buffer, ssize_t size)
 	}
 
 	ssize_t parameterSize = BParameter::FlattenedSize();
-	skip_in_buffer(&buffer, parameterSize);
+	if (parameterSize < 0)
+		return B_BAD_VALUE;
+	if (!skip_counted(&buffer, parameterSize))
+		return B_BAD_VALUE;
 
 	if (size < (parameterSize + kAdditionalDiscreteParameterSize)) {
 		ERROR("BDiscreteParameter::Unflatten(): buffer too small\n");
@@ -2285,6 +2332,8 @@ BTextParameter::Flatten(void* buffer, ssize_t size) const
 	}
 
 	ssize_t parameterSize = BParameter::FlattenedSize();
+	if (parameterSize < 0)
+		return B_BAD_VALUE;
 	if (size < static_cast<ssize_t>(parameterSize + sizeof(fMaxBytes))) {
 		ERROR("BContinuousParameter::Flatten(): size to small\n");
 		return B_NO_MEMORY;
@@ -2298,7 +2347,8 @@ BTextParameter::Flatten(void* buffer, ssize_t size) const
 
 	// add our data to the general flattened BParameter
 
-	skip_in_buffer(&buffer, parameterSize);
+	if (!skip_counted(&buffer, parameterSize))
+		return B_BAD_VALUE;
 
 	write_to_buffer<uint32>(&buffer, fMaxBytes);
 
@@ -2334,7 +2384,10 @@ BTextParameter::Unflatten(type_code code, const void* buffer, ssize_t size)
 	}
 
 	ssize_t parameterSize = BParameter::FlattenedSize();
-	skip_in_buffer(&buffer, parameterSize);
+	if (parameterSize < 0)
+		return B_BAD_VALUE;
+	if (!skip_counted(&buffer, parameterSize))
+		return B_BAD_VALUE;
 
 	if (size < static_cast<ssize_t>(parameterSize + sizeof(fMaxBytes))) {
 		ERROR("BTextParameter::Unflatten(): buffer too small\n");
@@ -2352,7 +2405,7 @@ BTextParameter::BTextParameter(int32 id, media_type mediaType,
 		size_t maxBytes)
 	: BParameter(id, mediaType, B_TEXT_PARAMETER, web, name, kind, NULL)
 {
-	fMaxBytes = maxBytes;
+	fMaxBytes = (uint32)maxBytes;
 }
 
 

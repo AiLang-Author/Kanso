@@ -316,7 +316,7 @@ BDirectory::Contains(const BEntry* entry, int32 nodeFlags) const
 	if (dirPath.InitCheck() != B_OK || entryPath.InitCheck() != B_OK)
 		return false;
 
-	uint32 dirLen = strlen(dirPath.Path());
+	size_t dirLen = strlen(dirPath.Path());
 
 	if (!strncmp(dirPath.Path(), entryPath.Path(), dirLen)) {
 		// if the paths are identical, return a match to stay consistent with

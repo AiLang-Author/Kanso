@@ -393,7 +393,7 @@ public:
 	// string width calls that use local width caches, faster than using
 	// the general purpose BView::StringWidth
 	float StringWidth(const char*) const;
-	float StringWidth(const char*, int32) const;
+	float StringWidth(const char*, ssize_t) const;
 		// deliberately hide the BView StringWidth here - this makes it
 		// easy to have the right StringWidth picked up by
 		// template instantiation, as used by WidgetAttributeText

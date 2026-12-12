@@ -331,7 +331,7 @@ BTextView::TypingUndoBuffer::BackwardErase()
 	fTextView->GetSelection(&start, &end);
 	
 	const char* text = fTextView->Text();
-	int32 charLen = UTF8PreviousCharLen(text + start, text);
+	int32 charLen = (int32)UTF8PreviousCharLen(text + start, text);
 	
 	if (start != fTypedEnd || end != fTypedEnd) {
 		_Reset();
@@ -363,7 +363,7 @@ BTextView::TypingUndoBuffer::ForwardErase()
 
 	fTextView->GetSelection(&start, &end);
 	
-	int32 charLen = UTF8NextCharLen(fTextView->Text() + start);	
+	int32 charLen = (int32)UTF8NextCharLen(fTextView->Text() + start);
 	
 	if (start != fTypedEnd || end != fTypedEnd || fUndone > 0) {
 		_Reset();

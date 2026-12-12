@@ -62,7 +62,10 @@ static inline int32
 strlen_clamp(const char* string, int32 max)
 {
 	// this should yield 0 for max<0:
-	return max <= 0 ? 0 : strnlen(string, max);
+	if (max <= 0)
+		return 0;
+
+	return (int32)strnlen(string, (size_t)max);
 }
 
 
@@ -79,6 +82,40 @@ static inline const char*
 safestr(const char* string)
 {
 	return string != NULL ? string : "";
+}
+
+
+// BString's stored length is int32. string must not be NULL.
+static inline int32
+cstring_length(const char* string)
+{
+	return (int32)strlen(string);
+}
+
+
+// Index of `at` within `base`. Find() returns int32.
+static inline int32
+index_from(const char* base, const char* at)
+{
+	if (base == NULL || at == NULL)
+		return B_ERROR;
+	return (int32)(at - base);
+}
+
+
+static inline void
+span_length(const char* string, const char* reject, int32* out)
+{
+	*out = (int32)strcspn(string, reject);
+}
+
+
+// Byte length of charCount characters, stored in the int32 BString offset.
+static inline bool
+bytes_of_chars(const char* string, int32 charCount, int32* out)
+{
+	*out = (int32)UTF8CountBytes(string, charCount);
+	return true;
 }
 
 
@@ -172,7 +209,11 @@ BString::BString(const char* string)
 	:
 	fPrivateData(NULL)
 {
-	_Init(string, strlen(safestr(string)));
+	int32 length = cstring_length(safestr(string));
+	if (length < 0)
+		_Init("", 0);
+	else
+		_Init(string, length);
 }
 
 
@@ -218,15 +259,15 @@ BString::~BString()
 int32
 BString::CountChars() const
 {
-	return UTF8CountChars(fPrivateData, Length());
+	return (int32)UTF8CountChars(fPrivateData, Length());
 }
 
 
 int32
 BString::CountBytes(int32 fromCharOffset, int32 charCount) const
 {
-	return UTF8CountBytes(
-		fPrivateData + UTF8CountBytes(fPrivateData, fromCharOffset), charCount);
+	int32 fromOffset = (int32)UTF8CountBytes(fPrivateData, fromCharOffset);
+	return (int32)UTF8CountBytes(fPrivateData + fromOffset, charCount);
 }
 
 
@@ -260,8 +301,11 @@ BString::operator=(const char* string)
 {
 	if (!string)
 		string = "";
-	if (string != String())
-		SetTo(string, strlen(string));
+	if (string != String()) {
+		int32 length = cstring_length(string);
+		if (length >= 0)
+			SetTo(string, length);
+	}
 	return *this;
 }
 
@@ -375,21 +419,30 @@ BString::SetTo(char c, int32 count)
 BString&
 BString::SetToChars(const char* string, int32 charCount)
 {
-	return SetTo(string, UTF8CountBytes(string, charCount));
+	int32 bytes = 0;
+	if (!bytes_of_chars(string, charCount, &bytes))
+		return *this;
+	return SetTo(string, bytes);
 }
 
 
 BString&
 BString::SetToChars(const BString& string, int32 charCount)
 {
-	return SetTo(string, UTF8CountBytes(string.String(), charCount));
+	int32 bytes = 0;
+	if (!bytes_of_chars(string.String(), charCount, &bytes))
+		return *this;
+	return SetTo(string, bytes);
 }
 
 
 BString&
 BString::AdoptChars(BString& string, int32 charCount)
 {
-	return Adopt(string, UTF8CountBytes(string.String(), charCount));
+	int32 bytes = 0;
+	if (!bytes_of_chars(string.String(), charCount, &bytes))
+		return *this;
+	return Adopt(string, bytes);
 }
 
 
@@ -484,8 +537,12 @@ BString&
 BString::CopyCharsInto(BString& into, int32 fromCharOffset,
 	int32 charCount) const
 {
-	int32 fromOffset = UTF8CountBytes(fPrivateData, fromCharOffset);
-	int32 length = UTF8CountBytes(fPrivateData + fromOffset, charCount);
+	int32 fromOffset = 0;
+	int32 length = 0;
+	if (!bytes_of_chars(fPrivateData, fromCharOffset, &fromOffset)
+		|| !bytes_of_chars(fPrivateData + fromOffset, charCount, &length)) {
+		return into;
+	}
 	return CopyInto(into, fromOffset, length);
 }
 
@@ -497,8 +554,12 @@ BString::CopyCharsInto(char* into, int32* intoLength, int32 fromCharOffset,
 	if (into == NULL)
 		return false;
 
-	int32 fromOffset = UTF8CountBytes(fPrivateData, fromCharOffset);
-	int32 length = UTF8CountBytes(fPrivateData + fromOffset, charCount);
+	int32 fromOffset = 0;
+	int32 length = 0;
+	if (!bytes_of_chars(fPrivateData, fromCharOffset, &fromOffset)
+		|| !bytes_of_chars(fPrivateData + fromOffset, charCount, &length)) {
+		return false;
+	}
 	length = min_clamp0(length, Length() - fromOffset);
 
 	if (intoLength != NULL) {
@@ -516,7 +577,9 @@ bool
 BString::Split(const char* separator, bool noEmptyStrings,
 	BStringList& _list) const
 {
-	int32 separatorLength = strlen(separator);
+	int32 separatorLength = cstring_length(separator);
+	if (separatorLength < 0)
+		return false;
 	int32 length = Length();
 	if (separatorLength == 0 || length == 0 || separatorLength > length) {
 		if (length == 0 && noEmptyStrings)
@@ -555,7 +618,7 @@ BString&
 BString::operator+=(const char* string)
 {
 	if (string) {
-		int32 length = strlen(string);
+		int32 length = cstring_length(string);
 		if (length > 0)
 			_DoAppend(string, length);
 	}
@@ -608,14 +671,20 @@ BString::Append(char c, int32 count)
 BString&
 BString::AppendChars(const BString& string, int32 charCount)
 {
-	return Append(string, UTF8CountBytes(string.String(), charCount));
+	int32 bytes = 0;
+	if (!bytes_of_chars(string.String(), charCount, &bytes))
+		return *this;
+	return Append(string, bytes);
 }
 
 
 BString&
 BString::AppendChars(const char* string, int32 charCount)
 {
-	return Append(string, UTF8CountBytes(string, charCount));
+	int32 bytes = 0;
+	if (!bytes_of_chars(string, charCount, &bytes))
+		return *this;
+	return Append(string, bytes);
 }
 
 
@@ -625,8 +694,11 @@ BString::AppendChars(const char* string, int32 charCount)
 BString&
 BString::Prepend(const char* string)
 {
-	if (string)
-		_DoPrepend(string, strlen(string));
+	if (string) {
+		int32 length = cstring_length(string);
+		if (length >= 0)
+			_DoPrepend(string, length);
+	}
 	return *this;
 }
 
@@ -670,14 +742,20 @@ BString::Prepend(char c, int32 count)
 BString&
 BString::PrependChars(const char* string, int32 charCount)
 {
-	return Prepend(string, UTF8CountBytes(string, charCount));
+	int32 bytes = 0;
+	if (!bytes_of_chars(string, charCount, &bytes))
+		return *this;
+	return Prepend(string, bytes);
 }
 
 
 BString&
 BString::PrependChars(const BString& string, int32 charCount)
 {
-	return Prepend(string, UTF8CountBytes(string.String(), charCount));
+	int32 bytes = 0;
+	if (!bytes_of_chars(string.String(), charCount, &bytes))
+		return *this;
+	return Prepend(string, bytes);
 }
 
 
@@ -688,7 +766,9 @@ BString&
 BString::Insert(const char* string, int32 position)
 {
 	if (string != NULL && position <= Length()) {
-		int32 len = int32(strlen(string));
+		int32 len = cstring_length(string);
+		if (len < 0)
+			return *this;
 		if (position < 0) {
 			int32 skipLen = min_clamp0(-1 * position, len);
 			string += skipLen;
@@ -779,15 +859,23 @@ BString::Insert(char c, int32 count, int32 position)
 BString&
 BString::InsertChars(const char* string, int32 charPosition)
 {
-	return Insert(string, UTF8CountBytes(fPrivateData, charPosition));
+	int32 position = 0;
+	if (!bytes_of_chars(fPrivateData, charPosition, &position))
+		return *this;
+	return Insert(string, position);
 }
 
 
 BString&
 BString::InsertChars(const char* string, int32 charCount, int32 charPosition)
 {
-	return Insert(string, UTF8CountBytes(string, charCount),
-		UTF8CountBytes(fPrivateData, charPosition));
+	int32 bytes = 0;
+	int32 position = 0;
+	if (!bytes_of_chars(string, charCount, &bytes)
+		|| !bytes_of_chars(fPrivateData, charPosition, &position)) {
+		return *this;
+	}
+	return Insert(string, bytes, position);
 }
 
 
@@ -795,25 +883,38 @@ BString&
 BString::InsertChars(const char* string, int32 fromCharOffset,
 	int32 charCount, int32 charPosition)
 {
-	int32 fromOffset = UTF8CountBytes(string, fromCharOffset);
-	return Insert(string, fromOffset,
-		UTF8CountBytes(string + fromOffset, charCount),
-		UTF8CountBytes(fPrivateData, charPosition));
+	int32 fromOffset = 0;
+	int32 bytes = 0;
+	int32 position = 0;
+	if (!bytes_of_chars(string, fromCharOffset, &fromOffset)
+		|| !bytes_of_chars(string + fromOffset, charCount, &bytes)
+		|| !bytes_of_chars(fPrivateData, charPosition, &position)) {
+		return *this;
+	}
+	return Insert(string, fromOffset, bytes, position);
 }
 
 
 BString&
 BString::InsertChars(const BString& string, int32 charPosition)
 {
-	return Insert(string, UTF8CountBytes(fPrivateData, charPosition));
+	int32 position = 0;
+	if (!bytes_of_chars(fPrivateData, charPosition, &position))
+		return *this;
+	return Insert(string, position);
 }
 
 
 BString&
 BString::InsertChars(const BString& string, int32 charCount, int32 charPosition)
 {
-	return Insert(string, UTF8CountBytes(string.String(), charCount),
-		UTF8CountBytes(fPrivateData, charPosition));
+	int32 bytes = 0;
+	int32 position = 0;
+	if (!bytes_of_chars(string.String(), charCount, &bytes)
+		|| !bytes_of_chars(fPrivateData, charPosition, &position)) {
+		return *this;
+	}
+	return Insert(string, bytes, position);
 }
 
 
@@ -821,10 +922,15 @@ BString&
 BString::InsertChars(const BString& string, int32 fromCharOffset,
 	int32 charCount, int32 charPosition)
 {
-	int32 fromOffset = UTF8CountBytes(string.String(), fromCharOffset);
-	return Insert(string, fromOffset,
-		UTF8CountBytes(string.String() + fromOffset, charCount),
-		UTF8CountBytes(fPrivateData, charPosition));
+	int32 fromOffset = 0;
+	int32 bytes = 0;
+	int32 position = 0;
+	if (!bytes_of_chars(string.String(), fromCharOffset, &fromOffset)
+		|| !bytes_of_chars(string.String() + fromOffset, charCount, &bytes)
+		|| !bytes_of_chars(fPrivateData, charPosition, &position)) {
+		return *this;
+	}
+	return Insert(string, fromOffset, bytes, position);
 }
 
 
@@ -849,7 +955,10 @@ BString::Truncate(int32 newLength, bool lazy)
 BString&
 BString::TruncateChars(int32 newCharCount, bool lazy)
 {
-	return Truncate(UTF8CountBytes(fPrivateData, newCharCount));
+	int32 bytes = 0;
+	if (!bytes_of_chars(fPrivateData, newCharCount, &bytes))
+		return *this;
+	return Truncate(bytes, lazy);
 }
 
 
@@ -865,9 +974,13 @@ BString::Remove(int32 from, int32 length)
 BString&
 BString::RemoveChars(int32 fromCharOffset, int32 charCount)
 {
-	int32 fromOffset = UTF8CountBytes(fPrivateData, fromCharOffset);
-	return Remove(fromOffset,
-		UTF8CountBytes(fPrivateData + fromOffset, charCount));
+	int32 fromOffset = 0;
+	int32 span = 0;
+	if (!bytes_of_chars(fPrivateData, fromCharOffset, &fromOffset)
+		|| !bytes_of_chars(fPrivateData + fromOffset, charCount, &span)) {
+		return *this;
+	}
+	return Remove(fromOffset, span);
 }
 
 
@@ -910,7 +1023,7 @@ BString::RemoveAll(const BString& string)
 BString&
 BString::RemoveFirst(const char* string)
 {
-	int32 length = string ? strlen(string) : 0;
+	int32 length = string != NULL ? cstring_length(string) : 0;
 	if (length > 0) {
 		int32 pos = _ShortFindAfter(string, length);
 		if (pos >= 0)
@@ -923,7 +1036,7 @@ BString::RemoveFirst(const char* string)
 BString&
 BString::RemoveLast(const char* string)
 {
-	int32 length = string ? strlen(string) : 0;
+	int32 length = string != NULL ? cstring_length(string) : 0;
 	if (length > 0) {
 		int32 pos = _FindBefore(string, Length(), length);
 		if (pos >= 0)
@@ -1084,14 +1197,20 @@ BString::CompareAt(size_t offset, const BString& string, int32 length) const
 int
 BString::CompareChars(const BString& string, int32 charCount) const
 {
-	return Compare(string, UTF8CountBytes(fPrivateData, charCount));
+	int32 bytes = 0;
+	if (!bytes_of_chars(fPrivateData, charCount, &bytes))
+		return 0;
+	return Compare(string, bytes);
 }
 
 
 int
 BString::CompareChars(const char* string, int32 charCount) const
 {
-	return Compare(string, UTF8CountBytes(fPrivateData, charCount));
+	int32 bytes = 0;
+	if (!bytes_of_chars(fPrivateData, charCount, &bytes))
+		return 0;
+	return Compare(string, bytes);
 }
 
 
@@ -1139,7 +1258,10 @@ BString::FindFirst(const char* string) const
 	if (string == NULL)
 		return B_BAD_VALUE;
 
-	return _ShortFindAfter(string, strlen(string));
+	int32 length = cstring_length(string);
+	if (length < 0)
+		return B_ERROR;
+	return _ShortFindAfter(string, length);
 }
 
 
@@ -1163,8 +1285,10 @@ BString::FindFirst(const char* string, int32 fromOffset) const
 	if (fromOffset < 0)
 		return B_ERROR;
 
-	return _FindAfter(string, min_clamp0(fromOffset, Length()),
-		strlen(safestr(string)));
+	int32 length = cstring_length(safestr(string));
+	if (length < 0)
+		return B_ERROR;
+	return _FindAfter(string, min_clamp0(fromOffset, Length()), length);
 }
 
 
@@ -1185,21 +1309,27 @@ BString::FindFirst(char c, int32 fromOffset) const
 	if (start == NULL)
 		return B_ERROR;
 
-	return (const char*)start - String();
+	return index_from(String(), (const char*)start);
 }
 
 
 int32
 BString::FindFirstChars(const BString& string, int32 fromCharOffset) const
 {
-	return FindFirst(string, UTF8CountBytes(fPrivateData, fromCharOffset));
+	int32 offset = 0;
+	if (!bytes_of_chars(fPrivateData, fromCharOffset, &offset))
+		return B_ERROR;
+	return FindFirst(string, offset);
 }
 
 
 int32
 BString::FindFirstChars(const char* string, int32 fromCharOffset) const
 {
-	return FindFirst(string, UTF8CountBytes(fPrivateData, fromCharOffset));
+	int32 offset = 0;
+	if (!bytes_of_chars(fPrivateData, fromCharOffset, &offset))
+		return B_ERROR;
+	return FindFirst(string, offset);
 }
 
 
@@ -1216,7 +1346,10 @@ BString::FindLast(const char* string) const
 	if (string == NULL)
 		return B_BAD_VALUE;
 
-	return _FindBefore(string, Length(), strlen(safestr(string)));
+	int32 length = cstring_length(safestr(string));
+	if (length < 0)
+		return B_ERROR;
+	return _FindBefore(string, Length(), length);
 }
 
 
@@ -1240,8 +1373,10 @@ BString::FindLast(const char* string, int32 beforeOffset) const
 	if (beforeOffset < 0)
 		return B_ERROR;
 
-	return _FindBefore(string, min_clamp0(beforeOffset, Length()),
-		strlen(safestr(string)));
+	int32 length = cstring_length(safestr(string));
+	if (length < 0)
+		return B_ERROR;
+	return _FindBefore(string, min_clamp0(beforeOffset, Length()), length);
 }
 
 
@@ -1260,7 +1395,7 @@ BString::FindLast(char c) const
 	if (end < start)
 		return B_ERROR;
 
-	return end - start;
+	return index_from(start, end);
 }
 
 
@@ -1282,21 +1417,27 @@ BString::FindLast(char c, int32 beforeOffset) const
 	if (end < start)
 		return B_ERROR;
 
-	return end - start;
+	return index_from(start, end);
 }
 
 
 int32
 BString::FindLastChars(const BString& string, int32 beforeCharOffset) const
 {
-	return FindLast(string, UTF8CountBytes(fPrivateData, beforeCharOffset));
+	int32 offset = 0;
+	if (!bytes_of_chars(fPrivateData, beforeCharOffset, &offset))
+		return B_ERROR;
+	return FindLast(string, offset);
 }
 
 
 int32
 BString::FindLastChars(const char* string, int32 beforeCharOffset) const
 {
-	return FindLast(string, UTF8CountBytes(fPrivateData, beforeCharOffset));
+	int32 offset = 0;
+	if (!bytes_of_chars(fPrivateData, beforeCharOffset, &offset))
+		return B_ERROR;
+	return FindLast(string, offset);
 }
 
 
@@ -1313,7 +1454,10 @@ BString::IFindFirst(const char* string) const
 	if (string == NULL)
 		return B_BAD_VALUE;
 
-	return _IFindAfter(string, 0, strlen(safestr(string)));
+	int32 length = cstring_length(safestr(string));
+	if (length < 0)
+		return B_ERROR;
+	return _IFindAfter(string, 0, length);
 }
 
 
@@ -1337,8 +1481,10 @@ BString::IFindFirst(const char* string, int32 fromOffset) const
 	if (fromOffset < 0)
 		return B_ERROR;
 
-	return _IFindAfter(string, min_clamp0(fromOffset,Length()),
-		strlen(safestr(string)));
+	int32 length = cstring_length(safestr(string));
+	if (length < 0)
+		return B_ERROR;
+	return _IFindAfter(string, min_clamp0(fromOffset, Length()), length);
 }
 
 
@@ -1355,7 +1501,10 @@ BString::IFindLast(const char* string) const
 	if (string == NULL)
 		return B_BAD_VALUE;
 
-	return _IFindBefore(string, Length(), strlen(safestr(string)));
+	int32 length = cstring_length(safestr(string));
+	if (length < 0)
+		return B_ERROR;
+	return _IFindBefore(string, Length(), length);
 }
 
 
@@ -1379,8 +1528,10 @@ BString::IFindLast(const char* string, int32 beforeOffset) const
 	if (beforeOffset < 0)
 		return B_ERROR;
 
-	return _IFindBefore(string, min_clamp0(beforeOffset, Length()),
-		strlen(safestr(string)));
+	int32 length = cstring_length(safestr(string));
+	if (length < 0)
+		return B_ERROR;
+	return _IFindBefore(string, min_clamp0(beforeOffset, Length()), length);
 }
 
 
@@ -1394,7 +1545,10 @@ BString::StartsWith(const BString& string) const
 bool
 BString::StartsWith(const char* string) const
 {
-	return StartsWith(string, strlen(safestr(string)));
+	int32 length = cstring_length(safestr(string));
+	if (length < 0)
+		return false;
+	return StartsWith(string, length);
 }
 
 
@@ -1418,14 +1572,19 @@ BString::IStartsWith(const BString& string) const
 bool
 BString::IStartsWith(const char* string) const
 {
-	return IStartsWith(string, strlen(safestr(string)));
+	int32 length = cstring_length(safestr(string));
+	if (length < 0)
+		return false;
+	return IStartsWith(string, length);
 }
 
 
 bool
 BString::IStartsWith(const char* string, int32 length) const
 {
-	if (length > Length() || length > (int32)strlen(safestr(string)))
+	if (length < 0 || length > Length())
+		return false;
+	if ((size_t)length > strlen(safestr(string)))
 		return false;
 
 	return _IFindAfter(string, 0, length) == 0;
@@ -1442,7 +1601,10 @@ BString::EndsWith(const BString& string) const
 bool
 BString::EndsWith(const char* string) const
 {
-	return EndsWith(string, strlen(safestr(string)));
+	int32 length = cstring_length(safestr(string));
+	if (length < 0)
+		return false;
+	return EndsWith(string, length);
 }
 
 
@@ -1467,7 +1629,10 @@ BString::IEndsWith(const BString& string) const
 bool
 BString::IEndsWith(const char* string) const
 {
-	return IEndsWith(string, strlen(safestr(string)));
+	int32 length = cstring_length(safestr(string));
+	if (length < 0)
+		return false;
+	return IEndsWith(string, length);
 }
 
 
@@ -1559,11 +1724,15 @@ BString::ReplaceLast(const char* replaceThis, const char* withThis)
 	if (withThis == NULL)
 		withThis = "";
 
-	int32 replaceThisLength = strlen(replaceThis);
+	int32 replaceThisLength = cstring_length(replaceThis);
+	if (replaceThisLength < 0)
+		return *this;
 	int32 pos = _FindBefore(replaceThis, Length(), replaceThisLength);
 
 	if (pos >= 0) {
-		int32 withThisLength = strlen(withThis);
+		int32 withThisLength = cstring_length(withThis);
+		if (withThisLength < 0)
+			return *this;
 		int32 difference = withThisLength - replaceThisLength;
 
 		if (difference > 0) {
@@ -1618,8 +1787,10 @@ BString&
 BString::ReplaceAllChars(const char* replaceThis, const char* withThis,
 	int32 fromCharOffset)
 {
-	return ReplaceAll(replaceThis, withThis,
-		UTF8CountBytes(fPrivateData, fromCharOffset));
+	int32 offset = 0;
+	if (!bytes_of_chars(fPrivateData, fromCharOffset, &offset))
+		return *this;
+	return ReplaceAll(replaceThis, withThis, offset);
 }
 
 
@@ -1627,8 +1798,10 @@ BString&
 BString::ReplaceChars(const char* replaceThis, const char* withThis,
 	int32 maxReplaceCount, int32 fromCharOffset)
 {
-	return Replace(replaceThis, withThis, maxReplaceCount,
-		UTF8CountBytes(fPrivateData, fromCharOffset));
+	int32 offset = 0;
+	if (!bytes_of_chars(fPrivateData, fromCharOffset, &offset))
+		return *this;
+	return Replace(replaceThis, withThis, maxReplaceCount, offset);
 }
 
 
@@ -1711,11 +1884,15 @@ BString::IReplaceLast(const char* replaceThis, const char* withThis)
 	if (withThis == NULL)
 		withThis = "";
 
-	int32 replaceThisLength = strlen(replaceThis);
+	int32 replaceThisLength = cstring_length(replaceThis);
+	if (replaceThisLength < 0)
+		return *this;
 	int32 pos = _IFindBefore(replaceThis, Length(), replaceThisLength);
 
 	if (pos >= 0) {
-		int32 withThisLength = strlen(withThis);
+		int32 withThisLength = cstring_length(withThis);
+		if (withThisLength < 0)
+			return *this;
 		int32 difference = withThisLength - replaceThisLength;
 
 		if (difference > 0) {
@@ -1778,7 +1955,7 @@ BString::ReplaceSet(const char* setOfBytes, char with)
 	int32 offset = 0;
 	int32 length = Length();
 	for (int32 pos;;) {
-		pos = strcspn(fPrivateData + offset, setOfBytes);
+		span_length(fPrivateData + offset, setOfBytes, &pos);
 
 		offset += pos;
 		if (offset >= length)
@@ -1800,7 +1977,9 @@ BString::ReplaceSet(const char* setOfBytes, const char* with)
 		return *this;
 
 	// delegate simple case
-	int32 withLen = strlen(with);
+	int32 withLen = cstring_length(with);
+	if (withLen < 0)
+		return *this;
 	if (withLen == 1)
 		return ReplaceSet(setOfBytes, *with);
 
@@ -1813,7 +1992,7 @@ BString::ReplaceSet(const char* setOfBytes, const char* with)
 
 	PosVect positions;
 	for (int32 offset = 0; offset < len; offset += (pos + searchLen)) {
-		pos = strcspn(fPrivateData + offset, setOfBytes);
+		span_length(fPrivateData + offset, setOfBytes, &pos);
 		if (pos + offset >= len)
 			break;
 		if (!positions.Add(offset + pos))
@@ -1831,8 +2010,9 @@ BString::ReplaceCharsSet(const char* setOfChars, const char* with)
 	if (!setOfChars || !with)
 		return *this;
 
-	int32 setCharCount = UTF8CountChars(setOfChars, -1);
-	if ((uint32)setCharCount == strlen(setOfChars)) {
+	int32 setCharCount = (int32)UTF8CountChars(setOfChars, -1);
+	size_t setBytes = strlen(setOfChars);
+	if ((size_t)setCharCount == setBytes) {
 		// no multi-byte chars at all
 		return ReplaceSet(setOfChars, with);
 	}
@@ -1840,7 +2020,9 @@ BString::ReplaceCharsSet(const char* setOfChars, const char* with)
 	BString setString(setOfChars);
 	BString result;
 
-	int32 withLength = strlen(with);
+	int32 withLength = cstring_length(with);
+	if (withLength < 0)
+		return *this;
 	int32 charCount = CountChars();
 	for (int32 i = 0; i < charCount; i++) {
 		int32 charLength;
@@ -1891,9 +2073,14 @@ BString::operator[](int32 index)
 const char*
 BString::CharAt(int32 charIndex, int32* bytes) const
 {
-	int32 offset = UTF8CountBytes(fPrivateData, charIndex);
+	if (fPrivateData == NULL) {
+		if (bytes != NULL)
+			*bytes = 0;
+		return "";
+	}
+	int32 offset = (int32)UTF8CountBytes(fPrivateData, charIndex);
 	if (bytes != NULL)
-		*bytes = UTF8NextCharLen(fPrivateData + offset);
+		*bytes = (int32)UTF8NextCharLen(fPrivateData + offset);
 	return fPrivateData + offset;
 }
 
@@ -1939,8 +2126,13 @@ BString::UnlockBuffer(int32 length)
 {
 	if (length > 0)
 		length = min_clamp0(length, Length());
-	else
-		length = fPrivateData == NULL ? 0 : strlen(fPrivateData);
+	else if (fPrivateData == NULL)
+		length = 0;
+	else {
+		length = cstring_length(fPrivateData);
+		if (length < 0)
+			return *this;
+	}
 
 	if (_Resize(length) != NULL) {
 		fPrivateData[length] = '\0';
@@ -1970,8 +2162,10 @@ BString::ToLower()
 {
 	int32 length = Length();
 	if (length > 0 && _MakeWritable() == B_OK) {
-		for (int32 count = 0; count < length; count++)
-			fPrivateData[count] = tolower(fPrivateData[count]);
+		for (int32 count = 0; count < length; count++) {
+			fPrivateData[count] = (char)tolower(
+				(unsigned char)fPrivateData[count]);
+		}
 	}
 	return *this;
 }
@@ -1982,8 +2176,10 @@ BString::ToUpper()
 {
 	int32 length = Length();
 	if (length > 0 && _MakeWritable() == B_OK) {
-		for (int32 count = 0; count < length; count++)
-			fPrivateData[count] = toupper(fPrivateData[count]);
+		for (int32 count = 0; count < length; count++) {
+			fPrivateData[count] = (char)toupper(
+				(unsigned char)fPrivateData[count]);
+		}
 	}
 	return *this;
 }
@@ -1995,9 +2191,11 @@ BString::Capitalize()
 	int32 length = Length();
 
 	if (length > 0 && _MakeWritable() == B_OK) {
-		fPrivateData[0] = toupper(fPrivateData[0]);
-		for (int32 count = 1; count < length; count++)
-			fPrivateData[count] = tolower(fPrivateData[count]);
+		fPrivateData[0] = (char)toupper((unsigned char)fPrivateData[0]);
+		for (int32 count = 1; count < length; count++) {
+			fPrivateData[count] = (char)tolower(
+				(unsigned char)fPrivateData[count]);
+		}
 	}
 	return *this;
 }
@@ -2013,9 +2211,10 @@ BString::CapitalizeEachWord()
 		do {
 			// Find the first alphabetical character...
 			for (; count < length; count++) {
-				if (isalpha(fPrivateData[count])) {
+				if (isalpha((unsigned char)fPrivateData[count])) {
 					// ...found! Convert it to uppercase.
-					fPrivateData[count] = toupper(fPrivateData[count]);
+					fPrivateData[count] = (char)toupper(
+						(unsigned char)fPrivateData[count]);
 					count++;
 					break;
 				}
@@ -2024,9 +2223,10 @@ BString::CapitalizeEachWord()
 			// Now find the first non-alphabetical character,
 			// and meanwhile, turn to lowercase all the alphabetical ones
 			for (; count < length; count++) {
-				if (isalpha(fPrivateData[count]))
-					fPrivateData[count] = tolower(fPrivateData[count]);
-				else
+				if (isalpha((unsigned char)fPrivateData[count])) {
+					fPrivateData[count] = (char)tolower(
+						(unsigned char)fPrivateData[count]);
+				} else
 					break;
 			}
 		} while (count < length);
@@ -2098,7 +2298,7 @@ BString::Trim()
 
 	// We actually need to trim
 
-	ssize_t length = endIndex + 1 - startCount;
+	int32 length = endIndex + 1 - startCount;
 	ASSERT(length >= 0);
 	if (startCount == 0 || length == 0) {
 		_MakeWritable(length, true);
@@ -2119,7 +2319,7 @@ BString&
 BString::operator<<(const char* string)
 {
 	if (string != NULL) {
-		int32 length = strlen(string);
+		int32 length = cstring_length(string);
 		if (length > 0)
 			_DoAppend(string, length);
 	}
@@ -2495,7 +2695,7 @@ BString::_ShortFindAfter(const char* string, int32 len) const
 	const char* ptr = strstr(String(), string);
 
 	if (ptr != NULL)
-		return ptr - String();
+		return index_from(String(), ptr);
 
 	return B_ERROR;
 }
@@ -2507,7 +2707,7 @@ BString::_FindAfter(const char* string, int32 offset, int32 length) const
 	const char* ptr = strstr(String() + offset, string);
 
 	if (ptr != NULL)
-		return ptr - String();
+		return index_from(String(), ptr);
 
 	return B_ERROR;
 }
@@ -2519,7 +2719,7 @@ BString::_IFindAfter(const char* string, int32 offset, int32 length) const
 	const char* ptr = strcasestr(String() + offset, string);
 
 	if (ptr != NULL)
-		return ptr - String();
+		return index_from(String(), ptr);
 
 	return B_ERROR;
 }
@@ -2538,7 +2738,7 @@ BString::_FindBefore(const char* string, int32 offset, int32 length) const
 				break;
 
 			if (memcmp(ptr, string, length) == 0)
-				return ptr - fPrivateData;
+				return index_from(fPrivateData, ptr);
 
 			end = ptr;
 		}
@@ -2555,7 +2755,7 @@ BString::_IFindBefore(const char* string, int32 offset, int32 length) const
 
 		while (ptr1 >= fPrivateData) {
 			if (!strncasecmp(ptr1, string, length))
-				return ptr1 - fPrivateData;
+				return index_from(fPrivateData, ptr1);
 			ptr1--;
 		}
 	}
@@ -2567,7 +2767,8 @@ BString&
 BString::_DoCharacterEscape(const char* string, const char* setOfCharsToEscape,
 	char escapeChar)
 {
-	if (_MakeWritable(string_length(string), false) != B_OK)
+	int32 sourceLength = (int32)string_length(string);
+	if (_MakeWritable(sourceLength, false) != B_OK)
 		return *this;
 
 	memcpy(fPrivateData, string, Length());
@@ -2576,7 +2777,7 @@ BString::_DoCharacterEscape(const char* string, const char* setOfCharsToEscape,
 	int32 length = Length();
 	int32 pos;
 	for (int32 offset = 0; offset < length; offset += pos + 1) {
-		pos = strcspn(fPrivateData + offset, setOfCharsToEscape);
+		span_length(fPrivateData + offset, setOfCharsToEscape, &pos);
 		if (pos < length - offset && !positions.Add(offset + pos))
 			return *this;
 	}
@@ -2621,7 +2822,8 @@ BString::_DoCharacterEscape(const char* string, const char* setOfCharsToEscape,
 BString&
 BString::_DoCharacterDeescape(const char* string, char escapeChar)
 {
-	if (_MakeWritable(string_length(string), false) != B_OK)
+	int32 sourceLength = (int32)string_length(string);
+	if (_MakeWritable(sourceLength, false) != B_OK)
 		return *this;
 
 	memcpy(fPrivateData, string, Length());
@@ -2638,8 +2840,8 @@ BString::_DoReplace(const char* findThis, const char* replaceWith,
 		|| fromOffset < 0 || fromOffset >= Length())
 		return *this;
 
-	int32 findLen = strlen(findThis);
-	if (findLen == 0)
+	int32 findLen = cstring_length(findThis);
+	if (findLen <= 0)
 		return *this;
 
 	typedef int32 (BString::*TFindMethod)(const char*, int32, int32) const;
@@ -2649,7 +2851,9 @@ BString::_DoReplace(const char* findThis, const char* replaceWith,
 	if (replaceWith == NULL)
 		replaceWith = "";
 
-	int32 replaceLen = strlen(replaceWith);
+	int32 replaceLen = cstring_length(replaceWith);
+	if (replaceLen < 0)
+		return *this;
 	int32 lastSrcPos = fromOffset;
 	PosVect positions;
 	for (int32 srcPos = 0; maxReplaceCount > 0

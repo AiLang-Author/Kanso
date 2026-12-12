@@ -88,9 +88,9 @@ BottomlineWindow::HandleInputMethodEvent(BMessage* event, EventList& newEvents)
 	SERIAL_PRINT(("IME : %" B_PRId32 ", %s\n", opcode, string));
 	SERIAL_PRINT(("IME : confirmed\n"));
 
-	int32 length = strlen(string);
-	int32 offset = 0;
-	int32 nextOffset = 0;
+	size_t length = strlen(string);
+	size_t offset = 0;
+	size_t nextOffset = 0;
 
 	while (offset < length) {
 		// this is supposed to go to the next UTF-8 character
@@ -101,7 +101,7 @@ BottomlineWindow::HandleInputMethodEvent(BMessage* event, EventList& newEvents)
 		if (newEvent != NULL) {
 			newEvent->AddInt32("key", 0);
 			newEvent->AddInt64("when", system_time());
-			BString bytes(string + offset, nextOffset - offset);
+			BString bytes(string + offset, (int32)(nextOffset - offset));
 			newEvent->AddString("bytes", bytes);
 			newEvent->AddInt32("raw_char", 0xa);
 			newEvents.AddItem(newEvent);

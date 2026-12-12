@@ -751,15 +751,15 @@ BPoseView::SaveState(BMessage& message) const
 float
 BPoseView::StringWidth(const char* str) const
 {
-	return BPrivate::gWidthBuffer->StringWidth(str, 0, (int32)strlen(str),
+	return BPrivate::gWidthBuffer->StringWidth(str, 0, strlen(str),
 		be_plain_font);
 }
 
 
 float
-BPoseView::StringWidth(const char* str, int32 len) const
+BPoseView::StringWidth(const char* str, ssize_t len) const
 {
-	ASSERT(strlen(str) == (uint32)len);
+	ASSERT(strlen(str) == (size_t)len);
 
 	return BPrivate::gWidthBuffer->StringWidth(str, 0, len, be_plain_font);
 }
@@ -4458,9 +4458,9 @@ RunMimeTypeDestinationMenu(const char* actionText, const BStringList* types,
 
 		BString labelText;
 		if (actionText) {
-			int32 length = 1024 - 1 - (int32)strlen(actionText);
+			ssize_t length = (ssize_t)1024 - 1 - (ssize_t)strlen(actionText);
 			if (length > 0) {
-				description.Truncate(length);
+				description.Truncate((int32)length);
 				labelText.SetTo(actionText);
 				labelText.ReplaceFirst("%s", description.String());
 			} else

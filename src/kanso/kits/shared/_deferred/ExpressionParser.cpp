@@ -398,7 +398,7 @@ ExpressionParser::Evaluate(const char* expressionString)
 		throw ParseException("out of memory", 0);
 
 	// remove surplus zeros
-	int32 lastChar = strlen(buffer) - 1;
+	ssize_t lastChar = (ssize_t)strlen(buffer) - 1;
 	if (strchr(buffer, '.')) {
 		while (buffer[lastChar] == '0')
 			lastChar--;
@@ -407,7 +407,7 @@ ExpressionParser::Evaluate(const char* expressionString)
 			lastChar--;
 	}
 
-	BString result(buffer, lastChar + 1);
+	BString result(buffer, (int32)(lastChar + 1));
 	result.Replace(".", fTokenizer->DecimalSeparator(), 1);
 	free(buffer);
 	return result;

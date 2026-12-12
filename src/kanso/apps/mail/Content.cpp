@@ -221,7 +221,7 @@ FilterHTMLTag(int32 &first, char **t, char *end)
 
 		for (int32 i = 0; entities[i].name; i++) {
 			// entities are case-sensitive
-			int32 length = strlen(entities[i].name);
+			size_t length = strlen(entities[i].name);
 			if (!strncmp(a + 1, entities[i].name, length)) {
 				t[0] += length;	// note that the '&' is included here
 				first = entities[i].code;
@@ -352,7 +352,7 @@ CopyQuotes(const char *text, size_t length, char *outText, size_t &outLength)
 
 	// copy the quotes to outText
 
-	const int32 quoteLength = strlen(QUOTE);
+	const size_t quoteLength = strlen(QUOTE);
 	outLength = 0;
 	while (level-- > 0) {
 		strcpy(outText + outLength, QUOTE);
@@ -2574,7 +2574,7 @@ TTextView::Reader::Run(void *_this)
 		BTextMailComponent *body = NULL;
 		if (mail->BodyText() && !view->fStopLoading) {
 			char *bodyText = const_cast<char *>(mail->BodyText());
-			int32 bodyLength = strlen(bodyText);
+			size_t bodyLength = strlen(bodyText);
 			body = mail->Body();
 			bool isHTML = false;
 
@@ -2610,7 +2610,7 @@ TTextView::Reader::Run(void *_this)
 				bodyLength = strlen(bodyText);
 				body = NULL;	// to add the HTML text as enclosure
 			}
-			if (!reader->Process(bodyText, bodyLength))
+			if (!reader->Process(bodyText, (int32)bodyLength))
 				goto done;
 
 			if (isHTML)

@@ -14,6 +14,7 @@
 
 #include <algorithm>
 #include <new>
+#include <stddef.h>
 #include <stdio.h>
 #include <string.h>
 
@@ -75,13 +76,24 @@ static const uint32 kVersionInfoIntCount = 5;
 // #pragma mark - helper functions/classes
 
 
+static_assert(sizeof(off_t) == sizeof(int64), "resource offsets are 64-bit");
+
+
+// status_t is the API result. Kernel error codes already fit in it.
+static status_t
+status_from_ssize(ssize_t value)
+{
+	return (status_t)value;
+}
+
+
 static void
 read_exactly(BPositionIO& file, off_t position, void* buffer, size_t size,
 	const char* errorMessage = NULL)
 {
 	ssize_t read = file.ReadAt(position, buffer, size);
 	if (read < 0)
-		throw Exception(read, errorMessage);
+		throw Exception(status_from_ssize(read), errorMessage);
 	else if ((size_t)read != size) {
 		if (errorMessage) {
 			throw Exception("%s Read too few bytes (%ld/%lu).", errorMessage,
@@ -98,7 +110,7 @@ write_exactly(BPositionIO& file, off_t position, const void* buffer,
 {
 	ssize_t written = file.WriteAt(position, buffer, size);
 	if (written < 0)
-		throw Exception(written, errorMessage);
+		throw Exception(status_from_ssize(written), errorMessage);
 	else if ((size_t)written != size) {
 		if (errorMessage) {
 			throw Exception("%s Wrote too few bytes (%ld/%lu).", errorMessage,
@@ -118,7 +130,7 @@ align_value(const TV& value, const TA& alignment)
 
 
 static uint32
-calculate_checksum(const void* data, uint32 size)
+calculate_checksum(const void* data, size_t size)
 {
 	uint32 checkSum = 0;
 	const uint8* csData = (const uint8*)data;
@@ -126,8 +138,9 @@ calculate_checksum(const void* data, uint32 size)
 	const uint8* current = csData;
 	for (; current < dataEnd; current += 4) {
 		uint32 word = 0;
-		int32 bytes = std::min((int32)4, (int32)(dataEnd - current));
-		for (int32 i = 0; i < bytes; i++)
+		ptrdiff_t remaining = dataEnd - current;
+		ptrdiff_t bytes = remaining < 4 ? remaining : 4;
+		for (ptrdiff_t i = 0; i < bytes; i++)
 			word = (word << 8) + current[i];
 		checkSum += word;
 	}
@@ -136,50 +149,57 @@ calculate_checksum(const void* data, uint32 size)
 
 
 static inline const void*
-skip_bytes(const void* buffer, int32 offset)
+skip_bytes(const void* buffer, size_t offset)
 {
 	return (const char*)buffer + offset;
 }
 
 
 static inline void*
-skip_bytes(void* buffer, int32 offset)
+skip_bytes(void* buffer, size_t offset)
 {
 	return (char*)buffer + offset;
 }
 
 
 static void
-fill_pattern(uint32 byteOffset, void* _buffer, uint32 count)
+fill_pattern(size_t byteOffset, void* _buffer, size_t count)
 {
 	uint32* buffer = (uint32*)_buffer;
-	for (uint32 i = 0; i < count; i++)
+	for (size_t i = 0; i < count; i++)
 		buffer[i] = kUnusedResourceDataPattern[(byteOffset / 4 + i) % 3];
 }
 
 
 static void
-fill_pattern(const void* dataBegin, void* buffer, uint32 count)
+fill_pattern(const void* dataBegin, void* buffer, size_t count)
 {
-	fill_pattern((char*)buffer - (const char*)dataBegin, buffer, count);
+	if ((const char*)buffer < (const char*)dataBegin) {
+		throw Exception(B_BAD_DATA, "Resource pattern offset does not fit.");
+	}
+	fill_pattern((size_t)((const char*)buffer - (const char*)dataBegin),
+		buffer, count);
 }
 
 
 static void
 fill_pattern(const void* dataBegin, void* buffer, const void* bufferEnd)
 {
+	if ((const char*)bufferEnd < (char*)buffer) {
+		throw Exception(B_BAD_DATA, "Resource pattern span does not fit.");
+	}
 	fill_pattern(dataBegin, buffer,
-				 ((const char*)bufferEnd - (char*)buffer) / 4);
+		(size_t)((const char*)bufferEnd - (char*)buffer) / 4);
 }
 
 
 static bool
-check_pattern(uint32 byteOffset, void* _buffer, uint32 count,
+check_pattern(size_t byteOffset, void* _buffer, size_t count,
 	bool hostEndianess)
 {
 	bool result = true;
 	uint32* buffer = (uint32*)_buffer;
-	for (uint32 i = 0; result && i < count; i++) {
+	for (size_t i = 0; result && i < count; i++) {
 		uint32 value = buffer[i];
 		if (!hostEndianess)
 			value = B_SWAP_INT32(value);
@@ -321,7 +341,7 @@ ResourceFile::ReadResource(ResourceItem& resource, bool force)
 			data = resource.Data();
 			ssize_t bytesRead = fFile.ReadAt(resource.Offset(), data, size);
 			if (bytesRead < 0)
-				error = bytesRead;
+				error = status_from_ssize(bytesRead);
 			else if ((size_t)bytesRead != size)
 				error = B_IO_ERROR;
 		}
@@ -754,11 +774,12 @@ ResourceFile::_InitPEFFile(BFile& file, const PEFContainerHeader& pefHeader)
 			throw Exception(B_IO_ERROR, "Invalid PEF section header: invalid "
 				"section offset: %" B_PRIu32 ".", offset);
 		}
-		uint32 sectionEnd = offset + size;
-		if (sectionEnd > fileSize) {
+		if (size > UINT32_MAX - offset
+			|| (off_t)(offset + size) > fileSize) {
 			throw Exception(B_IO_ERROR, "Invalid PEF section header: section "
-				"exceeds file: %" B_PRIu32 ".", sectionEnd);
+				"exceeds file: %" B_PRIu32 ".", offset);
 		}
+		uint32 sectionEnd = offset + size;
 		resourceOffset = std::max(resourceOffset, sectionEnd);
 	}
 	if (resourceOffset >= fileSize) {
@@ -913,12 +934,31 @@ ResourceFile::_ReadIndexEntry(BPositionIO& buffer,
 	resource_index_entry entry;
 
 	// read one entry
-	off_t entryOffset = tableOffset + index * kResourceIndexEntrySize;
+	if (index < 0)
+		throw Exception(B_BAD_VALUE, "Resource index is negative.");
+	if (index > 0 && (off_t)index
+			> (INT64_MAX - (off_t)tableOffset) / (off_t)kResourceIndexEntrySize) {
+		if (!peekAhead) {
+			throw Exception(B_BAD_DATA,
+				"Resource index entry offset does not fit.");
+		}
+		return false;
+	}
+	off_t entryOffset = (off_t)tableOffset
+		+ (off_t)index * (off_t)kResourceIndexEntrySize;
+	if (entryOffset < 0) {
+		if (!peekAhead) {
+			throw Exception(B_BAD_DATA,
+				"Resource index entry offset does not fit.");
+		}
+		return false;
+	}
+	size_t patternOffset = (size_t)entryOffset;
 	read_exactly(buffer, entryOffset, &entry, kResourceIndexEntrySize,
 		"Failed to read a resource index entry.");
 
 	// check, if the end is reached early
-	if (result && check_pattern(entryOffset, &entry,
+	if (result && check_pattern(patternOffset, &entry,
 			kResourceIndexEntrySize / 4, fHostEndianess)) {
 		result = false;
 	}
@@ -926,7 +966,8 @@ ResourceFile::_ReadIndexEntry(BPositionIO& buffer,
 	uint32 size = _GetInt(entry.rie_size);
 
 	// check the location
-	if (result && offset + size > fileSize) {
+	if (result && (size > UINT32_MAX - offset
+			|| (off_t)offset + (off_t)size > fileSize)) {
 		if (!peekAhead) {
 			throw Exception(B_IO_ERROR, "Invalid resource index entry: index: "
 				"%" B_PRId32 ", offset: %" B_PRIu32 " (%" B_PRIx32 "), "
@@ -941,7 +982,7 @@ ResourceFile::_ReadIndexEntry(BPositionIO& buffer,
 		ResourceItem* item = new(std::nothrow) ResourceItem;
 		if (!item)
 			throw Exception(B_NO_MEMORY);
-		item->SetLocation(offset, size);
+		item->SetLocation((off_t)offset, size);
 		if (!parseInfo.container->AddResource(item, index, false)) {
 			delete item;
 			throw Exception(B_NO_MEMORY);
@@ -961,7 +1002,7 @@ ResourceFile::_ReadInfoTable(resource_parse_info& parseInfo)
 	char* tableData = new(std::nothrow) char[parseInfo.info_table_size];
 	if (!tableData)
 		throw Exception(B_NO_MEMORY);
-	int32 dataSize = parseInfo.info_table_size;
+	uint32 dataSize = parseInfo.info_table_size;
 	parseInfo.info_table = tableData;	// freed by the info owner
 	read_exactly(fFile, parseInfo.info_table_offset, tableData, dataSize,
 		"Failed to read resource info table.");
@@ -1031,10 +1072,10 @@ ResourceFile::_ReadInfoTable(resource_parse_info& parseInfo)
 		data = skip_bytes(data, kResourceInfoSeparatorSize);
 	}
 	// Check, if the correct number of bytes are remaining.
-	uint32 bytesLeft = (const char*)tableData + dataSize - (const char*)data;
+	ptrdiff_t bytesLeft = (const char*)tableData + dataSize - (const char*)data;
 	if (bytesLeft != 0) {
 		throw Exception(B_IO_ERROR, "Error at the end of the resource info "
-			"table: %" B_PRIu32 " bytes are remaining.", bytesLeft);
+			"table: %" B_PRId64 " bytes are remaining.", (int64)bytesLeft);
 	}
 	// check, if all items have been initialized
 	for (int32 i = resourceCount - 1; i >= 0; i--) {
@@ -1050,17 +1091,17 @@ ResourceFile::_ReadInfoTable(resource_parse_info& parseInfo)
 
 
 bool
-ResourceFile::_ReadInfoTableEnd(const void* data, int32 dataSize)
+ResourceFile::_ReadInfoTableEnd(const void* data, uint32 dataSize)
 {
 	bool hasTableEnd = true;
-	if ((uint32)dataSize < kResourceInfoSeparatorSize)
+	if (dataSize < kResourceInfoSeparatorSize)
 		throw Exception(B_IO_ERROR, "Info table is too short.");
-	if ((uint32)dataSize < kResourceInfoTableEndSize)
+	if (dataSize < kResourceInfoTableEndSize)
 		hasTableEnd = false;
 	if (hasTableEnd) {
 		const resource_info_table_end* tableEnd
 			= (const resource_info_table_end*)
-			  skip_bytes(data, dataSize - kResourceInfoTableEndSize);
+			  skip_bytes(data, (size_t)dataSize - kResourceInfoTableEndSize);
 		if (_GetInt(tableEnd->rite_terminator) != 0)
 			hasTableEnd = false;
 		if (hasTableEnd) {
@@ -1141,35 +1182,41 @@ ResourceFile::_WriteResources(ResourcesContainer& container)
 	try {
 		// calculate sizes and offsets
 		// header
-		uint32 size = kResourcesHeaderSize;
+		if (resourceCount < 0)
+			throw Exception(B_BAD_VALUE, "Invalid resource count.");
+		size_t countedResources = (size_t)resourceCount;
+		size_t size = kResourcesHeaderSize;
 		size_t bufferSize = size;
 		// index section
-		uint32 indexSectionOffset = size;
-		uint32 indexSectionSize = kResourceIndexSectionHeaderSize
-			+ resourceCount * kResourceIndexEntrySize;
+		size_t indexSectionOffset = size;
+		size_t indexSectionSize = kResourceIndexSectionHeaderSize
+			+ countedResources * kResourceIndexEntrySize;
 		indexSectionSize = align_value(indexSectionSize,
-			kResourceIndexSectionAlignment);
+			(size_t)kResourceIndexSectionAlignment);
 		size += indexSectionSize;
-		bufferSize = std::max((uint32)bufferSize, indexSectionSize);
+		if (indexSectionSize > bufferSize)
+			bufferSize = indexSectionSize;
 		// unknown section
-		uint32 unknownSectionOffset = size;
-		uint32 unknownSectionSize = kUnknownResourceSectionSize;
+		size_t unknownSectionOffset = size;
+		size_t unknownSectionSize = kUnknownResourceSectionSize;
 		size += unknownSectionSize;
-		bufferSize = std::max((uint32)bufferSize, unknownSectionSize);
+		if (unknownSectionSize > bufferSize)
+			bufferSize = unknownSectionSize;
 		// data
-		uint32 dataOffset = size;
-		uint32 dataSize = 0;
+		size_t dataOffset = size;
+		size_t dataSize = 0;
 		for (int32 i = 0; i < resourceCount; i++) {
 			ResourceItem* item = container.ResourceAt(i);
 			if (!item->IsLoaded())
 				throw Exception(B_IO_ERROR, "Resource is not loaded.");
 			dataSize += item->DataSize();
-			bufferSize = std::max(bufferSize, item->DataSize());
+			if (item->DataSize() > bufferSize)
+				bufferSize = item->DataSize();
 		}
 		size += dataSize;
 		// info table
-		uint32 infoTableOffset = size;
-		uint32 infoTableSize = 0;
+		size_t infoTableOffset = size;
+		size_t infoTableSize = 0;
 		type_code type = 0;
 		for (int32 i = 0; i < resourceCount; i++) {
 			ResourceItem* item = container.ResourceAt(i);
@@ -1182,13 +1229,20 @@ ResourceFile::_WriteResources(ResourcesContainer& container)
 				infoTableSize += kMinResourceInfoSize;
 
 			const char* name = item->Name();
-			if (name && name[0] != '\0')
-				infoTableSize += strlen(name) + 1;
+			if (name && name[0] != '\0') {
+				size_t nameLength = strlen(name);
+				if (nameLength >= (size_t)UINT16_MAX) {
+					throw Exception(B_BAD_VALUE,
+						"Resource name does not fit.");
+				}
+				infoTableSize += nameLength + 1;
+			}
 		}
-		infoTableSize += kResourceInfoSeparatorSize
-			+ kResourceInfoTableEndSize;
+		infoTableSize += kResourceInfoSeparatorSize;
+		infoTableSize += kResourceInfoTableEndSize;
 		size += infoTableSize;
-		bufferSize = std::max((uint32)bufferSize, infoTableSize);
+		if (infoTableSize > bufferSize)
+			bufferSize = infoTableSize;
 
 		// write...
 		// set the file size
@@ -1200,10 +1254,10 @@ ResourceFile::_WriteResources(ResourcesContainer& container)
 		// header
 		resources_header* resourcesHeader = (resources_header*)data;
 		resourcesHeader->rh_resources_magic = kResourcesHeaderMagic;
-		resourcesHeader->rh_resource_count = resourceCount;
-		resourcesHeader->rh_index_section_offset = indexSectionOffset;
-		resourcesHeader->rh_admin_section_size = indexSectionOffset
-												 + indexSectionSize;
+		resourcesHeader->rh_resource_count = (uint32)countedResources;
+		resourcesHeader->rh_index_section_offset = (uint32)indexSectionOffset;
+		resourcesHeader->rh_admin_section_size
+			= (uint32)(indexSectionOffset + indexSectionSize);
 		for (int32 i = 0; i < 13; i++)
 			resourcesHeader->rh_pad[i] = 0;
 		write_exactly(fFile, 0, buffer, kResourcesHeaderSize,
@@ -1213,32 +1267,36 @@ ResourceFile::_WriteResources(ResourcesContainer& container)
 		// header
 		resource_index_section_header* indexHeader
 			= (resource_index_section_header*)data;
-		indexHeader->rish_index_section_offset = indexSectionOffset;
-		indexHeader->rish_index_section_size = indexSectionSize;
-		indexHeader->rish_unknown_section_offset = unknownSectionOffset;
-		indexHeader->rish_unknown_section_size = unknownSectionSize;
-		indexHeader->rish_info_table_offset = infoTableOffset;
-		indexHeader->rish_info_table_size = infoTableSize;
-		fill_pattern(buffer - indexSectionOffset,
+		indexHeader->rish_index_section_offset = (uint32)indexSectionOffset;
+		indexHeader->rish_index_section_size = (uint32)indexSectionSize;
+		indexHeader->rish_unknown_section_offset = (uint32)unknownSectionOffset;
+		indexHeader->rish_unknown_section_size = (uint32)unknownSectionSize;
+		indexHeader->rish_info_table_offset = (uint32)infoTableOffset;
+		indexHeader->rish_info_table_size = (uint32)infoTableSize;
+		fill_pattern(indexSectionOffset + (size_t)(
+				(char*)&indexHeader->rish_unused_data1 - buffer),
 			&indexHeader->rish_unused_data1, 1);
-		fill_pattern(buffer - indexSectionOffset,
+		fill_pattern(indexSectionOffset + (size_t)(
+				(char*)indexHeader->rish_unused_data2 - buffer),
 			indexHeader->rish_unused_data2, 25);
-		fill_pattern(buffer - indexSectionOffset,
+		fill_pattern(indexSectionOffset + (size_t)(
+				(char*)&indexHeader->rish_unused_data3 - buffer),
 			&indexHeader->rish_unused_data3, 1);
 		// index table
 		data = skip_bytes(data, kResourceIndexSectionHeaderSize);
 		resource_index_entry* entry = (resource_index_entry*)data;
-		uint32 entryOffset = dataOffset;
+		size_t entryOffset = dataOffset;
 		for (int32 i = 0; i < resourceCount; i++, entry++) {
 			ResourceItem* item = container.ResourceAt(i);
-			uint32 entrySize = item->DataSize();
-			entry->rie_offset = entryOffset;
-			entry->rie_size = entrySize;
+			size_t entrySize = item->DataSize();
+			entry->rie_offset = (uint32)entryOffset;
+			entry->rie_size = (uint32)entrySize;
 			entry->rie_pad = 0;
 			entryOffset += entrySize;
 		}
-		fill_pattern(buffer - indexSectionOffset, entry,
-			buffer + indexSectionSize);
+		fill_pattern(indexSectionOffset + (size_t)((char*)entry - buffer),
+			entry,
+			(size_t)((buffer + indexSectionSize) - (char*)entry) / 4);
 		write_exactly(fFile, indexSectionOffset, buffer, indexSectionSize,
 			"Failed to write index section.");
 		// unknown section
@@ -1246,12 +1304,12 @@ ResourceFile::_WriteResources(ResourcesContainer& container)
 		write_exactly(fFile, unknownSectionOffset, buffer, unknownSectionSize,
 			"Failed to write unknown section.");
 		// data
-		uint32 itemOffset = dataOffset;
+		size_t itemOffset = dataOffset;
 		for (int32 i = 0; i < resourceCount; i++) {
 			data = buffer;
 			ResourceItem* item = container.ResourceAt(i);
 			const void* itemData = item->Data();
-			uint32 itemSize = item->DataSize();
+			size_t itemSize = item->DataSize();
 			if (!itemData && itemSize > 0)
 				throw Exception(error, "Invalid resource item data.");
 			if (itemData) {
@@ -1268,10 +1326,10 @@ ResourceFile::_WriteResources(ResourcesContainer& container)
 						swap_data(item->Type(), data, itemSize, B_SWAP_ALWAYS);
 					itemData = data;
 				}
-				write_exactly(fFile, itemOffset, itemData, itemSize,
+				write_exactly(fFile, (off_t)itemOffset, itemData, itemSize,
 					"Failed to write resource item data.");
 			}
-			item->SetOffset(itemOffset);
+			item->SetOffset((off_t)itemOffset);
 			itemOffset += itemSize;
 		}
 		// info table
@@ -1302,10 +1360,14 @@ ResourceFile::_WriteResources(ResourcesContainer& container)
 
 			const char* name = item->Name();
 			if (name && name[0] != '\0') {
-				uint32 nameLen = strlen(name);
-				memcpy(info->ri_name, name, nameLen + 1);
-				data = skip_bytes(data, nameLen + 1);
-				info->ri_name_size = nameLen + 1;
+				size_t rawName = strlen(name);
+				if (rawName >= (size_t)UINT16_MAX) {
+					throw Exception(B_BAD_VALUE, "Resource name does not fit.");
+				}
+				uint16 nameSize = (uint16)(rawName + 1);
+				memcpy(info->ri_name, name, nameSize);
+				data = skip_bytes(data, nameSize);
+				info->ri_name_size = nameSize;
 			}
 		}
 		// separator

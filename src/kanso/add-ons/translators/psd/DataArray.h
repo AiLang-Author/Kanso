@@ -20,7 +20,7 @@
 
 class BDataArray {
 public:
-					BDataArray(int32 blockSize = DATAARRAY_BLOCK_SIZE);
+					BDataArray(size_t blockSize = DATAARRAY_BLOCK_SIZE);
 					~BDataArray();
 
 	BDataArray&		Append(int8 val);
@@ -34,9 +34,9 @@ public:
 	BDataArray&		Append(const char *str);
 	BDataArray&		Append(BString& str);
 	BDataArray&		Append(BDataArray& str);
-	BDataArray&		Append(uint8 *ptr, int32 len);
-	
-	BDataArray&		Repeat(uint8 byte, int32 count);
+	BDataArray&		Append(uint8 *ptr, size_t len);
+
+	BDataArray&		Repeat(uint8 byte, size_t count);
 
 	BDataArray&		operator<<(int8);
 	BDataArray&		operator<<(uint8);
@@ -50,17 +50,17 @@ public:
 	BDataArray&		operator<<(BDataArray&);
 
 	uint8			*Buffer(void);
-	int32			Length(void);
+	size_t			Length(void);
 
 	ssize_t			WriteToStream(BPositionIO *stream);
 
 private:
-	inline status_t	_ReallocArrayFor(int32 size);
+	inline status_t	_ReallocArrayFor(size_t size);
 
 	uint8			*fData;
-	int32			fDataSize;
-	int32			fAllocatedDataSize;
-	int32			fBlockSize;
+	size_t			fDataSize;
+	size_t			fAllocatedDataSize;
+	size_t			fBlockSize;
 };
 
 

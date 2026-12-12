@@ -48,14 +48,14 @@ public:
 									{ return fAntialias; }
 
 			BRect				RenderString(const char* utf8String,
-									uint32 length, const BPoint& baseLine,
+									ssize_t length, const BPoint& baseLine,
 									const BRect& clippingFrame, bool dryRun,
 									BPoint* nextCharPos,
 									const escapement_delta* delta,
 									FontCacheReference* cacheReference);
 
 			BRect				RenderString(const char* utf8String,
-									uint32 length, const BPoint* offsets,
+									ssize_t length, const BPoint* offsets,
 									const BRect& clippingFrame, bool dryRun,
 									BPoint* nextCharPos,
 									FontCacheReference* cacheReference);

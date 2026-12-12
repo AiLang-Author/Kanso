@@ -1355,7 +1355,7 @@ CreateFileSystemCompatibleName(const BDirectory* destDir, char* destName)
 
 		// it's a FAT32 file system, now check the name
 
-		int32 length = strlen(destName) - 1;
+		ssize_t length = (ssize_t)strlen(destName) - 1;
 		while (destName[length] == '.') {
 			// invalid name, just cut off the dot at the end
 			destName[length--] = '\0';
@@ -2507,7 +2507,7 @@ FSMakeOriginalName(char* name, BDirectory* destDir, const char* suffix, size_t s
 	// elsewhere in their name.
 
 	bool copycopy = false;		// are we copying a copy?
-	int32 len = (int32)strlen(name);
+	size_t len = strlen(name);
 	char* p = name + len - 1;	// get pointer to end of name
 
 	// eat up optional numbers (if we're copying "<filename> copy 34")
@@ -2532,8 +2532,9 @@ FSMakeOriginalName(char* name, BDirectory* destDir, const char* suffix, size_t s
 			// save the 'root' name of the file, for possible later use.
 			// that is copy everything but trailing " copy". Need to
 			// NULL terminate after copy
-			strncpy(root, name, (uint32)((p - name) - suffixLength));
-			root[(p - name) - suffixLength] = '\0';
+			size_t rootLength = (size_t)(p - name) - suffixLength;
+			strncpy(root, name, rootLength);
+			root[rootLength] = '\0';
 		}
 	}
 

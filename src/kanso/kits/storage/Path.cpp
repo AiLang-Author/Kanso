@@ -160,7 +160,7 @@ BPath::SetTo(const char* path, const char* leaf, bool normalize)
 		normalize |= !BPrivate::Storage::is_absolute_path(path);
 		// build a new path from path and leaf
 		// copy path first
-		uint32 pathLen = strlen(path);
+		size_t pathLen = strlen(path);
 		if (pathLen >= sizeof(newPath))
 			error = B_NAME_TOO_LONG;
 		if (error == B_OK)
@@ -168,7 +168,7 @@ BPath::SetTo(const char* path, const char* leaf, bool normalize)
 		// append leaf, if supplied
 		if (error == B_OK && leaf) {
 			bool needsSeparator = (pathLen > 0 && path[pathLen - 1] != '/');
-			uint32 wholeLen = pathLen + (needsSeparator ? 1 : 0)
+			size_t wholeLen = pathLen + (needsSeparator ? 1 : 0)
 							  + strlen(leaf);
 			if (wholeLen >= sizeof(newPath))
 				error = B_NAME_TOO_LONG;
@@ -287,7 +287,7 @@ BPath::GetParent(BPath* path) const
 	if (error != B_OK)
 		return error;
 
-	int32 length = strlen(fName);
+	ssize_t length = strlen(fName);
 	if (length == 1) {
 		// handle "/" (path is supposed to be absolute)
 		return B_ENTRY_NOT_FOUND;

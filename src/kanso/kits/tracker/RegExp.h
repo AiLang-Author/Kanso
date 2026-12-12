@@ -147,7 +147,7 @@ private:
 	// Working functions for RunMatcher():
 	int32 Try(regexp*, const char*) const;
 	int32 Match(const char*) const;
-	int32 Repeat(const char*) const;
+	ssize_t Repeat(const char*) const;
 
 	// Utility functions:
 #ifdef DEBUG

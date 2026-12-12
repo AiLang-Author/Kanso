@@ -814,8 +814,8 @@ BJson::ParseExpectedVerbatimString(JsonParseContext& jsonParseContext,
 bool
 BJson::IsValidNumber(const char* value)
 {
-	int32 offset = 0;
-	int32 len = strlen(value);
+	size_t offset = 0;
+	size_t len = strlen(value);
 
 	if (offset < len && value[offset] == '-')
 		offset++;

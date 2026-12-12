@@ -724,9 +724,9 @@ SMTPProtocol::Send(const char* to, const char* from, BPositionIO *message)
 	if (SendCommand(cmd.String()) != B_OK)
 		return B_ERROR;
 
-	int32 len = strlen(to);
+	size_t len = strlen(to);
 	BString addr("");
-	for (int32 i = 0;i < len;i++) {
+	for (size_t i = 0; i < len; i++) {
 		char c = to[i];
 		if (c != ',')
 			addr += (char)c;

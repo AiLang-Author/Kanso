@@ -113,8 +113,8 @@ append_float(BString& string, float n, int32 maxDigits)
 		char tmp[maxDigits + 1];
 		sprintf(tmp, "%0*" B_PRId32, (int)maxDigits, rounded);
 		tmp[maxDigits] = 0;
-		int32 digits = strlen(tmp);
-		for (int32 i = strlen(tmp) - 1; i >= 0; i--) {
+		size_t digits = strlen(tmp);
+		for (size_t i = digits; i-- > 0;) {
 			if (tmp[i] == '0')
 				digits--;
 			else
@@ -123,7 +123,7 @@ append_float(BString& string, float n, int32 maxDigits)
 		// write after decimal
 		if (digits > 0) {
 			string << ".";
-			for (int32 i = 0; i < digits; i++) {
+			for (size_t i = 0; i < digits; i++) {
 				string << tmp[i];
 			}
 		}

@@ -47,11 +47,11 @@ public:
 	virtual ssize_t WriteAt(off_t pos, const void *buffer, size_t size);
 	virtual status_t SetSize(off_t size);
 
-	void SetLocation(int32 offset, size_t initialSize);
+	void SetLocation(off_t offset, size_t initialSize);
 	void SetIdentity(type_code type, int32 id, const char *name);
 
-	void SetOffset(int32 offset);
-	int32 Offset() const;
+	void SetOffset(off_t offset);
+	off_t Offset() const;
 
 	size_t InitialSize() const;
 	size_t DataSize() const;
@@ -74,7 +74,7 @@ public:
 	bool IsModified() const;
 
 private:
-	int32		fOffset;
+	off_t		fOffset;
 	size_t		fInitialSize;
 	type_code	fType;
 	int32		fID;

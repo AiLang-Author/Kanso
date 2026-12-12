@@ -552,7 +552,7 @@ BAttributedMailAttachment::SetTo(entry_ref *ref)
 	BString boundary;
 	char buffer[512];
 	strcpy(buffer, ref->name);
-	for (int32 i = strlen(buffer); i-- > 0;) {
+	for (size_t i = strlen(buffer); i-- > 0;) {
 		if (buffer[i] & 0x80)
 			buffer[i] = 'x';
 		else if (buffer[i] == ' ' || buffer[i] == ':')

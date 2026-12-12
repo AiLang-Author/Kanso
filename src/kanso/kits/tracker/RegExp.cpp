@@ -318,7 +318,7 @@ TrackerRegExp::Compile(const char* exp)
 	regexp* r;
 	const char* scan;
 	const char* longest;
-	int32 len;
+	size_t len;
 	int32 flags;
 
 	if (exp == NULL) {
@@ -388,13 +388,13 @@ TrackerRegExp::Compile(const char* exp)
 			len = 0;
 			for (; scan != NULL; scan = Next((char*)scan)) {
 				if (*scan == kRegExpExactly
-					&& (int32)strlen(Operand(scan)) >= len) {
+					&& strlen(Operand(scan)) >= len) {
 					longest = Operand(scan);
-					len = (int32)strlen(Operand(scan));
+					len = strlen(Operand(scan));
 				}
 			}
 			r->regmust = longest;
-			r->regmlen = len;
+			r->regmlen = (int)len;
 		}
 	}
 
@@ -752,11 +752,11 @@ TrackerRegExp::Atom(int32* flagp)
 
 		default:
 		{
-			int32 len;
+			ssize_t len;
 			char ender;
 
 			fInputScanPointer--;
-			len = (int32)strcspn(fInputScanPointer, kMeta);
+			len = strcspn(fInputScanPointer, kMeta);
 			if (len <= 0) {
 				SetError(REGEXP_INTERNAL_ERROR);
 				return NULL;
@@ -1059,7 +1059,7 @@ TrackerRegExp::Match(const char* prog) const
 				if (*opnd != *fStringInputPointer)
 					return 0;
 
-				uint32 len = strlen(opnd);
+				size_t len = strlen(opnd);
 				if (len > 1
 					&& strncmp(opnd, fStringInputPointer, len) != 0) {
 					return 0;
@@ -1177,7 +1177,7 @@ TrackerRegExp::Match(const char* prog) const
 			case kRegExpPlus:
 				{
 					char nextch;
-					int32 no;
+					ssize_t no;
 					const char* save;
 					int32 min;
 
@@ -1230,10 +1230,10 @@ TrackerRegExp::Match(const char* prog) const
 //
 // - Repeat - repeatedly match something simple, report how many
 //
-int32
+ssize_t
 TrackerRegExp::Repeat(const char* p) const
 {
-	int32 count = 0;
+	ssize_t count = 0;
 	const char* scan;
 	const char* opnd;
 
@@ -1241,7 +1241,7 @@ TrackerRegExp::Repeat(const char* p) const
 	opnd = Operand(p);
 	switch (*p) {
 		case kRegExpAny:
-			count = (int32)strlen(scan);
+			count = strlen(scan);
 			scan += count;
 			break;
 
