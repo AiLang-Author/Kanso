@@ -6,7 +6,7 @@
 
 **No bullshit. No filler. All OS.**
 
-**Kanso OS** (簡素 — simplicity by eliminating everything unnecessary) is a Linux-native operating system that keeps Kanso's application kits and stays out of the way. The unmodified Linux kernel is the hardware abstraction layer; everything above the syscall boundary is clean-room Kanso. Linux provides drivers, scheduling, and memory management so Kanso can spend no time rebuilding those parts.
+**Kanso OS** (簡素 — simplicity by eliminating everything unnecessary) is a Linux-native operating system that keeps Haiku and BeOS application kits and stays out of the way. The unmodified Linux kernel is the hardware abstraction layer; everything above the syscall boundary is clean-room Kanso. Linux provides drivers, scheduling, and memory management so Kanso can spend no time rebuilding those parts.
 
 Kanso does not carry the distro middleware pile above Linux. It has no systemd, no udev, no D-Bus system bus, no X11, no Wayland compositor, and no `/etc` config sprawl. Native C++17 kits retain the desktop behavior and application model of Kanso, while Linux mechanisms replace the primitives underneath.
 
