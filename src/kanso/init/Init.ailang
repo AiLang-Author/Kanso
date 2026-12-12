@@ -17,12 +17,13 @@
 // Copyright © 2025 Sean Collins, 2 Paws Machine and Engineering. All rights reserved. SCSL.
 //
 // Kanso fork (INIT-001). Dropped from the AOS boot path: the AILang login
-// screen, the framebuffer UI, the AOS display server, wifi, sandboxes, and
-// the blob store. The USB image grows its root from kanso-boot.sh, not from
-// the old AOS growroot. Kanso's display is app_server. This process
-// still mounts filesystems, coldplugs kernel modules (there is no udev),
-// starts PostgreSQL, bootstraps the service table, execs
-// /usr/sbin/kanso-svc, and reaps children.
+// screen, the framebuffer UI, the AOS display server, wifi, and the blob
+// store. Init creates the host sandbox directories and writes
+// /run/kanso/sandboxes.tab for load_image. The USB image grows its root
+// from kanso-boot.sh, not from the old AOS growroot. Kanso's display is
+// app_server. This process still mounts filesystems, coldplugs kernel
+// modules (there is no udev), starts PostgreSQL, bootstraps the service
+// table, execs /usr/sbin/kanso-svc, and reaps children.
 //
 // Shutdown is the abstract socket \0kanso/init/control (POWEROFF / REBOOT).
 // reboot() runs only when getpid()==1 and KANSO_INIT_TEST is unset. Test
@@ -797,6 +798,90 @@ Function.Init_Watchdog {
     }
 }
 
+// Host directories for one sandbox. upper and work are unused in v1.
+// The overlay layer is not mounted. The directories are here so a later
+// writable system layer does not need another init change.
+Function.Init_SandboxDirs {
+    Input: root: Address
+    Body: {
+        Rk_Mkdir(root)
+        home = StringConcat(root, "/home")
+        Rk_Mkdir(home)
+        tmp = StringConcat(root, "/tmp")
+        Rk_Mkdir(tmp)
+        upper = StringConcat(root, "/upper")
+        Rk_Mkdir(upper)
+        work = StringConcat(root, "/work")
+        Rk_Mkdir(work)
+        cfg = StringConcat(home, "/.config")
+        Rk_Mkdir(cfg)
+        sett = StringConcat(cfg, "/kanso")
+        Rk_Mkdir(sett)
+    }
+}
+
+// /run/kanso/sandboxes.tab is what load_image reads. A row is
+// id, binary, root, separated by tabs. An empty binary is a VFS
+// sandbox with no program (chrome, grok) and is not jailed.
+Function.Init_PrepareSandboxes {
+    Input: conn: Integer
+    Body: {
+        Rk_Mkdir("/data")
+        Rk_Mkdir("/data/sandboxes")
+        Rk_Mkdir("/run/kanso")
+        r = PG_Query(conn, "SELECT s.id AS id, COALESCE(p.binary_path, '') AS binary_path, s.root_path AS root_path FROM sandboxes s LEFT JOIN packages p ON p.name = s.package ORDER BY s.id")
+        IfCondition EqualTo(r, 0) ThenBlock: {
+            PrintMessage("[INIT] sandbox catalog query failed\n")
+            ReturnValue(0)
+        }
+        tab = Allocate(2)
+        WRMEM_8(tab, 0, 9)
+        WRMEM_8(tab, 1, 0)
+        text = "# kanso sandbox catalog\n"
+        n = Array.Size(r)
+        i = 0
+        listed = 0
+        WhileLoop LessThan(i, n) {
+            row = Array.Get(r, i)
+            id = Hash.Get(row, "id")
+            bin = Hash.Get(row, "binary_path")
+            root = Hash.Get(row, "root_path")
+            IfCondition EqualTo(bin, 0) ThenBlock: {
+                bin = ""
+            }
+            IfCondition NotEqual(root, 0) ThenBlock: {
+                Init_SandboxDirs(root)
+            }
+            blen = 0
+            IfCondition NotEqual(bin, 0) ThenBlock: {
+                blen = StringLength(bin)
+            }
+            IfCondition GreaterThan(blen, 0) ThenBlock: {
+                line = StringConcat(id, tab)
+                line = StringConcat(line, bin)
+                line = StringConcat(line, tab)
+                line = StringConcat(line, root)
+                line = StringConcat(line, "\n")
+                text = StringConcat(text, line)
+                listed = Add(listed, 1)
+            }
+            i = Add(i, 1)
+        }
+        PG_DestroyResult(r)
+        path = "/run/kanso/sandboxes.tab"
+        wrote = Rk_WriteFile(path, text)
+        IfCondition EqualTo(wrote, 1) ThenBlock: {
+            PrintMessage("[INIT] sandbox catalog ")
+            PrintNumber(listed)
+            PrintMessage("\n")
+        }
+        IfCondition EqualTo(wrote, 0) ThenBlock: {
+            PrintMessage("[INIT] sandbox catalog write failed\n")
+        }
+        ReturnValue(wrote)
+    }
+}
+
 Function.Init_Boot {
     Body: {
         ok = Rk_IsX86_64()
@@ -834,6 +919,7 @@ Function.Init_Boot {
             Schema_Bootstrap(conn)
             VFS_Schema_Bootstrap(conn)
             VFS_Schema_SeedData(conn)
+            Init_PrepareSandboxes(conn)
             InitRun.sys_conn = Init_Handoff(conn)
         }
         boot_only = Rk_EnvSet("KANSO_BOOTSTRAP_ONLY")

@@ -1,0 +1,10 @@
+# Sandbox jail v1. Overlay is built in so a later writable system layer
+# (lower = one host directory, upper = /data/sandboxes/<id>/upper) does
+# not need another kernel. v1 does not mount an overlay: /usr, /lib,
+# /bin, /sbin, and /etc are read-only binds. One overlay of
+# lowerdir=/usr:/lib:/bin would merge those trees and is not used.
+#
+# CONFIG_USER_NS stays off. The launcher is root, so the child can
+# unshare the mount namespace and pivot_root without a user namespace.
+# CONFIG_FUSE_FS stays off. The jail is a mount namespace, not FUSE.
+CONFIG_OVERLAY_FS=y

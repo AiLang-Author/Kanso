@@ -174,3 +174,28 @@ done
 # udhcpc (images without net_server) writes through the same link.
 mkdir -p "$TARGET_DIR/etc/kanso/network"
 ln -sfn kanso/network/resolv.conf "$TARGET_DIR/etc/resolv.conf"
+
+# BR2_PACKAGE_POSTGRESQL does not build contrib, and there is no
+# BR2_PACKAGE_POSTGRESQL_PGCRYPTO symbol. postgresql-full would install
+# every contrib module and the documentation. Build only pgcrypto from
+# the postgresql tree already configured in this output directory.
+# The VFS user seed calls gen_salt from that module.
+pg_src=""
+for d in "$(dirname "$TARGET_DIR")"/build/postgresql-*/contrib/pgcrypto; do
+	if [ -f "$d/Makefile" ]; then
+		pg_src=$d
+	fi
+done
+if [ -n "$pg_src" ]; then
+	# The server is built without --with-openssl, so contrib's filter of
+	# $(LIBS) does not add -lcrypto, and the module still calls EVP_*.
+	# The guest has libcrypto. Link it explicitly or CREATE EXTENSION fails.
+	# Remove the .so first: make will not relink when only SHLIB_LINK changes.
+	rm -f "$pg_src/pgcrypto.so"
+	make -C "$pg_src" SHLIB_LINK="-lcrypto" -j"$(nproc)"
+	make -C "$pg_src" SHLIB_LINK="-lcrypto" DESTDIR="$TARGET_DIR" install
+else
+	echo "post-build: postgresql contrib/pgcrypto tree not found;" \
+		"gen_salt will fail on the guest" >&2
+	exit 1
+fi

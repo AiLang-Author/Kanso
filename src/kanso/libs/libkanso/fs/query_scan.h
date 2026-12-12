@@ -8,6 +8,7 @@
 
 #include <memory>
 #include <string>
+#include <vector>
 
 #include <SupportDefs.h>
 
@@ -32,6 +33,11 @@ public:
 
 	status_t Init(const std::string& root, dev_t device, const char* query,
 		size_t length);
+	// Hits already collected. Next walks this list. Rewind starts over.
+	status_t InitHits(dev_t device, std::vector<QueryHit> hits);
+	// Kept until this cursor is destroyed. The VFS backend holds the PG
+	// result here so close frees it.
+	void Retain(std::shared_ptr<void> resource);
 	bool Next(QueryHit* hit);
 	// Put a hit back when the caller's dirent buffer cannot hold it.
 	void PushBack(QueryHit hit);

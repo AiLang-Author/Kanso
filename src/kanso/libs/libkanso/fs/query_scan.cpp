@@ -555,6 +555,10 @@ struct QueryCursor::State {
 	std::vector<Frame> stack;
 	bool pending = false;
 	QueryHit pendingHit;
+	bool snapshot = false;
+	std::vector<QueryHit> hits;
+	size_t index = 0;
+	std::shared_ptr<void> retained;
 
 	void close_stack()
 	{
@@ -687,16 +691,43 @@ QueryCursor::Init(const std::string& root, dev_t device, const char* query,
 	return state_->open_root();
 }
 
+status_t
+QueryCursor::InitHits(dev_t device, std::vector<QueryHit> hits)
+{
+	state_->snapshot = true;
+	state_->device = device;
+	state_->hits = std::move(hits);
+	state_->index = 0;
+	state_->pending = false;
+	state_->expr.reset();
+	state_->close_stack();
+	return B_OK;
+}
+
+void
+QueryCursor::Retain(std::shared_ptr<void> resource)
+{
+	state_->retained = std::move(resource);
+}
+
 bool
 QueryCursor::Next(QueryHit* hit)
 {
-	if (hit == nullptr || state_->expr == nullptr)
+	if (hit == nullptr)
 		return false;
 	if (state_->pending) {
 		*hit = std::move(state_->pendingHit);
 		state_->pending = false;
 		return true;
 	}
+	if (state_->snapshot) {
+		if (state_->index >= state_->hits.size())
+			return false;
+		*hit = state_->hits[state_->index++];
+		return true;
+	}
+	if (state_->expr == nullptr)
+		return false;
 	return state_->walk(hit);
 }
 
@@ -711,6 +742,10 @@ void
 QueryCursor::Rewind()
 {
 	state_->pending = false;
+	if (state_->snapshot) {
+		state_->index = 0;
+		return;
+	}
 	if (state_->expr != nullptr)
 		state_->open_root();
 }

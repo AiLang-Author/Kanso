@@ -44,6 +44,14 @@ if(EXISTS "${AILANG_COMPILER}")
             "${KANSO_SVC_BIN}"
             Init.ailang
             Schema.ailang
+            VFS_Schema.ailang
+            OS/FileTree.ailang
+            OS/UUIDStore.ailang
+            OS/Capabilities.ailang
+            "${CMAKE_CURRENT_SOURCE_DIR}/../vfs/Schema.ailang"
+            "${CMAKE_CURRENT_SOURCE_DIR}/../vfs/FileTree.ailang"
+            "${CMAKE_CURRENT_SOURCE_DIR}/../vfs/UUIDStore.ailang"
+            "${CMAKE_CURRENT_SOURCE_DIR}/../vfs/Capabilities.ailang"
             Control.ailang
             Util.ailang
             Syscalls.ailang

@@ -9,6 +9,7 @@
 
 #include "core/IdTable.h"
 #include "thread/Futex.h"
+#include "thread/sandbox_jail.h"
 
 #include <OS.h>
 #include <image.h>
@@ -2034,11 +2035,46 @@ send_signal(thread_id threadID, unsigned int signal)
 	return B_OK;
 }
 
-// Child side of load_image. Only async-signal-safe calls run here.
+// One byte on the ready pipe, then the resume byte. A jail failure writes
+// 1 and the errno on the status pipe and does not exec. An unsandboxed
+// child writes 0 and then blocks on the resume byte, as before.
 [[noreturn]] static void
-ExecSuspended(int resumeRead, int statusWrite, const char* path,
-	char* const* argv, char* const* envp)
+ExecSuspended(int resumeRead, int statusWrite, int readyWrite,
+	const kanso::JailPod* pod, const char* path, char* const* argv,
+	char* const* envp)
 {
+	if (pod != nullptr && pod->active) {
+		if (kanso::JailEnter(pod) != 0) {
+			int err = errno;
+			if (err == 0)
+				err = EIO;
+			char fail = 1;
+			ssize_t w;
+			do {
+				w = write(readyWrite, &fail, 1);
+			} while (w < 0 && errno == EINTR);
+			const char* cursor = reinterpret_cast<const char*>(&err);
+			size_t left = sizeof(err);
+			while (left > 0) {
+				ssize_t n = write(statusWrite, cursor, left);
+				if (n < 0) {
+					if (errno == EINTR)
+						continue;
+					break;
+				}
+				cursor += n;
+				left -= static_cast<size_t>(n);
+			}
+			_exit(127);
+		}
+	}
+	char ok = 0;
+	ssize_t readyWrote;
+	do {
+		readyWrote = write(readyWrite, &ok, 1);
+	} while (readyWrote < 0 && errno == EINTR);
+	close(readyWrite);
+
 	char byte = 0;
 	for (;;) {
 		ssize_t n = read(resumeRead, &byte, 1);
@@ -2093,6 +2129,30 @@ load_image(int32 argc, const char** argv, const char** env)
 		std::vector<std::string> envStore;
 		for (int32 i = 0; env[i] != nullptr; i++)
 			envStore.emplace_back(env[i]);
+
+		// The pod has to stay alive until the child finishes JailEnter.
+		// The parent reads the ready byte before this function returns.
+		kanso::JailPod pod{};
+		{
+			kanso::JailPlan plan;
+			int jailErr = 0;
+			kanso::JailMatch match = kanso::JailMatchBinary(
+				argPtrs[0], kanso::kSandboxCatalog, &plan, &jailErr);
+			if (match == kanso::JailMatch::kBroken)
+				return B_FROM_POSIX_ERROR(jailErr == 0 ? EIO : jailErr);
+			if (match == kanso::JailMatch::kReady) {
+				if (!kanso::JailPrepareRuntime())
+					return B_FROM_POSIX_ERROR(errno == 0 ? EIO : errno);
+				std::vector<std::string> devices;
+				if (!kanso::JailCollectDevices(&devices))
+					return B_FROM_POSIX_ERROR(errno == 0 ? ENOENT : errno);
+				plan.devices.swap(devices);
+				kanso::JailApplyEnv(&envStore, plan);
+				if (!kanso::JailFillPod(plan, &pod))
+					return B_BAD_VALUE;
+			}
+		}
+
 		std::vector<char*> envPtrs(envStore.size() + 1);
 		for (size_t i = 0; i < envStore.size(); i++)
 			envPtrs[i] = envStore[i].data();
@@ -2100,12 +2160,21 @@ load_image(int32 argc, const char** argv, const char** env)
 
 		int resumePipe[2] = {-1, -1};
 		int statusPipe[2] = {-1, -1};
+		int readyPipe[2] = {-1, -1};
 		if (pipe2(resumePipe, O_CLOEXEC) != 0)
 			return B_FROM_POSIX_ERROR(errno);
 		if (pipe2(statusPipe, O_CLOEXEC) != 0) {
 			int err = errno;
 			close(resumePipe[0]);
 			close(resumePipe[1]);
+			return B_FROM_POSIX_ERROR(err);
+		}
+		if (pipe2(readyPipe, O_CLOEXEC) != 0) {
+			int err = errno;
+			close(resumePipe[0]);
+			close(resumePipe[1]);
+			close(statusPipe[0]);
+			close(statusPipe[1]);
 			return B_FROM_POSIX_ERROR(err);
 		}
 
@@ -2116,17 +2185,54 @@ load_image(int32 argc, const char** argv, const char** env)
 			close(resumePipe[1]);
 			close(statusPipe[0]);
 			close(statusPipe[1]);
+			close(readyPipe[0]);
+			close(readyPipe[1]);
 			return B_FROM_POSIX_ERROR(err);
 		}
 		if (pid == 0) {
 			close(resumePipe[1]);
 			close(statusPipe[0]);
-			ExecSuspended(resumePipe[0], statusPipe[1], argPtrs[0],
-				argPtrs.data(), envPtrs.data());
+			close(readyPipe[0]);
+			ExecSuspended(resumePipe[0], statusPipe[1], readyPipe[1], &pod,
+				argPtrs[0], argPtrs.data(), envPtrs.data());
 		}
 
 		close(resumePipe[0]);
 		close(statusPipe[1]);
+		close(readyPipe[1]);
+		char ready = 0;
+		ssize_t nr;
+		do {
+			nr = read(readyPipe[0], &ready, 1);
+		} while (nr < 0 && errno == EINTR);
+		close(readyPipe[0]);
+		if (nr != 1 || ready != 0) {
+			int err = EIO;
+			if (ready == 1) {
+				int childErr = 0;
+				size_t got = 0;
+				while (got < sizeof(childErr)) {
+					ssize_t n = read(statusPipe[0],
+						reinterpret_cast<char*>(&childErr) + got,
+						sizeof(childErr) - got);
+					if (n == 0)
+						break;
+					if (n < 0) {
+						if (errno == EINTR)
+							continue;
+						break;
+					}
+					got += static_cast<size_t>(n);
+				}
+				if (got == sizeof(childErr) && childErr != 0)
+					err = childErr;
+			}
+			close(resumePipe[1]);
+			close(statusPipe[0]);
+			kill(pid, SIGKILL);
+			waitpid(pid, nullptr, 0);
+			return B_FROM_POSIX_ERROR(err);
+		}
 		int pidfd = static_cast<int>(syscall(SYS_pidfd_open, pid, 0));
 		if (pidfd < 0) {
 			int err = errno;

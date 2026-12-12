@@ -5,6 +5,7 @@
 #include "fs/desktop_volume.h"
 #include "fs/path_cache.h"
 #include "fs/posix_status.h"
+#include "fs/vfs_volume.h"
 
 #include <kanso_volume.h>
 
@@ -22,6 +23,7 @@
 #include <linux/fs.h>  // FS_IOC_GETFSLABEL, FSLABEL_MAX
 
 #include <algorithm>
+#include <atomic>
 #include <map>
 #include <mutex>
 #include <string>
@@ -37,6 +39,15 @@ namespace fs {
 
 static std::mutex gMountLock;
 
+// FileTree's namespace. Not read from mountinfo. dev is stored before the
+// flag so a reader that sees the flag also sees the device id.
+static std::atomic<bool> gVfsRegistered{false};
+static std::atomic<dev_t> gVfsDev{0};
+
+// Every absolute path is in the namespace. /shared and /users are the
+// seeded trees; they share no prefix shorter than "/".
+constexpr const char* kVfsMountPoint = "/";
+
 struct Mount {
 	dev_t dev = 0;
 	ino_t root = 0;
@@ -47,6 +58,7 @@ struct Mount {
 	std::string source;
 	std::string fstype;
 	std::string options;
+	bool synthetic = false;
 };
 
 static bool
@@ -349,7 +361,56 @@ read_mounts(std::vector<Mount>* mounts, int* errorOut)
 	}
 	free(line);
 	fclose(file);
+	if (gVfsRegistered.load(std::memory_order_acquire)) {
+		dev_t dev = gVfsDev.load(std::memory_order_relaxed);
+		bool collide = false;
+		for (const Mount& mount : *mounts) {
+			if (mount.dev == dev) {
+				collide = true;
+				break;
+			}
+		}
+		if (!collide) {
+			Mount mount;
+			mount.synthetic = true;
+			mount.dev = dev;
+			mount.root = 1;
+			mount.major = major(dev);
+			mount.minor = minor(dev);
+			mount.point = kVfsMountPoint;
+			mount.fsroot = "/";
+			mount.source = "filetree";
+			mount.fstype = "filetree";
+			mount.options = "rw";
+			mounts->push_back(std::move(mount));
+		}
+	}
 	prune_labels(*mounts);
+	return true;
+}
+
+// True when path is under the registered filetree mount. Relative paths
+// stay on the host device that stat reports.
+static bool
+vfs_dev_for_path(const char* path, dev_t* devOut)
+{
+	if (!gVfsRegistered.load(std::memory_order_acquire))
+		return false;
+	if (path == nullptr || path[0] == '\0')
+		return false;
+	std::string normal = normalize_mount_path(path);
+	std::string root = normalize_mount_path(kVfsMountPoint);
+	if (normal.empty() || root.empty())
+		return false;
+	if (root == "/") {
+		if (normal[0] != '/')
+			return false;
+	} else if (normal.compare(0, root.size(), root) != 0
+		|| (normal.size() != root.size() && normal[root.size()] != '/')) {
+		return false;
+	}
+	if (devOut != nullptr)
+		*devOut = gVfsDev.load(std::memory_order_relaxed);
 	return true;
 }
 
@@ -368,8 +429,29 @@ removable(unsigned major, unsigned minor)
 }
 
 static int
+fill_vfs_info(const Mount& mount, struct fs_info* info)
+{
+	memset(info, 0, sizeof(*info));
+	info->dev = mount.dev;
+	info->root = mount.root;
+	info->block_size = 4096;
+	info->io_size = 4096;
+	// Attributes, indexes, and BEOS:TYPE live in PostgreSQL. LISTEN/NOTIFY
+	// is the node monitor. Not read-only, not removable, not shared.
+	info->flags = B_FS_IS_PERSISTENT | B_FS_HAS_MIME | B_FS_HAS_ATTR
+		| B_FS_HAS_QUERY | B_FS_SUPPORTS_NODE_MONITORING;
+	copy_field(info->device_name, B_DEV_NAME_LENGTH, mount.source);
+	copy_field(info->volume_name, B_FILE_NAME_LENGTH,
+		desktop_volume_name(mount.point, std::string()));
+	copy_field(info->fsh_name, B_OS_NAME_LENGTH, mount.fstype);
+	return 0;
+}
+
+static int
 fill_info(const Mount& mount, struct fs_info* info)
 {
+	if (mount.synthetic)
+		return fill_vfs_info(mount, info);
 	struct statvfs vfs;
 	if (statvfs(mount.point.c_str(), &vfs) != 0)
 		return -1;
@@ -504,6 +586,21 @@ list_unique_volumes_for_monitor(std::vector<ListedVolume>* out)
 	return list_unique_volumes_unlocked(out);
 }
 
+void
+register_vfs_volume(dev_t dev)
+{
+	if (dev == static_cast<dev_t>(-1))
+		return;
+	gVfsDev.store(dev, std::memory_order_relaxed);
+	gVfsRegistered.store(true, std::memory_order_release);
+}
+
+void
+unregister_vfs_volume()
+{
+	gVfsRegistered.store(false, std::memory_order_release);
+}
+
 }  // namespace fs
 }  // namespace kanso
 
@@ -514,6 +611,9 @@ dev_for_path(const char* path)
 		errno = EINVAL;
 		return static_cast<dev_t>(-1);
 	}
+	dev_t vfsDev = 0;
+	if (kanso::fs::vfs_dev_for_path(path, &vfsDev))
+		return vfsDev;
 	struct stat st;
 	if (stat(path, &st) != 0)
 		return static_cast<dev_t>(-1);

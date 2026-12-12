@@ -8,6 +8,7 @@
 #define KANSO_FS_DESCRIPTORS_H
 
 #include <sys/types.h>
+#include <stdint.h>
 
 #include <memory>
 #include <mutex>
@@ -38,13 +39,18 @@ struct Descriptor {
 	std::string path;
 	dev_t dev = 0;
 	ino_t ino = 0;
+	// Non-zero when this descriptor is a PG file. 0 means a host file.
+	int64_t vfs_file_id = 0;
 	std::mutex pos_lock;
 	off_t pos = 0;
 
 	// Attribute directory listing (Kind::AttrDir).
+	// listing_plain: names are already Haiku names (VFS). Otherwise they
+	// are NUL-separated mangled xattr names.
 	std::string listing;
 	size_t listing_index = 0;
 	bool listing_valid = false;
+	bool listing_plain = false;
 	std::mutex attr_lock;
 
 	// Volume query (Kind::Query). The cursor walks on read.
@@ -61,6 +67,13 @@ int adopt_fd(Kind kind, int linux_fd, const std::string& path, dev_t dev, ino_t 
 int add_symlink(const std::string& path, dev_t dev, ino_t ino);
 
 int add_attr_dir(int file_fd, const std::string& path, dev_t dev, ino_t ino);
+
+// Marks a descriptor opened through FileTree. 0 clears it.
+void set_descriptor_vfs_file(int fd, int64_t file_id);
+int64_t descriptor_vfs_file(int fd);
+
+// VFS node: file or directory backed by PG, with no kernel fd.
+int add_vfs_node(Kind kind, const std::string& path, dev_t dev, int64_t file_id);
 
 int add_query(std::shared_ptr<QueryCursor> cursor, const std::string& path,
 	dev_t dev);

@@ -243,6 +243,7 @@ read_directory(Descriptor& descriptor, struct dirent* buffer, size_t bufferSize,
 {
 	if (maxCount == 0)
 		return 0;
+
 	std::lock_guard<std::mutex> guard(descriptor.pos_lock);
 	char chunk[8192];
 	ssize_t produced = 0;
@@ -582,7 +583,9 @@ extern "C" status_t
 _kern_fsync(int fd, bool dataOnly)
 {
 	auto descriptor = kanso::fs::lookup(fd);
-	if (!descriptor || descriptor->linux_fd < 0)
+	if (!descriptor)
+		return B_FILE_ERROR;
+	if (descriptor->linux_fd < 0)
 		return B_FILE_ERROR;
 	int rc = dataOnly ? fdatasync(descriptor->linux_fd) : fsync(descriptor->linux_fd);
 	return rc == 0 ? B_OK : posix_status();
@@ -592,7 +595,10 @@ extern "C" off_t
 _kern_seek(int fd, off_t pos, int seekType)
 {
 	auto descriptor = kanso::fs::lookup(fd);
-	if (!descriptor || descriptor->linux_fd < 0)
+	if (!descriptor)
+		return B_FILE_ERROR;
+
+	if (descriptor->linux_fd < 0)
 		return B_FILE_ERROR;
 	std::lock_guard<std::mutex> guard(descriptor->pos_lock);
 	off_t base = 0;
@@ -694,6 +700,7 @@ _kern_read_stat(int fd, const char* path, bool traverseLink, struct stat* stat,
 			return kanso::fs::stat_at(AT_FDCWD, descriptor->path.c_str(), traverseLink, stat);
 		return kanso::fs::stat_at(descriptor->linux_fd, nullptr, traverseLink, stat);
 	}
+
 	int dirfd = AT_FDCWD;
 	std::string symlinkBase;
 	status_t error = kanso::fs::base_dirfd(fd, path, &dirfd, &symlinkBase);

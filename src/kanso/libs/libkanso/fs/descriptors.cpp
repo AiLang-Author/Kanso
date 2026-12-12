@@ -117,6 +117,22 @@ add_attr_dir(int file_fd, const std::string& path, dev_t dev, ino_t ino)
 	return id;
 }
 
+int
+add_vfs_node(Kind kind, const std::string& path, dev_t dev, int64_t file_id)
+{
+	auto descriptor = std::make_shared<Descriptor>();
+	descriptor->kind = kind;
+	descriptor->path = path;
+	descriptor->dev = dev;
+	descriptor->ino = static_cast<ino_t>(file_id);
+	descriptor->vfs_file_id = file_id;
+	std::lock_guard<std::mutex> guard(gLock);
+	int id = alloc_virtual_locked();
+	descriptor->public_fd = id;
+	gTable[id] = descriptor;
+	return id;
+}
+
 status_t
 close_fd(int fd)
 {
@@ -145,6 +161,20 @@ dup_descriptor(int fd)
 	if (source->kind == Kind::AttrDir || source->kind == Kind::Query)
 		return B_FILE_ERROR;
 
+	// VFS nodes have no kernel fd — duplicate as a virtual descriptor.
+	if (source->vfs_file_id != 0 && source->linux_fd < 0) {
+		int id = add_vfs_node(source->kind, source->path, source->dev,
+			source->vfs_file_id);
+		if (id >= 0) {
+			if (auto copy = lookup(id)) {
+				std::lock_guard<std::mutex> guard(copy->pos_lock);
+				std::lock_guard<std::mutex> src_guard(source->pos_lock);
+				copy->pos = source->pos;
+			}
+		}
+		return id;
+	}
+
 	int cloned = -1;
 	if (source->kind == Kind::Dir) {
 		cloned = openat(source->linux_fd, ".",
@@ -172,8 +202,26 @@ dup_descriptor(int fd)
 	if (auto copy = lookup(id)) {
 		std::lock_guard<std::mutex> guard(copy->pos_lock);
 		copy->pos = pos;
+		copy->vfs_file_id = source->vfs_file_id;
 	}
 	return id;
+}
+
+void
+set_descriptor_vfs_file(int fd, int64_t file_id)
+{
+	auto descriptor = lookup(fd);
+	if (descriptor)
+		descriptor->vfs_file_id = file_id;
+}
+
+int64_t
+descriptor_vfs_file(int fd)
+{
+	auto descriptor = lookup(fd);
+	if (!descriptor)
+		return 0;
+	return descriptor->vfs_file_id;
 }
 
 void
