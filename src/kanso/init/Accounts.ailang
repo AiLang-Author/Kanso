@@ -1,0 +1,401 @@
+// Accounts.ailang
+// One shot for the Users window. The window writes lines on stdin and
+// reads ok or no on stdout. Passwords stay on stdin.
+//
+//   status
+//   list
+//   own \n old \n new
+//   add \n name \n password
+//   remove \n name
+//   lower \n name \n password
+//   setup \n admin-name \n password
+//
+// status prints: ok, session name, 1 when that session is the chair, 1 when
+// setup is finished. list prints one "name 0" or "name 1" line per account.
+// own runs on the {session}_user connection. The other commands run on the
+// system role and require the session to be the chair before they start.
+// Copyright © 2026 Sean Collins, 2 Paws Machine and Engineering. All rights reserved. SCSL.
+
+LibraryImport.Arena
+LibraryImport.Env
+LibraryImport.Socket
+LibraryImport.Hash
+LibraryImport.Arrays
+LibraryImport.StringUtils
+LibraryImport.PostgreSQL_Complete
+
+Import.Syscalls
+Import.Util
+Import.Setup
+Import.Login
+Import.OS.Schema
+Import.OS.Capabilities
+
+FixedPool.Acct {
+    "session": Initialize=0, CanChange=True
+    "host": Initialize=0, CanChange=True
+    "db": Initialize=0, CanChange=True
+    "port": Initialize=0, CanChange=True
+}
+
+Function.Acct_Nl {
+    Input: text: Address
+    Input: cap: Integer
+    Input: start: Integer
+    Output: Integer
+    Body: {
+        i = start
+        WhileLoop LessThan(i, cap) {
+            c = RDMEM_8(text, i)
+            IfCondition EqualTo(c, 10) ThenBlock: { ReturnValue(i) }
+            IfCondition EqualTo(c, 0) ThenBlock: { ReturnValue(-1) }
+            i = Add(i, 1)
+        }
+        ReturnValue(-1)
+    }
+}
+
+Function.Acct_Take {
+    Input: text: Address
+    Input: at: Integer
+    Input: cap: Integer
+    Output: Address
+    Body: {
+        room = Add(cap, 1)
+        buf = Allocate(room)
+        MemorySet(buf, 0, room)
+        i = 0
+        WhileLoop LessThan(i, cap) {
+            c = RDMEM_8(text, Add(at, i))
+            IfCondition EqualTo(c, 0) ThenBlock: { ReturnValue(buf) }
+            IfCondition EqualTo(c, 10) ThenBlock: { ReturnValue(buf) }
+            WRMEM_8(buf, i, c)
+            i = Add(i, 1)
+        }
+        endc = RDMEM_8(text, Add(at, cap))
+        IfCondition EqualTo(endc, 0) ThenBlock: { ReturnValue(buf) }
+        IfCondition EqualTo(endc, 10) ThenBlock: { ReturnValue(buf) }
+        Deallocate(buf, room)
+        ReturnValue(0)
+    }
+}
+
+Function.Acct_Clear {
+    Input: text: Address
+    Body: {
+        IfCondition EqualTo(text, 0) ThenBlock: { ReturnValue(0) }
+        n = StringLength(text)
+        MemorySet(text, 0, Add(n, 1))
+        ReturnValue(0)
+    }
+}
+
+Function.Acct_Read {
+    Output: Address
+    Body: {
+        cap = 512
+        buf = Allocate(cap)
+        MemorySet(buf, 0, cap)
+        n = SystemCall(RkSys.SYS_READ, 0, buf, Subtract(cap, 1))
+        IfCondition LessThan(n, 0) ThenBlock: {
+            Deallocate(buf, cap)
+            ReturnValue(0)
+        }
+        WRMEM_8(buf, n, 0)
+        ReturnValue(buf)
+    }
+}
+
+Function.Acct_Session {
+    Output: Integer
+    Body: {
+        path = Rk_EnvOr("KANSO_SESSION_FILE", "/run/kanso/session-user")
+        fd = SystemCall(RkSys.SYS_OPEN, path, RkConst.O_RDONLY, 0)
+        IfCondition LessThan(fd, 0) ThenBlock: { ReturnValue(0) }
+        buf = Allocate(64)
+        MemorySet(buf, 0, 64)
+        n = SystemCall(RkSys.SYS_READ, fd, buf, 63)
+        SystemCall(RkSys.SYS_CLOSE, fd, 0, 0)
+        IfCondition LessEqual(n, 0) ThenBlock: {
+            Deallocate(buf, 64)
+            ReturnValue(0)
+        }
+        WRMEM_8(buf, n, 0)
+        last = Subtract(n, 1)
+        c = RDMEM_8(buf, last)
+        IfCondition EqualTo(c, 10) ThenBlock: {
+            n = last
+            WRMEM_8(buf, n, 0)
+        }
+        IfCondition LessEqual(n, 0) ThenBlock: {
+            Deallocate(buf, 64)
+            ReturnValue(0)
+        }
+        IfCondition GreaterThan(n, 48) ThenBlock: {
+            Deallocate(buf, 64)
+            ReturnValue(0)
+        }
+        ok = VFS_Schema_IdentOk(buf)
+        IfCondition EqualTo(ok, 0) ThenBlock: {
+            Deallocate(buf, 64)
+            ReturnValue(0)
+        }
+        Acct.session = buf
+        ReturnValue(1)
+    }
+}
+
+Function.Acct_System {
+    Output: Integer
+    Body: {
+        c = PG_Connect(Acct.host, Acct.port, Acct.db, "display_server", "")
+        IfCondition EqualTo(c, 0) ThenBlock: { ReturnValue(0) }
+        r = PG_Query(c, "SET ROLE ailang_system_role")
+        IfCondition EqualTo(r, 0) ThenBlock: {
+            PG_Disconnect(c)
+            ReturnValue(0)
+        }
+        PG_DestroyResult(r)
+        ReturnValue(c)
+    }
+}
+
+Function.Acct_Chair {
+    Input: conn: Integer
+    Output: Integer
+    Body: {
+        hit = Setup_AdminIs(conn, Acct.session)
+        ReturnValue(hit)
+    }
+}
+
+Function.Acct_No {
+    Body: {
+        PrintMessage("no\n")
+    }
+}
+
+Function.Acct_Status {
+    Input: conn: Integer
+    Body: {
+        admin = Setup_AdminIs(conn, Acct.session)
+        setup = Setup_Done(conn)
+        PrintMessage("ok\n")
+        PrintString(Acct.session)
+        PrintMessage("\n")
+        PrintNumber(admin)
+        PrintMessage("\n")
+        PrintNumber(setup)
+        PrintMessage("\n")
+    }
+}
+
+Function.Acct_List {
+    Input: conn: Integer
+    Body: {
+        chair = Acct_Chair(conn)
+        IfCondition EqualTo(chair, 0) ThenBlock: {
+            Acct_No()
+            ReturnValue(0)
+        }
+        r = PG_Query(conn, "SELECT username AS name, is_admin AS admin FROM users ORDER BY username")
+        IfCondition EqualTo(r, 0) ThenBlock: {
+            Acct_No()
+            ReturnValue(0)
+        }
+        PrintMessage("ok\n")
+        n = Array.Size(r)
+        i = 0
+        WhileLoop LessThan(i, n) {
+            row = Array.Get(r, i)
+            name = Hash.Get(row, "name")
+            v = Hash.Get(row, "admin")
+            is_t = Cap_Eq(v, "t")
+            is_true = Cap_Eq(v, "true")
+            bit = BitwiseOr(is_t, is_true)
+            PrintString(name)
+            PrintMessage(" ")
+            PrintNumber(bit)
+            PrintMessage("\n")
+            i = Add(i, 1)
+        }
+        PG_DestroyResult(r)
+        ReturnValue(1)
+    }
+}
+
+Function.Acct_Own {
+    Input: old_pw: Address
+    Input: new_pw: Address
+    Body: {
+        me = Login_OpenSession(Acct.host, Acct.port, Acct.db, Acct.session)
+        IfCondition EqualTo(me, 0) ThenBlock: {
+            Acct_No()
+            ReturnValue(0)
+        }
+        changed = Setup_SetOwnPassword(me, old_pw, new_pw)
+        PG_Disconnect(me)
+        IfCondition EqualTo(changed, 1) ThenBlock: {
+            PrintMessage("ok\n")
+            ReturnValue(1)
+        }
+        Acct_No()
+        ReturnValue(0)
+    }
+}
+
+Function.Acct_Add {
+    Input: conn: Integer
+    Input: name: Address
+    Input: password: Address
+    Body: {
+        chair = Acct_Chair(conn)
+        IfCondition EqualTo(chair, 0) ThenBlock: {
+            Acct_No()
+            ReturnValue(0)
+        }
+        added = Setup_AddAccount(conn, name, password)
+        IfCondition EqualTo(added, 1) ThenBlock: {
+            PrintMessage("ok\n")
+            ReturnValue(1)
+        }
+        Acct_No()
+        ReturnValue(0)
+    }
+}
+
+Function.Acct_Remove {
+    Input: conn: Integer
+    Input: name: Address
+    Body: {
+        chair = Acct_Chair(conn)
+        IfCondition EqualTo(chair, 0) ThenBlock: {
+            Acct_No()
+            ReturnValue(0)
+        }
+        removed = Setup_RemoveAccount(conn, name)
+        IfCondition EqualTo(removed, 1) ThenBlock: {
+            PrintMessage("ok\n")
+            ReturnValue(1)
+        }
+        Acct_No()
+        ReturnValue(0)
+    }
+}
+
+Function.Acct_Lower {
+    Input: conn: Integer
+    Input: name: Address
+    Input: password: Address
+    Body: {
+        chair = Acct_Chair(conn)
+        IfCondition EqualTo(chair, 0) ThenBlock: {
+            Acct_No()
+            ReturnValue(0)
+        }
+        set = Setup_SetLowerPassword(conn, name, password)
+        IfCondition EqualTo(set, 1) ThenBlock: {
+            PrintMessage("ok\n")
+            ReturnValue(1)
+        }
+        Acct_No()
+        ReturnValue(0)
+    }
+}
+
+Function.Acct_Setup {
+    Input: conn: Integer
+    Input: name: Address
+    Input: password: Address
+    Body: {
+        chair = Acct_Chair(conn)
+        IfCondition EqualTo(chair, 0) ThenBlock: {
+            Acct_No()
+            ReturnValue(0)
+        }
+        claimed = Setup_ClaimAdmin(conn, name, password)
+        IfCondition EqualTo(claimed, 0) ThenBlock: {
+            Acct_No()
+            ReturnValue(0)
+        }
+        finished = Setup_Finish(conn, name)
+        IfCondition EqualTo(finished, 1) ThenBlock: {
+            PrintMessage("ok\n")
+            ReturnValue(1)
+        }
+        Acct_No()
+        ReturnValue(0)
+    }
+}
+
+Function.Acct_Run {
+    Input: cmd: Address
+    Input: a: Address
+    Input: b: Address
+    Body: {
+        is_own = Rk_StrEq(cmd, "own")
+        IfCondition EqualTo(is_own, 1) ThenBlock: {
+            Acct_Own(a, b)
+            ReturnValue(0)
+        }
+        conn = Acct_System()
+        IfCondition EqualTo(conn, 0) ThenBlock: {
+            Acct_No()
+            ReturnValue(0)
+        }
+        is_status = Rk_StrEq(cmd, "status")
+        IfCondition EqualTo(is_status, 1) ThenBlock: { Acct_Status(conn) }
+        is_list = Rk_StrEq(cmd, "list")
+        IfCondition EqualTo(is_list, 1) ThenBlock: { Acct_List(conn) }
+        is_add = Rk_StrEq(cmd, "add")
+        IfCondition EqualTo(is_add, 1) ThenBlock: { Acct_Add(conn, a, b) }
+        is_remove = Rk_StrEq(cmd, "remove")
+        IfCondition EqualTo(is_remove, 1) ThenBlock: { Acct_Remove(conn, a) }
+        is_lower = Rk_StrEq(cmd, "lower")
+        IfCondition EqualTo(is_lower, 1) ThenBlock: { Acct_Lower(conn, a, b) }
+        is_setup = Rk_StrEq(cmd, "setup")
+        IfCondition EqualTo(is_setup, 1) ThenBlock: { Acct_Setup(conn, a, b) }
+        known = BitwiseOr(is_status, BitwiseOr(is_list, BitwiseOr(is_add, BitwiseOr(is_remove, BitwiseOr(is_lower, is_setup)))))
+        IfCondition EqualTo(known, 0) ThenBlock: { Acct_No() }
+        PG_Disconnect(conn)
+        ReturnValue(0)
+    }
+}
+
+SubRoutine.Main {
+    Arena_Init()
+    Acct.host = Rk_EnvOr("KANSO_PG_HOST", "127.0.0.1")
+    Acct.db = Rk_EnvOr("KANSO_PG_DB", "kanso")
+    Acct.port = Rk_EnvInt("KANSO_PG_PORT", 5432)
+    got = Acct_Session()
+    IfCondition EqualTo(got, 0) ThenBlock: {
+        Acct_No()
+        SystemCall(RkSys.SYS_EXIT, 0, 0, 0)
+    }
+    raw = Acct_Read()
+    IfCondition EqualTo(raw, 0) ThenBlock: {
+        Acct_No()
+        SystemCall(RkSys.SYS_EXIT, 0, 0, 0)
+    }
+    cmd = Acct_Take(raw, 0, 16)
+    nl1 = Acct_Nl(raw, 512, 0)
+    a = 0
+    b = 0
+    IfCondition GreaterEqual(nl1, 0) ThenBlock: {
+        at1 = Add(nl1, 1)
+        a = Acct_Take(raw, at1, 64)
+        nl2 = Acct_Nl(raw, 512, at1)
+        IfCondition GreaterEqual(nl2, 0) ThenBlock: {
+            at2 = Add(nl2, 1)
+            b = Acct_Take(raw, at2, 64)
+        }
+    }
+    MemorySet(raw, 0, 512)
+    Deallocate(raw, 512)
+    Acct_Run(cmd, a, b)
+    Acct_Clear(a)
+    Acct_Clear(b)
+    SystemCall(RkSys.SYS_EXIT, 0, 0, 0)
+}
+
+RunTask(Main)

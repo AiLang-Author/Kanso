@@ -1,0 +1,167 @@
+diff --git a/xpcom/io/nsLocalFileUnix.cpp b/xpcom/io/nsLocalFileUnix.cpp
+--- a/xpcom/io/nsLocalFileUnix.cpp
++++ b/xpcom/io/nsLocalFileUnix.cpp
+@@ -55,6 +55,17 @@
+ #  endif
+ #endif
+ 
++#if defined(MOZ_WIDGET_HAIKU) || defined(MOZ_WIDGET_KANSO)
++#  pragma GCC visibility push(default)
++#  include <app/Message.h>
++#  include <app/Messenger.h>
++#  pragma GCC visibility pop
++#  include <stdio.h>
++#  include <stdlib.h>
++#  include <string.h>
++#  include <sys/stat.h>
++#endif
++
+ #ifdef MOZ_WIDGET_COCOA
+ #  include <Carbon/Carbon.h>
+ #  include "CocoaFileUtils.h"
+@@ -2321,6 +2332,123 @@
+   return InitWithNativePath(aPersistentDescriptor);
+ }
+ 
++#if defined(MOZ_WIDGET_HAIKU) || defined(MOZ_WIDGET_KANSO)
++// The engine's home is bind-mounted. Tracker runs outside that mount
++// namespace, so a path of /root/... is a different directory on the host.
++// mountinfo field 4 is the host directory of the mount the path is on.
++static void KansoUnescapeMount(const char* aIn, nsCString& aOut) {
++  aOut.Truncate();
++  for (const char* p = aIn; *p; ++p) {
++    if (p[0] == '\\' && p[1] >= '0' && p[1] <= '7' && p[2] >= '0' &&
++        p[2] <= '7' && p[3] >= '0' && p[3] <= '7') {
++      int value = (p[1] - '0') * 64 + (p[2] - '0') * 8 + (p[3] - '0');
++      aOut.Append(static_cast<char>(value));
++      p += 3;
++    } else {
++      aOut.Append(*p);
++    }
++  }
++}
++
++static bool KansoMountCovers(const nsCString& aPath, const nsCString& aMount) {
++  if (aMount.Equals("/")) {
++    return true;
++  }
++  if (aPath.Equals(aMount)) {
++    return true;
++  }
++  return aPath.Length() > aMount.Length() && aPath.Find(aMount) == 0 &&
++         aPath.CharAt(aMount.Length()) == '/';
++}
++
++static nsCString KansoHostPath(const nsCString& aPath) {
++  FILE* mountinfo = fopen("/proc/self/mountinfo", "r");
++  if (!mountinfo) {
++    return aPath;
++  }
++
++  nsCString bestMount;
++  nsCString bestRoot;
++  char line[8192];
++  while (fgets(line, sizeof(line), mountinfo)) {
++    char* save = nullptr;
++    char* tok = strtok_r(line, " ", &save);
++    for (int skip = 0; tok && skip < 3; ++skip) {
++      tok = strtok_r(nullptr, " ", &save);
++    }
++    char* rootTok = tok;
++    char* mountTok = strtok_r(nullptr, " ", &save);
++    if (!rootTok || !mountTok) {
++      continue;
++    }
++    nsCString root;
++    nsCString mount;
++    KansoUnescapeMount(rootTok, root);
++    KansoUnescapeMount(mountTok, mount);
++    if (!KansoMountCovers(aPath, mount)) {
++      continue;
++    }
++    if (mount.Length() >= bestMount.Length()) {
++      bestMount = mount;
++      bestRoot = root;
++    }
++  }
++  fclose(mountinfo);
++
++  if (bestMount.IsEmpty()) {
++    return aPath;
++  }
++
++  nsCString suffix;
++  if (bestMount.Equals("/")) {
++    suffix = aPath;
++  } else if (!aPath.Equals(bestMount)) {
++    suffix = Substring(aPath, bestMount.Length());
++  }
++  if (bestRoot.Equals("/")) {
++    return suffix.IsEmpty() ? nsCString("/") : suffix;
++  }
++  if (suffix.IsEmpty()) {
++    return bestRoot;
++  }
++  nsCString host(bestRoot);
++  host.Append(suffix);
++  return host;
++}
++
++static nsCString KansoDirectoryToShow(const nsCString& aPath) {
++  struct stat st;
++  if (stat(aPath.get(), &st) == 0 && S_ISDIR(st.st_mode)) {
++    return aPath;
++  }
++  int32_t slash = aPath.RFindChar('/');
++  if (slash <= 0) {
++    return nsCString("/");
++  }
++  return nsCString(Substring(aPath, 0, slash));
++}
++
++// Ask Tracker to open the directory. B_ARGV_RECEIVED carries a host path
++// string. An entry_ref would attach the jail path, which Tracker rejects
++// because that path is a different directory outside the jail.
++static nsresult KansoShowInTracker(const nsCString& aPath) {
++  nsCString host = KansoHostPath(aPath);
++  BMessenger tracker("application/x-vnd.Be-TRAK");
++  if (!tracker.IsValid()) {
++    return NS_ERROR_FAILURE;
++  }
++  BMessage message(B_ARGV_RECEIVED);
++  message.AddInt32("argc", 2);
++  message.AddString("argv", "Tracker");
++  message.AddString("argv", host.get());
++  message.AddString("cwd", "/");
++  if (tracker.SendMessage(&message) != B_OK) {
++    return NS_ERROR_FAILURE;
++  }
++  return NS_OK;
++}
++#endif
++
+ NS_IMETHODIMP
+ nsLocalFile::Reveal() {
+   if (!FilePreferences::IsAllowedPath(mPath)) {
+@@ -2333,6 +2461,8 @@
+     return NS_ERROR_FAILURE;
+   }
+   return giovfs->RevealFile(this);
++#elif defined(MOZ_WIDGET_HAIKU) || defined(MOZ_WIDGET_KANSO)
++  return KansoShowInTracker(KansoDirectoryToShow(mPath));
+ #elif defined(MOZ_WIDGET_COCOA)
+   CFURLRef url;
+   if (NS_SUCCEEDED(GetCFURL(&url))) {
+@@ -2359,6 +2489,12 @@
+   }
+ 
+   return giovfs->LaunchFile(mPath);
++#elif defined(MOZ_WIDGET_HAIKU) || defined(MOZ_WIDGET_KANSO)
++  struct stat st;
++  if (stat(mPath.get(), &st) == 0 && S_ISDIR(st.st_mode)) {
++    return KansoShowInTracker(mPath);
++  }
++  return NS_ERROR_FAILURE;
+ #elif defined(MOZ_WIDGET_ANDROID)
+   // Not supported on GeckoView
+   return NS_ERROR_NOT_IMPLEMENTED;

@@ -290,6 +290,20 @@ parse_simple_query(const char* text, size_t length, SimpleQuery* out)
 
 }  // namespace
 
+bool
+document_query_parts(const char* text, size_t length, DocumentQuery* out)
+{
+	if (out == nullptr)
+		return false;
+	SimpleQuery simple;
+	if (!parse_simple_query(text, length, &simple))
+		return false;
+	out->attr = std::move(simple.attr);
+	out->op = std::move(simple.op);
+	out->value = std::move(simple.value);
+	return true;
+}
+
 VFSIndexQueryBackend::VFSIndexQueryBackend(const struct FileTreeAPI* api,
 	int64_t conn)
 	: fAPI(api),

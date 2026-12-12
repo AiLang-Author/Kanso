@@ -9,6 +9,7 @@
 #include "fs/fs_attr_xattr.h"
 #include "fs/path_cache.h"
 #include "fs/posix_status.h"
+#include "fs/vfs_session.h"
 
 #include <errno.h>
 #include <fcntl.h>
@@ -607,6 +608,13 @@ read_attr_dir(Descriptor& descriptor, struct dirent* buffer, size_t bufferSize,
 				return listed;
 			descriptor.listing = std::move(names);
 			descriptor.listing_plain = true;
+		} else if (vfs_session_node(descriptor)) {
+			std::string names;
+			status_t listed = vfs_session_list_attr_names(descriptor.vfs_file_id, &names);
+			if (listed != B_OK)
+				return listed;
+			descriptor.listing = std::move(names);
+			descriptor.listing_plain = true;
 		} else {
 			ssize_t length = xlist(descriptor, nullptr, 0);
 			if (length < 0)
@@ -728,15 +736,18 @@ copy_file_attributes(int srcFd, int dstFd)
 		return B_FILE_ERROR;
 	if (src->vfs_file_id == 0 || dst->vfs_file_id == 0)
 		return B_UNSUPPORTED;
-	if (gFileTreeAPI == nullptr || tl_vfs_conn == 0
-		|| gFileTreeAPI->FileTree_CopyAttrs == nullptr)
-		return B_UNSUPPORTED;
-	if (gFileTreeAPI->FileTree_CopyAttrs(tl_vfs_conn, src->vfs_file_id,
-			dst->vfs_file_id) != 0) {
-		errno = EIO;
-		return posix_status();
+	if (gFileTreeAPI != nullptr && tl_vfs_conn != 0
+		&& gFileTreeAPI->FileTree_CopyAttrs != nullptr) {
+		if (gFileTreeAPI->FileTree_CopyAttrs(tl_vfs_conn, src->vfs_file_id,
+				dst->vfs_file_id) != 0) {
+			errno = EIO;
+			return posix_status();
+		}
+		return B_OK;
 	}
-	return B_OK;
+	if (vfs_session_node(*src) && vfs_session_node(*dst))
+		return vfs_session_copy_attrs(srcFd, dstFd);
+	return B_UNSUPPORTED;
 }
 
 }  // namespace fs
@@ -773,6 +784,8 @@ fs_read_attr(int fd, const char* attribute, uint32 /*type*/, off_t pos,
 			return -1;
 		return kanso::fs::vfs_read_attr(*descriptor, attribute, pos, buffer, readBytes);
 	}
+	if (kanso::fs::vfs_session_node(*descriptor))
+		return kanso::fs::vfs_session_read_attr(*descriptor, attribute, pos, buffer, readBytes);
 	std::string mangled;
 	if (!kanso::fs::name_ok(attribute, &mangled))
 		return -1;
@@ -813,6 +826,10 @@ fs_write_attr(int fd, const char* attribute, uint32 type, off_t pos,
 		if (!kanso::fs::vfs_name_ok(attribute))
 			return -1;
 		return kanso::fs::vfs_write_attr(*descriptor, attribute, type, pos,
+			buffer, writeBytes);
+	}
+	if (kanso::fs::vfs_session_node(*descriptor)) {
+		return kanso::fs::vfs_session_write_attr(*descriptor, attribute, type, pos,
 			buffer, writeBytes);
 	}
 	std::string mangled;
@@ -867,6 +884,8 @@ fs_remove_attr(int fd, const char* attribute)
 			return -1;
 		return kanso::fs::vfs_remove_attr(*descriptor, attribute);
 	}
+	if (kanso::fs::vfs_session_node(*descriptor))
+		return kanso::fs::vfs_session_remove_attr(*descriptor, attribute);
 	std::string mangled;
 	if (!kanso::fs::name_ok(attribute, &mangled))
 		return -1;
@@ -894,6 +913,8 @@ fs_stat_attr(int fd, const char* attribute, struct attr_info* attrInfo)
 			return -1;
 		return kanso::fs::vfs_stat_attr(*descriptor, attribute, attrInfo);
 	}
+	if (kanso::fs::vfs_session_node(*descriptor))
+		return kanso::fs::vfs_session_stat_attr(*descriptor, attribute, attrInfo);
 	std::string mangled;
 	if (!kanso::fs::name_ok(attribute, &mangled))
 		return -1;
@@ -934,7 +955,9 @@ _kern_rename_attr(int fromFile, const char* fromName, int toFile, const char* to
 
 	bool fromVfs = kanso::fs::vfs_live(*from);
 	bool toVfs = kanso::fs::vfs_live(*to);
-	if (fromVfs || toVfs) {
+	bool fromSession = !fromVfs && kanso::fs::vfs_session_node(*from);
+	bool toSession = !toVfs && kanso::fs::vfs_session_node(*to);
+	if (fromVfs || toVfs || fromSession || toSession) {
 		if (!kanso::fs::vfs_name_ok(fromName) || !kanso::fs::vfs_name_ok(toName))
 			return kanso::fs::posix_status();
 		uint32 type = 0;
@@ -942,6 +965,8 @@ _kern_rename_attr(int fromFile, const char* fromName, int toFile, const char* to
 		status_t moved = B_OK;
 		if (fromVfs) {
 			moved = kanso::fs::vfs_load(*from, fromName, &type, &bytes);
+		} else if (fromSession) {
+			moved = kanso::fs::vfs_session_load_attr(*from, fromName, &type, &bytes);
 		} else {
 			std::string fromX;
 			if (!kanso::fs::name_ok(fromName, &fromX))
@@ -959,6 +984,8 @@ _kern_rename_attr(int fromFile, const char* fromName, int toFile, const char* to
 			return moved;
 		if (toVfs) {
 			moved = kanso::fs::vfs_store(*to, toName, type, bytes);
+		} else if (toSession) {
+			moved = kanso::fs::vfs_session_store_attr(*to, toName, type, bytes);
 		} else {
 			std::string toX;
 			if (!kanso::fs::name_ok(toName, &toX))
@@ -975,6 +1002,9 @@ _kern_rename_attr(int fromFile, const char* fromName, int toFile, const char* to
 			return moved;
 		if (fromVfs) {
 			if (kanso::fs::vfs_remove_attr(*from, fromName) != 0)
+				return kanso::fs::posix_status();
+		} else if (fromSession) {
+			if (kanso::fs::vfs_session_remove_attr(*from, fromName) != 0)
 				return kanso::fs::posix_status();
 		} else {
 			std::string fromX;
@@ -1010,6 +1040,18 @@ _kern_open_attr_dir(int fd, const char* path, bool traverseLeafLink)
 		auto base = kanso::fs::lookup(fd);
 		if (base && kanso::fs::vfs_live(*base))
 			return kanso::fs::open_vfs_attr_dir(*base, path);
+		if (base && kanso::fs::vfs_session_node(*base)) {
+			if (path == nullptr)
+				return kanso::fs::vfs_session_open_attr_dir(*base);
+			std::string full = kanso::fs::absolute_leaf(fd, path);
+			if (kanso::fs::vfs_document_path(full))
+				return kanso::fs::vfs_session_open_attr_path(full);
+		}
+	}
+	if (path != nullptr) {
+		std::string full = kanso::fs::absolute_leaf(fd, path);
+		if (kanso::fs::vfs_document_path(full))
+			return kanso::fs::vfs_session_open_attr_path(full);
 	}
 
 	struct stat st;

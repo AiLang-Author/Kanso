@@ -220,6 +220,8 @@ SubRoutine.Main {
     TPR_Fail(usr, "DROP TABLE files", "user_user cannot DROP TABLE")
     TPR_Fail(usr, "DELETE FROM services", "user_user cannot DELETE services")
     TPR_Fail(usr, "INSERT INTO files (parent_id, name, type, owner_role) VALUES (1, 'pgroles_probe', 'file', 'hidden')", "user_user cannot insert a foreign owner_role")
+    TPR_Ok(usr, "INSERT INTO files (parent_id, name, type, owner_role) VALUES (1, 'pgroles_probe', 'file', 'guest')", "admin can insert an existing user's owner_role")
+    TPR_Ok(usr, "DELETE FROM files WHERE name='pgroles_probe'", "admin can delete that row")
 
     hash = PG_Query(conn, "SELECT crypt('password', gen_salt('bf', 12)) AS h")
     hash_ok = 0

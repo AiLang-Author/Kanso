@@ -19,6 +19,10 @@ class TempTree {
 public:
 	TempTree()
 	{
+		const char* old = getenv("KANSO_SESSION_FILE");
+		hadSession = old != nullptr;
+		if (hadSession)
+			oldSession = old;
 		char tmpl[] = "/tmp/l4pathsXXXXXX";
 		char* dir = mkdtemp(tmpl);
 		root = dir != nullptr ? dir : "";
@@ -27,13 +31,24 @@ public:
 		setenv("XDG_DATA_HOME", (root + "/data").c_str(), 1);
 		setenv("XDG_CACHE_HOME", (root + "/cache").c_str(), 1);
 		setenv("XDG_STATE_HOME", (root + "/state").c_str(), 1);
+		setenv("KANSO_SESSION_FILE", (root + "/no-session").c_str(), 1);
 		mkdir((root + "/config").c_str(), 0755);
 		mkdir((root + "/data").c_str(), 0755);
 		mkdir((root + "/cache").c_str(), 0755);
 		mkdir((root + "/state").c_str(), 0755);
 	}
 
+	~TempTree()
+	{
+		if (hadSession)
+			setenv("KANSO_SESSION_FILE", oldSession.c_str(), 1);
+		else
+			unsetenv("KANSO_SESSION_FILE");
+	}
+
 	std::string root;
+	std::string oldSession;
+	bool hadSession = false;
 };
 
 std::string
@@ -195,4 +210,56 @@ TEST(L4Paths, FindPathsAndFindPathForPath)
 	EXPECT_EQ(find_path_for_path_etc("/usr/lib/kanso/a.so", nullptr, nullptr,
 		B_FIND_PATH_ADD_ONS_DIRECTORY, "no-such-leaf",
 		B_FIND_PATH_EXISTING_ONLY, buf, sizeof(buf)), B_ENTRY_NOT_FOUND);
+}
+
+TEST(L4Paths, SessionFileRedirectsDocuments)
+{
+	TempTree tree;
+	std::string file = tree.root + "/session-user";
+	FILE* out = fopen(file.c_str(), "w");
+	ASSERT_NE(out, nullptr);
+	fputs("pathprobe\n", out);
+	fclose(out);
+	setenv("KANSO_SESSION_FILE", file.c_str(), 1);
+
+	EXPECT_EQ(lookup(B_USER_DIRECTORY), "/users/pathprobe");
+	EXPECT_EQ(lookup(B_DESKTOP_DIRECTORY), "/users/pathprobe/Desktop");
+	EXPECT_EQ(lookup(B_USER_SETTINGS_DIRECTORY), tree.root + "/config/kanso");
+	EXPECT_EQ(lookup(B_USER_CACHE_DIRECTORY), tree.root + "/cache/kanso");
+	EXPECT_EQ(lookup(B_TRASH_DIRECTORY), tree.root + "/data/Trash");
+	EXPECT_EQ(lookup(B_USER_FONTS_DIRECTORY), tree.root + "/data/kanso/fonts");
+
+	std::string dirs = tree.root + "/config/user-dirs.dirs";
+	FILE* desk = fopen(dirs.c_str(), "w");
+	ASSERT_NE(desk, nullptr);
+	fputs("XDG_DESKTOP_DIR=\"$HOME/MyDesk\"\n", desk);
+	fclose(desk);
+	EXPECT_EQ(lookup(B_DESKTOP_DIRECTORY), "/users/pathprobe/Desktop");
+
+	struct stat before;
+	bool usersExisted = stat("/users", &before) == 0;
+	char buf[B_PATH_NAME_LENGTH];
+	EXPECT_EQ(find_directory(B_USER_DIRECTORY, static_cast<dev_t>(-1), true, buf,
+		static_cast<int32>(sizeof(buf))), B_OK);
+	EXPECT_EQ(find_directory(B_DESKTOP_DIRECTORY, static_cast<dev_t>(-1), true, buf,
+		static_cast<int32>(sizeof(buf))), B_OK);
+	struct stat st;
+	EXPECT_NE(stat("/users/pathprobe", &st), 0);
+	EXPECT_NE(stat("/users/pathprobe/Desktop", &st), 0);
+	if (!usersExisted) {
+		EXPECT_NE(stat("/users", &st), 0);
+	}
+
+	out = fopen(file.c_str(), "w");
+	ASSERT_NE(out, nullptr);
+	fputs("1bad\n", out);
+	fclose(out);
+	EXPECT_EQ(lookup(B_USER_DIRECTORY), tree.root);
+	EXPECT_EQ(lookup(B_DESKTOP_DIRECTORY), tree.root + "/MyDesk");
+
+	out = fopen(file.c_str(), "w");
+	ASSERT_NE(out, nullptr);
+	fputs("user guest\n", out);
+	fclose(out);
+	EXPECT_EQ(lookup(B_USER_DIRECTORY), tree.root);
 }

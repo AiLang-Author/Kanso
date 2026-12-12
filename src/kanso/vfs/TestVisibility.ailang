@@ -296,7 +296,7 @@ Function.Main {
         chrome_again = TV_Count(conn, "SELECT count(*) AS n FROM pg_roles WHERE rolname='sandbox_chrome'")
         TV_Is(chrome_again, 1, "re-seed does not duplicate sandbox_chrome")
         caps = TV_Count(conn, "SELECT count(*) AS n FROM capabilities")
-        TV_Is(caps, 7, "seven grants remain")
+        TV_Is(caps, 12, "twelve grants remain")
 
         TV_Cleanup(conn)
         left_a = TV_Count(conn, "SELECT count(*) AS n FROM pg_roles WHERE rolname='a_user'")

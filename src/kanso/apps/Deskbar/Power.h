@@ -1,0 +1,13 @@
+#pragma once
+
+#include <SupportDefs.h>
+
+
+// Ask pid 1 to power off or restart. error receives the reply text.
+status_t DeskbarPower(bool reboot, char* error, size_t errorLen);
+
+// 1 when this machine can suspend or hibernate. error says why not.
+status_t DeskbarCanSleep(bool hibernate, char* error, size_t errorLen);
+
+// Write mem or disk to /sys/power/state. Returns after wake, or the error.
+status_t DeskbarSleep(bool hibernate, char* error, size_t errorLen);

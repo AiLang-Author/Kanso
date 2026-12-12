@@ -116,14 +116,15 @@ if(KANSO_BUILD_KITS)
         launchbox magnify mandelbrot networkstatus overlayimage pairs people
         powerstatus processcontroller pulse resedit screenshot serialconnect
         showimage stylededit sudoku switcher text_search workspaces
-        devices musiccollection poorman mediaconverter mail iceweasel)
+        devices musiccollection poorman mediaconverter mail iceweasel
+        kansodepot)
     foreach(app IN LISTS KANSO_TIER1_APPS)
         add_subdirectory(src/kanso/apps/${app})
     endforeach()
     set(KANSO_TIER1_PREFS
         appearance backgrounds datatranslations deskbar filetypes input keymap
         locale media network notifications screen shortcuts sounds time
-        tracker virtualmemory mail)
+        tracker virtualmemory mail users)
     foreach(pref IN LISTS KANSO_TIER1_PREFS)
         add_subdirectory(src/kanso/preferences/${pref})
     endforeach()

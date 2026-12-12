@@ -49,6 +49,9 @@ enum class JailBindKind : int {
 	kTmpfs = 4,
 	kProc = 5,
 	kSysfs = 6,
+	// Document and shell trees. The bind exists, and execve on it fails.
+	kDirRoNoExec = 7,
+	kDirRwNoExec = 8,
 };
 
 struct JailBind {
@@ -58,6 +61,16 @@ struct JailBind {
 	bool optional = false;
 };
 
+// A document tree the capability table allowed this sandbox to see.
+// source is the kernel directory. target is the path inside the jail.
+// The jail always mounts these MS_NOEXEC. execute is not a mount flag
+// a catalog line can turn on.
+struct JailShare {
+	std::string source;
+	std::string target;
+	bool write = false;
+};
+
 struct JailRequest {
 	std::string id;
 	std::string binary;
@@ -65,6 +78,7 @@ struct JailRequest {
 	std::string package_dir;
 	bool have_lib64 = false;
 	std::vector<std::string> devices;
+	std::vector<JailShare> shares;
 };
 
 struct JailPlan {
@@ -100,10 +114,13 @@ bool JailDeviceAllowed(const std::string& path);
 bool JailBuildPlan(const JailRequest& request, JailPlan* plan, std::string* error);
 unsigned long JailRoRemountFlags();
 
-// Catalog is lines of: id \t binary \t root \t package_dir
-// package_dir may be omitted. A '#' line is a comment. The first exact
-// binary match wins. A match whose required bind source is missing is
-// kBroken and posix_error is set. The child is not started by this call.
+// Catalog program rows are: id \t binary \t root \t package_dir.
+// package_dir may be omitted. A mount row is:
+// id \t @ \t source \t target \t rw|ro. The jail mounts every mount row
+// MS_NOEXEC. A catalog flag cannot turn execute on. A '#' line is a
+// comment. The first exact binary match wins. A bad mount row for that
+// id, or a required bind source that is missing, is kBroken and
+// posix_error is set. The child is not started by this call.
 JailMatch JailMatchBinary(const char* binary, const char* catalog_path,
 	JailPlan* plan, int* posix_error);
 

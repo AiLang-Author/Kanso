@@ -36,7 +36,10 @@ All rights reserved.
 
 #include "BarApp.h"
 
+#include "Power.h"
+
 #include <locale.h>
+#include <stdio.h>
 #include <strings.h>
 
 #include <Alert.h>
@@ -693,8 +696,38 @@ TBarApp::MessageReceived(BMessage* message)
 			break;
 
 		case kSuspendSystem:
-			// TODO: Call BRoster?
+		case kHibernateSystem:
+		{
+			bool hibernate = (message->what == kHibernateSystem);
+			char error[256];
+			status_t ready = DeskbarCanSleep(hibernate, error, sizeof(error));
+			if (ready != B_OK) {
+				BAlert* alert = new BAlert("power",
+					error[0] != '\0' ? error : "That did not start.",
+					"OK", NULL, NULL, B_WIDTH_AS_USUAL, B_STOP_ALERT);
+				alert->SetFlags(alert->Flags() | B_CLOSE_ON_ESCAPE);
+				alert->Go();
+				break;
+			}
+			const char* text = hibernate
+				? "Hibernate writes this session to disk and turns the computer off. It draws no power while off. Waking takes longer."
+				: "Suspend pauses the computer and keeps this session in memory. Move the mouse to wake it. Losing power clears the session.";
+			const char* go = hibernate ? "Hibernate" : "Suspend";
+			BAlert* alert = new BAlert("power", text, "Cancel", go, NULL,
+				B_WIDTH_AS_USUAL, B_INFO_ALERT);
+			alert->SetFlags(alert->Flags() | B_CLOSE_ON_ESCAPE);
+			if (alert->Go() != 1)
+				break;
+			status_t status = DeskbarSleep(hibernate, error, sizeof(error));
+			if (status != B_OK) {
+				BAlert* failed = new BAlert("power",
+					error[0] != '\0' ? error : "That did not start.",
+					"OK", NULL, NULL, B_WIDTH_AS_USUAL, B_STOP_ALERT);
+				failed->SetFlags(failed->Flags() | B_CLOSE_ON_ESCAPE);
+				failed->Go();
+			}
 			break;
+		}
 
 		case kRebootSystem:
 		case kShutdownSystem:
@@ -704,13 +737,33 @@ TBarApp::MessageReceived(BMessage* message)
 			// A missing field means no extra confirm dialog.
 			bool confirm = false;
 			message->FindBool("confirm", &confirm);
+			if (confirm) {
+				const char* text = reboot
+					? "Restart this computer?"
+					: "Power off this computer?";
+				const char* go = reboot ? "Restart" : "Power off";
+				BAlert* alert = new BAlert("power", text, "Cancel", go, NULL,
+					B_WIDTH_AS_USUAL, B_WARNING_ALERT);
+				alert->SetFlags(alert->Flags() | B_CLOSE_ON_ESCAPE);
+				if (alert->Go() != 1)
+					break;
+			}
 
-			BRoster roster;
-			BRoster::Private rosterPrivate(roster);
-			status_t error = rosterPrivate.ShutDown(reboot, confirm, false);
-			if (error != B_OK)
-				fprintf(stderr, "Shutdown failed: %s\n", strerror(error));
-
+			// Ask pid 1 directly. The registrar quits every other program
+			// first, and that walk can sit forever, so the click never
+			// reaches the reboot syscall.
+			char error[160];
+			status_t status = DeskbarPower(reboot, error, sizeof(error));
+			if (status != B_OK) {
+				char text[256];
+				snprintf(text, sizeof(text), "Could not %s: %s",
+					reboot ? "restart" : "power off",
+					error[0] != '\0' ? error : strerror(status));
+				BAlert* alert = new BAlert("power", text, "OK", NULL, NULL,
+					B_WIDTH_AS_USUAL, B_STOP_ALERT);
+				alert->SetFlags(alert->Flags() | B_CLOSE_ON_ESCAPE);
+				alert->Go();
+			}
 			break;
 		}
 

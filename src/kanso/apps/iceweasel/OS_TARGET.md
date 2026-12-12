@@ -295,7 +295,7 @@ fork's BGL provider is in `patches/needs-api` and is not built.
 - `widget/moz.build` — ui. Kanso widget or the gfx glue that paints it
 - `xpcom/base/nsSystemInfo.cpp` — dropped. Linux code stays; Kanso POSIX / libroot / BSD workaround comes out
 - `xpcom/build/BinaryPath.h` — dropped. Linux code stays; Kanso POSIX / libroot / BSD workaround comes out
-- `xpcom/io/nsLocalFileUnix.cpp` — dropped. Linux code stays; Kanso POSIX / libroot / BSD workaround comes out
+- `xpcom/io/nsLocalFileUnix.cpp` — 0008. Reveal and directory Launch ask Tracker to open the host path of the download directory
 - `xpcom/reflect/xptcall/md/unix/moz.build` — dropped. Linux code stays; Kanso POSIX / libroot / BSD workaround comes out
 - `xpcom/threads/nsProcessCommon.cpp` — dropped. Linux code stays; Kanso POSIX / libroot / BSD workaround comes out
 - `widget/kanso/KansoAlerts.cpp` — ui. Kanso widget or the gfx glue that paints it

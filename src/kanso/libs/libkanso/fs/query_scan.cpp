@@ -3,10 +3,13 @@
 // starts the walk; open and close alone do not.
 #include "fs/query_scan.h"
 
+#include "core/session_user.h"
 #include "fs/descriptors.h"
 #include "fs/desktop_volume.h"
 #include "fs/fs_attr_xattr.h"
 #include "fs/path_cache.h"
+#include "fs/vfs_query_backend.h"
+#include "fs/vfs_session.h"
 
 #include <errno.h>
 #include <fcntl.h>
@@ -688,6 +691,9 @@ QueryCursor::Init(const std::string& root, dev_t device, const char* query,
 	state_->expr = std::move(expr);
 	state_->query.assign(query, length);
 	state_->pending = false;
+	state_->snapshot = false;
+	state_->hits.clear();
+	state_->index = 0;
 	return state_->open_root();
 }
 
@@ -726,9 +732,12 @@ QueryCursor::Next(QueryHit* hit)
 		*hit = state_->hits[state_->index++];
 		return true;
 	}
-	if (state_->expr == nullptr)
+	if (state_->expr != nullptr && state_->walk(hit))
+		return true;
+	if (state_->index >= state_->hits.size())
 		return false;
-	return state_->walk(hit);
+	*hit = state_->hits[state_->index++];
+	return true;
 }
 
 void
@@ -739,16 +748,42 @@ QueryCursor::PushBack(QueryHit hit)
 }
 
 void
+QueryCursor::AppendHits(std::vector<QueryHit> hits)
+{
+	for (QueryHit& hit : hits)
+		state_->hits.push_back(std::move(hit));
+}
+
+void
 QueryCursor::Rewind()
 {
 	state_->pending = false;
-	if (state_->snapshot) {
-		state_->index = 0;
+	state_->index = 0;
+	if (state_->snapshot)
 		return;
-	}
 	if (state_->expr != nullptr)
 		state_->open_root();
 }
+
+namespace {
+
+bool
+take_document_hits(const char* query, size_t length, std::vector<QueryHit>* hits)
+{
+	hits->clear();
+	if (SessionUserName().empty())
+		return false;
+	DocumentQuery parts;
+	if (!document_query_parts(query, length, &parts))
+		return false;
+	if (vfs_collect_document_query(parts.op, parts.attr, parts.value, hits) != B_OK) {
+		hits->clear();
+		return false;
+	}
+	return true;
+}
+
+}  // namespace
 
 void
 set_query_scan_root(const char* path)
@@ -766,6 +801,15 @@ set_query_scan_root(const char* path)
 int
 open_scanned_query(dev_t device, const char* query, size_t length)
 {
+	if (device == vfs_node_dev()) {
+		if (query == nullptr || length == 0)
+			return B_BAD_VALUE;
+		std::vector<QueryHit> hits;
+		take_document_hits(query, length, &hits);
+		auto cursor = std::make_shared<QueryCursor>();
+		cursor->InitHits(device, std::move(hits));
+		return add_query(std::move(cursor), std::string(query, length), device);
+	}
 	std::string root;
 	{
 		std::lock_guard<std::mutex> guard(gRootLock);
@@ -796,6 +840,9 @@ open_scanned_query(dev_t device, const char* query, size_t length)
 	status_t status = cursor->Init(root, device, query, length);
 	if (status != B_OK)
 		return status;
+	std::vector<QueryHit> extra;
+	if (take_document_hits(query, length, &extra))
+		cursor->AppendHits(std::move(extra));
 	return add_query(std::move(cursor), root, device);
 }
 

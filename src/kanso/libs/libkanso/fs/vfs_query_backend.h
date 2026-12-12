@@ -10,10 +10,22 @@
 
 #include <stdint.h>
 
+#include <string>
+
 struct FileTreeAPI;
 
 namespace kanso {
 namespace fs {
+
+struct DocumentQuery {
+	std::string attr;
+	std::string op;
+	std::string value;
+};
+
+// One attribute comparison. False for compounds, globs, numbers, and the
+// stat fields name, size, and last_modified.
+bool document_query_parts(const char* text, size_t length, DocumentQuery* out);
 
 class VFSIndexQueryBackend : public IndexQueryBackend {
 public:

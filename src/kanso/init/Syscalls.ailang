@@ -35,6 +35,7 @@ FixedPool.RkSys {
     "SYS_MKDIR":       Initialize=83
     "SYS_SYMLINK":     Initialize=88
     "SYS_UNLINK":      Initialize=87
+    "SYS_READLINK":    Initialize=89
     "SYS_CHMOD":       Initialize=90
     "SYS_CHOWN":       Initialize=92
     "SYS_GETUID":      Initialize=102
@@ -79,6 +80,7 @@ FixedPool.RkSys {
 // 83 mkdir
 // 88 symlink
 // 87 unlink
+// 89 readlink
 // 90 chmod
 // 92 chown
 // 102 getuid
@@ -100,6 +102,8 @@ FixedPool.RkConst {
     "SOCK_SEQPACKET": Initialize=5
     "SOL_SOCKET":    Initialize=1
     "SO_PEERCRED":   Initialize=17
+    "SO_RCVTIMEO":   Initialize=20
+    "SO_SNDTIMEO":   Initialize=21
     "WNOHANG":       Initialize=1
     "X_OK":          Initialize=1
     "O_RDONLY":      Initialize=0

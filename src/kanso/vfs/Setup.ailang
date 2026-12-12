@@ -1,0 +1,376 @@
+// Setup.ailang
+// First boot claims the one admin, adds ordinary accounts, and marks
+// setup_complete. The account window calls these. PID 1 does not.
+// Setup_SetOwnPassword runs on the signed-in {name}_user connection.
+// Setup_SetLowerPassword runs on the system connection.
+// Copyright © 2025 Sean Collins, 2 Paws Machine and Engineering. All rights reserved. SCSL.
+
+LibraryImport.Arena
+LibraryImport.Socket
+LibraryImport.Hash
+LibraryImport.Arrays
+LibraryImport.StringUtils
+LibraryImport.PostgreSQL_Complete
+
+Import.OS.Schema
+Import.OS.Login
+Import.OS.Capabilities
+
+Function.Setup_Query1 {
+    Input: conn: Integer
+    Input: sql: Integer
+    Input: a: Integer
+    Output: Integer
+    Body: {
+        params = Array.Create(1)
+        Array.Push(params, a)
+        r = PG_QueryParamsText(conn, sql, 1, params)
+        Array.Destroy(params)
+        ReturnValue(r)
+    }
+}
+
+Function.Setup_Exec1 {
+    Input: conn: Integer
+    Input: sql: Integer
+    Input: a: Integer
+    Output: Integer
+    Body: {
+        r = Setup_Query1(conn, sql, a)
+        IfCondition EqualTo(r, 0) ThenBlock: { ReturnValue(0) }
+        PG_DestroyResult(r)
+        ReturnValue(1)
+    }
+}
+
+Function.Setup_Exec2 {
+    Input: conn: Integer
+    Input: sql: Integer
+    Input: a: Integer
+    Input: b: Integer
+    Output: Integer
+    Body: {
+        params = Array.Create(2)
+        Array.Push(params, a)
+        Array.Push(params, b)
+        r = PG_QueryParamsText(conn, sql, 2, params)
+        Array.Destroy(params)
+        IfCondition EqualTo(r, 0) ThenBlock: { ReturnValue(0) }
+        PG_DestroyResult(r)
+        ReturnValue(1)
+    }
+}
+
+Function.Setup_Rollback {
+    Input: conn: Integer
+    Body: {
+        r = PG_Query(conn, "ROLLBACK")
+        IfCondition NotEqual(r, 0) ThenBlock: { PG_DestroyResult(r) }
+    }
+}
+
+// 1 when settings.system.setup_complete is the string true.
+Function.Setup_Done {
+    Input: conn: Integer
+    Output: Integer
+    Body: {
+        r = PG_Query(conn, "SELECT value AS v FROM settings WHERE app_id='system' AND key='setup_complete'")
+        IfCondition EqualTo(r, 0) ThenBlock: { ReturnValue(0) }
+        n = Array.Size(r)
+        ok = 0
+        IfCondition GreaterThan(n, 0) ThenBlock: {
+            row = Array.Get(r, 0)
+            v = Hash.Get(row, "v")
+            ok = Cap_Eq(v, "true")
+        }
+        PG_DestroyResult(r)
+        ReturnValue(ok)
+    }
+}
+
+// 1 when that username is the single is_admin row.
+Function.Setup_AdminIs {
+    Input: conn: Integer
+    Input: name: Integer
+    Output: Integer
+    Body: {
+        r = PG_Query(conn, "SELECT username AS v FROM users WHERE is_admin=true")
+        IfCondition EqualTo(r, 0) ThenBlock: { ReturnValue(0) }
+        n = Array.Size(r)
+        hit = 0
+        i = 0
+        WhileLoop LessThan(i, n) {
+            row = Array.Get(r, i)
+            v = Hash.Get(row, "v")
+            eq = Cap_Eq(v, name)
+            IfCondition EqualTo(eq, 1) ThenBlock: { hit = 1 }
+            i = Add(i, 1)
+        }
+        one = 0
+        IfCondition EqualTo(n, 1) ThenBlock: { one = hit }
+        PG_DestroyResult(r)
+        ReturnValue(one)
+    }
+}
+
+// Move the one admin chair to this name and set the password.
+// Returns 1, or 0 when setup already finished or the name is unsafe.
+Function.Setup_ClaimAdmin {
+    Input: conn: Integer
+    Input: name: Integer
+    Input: password: Integer
+    Output: Integer
+    Body: {
+        done = Setup_Done(conn)
+        IfCondition EqualTo(done, 1) ThenBlock: { ReturnValue(0) }
+        ok = VFS_Schema_IdentOk(name)
+        IfCondition EqualTo(ok, 0) ThenBlock: { ReturnValue(0) }
+        IfCondition EqualTo(password, 0) ThenBlock: { ReturnValue(0) }
+        plen = StringLength(password)
+        IfCondition EqualTo(plen, 0) ThenBlock: { ReturnValue(0) }
+        began = PG_Query(conn, "BEGIN")
+        IfCondition EqualTo(began, 0) ThenBlock: { ReturnValue(0) }
+        PG_DestroyResult(began)
+        cleared = Setup_Exec1(conn, "UPDATE users SET is_admin=false WHERE is_admin=true AND username<>$1", name)
+        IfCondition EqualTo(cleared, 0) ThenBlock: {
+            Setup_Rollback(conn)
+            ReturnValue(0)
+        }
+        wrote = Setup_Exec2(conn, "INSERT INTO users (username, password_hash, display_name, is_admin, created_at) VALUES ($1, crypt($2, gen_salt('bf', 12)), $1, true, 0) ON CONFLICT (username) DO UPDATE SET password_hash=EXCLUDED.password_hash, is_admin=true", name, password)
+        IfCondition EqualTo(wrote, 0) ThenBlock: {
+            Setup_Rollback(conn)
+            ReturnValue(0)
+        }
+        committed = PG_Query(conn, "COMMIT")
+        IfCondition EqualTo(committed, 0) ThenBlock: {
+            Setup_Rollback(conn)
+            ReturnValue(0)
+        }
+        PG_DestroyResult(committed)
+        home = VFS_Schema_CreateUser(conn, name)
+        IfCondition EqualTo(home, 0) ThenBlock: { ReturnValue(0) }
+        ReturnValue(1)
+    }
+}
+
+// 1 when a one-column result named v is the text t or true.
+Function.Setup_ReadFlag {
+    Input: r: Integer
+    Output: Integer
+    Body: {
+        IfCondition EqualTo(r, 0) ThenBlock: { ReturnValue(0) }
+        n = Array.Size(r)
+        ok = 0
+        IfCondition GreaterThan(n, 0) ThenBlock: {
+            row = Array.Get(r, 0)
+            v = Hash.Get(row, "v")
+            is_t = Cap_Eq(v, "t")
+            is_true = Cap_Eq(v, "true")
+            ok = BitwiseOr(is_t, is_true)
+        }
+        PG_DestroyResult(r)
+        ReturnValue(ok)
+    }
+}
+
+// The signed-in account changes its own password. conn is {name}_user.
+// The current password has to match. Returns 1 when the hash changes.
+Function.Setup_SetOwnPassword {
+    Input: conn: Integer
+    Input: old_pw: Integer
+    Input: new_pw: Integer
+    Output: Integer
+    Body: {
+        IfCondition EqualTo(conn, 0) ThenBlock: { ReturnValue(0) }
+        IfCondition EqualTo(old_pw, 0) ThenBlock: { ReturnValue(0) }
+        IfCondition EqualTo(new_pw, 0) ThenBlock: { ReturnValue(0) }
+        olen = StringLength(old_pw)
+        nlen = StringLength(new_pw)
+        IfCondition EqualTo(olen, 0) ThenBlock: { ReturnValue(0) }
+        IfCondition EqualTo(nlen, 0) ThenBlock: { ReturnValue(0) }
+        params = Array.Create(2)
+        Array.Push(params, old_pw)
+        Array.Push(params, new_pw)
+        r = PG_QueryParamsText(conn, "SELECT vfs_set_own_password($1, $2) AS v", 2, params)
+        Array.Destroy(params)
+        ok = Setup_ReadFlag(r)
+        ReturnValue(ok)
+    }
+}
+
+// The system connection sets a password on an account that is not the chair.
+// The current password is not required. Returns 1 when the new password matches.
+Function.Setup_SetLowerPassword {
+    Input: conn: Integer
+    Input: name: Integer
+    Input: password: Integer
+    Output: Integer
+    Body: {
+        ok = VFS_Schema_IdentOk(name)
+        IfCondition EqualTo(ok, 0) ThenBlock: { ReturnValue(0) }
+        IfCondition EqualTo(password, 0) ThenBlock: { ReturnValue(0) }
+        plen = StringLength(password)
+        IfCondition EqualTo(plen, 0) ThenBlock: { ReturnValue(0) }
+        chair = Setup_AdminIs(conn, name)
+        IfCondition EqualTo(chair, 1) ThenBlock: { ReturnValue(0) }
+        wrote = Setup_Exec2(conn, "UPDATE users SET password_hash=crypt($2, gen_salt('bf', 12)) WHERE username=$1 AND is_admin=false", name, password)
+        IfCondition EqualTo(wrote, 0) ThenBlock: { ReturnValue(0) }
+        valid = Login_Validate(conn, name, password)
+        ReturnValue(valid)
+    }
+}
+
+// Count rows from a one-parameter query whose column is n. -1 on error.
+Function.Setup_Count {
+    Input: conn: Integer
+    Input: sql: Integer
+    Input: a: Integer
+    Output: Integer
+    Body: {
+        r = Setup_Query1(conn, sql, a)
+        IfCondition EqualTo(r, 0) ThenBlock: { ReturnValue(-1) }
+        n = Array.Size(r)
+        IfCondition EqualTo(n, 0) ThenBlock: {
+            PG_DestroyResult(r)
+            ReturnValue(0)
+        }
+        row = Array.Get(r, 0)
+        s = Hash.Get(row, "n")
+        IfCondition EqualTo(s, 0) ThenBlock: {
+            PG_DestroyResult(r)
+            ReturnValue(-1)
+        }
+        v = StringToNumber(s)
+        PG_DestroyResult(r)
+        ReturnValue(v)
+    }
+}
+
+// Drop {name}_user after the account row is gone. The name is already checked.
+Function.Setup_DropRole {
+    Input: conn: Integer
+    Input: name: Integer
+    Body: {
+        r = Setup_Query1(conn, "SELECT vfs_drop_login($1) AS v", name)
+        Setup_ReadFlag(r)
+    }
+}
+
+// Remove an account that is not the chair. Deletes that account's files,
+// grants, and login role. Returns 1 when the users row is gone.
+Function.Setup_RemoveAccount {
+    Input: conn: Integer
+    Input: name: Integer
+    Output: Integer
+    Body: {
+        ok = VFS_Schema_IdentOk(name)
+        IfCondition EqualTo(ok, 0) ThenBlock: { ReturnValue(0) }
+        reserved = Cap_Eq(name, "system")
+        shared = Cap_Eq(name, "shared")
+        root = Cap_Eq(name, "admin")
+        blocked = BitwiseOr(reserved, BitwiseOr(shared, root))
+        IfCondition EqualTo(blocked, 1) ThenBlock: { ReturnValue(0) }
+        chair = Setup_AdminIs(conn, name)
+        IfCondition EqualTo(chair, 1) ThenBlock: { ReturnValue(0) }
+        have = Setup_Count(conn, "SELECT count(*) AS n FROM users WHERE username=$1", name)
+        IfCondition NotEqual(have, 1) ThenBlock: { ReturnValue(0) }
+        sessions = Setup_Exec1(conn, "DELETE FROM sessions WHERE user_id = (SELECT id FROM users WHERE username=$1)", name)
+        IfCondition EqualTo(sessions, 0) ThenBlock: { ReturnValue(0) }
+        grants = Setup_Exec1(conn, "DELETE FROM capabilities WHERE principal=$1", name)
+        IfCondition EqualTo(grants, 0) ThenBlock: { ReturnValue(0) }
+        trees = Setup_Exec1(conn, "DELETE FROM files WHERE owner_role=$1", name)
+        IfCondition EqualTo(trees, 0) ThenBlock: { ReturnValue(0) }
+        gone = Setup_Exec1(conn, "DELETE FROM users WHERE username=$1 AND is_admin=false", name)
+        IfCondition EqualTo(gone, 0) ThenBlock: { ReturnValue(0) }
+        left = Setup_Count(conn, "SELECT count(*) AS n FROM users WHERE username=$1", name)
+        IfCondition NotEqual(left, 0) ThenBlock: { ReturnValue(0) }
+        Setup_DropRole(conn, name)
+        ReturnValue(1)
+    }
+}
+
+// An ordinary account. This never sets is_admin.
+// Returns 1, or 0 when the name is the admin or is unsafe.
+Function.Setup_AddAccount {
+    Input: conn: Integer
+    Input: name: Integer
+    Input: password: Integer
+    Output: Integer
+    Body: {
+        ok = VFS_Schema_IdentOk(name)
+        IfCondition EqualTo(ok, 0) ThenBlock: { ReturnValue(0) }
+        IfCondition EqualTo(password, 0) ThenBlock: { ReturnValue(0) }
+        plen = StringLength(password)
+        IfCondition EqualTo(plen, 0) ThenBlock: { ReturnValue(0) }
+        chair = Setup_AdminIs(conn, name)
+        IfCondition EqualTo(chair, 1) ThenBlock: { ReturnValue(0) }
+        wrote = Setup_Exec2(conn, "INSERT INTO users (username, password_hash, display_name, is_admin, created_at) VALUES ($1, crypt($2, gen_salt('bf', 12)), $1, false, 0) ON CONFLICT (username) DO UPDATE SET password_hash=EXCLUDED.password_hash WHERE users.is_admin=false", name, password)
+        IfCondition EqualTo(wrote, 0) ThenBlock: { ReturnValue(0) }
+        home = VFS_Schema_CreateUser(conn, name)
+        IfCondition EqualTo(home, 0) ThenBlock: { ReturnValue(0) }
+        ReturnValue(1)
+    }
+}
+
+// Factory user/password and guest/guest stop working.
+Function.Setup_RetireFactory {
+    Input: conn: Integer
+    Input: admin_name: Integer
+    Body: {
+        keep_user = Cap_Eq(admin_name, "user")
+        IfCondition EqualTo(keep_user, 0) ThenBlock: {
+            still = Login_Validate(conn, "user", "password")
+            IfCondition EqualTo(still, 1) ThenBlock: {
+                Setup_Exec1(conn, "UPDATE users SET password_hash=crypt('retired', gen_salt('bf', 4)), is_admin=false WHERE username=$1", "user")
+            }
+        }
+        guest_open = Login_Validate(conn, "guest", "guest")
+        IfCondition EqualTo(guest_open, 1) ThenBlock: {
+            Setup_Exec1(conn, "UPDATE users SET password_hash=crypt('retired', gen_salt('bf', 4)) WHERE username=$1 AND is_admin=false", "guest")
+        }
+    }
+}
+
+// Launch grants for the base image. A later boot does not call this again.
+Function.Setup_GrantBase {
+    Input: conn: Integer
+    Output: Integer
+    Body: {
+        r = PG_Query(conn, "SELECT name AS name FROM packages WHERE installed=true AND installed_by='system' ORDER BY name")
+        IfCondition EqualTo(r, 0) ThenBlock: { ReturnValue(0) }
+        n = Array.Size(r)
+        i = 0
+        WhileLoop LessThan(i, n) {
+            row = Array.Get(r, i)
+            name = Hash.Get(row, "name")
+            Cap_Grant(conn, "everyone", "package", name, "launch")
+            i = Add(i, 1)
+        }
+        PG_DestroyResult(r)
+        ReturnValue(1)
+    }
+}
+
+// Retire the factory passwords, publish the base desk, and set the flag.
+// Returns 1 when admin_name is the chair. A second call returns 0.
+Function.Setup_Finish {
+    Input: conn: Integer
+    Input: admin_name: Integer
+    Output: Integer
+    Body: {
+        done = Setup_Done(conn)
+        IfCondition EqualTo(done, 1) ThenBlock: { ReturnValue(0) }
+        chair = Setup_AdminIs(conn, admin_name)
+        IfCondition EqualTo(chair, 0) ThenBlock: { ReturnValue(0) }
+        prefix = StringConcat("/users/", admin_name)
+        downloads = StringConcat(prefix, "/Downloads/")
+        Cap_Grant(conn, "iceweasel", "path_prefix", downloads, "read")
+        Cap_Grant(conn, "iceweasel", "path_prefix", downloads, "write")
+        granted = Setup_GrantBase(conn)
+        IfCondition EqualTo(granted, 0) ThenBlock: { ReturnValue(0) }
+        Setup_RetireFactory(conn, admin_name)
+        marked = Setup_Exec1(conn, "UPDATE settings SET value='true' WHERE app_id=$1 AND key='setup_complete'", "system")
+        IfCondition EqualTo(marked, 0) ThenBlock: { ReturnValue(0) }
+        ReturnValue(1)
+    }
+}

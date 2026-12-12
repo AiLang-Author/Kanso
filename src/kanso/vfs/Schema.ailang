@@ -135,6 +135,8 @@ Function.VFS_Schema_Bootstrap {
         IfCondition NotEqual(r, 0) ThenBlock: { PG_DestroyResult(r) }
         r = PG_Query(conn, "ALTER TABLE users ADD COLUMN IF NOT EXISTS is_admin BOOLEAN DEFAULT false")
         IfCondition NotEqual(r, 0) ThenBlock: { PG_DestroyResult(r) }
+        r = PG_Query(conn, "CREATE UNIQUE INDEX IF NOT EXISTS users_one_admin ON users (is_admin) WHERE is_admin")
+        IfCondition NotEqual(r, 0) ThenBlock: { PG_DestroyResult(r) }
         r = PG_Query(conn, "ALTER TABLE users ADD COLUMN IF NOT EXISTS created_at BIGINT DEFAULT 0")
         IfCondition NotEqual(r, 0) ThenBlock: { PG_DestroyResult(r) }
         r = PG_Query(conn, "ALTER TABLE users ADD COLUMN IF NOT EXISTS last_login BIGINT DEFAULT 0")
@@ -224,6 +226,11 @@ Function.VFS_Schema_Bootstrap {
         IfCondition NotEqual(r, 0) ThenBlock: { PG_DestroyResult(r) }
         r = PG_Query(conn, "ALTER TABLE packages ADD COLUMN IF NOT EXISTS activated_at BIGINT DEFAULT 0")
         IfCondition NotEqual(r, 0) ThenBlock: { PG_DestroyResult(r) }
+        // Who may remove the package. system is the base image. admin is
+        // the chair. A username published that package. The launch scope
+        // is a capability row, not a column on this catalog.
+        r = PG_Query(conn, "ALTER TABLE packages ADD COLUMN IF NOT EXISTS installed_by TEXT DEFAULT 'system'")
+        IfCondition NotEqual(r, 0) ThenBlock: { PG_DestroyResult(r) }
 
         PrintMessage("[SCHEMA]   packages table OK\n")
 
@@ -235,6 +242,12 @@ Function.VFS_Schema_Bootstrap {
         r = PG_Query(conn, "CREATE INDEX IF NOT EXISTS idx_pkgfiles_file ON package_files(file_id)")
         IfCondition NotEqual(r, 0) ThenBlock: { PG_DestroyResult(r) }
         PrintMessage("[SCHEMA]   package_files table OK\n")
+
+        // The list boot activates. Payloads stay host files. hpkg reading
+        // fills this table; this schema does not unpack an archive.
+        r = PG_Query(conn, "CREATE TABLE IF NOT EXISTS package_manifest (package_name TEXT NOT NULL REFERENCES packages(name) ON DELETE CASCADE, path TEXT NOT NULL, kind TEXT NOT NULL, attr_name TEXT NOT NULL DEFAULT '', attr_type_code INTEGER NOT NULL DEFAULT 0, attr_value TEXT NOT NULL DEFAULT '', seq INTEGER NOT NULL DEFAULT 0, PRIMARY KEY (package_name, path))")
+        IfCondition NotEqual(r, 0) ThenBlock: { PG_DestroyResult(r) }
+        PrintMessage("[SCHEMA]   package_manifest table OK\n")
 
         // =====================================================================
         // TABLE: applets — named commands provided by a package.
@@ -368,12 +381,14 @@ Function.VFS_Schema_SeedData {
 
         VFS_Schema_CreateSandbox(conn, "chrome", "chrome")
         VFS_Schema_CreateSandbox(conn, "grok", "grok")
-        r = PG_Query(conn, "INSERT INTO packages (name, display_name, binary_path, has_binary, installed) VALUES ('iceweasel', 'Iceweasel', '/usr/bin/Iceweasel', true, true) ON CONFLICT (name) DO UPDATE SET binary_path = EXCLUDED.binary_path, display_name = EXCLUDED.display_name, has_binary = true")
+        // load_image execs the engine. The /usr/bin/Iceweasel launcher
+        // stays unconfined so it can read the roster. StyledEdit is a
+        // native app: no jail row. It uses /users/<name> and /shared.
+        r = PG_Query(conn, "INSERT INTO packages (name, display_name, binary_path, has_binary, installed, installed_by) VALUES ('iceweasel', 'Iceweasel', '/usr/lib/iceweasel/iceweasel', true, true, 'system') ON CONFLICT (name) DO UPDATE SET binary_path = EXCLUDED.binary_path, display_name = EXCLUDED.display_name, has_binary = true")
         IfCondition NotEqual(r, 0) ThenBlock: { PG_DestroyResult(r) }
-        r = PG_Query(conn, "INSERT INTO packages (name, display_name, binary_path, has_binary, installed) VALUES ('stylededit', 'StyledEdit', '/usr/bin/StyledEdit', true, true) ON CONFLICT (name) DO UPDATE SET binary_path = EXCLUDED.binary_path, display_name = EXCLUDED.display_name, has_binary = true")
+        r = PG_Query(conn, "INSERT INTO packages (name, display_name, binary_path, has_binary, installed, installed_by) VALUES ('stylededit', 'StyledEdit', '', false, true, 'system') ON CONFLICT (name) DO UPDATE SET binary_path = '', display_name = EXCLUDED.display_name, has_binary = false")
         IfCondition NotEqual(r, 0) ThenBlock: { PG_DestroyResult(r) }
         VFS_Schema_CreateSandbox(conn, "iceweasel", "iceweasel")
-        VFS_Schema_CreateSandbox(conn, "stylededit", "stylededit")
         PrintMessage("[SCHEMA]   sandboxes seeded\n")
 
         // --- Default settings ---
@@ -411,12 +426,128 @@ Function.VFS_Schema_SeedData {
         Schema_SeedAttrIndexes(conn)
         VFS_Schema_AssignOwners(conn)
         VFS_Schema_SeedCapabilities(conn)
+
+        // guest is not an admin. user is the admin only while the chair is empty.
+        // First boot claims the one admin. A later bootstrap leaves that chair.
+        r = PG_Query(conn, "INSERT INTO users (username, password_hash, display_name, is_admin, created_at) VALUES ('guest', crypt('guest', gen_salt('bf', 12)), 'Guest', false, 0) ON CONFLICT (username) DO NOTHING")
+        IfCondition NotEqual(r, 0) ThenBlock: { PG_DestroyResult(r) }
+        VFS_Schema_CreateUser(conn, "guest")
+        r = PG_Query(conn, "UPDATE users SET is_admin = false WHERE username = 'guest' AND EXISTS (SELECT 1 FROM users a WHERE a.is_admin = true AND a.username <> 'guest')")
+        IfCondition NotEqual(r, 0) ThenBlock: { PG_DestroyResult(r) }
+        r = PG_Query(conn, "UPDATE users SET is_admin = true WHERE username = 'user' AND NOT EXISTS (SELECT 1 FROM users a WHERE a.is_admin = true)")
+        IfCondition NotEqual(r, 0) ThenBlock: { PG_DestroyResult(r) }
+        PrintMessage("[SCHEMA]   guest user seeded\n")
+        VFS_Schema_ActivatePending(conn)
+    }
+}
+
+// Activate one package whose manifest is loaded. 0 when it is already
+// active or the row is missing. -1 when the transaction rolls back.
+Function.VFS_Schema_ActivateOne {
+    Input: conn: Integer
+    Input: name: Integer
+    Input: entries: Integer
+    Input: count: Integer
+    Output: Integer
+    Body: {
+        r = FT_Text1(conn, "SELECT activated_at FROM packages WHERE name=$1", name)
+        IfCondition EqualTo(r, 0) ThenBlock: { ReturnValue(-1) }
+        n = Array.Size(r)
+        IfCondition EqualTo(n, 0) ThenBlock: {
+            PG_DestroyResult(r)
+            ReturnValue(0)
+        }
+        row = Array.Get(r, 0)
+        at_s = Hash.Get(row, "activated_at")
+        at = 0
+        IfCondition NotEqual(at_s, 0) ThenBlock: {
+            at = StringToNumber(at_s)
+        }
+        PG_DestroyResult(r)
+        IfCondition GreaterThan(at, 0) ThenBlock: { ReturnValue(0) }
+        rc = FileTree_ActivatePackage(conn, name, entries, count)
+        IfCondition NotEqual(rc, 0) ThenBlock: {
+            PrintMessage("[SCHEMA] package activate failed ")
+            PrintString(name)
+            PrintMessage("\n")
+        }
+        ReturnValue(rc)
+    }
+}
+
+// Packages with manifest rows and activated_at 0. Runs on the bootstrap
+// connection, which is allowed to insert package_files.
+Function.VFS_Schema_ActivatePending {
+    Input: conn: Integer
+    Body: {
+        names = PG_Query(conn, "SELECT DISTINCT m.package_name AS package_name FROM package_manifest m JOIN packages p ON p.name = m.package_name WHERE p.activated_at = 0 ORDER BY package_name")
+        IfCondition EqualTo(names, 0) ThenBlock: {
+            PrintMessage("[SCHEMA] package activation query failed\n")
+            ReturnValue(0)
+        }
+        n = Array.Size(names)
+        i = 0
+        WhileLoop LessThan(i, n) {
+            row = Array.Get(names, i)
+            pname = Hash.Get(row, "package_name")
+            rows = FT_Text1(conn, "SELECT path, kind, attr_name, attr_type_code, attr_value FROM package_manifest WHERE package_name=$1 ORDER BY seq", pname)
+            IfCondition NotEqual(rows, 0) ThenBlock: {
+                m = Array.Size(rows)
+                IfCondition GreaterThan(m, 0) ThenBlock: {
+                    entries = Array.Create(8)
+                    j = 0
+                    WhileLoop LessThan(j, m) {
+                        er = Array.Get(rows, j)
+                        path = FT_StrDup(Hash.Get(er, "path"))
+                        kind = FT_StrDup(Hash.Get(er, "kind"))
+                        aname = FT_StrDup(Hash.Get(er, "attr_name"))
+                        aval = FT_StrDup(Hash.Get(er, "attr_value"))
+                        tc_s = Hash.Get(er, "attr_type_code")
+                        tc = 0
+                        IfCondition NotEqual(tc_s, 0) ThenBlock: {
+                            tc = StringToNumber(tc_s)
+                        }
+                        alen = 0
+                        IfCondition NotEqual(aval, 0) ThenBlock: {
+                            alen = StringLength(aval)
+                        }
+                        h = Hash.Create(8)
+                        Hash.Set(h, "path", path)
+                        Hash.Set(h, "type", kind)
+                        Hash.Set(h, "attr_name", aname)
+                        Hash.Set(h, "attr_type_code", tc)
+                        Hash.Set(h, "attr_value", aval)
+                        Hash.Set(h, "attr_len", alen)
+                        Array.Push(entries, h)
+                        j = Add(j, 1)
+                    }
+                    VFS_Schema_ActivateOne(conn, pname, entries, m)
+                    k = 0
+                    WhileLoop LessThan(k, m) {
+                        h = Array.Get(entries, k)
+                        FT_FreeStr(Hash.Get(h, "path"))
+                        FT_FreeStr(Hash.Get(h, "type"))
+                        FT_FreeStr(Hash.Get(h, "attr_name"))
+                        FT_FreeStr(Hash.Get(h, "attr_value"))
+                        Hash.Destroy(h)
+                        k = Add(k, 1)
+                    }
+                    Array.Destroy(entries)
+                }
+                PG_DestroyResult(rows)
+            }
+            i = Add(i, 1)
+        }
+        PG_DestroyResult(names)
+        PrintMessage("[SCHEMA] package activation pass\n")
     }
 }
 
 // Default sandbox grants. Cap_Grant is ON CONFLICT DO NOTHING.
 // chrome reads /shared/Downloads/. grok reads and writes /shared/Documents/.
 // Each sandbox reads and writes its own private tree.
+// iceweasel reads and writes /users/user/Downloads and may execute its
+// engine. It has no execute grant on Downloads and no execute grant on a shell.
 Function.VFS_Schema_SeedCapabilities {
     Input: conn: Integer
     Body: {
@@ -427,6 +558,11 @@ Function.VFS_Schema_SeedCapabilities {
         Cap_Grant(conn, "grok", "path_prefix", "/shared/Documents/", "write")
         Cap_Grant(conn, "grok", "path_prefix", "/sandboxes/grok/private/", "read")
         Cap_Grant(conn, "grok", "path_prefix", "/sandboxes/grok/private/", "write")
+        Cap_Grant(conn, "iceweasel", "path_prefix", "/users/user/Downloads/", "read")
+        Cap_Grant(conn, "iceweasel", "path_prefix", "/users/user/Downloads/", "write")
+        Cap_Grant(conn, "iceweasel", "path_prefix", "/sandboxes/iceweasel/private/", "read")
+        Cap_Grant(conn, "iceweasel", "path_prefix", "/sandboxes/iceweasel/private/", "write")
+        Cap_Grant(conn, "iceweasel", "path_prefix", "/usr/lib/iceweasel/", "execute")
         PrintMessage("[SCHEMA]   capabilities seeded\n")
     }
 }
@@ -542,6 +678,9 @@ Function.VFS_Schema_AssignOwners {
 // a member of app_user, so the app_user policies apply to it.
 // app_user can write files and file_attributes. Service and package tables
 // stay SELECT-only at the grant, matching their SELECT policies.
+// USING lets an admin read every tree. WITH CHECK is separate: a new row
+// is owned by that session, by shared, by system, or by a real account
+// when the session is an admin. A made-up owner_role does not pass.
 Function.VFS_Schema_EnableRLS {
     Input: conn: Integer
     Body: {
@@ -550,10 +689,24 @@ Function.VFS_Schema_EnableRLS {
         VFS_Schema_Exec(conn, "GRANT INSERT, UPDATE, DELETE ON TABLE file_attributes TO app_user")
         VFS_Schema_Exec(conn, "GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA public TO app_user")
 
+        // Owner lookup runs as the bootstrap user. The users policy only
+        // shows a session its own row, which would hide every other account.
+        VFS_Schema_Exec(conn, "CREATE OR REPLACE FUNCTION vfs_owner_known(role_name text) RETURNS boolean LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, public AS $$ SELECT role_name IN ('shared', 'system', 'admin') OR EXISTS (SELECT 1 FROM users WHERE username = role_name) OR EXISTS (SELECT 1 FROM pg_roles WHERE rolname = role_name || '_user') OR EXISTS (SELECT 1 FROM sandboxes WHERE role_name = 'sandbox_' || id) $$")
+        VFS_Schema_Exec(conn, "REVOKE ALL ON FUNCTION vfs_owner_known(text) FROM PUBLIC")
+        VFS_Schema_Exec(conn, "GRANT EXECUTE ON FUNCTION vfs_owner_known(text) TO app_user")
+
+        // Own-password. session_user is {name}_user. The body runs as the
+        // bootstrap owner and writes password_hash only. app_user has no
+        // UPDATE grant on users. A wrong current password matches zero rows.
+        VFS_Schema_Exec(conn, "CREATE OR REPLACE FUNCTION vfs_set_own_password(old_pw text, new_pw text) RETURNS boolean LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public AS $$ DECLARE uname text; n integer; BEGIN IF new_pw IS NULL OR length(new_pw) = 0 OR old_pw IS NULL OR length(old_pw) = 0 THEN RETURN false; END IF; IF session_user IS NULL OR right(session_user, 5) <> '_user' THEN RETURN false; END IF; uname := left(session_user, length(session_user) - 5); IF uname IS NULL OR length(uname) = 0 THEN RETURN false; END IF; UPDATE users SET password_hash = crypt(new_pw, gen_salt('bf', 12)) WHERE username = uname AND password_hash = crypt(old_pw, password_hash); GET DIAGNOSTICS n = ROW_COUNT; RETURN n = 1; END $$")
+        VFS_Schema_Exec(conn, "REVOKE ALL ON FUNCTION vfs_set_own_password(text, text) FROM PUBLIC")
+        VFS_Schema_Exec(conn, "GRANT EXECUTE ON FUNCTION vfs_set_own_password(text, text) TO app_user")
+
         VFS_Schema_Exec(conn, "ALTER TABLE files ENABLE ROW LEVEL SECURITY")
         VFS_Schema_Exec(conn, "ALTER TABLE file_attributes ENABLE ROW LEVEL SECURITY")
         VFS_Schema_Exec(conn, "ALTER TABLE attribute_indexes ENABLE ROW LEVEL SECURITY")
         VFS_Schema_Exec(conn, "ALTER TABLE package_files ENABLE ROW LEVEL SECURITY")
+        VFS_Schema_Exec(conn, "ALTER TABLE package_manifest ENABLE ROW LEVEL SECURITY")
         VFS_Schema_Exec(conn, "ALTER TABLE users ENABLE ROW LEVEL SECURITY")
         VFS_Schema_Exec(conn, "ALTER TABLE sessions ENABLE ROW LEVEL SECURITY")
         VFS_Schema_Exec(conn, "ALTER TABLE settings ENABLE ROW LEVEL SECURITY")
@@ -564,7 +717,7 @@ Function.VFS_Schema_EnableRLS {
         VFS_Schema_Exec(conn, "ALTER TABLE capabilities ENABLE ROW LEVEL SECURITY")
 
         VFS_Schema_Exec(conn, "DROP POLICY IF EXISTS files_user ON files")
-        VFS_Schema_Exec(conn, "CREATE POLICY files_user ON files FOR ALL TO app_user USING (owner_role = replace(current_user, '_user', '') OR owner_role = 'shared' OR owner_role = 'system')")
+        VFS_Schema_Exec(conn, "CREATE POLICY files_user ON files FOR ALL TO app_user USING (owner_role = replace(current_user, '_user', '') OR owner_role = 'shared' OR owner_role = 'system' OR EXISTS (SELECT 1 FROM users u WHERE u.is_admin = true AND u.username = replace(current_user, '_user', ''))) WITH CHECK (owner_role = replace(current_user, '_user', '') OR owner_role = 'shared' OR owner_role = 'system' OR (EXISTS (SELECT 1 FROM users u WHERE u.is_admin = true AND u.username = replace(current_user, '_user', '')) AND vfs_owner_known(owner_role)))")
         VFS_Schema_Exec(conn, "DROP POLICY IF EXISTS files_system ON files")
         VFS_Schema_Exec(conn, "CREATE POLICY files_system ON files FOR ALL TO ailang_system_role USING (true)")
 
@@ -599,7 +752,7 @@ Function.VFS_Schema_EnableRLS {
         VFS_Schema_Exec(conn, "CREATE POLICY svcstatus_system ON service_status FOR ALL TO ailang_system_role USING (true)")
 
         VFS_Schema_Exec(conn, "DROP POLICY IF EXISTS packages_read ON packages")
-        VFS_Schema_Exec(conn, "CREATE POLICY packages_read ON packages FOR SELECT TO app_user USING (true)")
+        VFS_Schema_Exec(conn, "CREATE POLICY packages_read ON packages FOR SELECT TO app_user USING (installed_by = 'system' OR installed_by = replace(current_user, '_user', '') OR EXISTS (SELECT 1 FROM capabilities c WHERE c.object_kind = 'package' AND c.verb = 'launch' AND c.object = packages.name AND (c.principal = 'everyone' OR c.principal = replace(current_user, '_user', '') OR (c.principal = 'admin' AND EXISTS (SELECT 1 FROM users u WHERE u.is_admin = true AND u.username = replace(current_user, '_user', ''))))) OR EXISTS (SELECT 1 FROM users u WHERE u.is_admin = true AND u.username = replace(current_user, '_user', '')))")
         VFS_Schema_Exec(conn, "DROP POLICY IF EXISTS packages_system ON packages")
         VFS_Schema_Exec(conn, "CREATE POLICY packages_system ON packages FOR ALL TO ailang_system_role USING (true)")
 
@@ -607,6 +760,11 @@ Function.VFS_Schema_EnableRLS {
         VFS_Schema_Exec(conn, "CREATE POLICY pkgfiles_read ON package_files FOR SELECT TO app_user USING (true)")
         VFS_Schema_Exec(conn, "DROP POLICY IF EXISTS pkgfiles_system ON package_files")
         VFS_Schema_Exec(conn, "CREATE POLICY pkgfiles_system ON package_files FOR ALL TO ailang_system_role USING (true)")
+
+        VFS_Schema_Exec(conn, "DROP POLICY IF EXISTS pkgman_read ON package_manifest")
+        VFS_Schema_Exec(conn, "CREATE POLICY pkgman_read ON package_manifest FOR SELECT TO app_user USING (true)")
+        VFS_Schema_Exec(conn, "DROP POLICY IF EXISTS pkgman_system ON package_manifest")
+        VFS_Schema_Exec(conn, "CREATE POLICY pkgman_system ON package_manifest FOR ALL TO ailang_system_role USING (true)")
 
         VFS_Schema_Exec(conn, "DROP POLICY IF EXISTS attridx_read ON attribute_indexes")
         VFS_Schema_Exec(conn, "CREATE POLICY attridx_read ON attribute_indexes FOR SELECT TO app_user USING (true)")
@@ -700,7 +858,8 @@ Function.VFS_Schema_CreateUser {
         r = PG_QueryParamsText(conn, "UPDATE users SET home_dir_id=$1::bigint WHERE username=$2", 2, params)
         Array.Destroy(params)
         IfCondition NotEqual(r, 0) ThenBlock: { PG_DestroyResult(r) }
-        VFS_Schema_CreateUserRole(conn, username)
+        made = VFS_Schema_CreateUserRole(conn, username)
+        IfCondition EqualTo(made, 0) ThenBlock: { ReturnValue(0) }
         ReturnValue(home_id)
     }
 }
@@ -759,19 +918,22 @@ Function.VFS_Schema_CreateUserRole {
             PrintMessage("[SCHEMA]   user role skipped: unsafe name\n")
             ReturnValue(0)
         }
-        role = StringConcat(username, "_user")
-        a = StringConcat("DO $$ BEGIN IF NOT EXISTS (SELECT FROM pg_roles WHERE rolname = '", role)
-        b = StringConcat(a, "') THEN CREATE ROLE ")
-        c = StringConcat(b, role)
-        sql = StringConcat(c, " LOGIN IN ROLE app_user; END IF; END $$")
-        r = PG_Query(conn, sql)
+        params = Array.Create(1)
+        Array.Push(params, username)
+        r = PG_QueryParamsText(conn, "SELECT vfs_create_login($1) AS v", 1, params)
+        Array.Destroy(params)
         IfCondition EqualTo(r, 0) ThenBlock: { ReturnValue(0) }
+        n = Array.Size(r)
+        bit = 0
+        IfCondition GreaterThan(n, 0) ThenBlock: {
+            row = Array.Get(r, 0)
+            v = Hash.Get(row, "v")
+            is_t = Cap_Eq(v, "t")
+            is_true = Cap_Eq(v, "true")
+            bit = BitwiseOr(is_t, is_true)
+        }
         PG_DestroyResult(r)
-        g = StringConcat("GRANT app_user TO ", role)
-        r2 = PG_Query(conn, g)
-        IfCondition EqualTo(r2, 0) ThenBlock: { ReturnValue(0) }
-        PG_DestroyResult(r2)
-        ReturnValue(1)
+        ReturnValue(bit)
     }
 }
 
@@ -849,6 +1011,18 @@ Function.VFS_Schema_InstallRoles {
         r = PG_Query(conn, "REVOKE CREATE ON SCHEMA public FROM PUBLIC")
         IfCondition NotEqual(r, 0) ThenBlock: { PG_DestroyResult(r) }
         r = PG_Query(conn, "GRANT CREATE ON SCHEMA public TO ailang_system_role")
+        IfCondition NotEqual(r, 0) ThenBlock: { PG_DestroyResult(r) }
+        r = PG_Query(conn, "CREATE OR REPLACE FUNCTION vfs_create_login(uname text) RETURNS boolean LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog AS $fn$ BEGIN IF uname IS NULL OR uname !~ '^[A-Za-z_][A-Za-z0-9_]{0,47}$' THEN RETURN false; END IF; IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = uname || '_user') THEN EXECUTE format('CREATE ROLE %I LOGIN IN ROLE app_user', uname || '_user'); END IF; EXECUTE format('GRANT app_user TO %I', uname || '_user'); RETURN true; EXCEPTION WHEN OTHERS THEN RETURN false; END $fn$")
+        IfCondition NotEqual(r, 0) ThenBlock: { PG_DestroyResult(r) }
+        r = PG_Query(conn, "CREATE OR REPLACE FUNCTION vfs_drop_login(uname text) RETURNS boolean LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog AS $fn$ DECLARE login_name text; BEGIN IF uname IS NULL OR uname !~ '^[A-Za-z_][A-Za-z0-9_]{0,47}$' THEN RETURN false; END IF; login_name := uname || '_user'; IF login_name IN ('app_user', 'ailang_system_role', 'display_server') THEN RETURN false; END IF; IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = login_name AND rolsuper) THEN RETURN false; END IF; IF EXISTS (SELECT 1 FROM public.users WHERE username = uname) THEN RETURN false; END IF; IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = login_name) THEN EXECUTE format('REVOKE app_user FROM %I', login_name); EXECUTE format('DROP ROLE IF EXISTS %I', login_name); END IF; RETURN true; EXCEPTION WHEN OTHERS THEN RETURN false; END $fn$")
+        IfCondition NotEqual(r, 0) ThenBlock: { PG_DestroyResult(r) }
+        r = PG_Query(conn, "REVOKE ALL ON FUNCTION vfs_create_login(text) FROM PUBLIC")
+        IfCondition NotEqual(r, 0) ThenBlock: { PG_DestroyResult(r) }
+        r = PG_Query(conn, "REVOKE ALL ON FUNCTION vfs_drop_login(text) FROM PUBLIC")
+        IfCondition NotEqual(r, 0) ThenBlock: { PG_DestroyResult(r) }
+        r = PG_Query(conn, "GRANT EXECUTE ON FUNCTION vfs_create_login(text) TO ailang_system_role")
+        IfCondition NotEqual(r, 0) ThenBlock: { PG_DestroyResult(r) }
+        r = PG_Query(conn, "GRANT EXECUTE ON FUNCTION vfs_drop_login(text) TO ailang_system_role")
         IfCondition NotEqual(r, 0) ThenBlock: { PG_DestroyResult(r) }
         PrintMessage("[SCHEMA]   roles OK\n")
     }

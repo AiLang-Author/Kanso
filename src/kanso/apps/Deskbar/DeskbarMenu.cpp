@@ -296,16 +296,17 @@ TDeskbarMenu::AddStandardDeskbarMenuItems()
 	item->SetEnabled(!dragging);
 	shutdownMenu->AddItem(item);
 
-	B_TRANSLATE_MARK_VOID("Suspend");
+	shutdownMenu->AddSeparatorItem();
 
-#ifdef APM_SUPPORT
-	if (_kapm_control_(APM_CHECK_ENABLED) == B_OK) {
-		item = new BMenuItem(B_TRANSLATE_NOCOLLECT("Suspend"),
-			new BMessage(kSuspendSystem));
-		item->SetEnabled(!dragging);
-		shutdownMenu->AddItem(item);
-	}
-#endif
+	item = new BMenuItem(B_TRANSLATE("Suspend"),
+		new BMessage(kSuspendSystem));
+	item->SetEnabled(!dragging);
+	shutdownMenu->AddItem(item);
+
+	item = new BMenuItem(B_TRANSLATE("Hibernate"),
+		new BMessage(kHibernateSystem));
+	item->SetEnabled(!dragging);
+	shutdownMenu->AddItem(item);
 
 	shutdownMenu->SetTargetForItems(be_app);
 
@@ -370,6 +371,7 @@ TDeskbarMenu::ResetTargets()
 				case kTrackerFirst:
 				case kRebootSystem:
 				case kSuspendSystem:
+				case kHibernateSystem:
 				case kShutdownSystem:
 				case kRealignReplicants:
 				case kShowHideTime:

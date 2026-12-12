@@ -104,6 +104,10 @@ private:
 			// is already held. -EBUSY from the flip leaves neu in fPending
 			// and does not change fPrev.
 			status_t			Present(const BRegion& neu);
+			// Suspend wipes the scanout buffers. The back buffer is ordinary
+			// RAM and still holds the desktop. Copy it onto both scanout
+			// buffers so the next page flip does not show the holes.
+			void				RepaintAfterResume();
 			status_t			StartFlipThread();
 			void				StopFlipThread();
 			int32				FlipLoop();

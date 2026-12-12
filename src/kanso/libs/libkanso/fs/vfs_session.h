@@ -1,0 +1,122 @@
+// Document files live in FileTree. Ported apps reach them through the
+// abstract socket \0kanso/filetree, which PID 1 serves as the session
+// user named in /run/kanso/session-user. This is not a kernel mount.
+//
+// Only /users, /shared, and /sandboxes (and their children) take this
+// path. Every other path stays a kernel fd and user.kanso xattrs.
+// /data/sandboxes is the host jail directory, not the /sandboxes tree.
+//
+// The filetree volume stays unregistered: its mount point is "/" and
+// registering it would claim every absolute path. Document nodes use
+// makedev(0, 253). A simple attribute query on a host volume also asks
+// this socket when the session file names a user, and those hits use
+// device 253. Compound queries stay on the host walk. Disk decryption
+// and the pgcrypto unwrap are not this path; they run before Init opens
+// the role connection.
+//
+// One connection per request. A read or write moves at most 1 MiB.
+// A document open fails with EIO when the socket is down and does not
+// create a host node.
+#ifndef KANSO_FS_VFS_SESSION_H
+#define KANSO_FS_VFS_SESSION_H
+
+#include "fs/descriptors.h"
+#include "fs/query_scan.h"
+
+#include <sys/types.h>
+#include <sys/sysmacros.h>
+
+#include <stdint.h>
+
+#include <string>
+#include <vector>
+
+#include <dirent.h>
+
+#include <SupportDefs.h>
+#include <fs_attr.h>
+
+struct stat;
+
+namespace kanso {
+namespace fs {
+
+constexpr int64_t kVfsIoCap = 1048576;
+
+inline dev_t
+vfs_node_dev()
+{
+	return makedev(0, 253);
+}
+
+inline bool
+vfs_session_node(const Descriptor& descriptor)
+{
+	return descriptor.vfs_file_id != 0 && descriptor.linux_fd < 0;
+}
+
+bool vfs_document_path(const std::string& path);
+
+// QUERY op attr value. Hits use vfs_node_dev, and the parent path is
+// cached so an entry_ref opens without a volume. On failure hits is
+// empty. The caller keeps its host walk.
+status_t vfs_collect_document_query(const std::string& op,
+	const std::string& attr, const std::string& value,
+	std::vector<QueryHit>* hits);
+
+int vfs_open_document(const std::string& path, int openMode, bool knownDir);
+
+ssize_t vfs_positioned_io(Descriptor& descriptor, off_t pos, bool write,
+	void* buffer, size_t size);
+
+ssize_t vfs_read_directory(Descriptor& descriptor, struct dirent* buffer,
+	size_t bufferSize, uint32 maxCount);
+
+off_t vfs_seek(Descriptor& descriptor, off_t pos, int seekType);
+
+status_t vfs_stat_node(const Descriptor& descriptor, struct stat* stat);
+
+status_t vfs_stat_path(const std::string& path, struct stat* stat);
+
+status_t vfs_write_stat_node(Descriptor& descriptor, const struct stat* stat,
+	int statMask);
+
+status_t vfs_write_stat_path(const std::string& path, const struct stat* stat,
+	int statMask);
+
+status_t vfs_mkdir(const std::string& path);
+
+// directory true is rmdir. false is unlink.
+status_t vfs_unlink(const std::string& path, bool directory);
+
+status_t vfs_rename(const std::string& from, const std::string& to);
+
+ssize_t vfs_session_read_attr(const Descriptor& descriptor, const char* name,
+	off_t pos, void* buffer, size_t size);
+
+ssize_t vfs_session_write_attr(const Descriptor& descriptor, const char* name,
+	uint32 type, off_t pos, const void* buffer, size_t size);
+
+int vfs_session_remove_attr(const Descriptor& descriptor, const char* name);
+
+int vfs_session_stat_attr(const Descriptor& descriptor, const char* name,
+	struct attr_info* info);
+
+status_t vfs_session_list_attr_names(int64_t fileId, std::string* names);
+
+int vfs_session_open_attr_dir(const Descriptor& descriptor);
+
+int vfs_session_open_attr_path(const std::string& path);
+
+status_t vfs_session_copy_attrs(int srcFd, int dstFd);
+
+status_t vfs_session_load_attr(const Descriptor& descriptor, const char* name,
+	uint32* type, std::vector<char>* bytes);
+
+status_t vfs_session_store_attr(const Descriptor& descriptor, const char* name,
+	uint32 type, const std::vector<char>& bytes);
+
+}  // namespace fs
+}  // namespace kanso
+
+#endif  // KANSO_FS_VFS_SESSION_H

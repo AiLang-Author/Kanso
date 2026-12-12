@@ -13,6 +13,7 @@
 #include <errno.h>
 #include <fcntl.h>
 #include <poll.h>
+#include <time.h>
 #include <unistd.h>
 
 #include <OS.h>
@@ -581,6 +582,28 @@ LinuxKMSHWInterface::Present(const BRegion& neu)
 }
 
 
+void
+LinuxKMSHWInterface::RepaintAfterResume()
+{
+	if (fDevice.ScanningImported())
+		return;
+	int width = fDevice.Width();
+	int height = fDevice.Height();
+	if (width <= 0 || height <= 0)
+		return;
+
+	BRegion all;
+	all.Include(BRect(0, 0, width - 1, height - 1));
+	fPrev.MakeEmpty();
+	fPending.MakeEmpty();
+	if (Present(all) != B_OK)
+		return;
+	// The buffer that just went to the back still has the wiped frame.
+	if (fDevice.PageFlipSupported())
+		Present(all);
+}
+
+
 status_t
 LinuxKMSHWInterface::CopyBackToFront(const BRect& frame)
 {
@@ -679,9 +702,28 @@ LinuxKMSHWInterface::FlipThreadEntry(void* data)
 }
 
 
+namespace {
+
+int64_t
+ClockMs(clockid_t id)
+{
+	struct timespec ts;
+	if (clock_gettime(id, &ts) != 0)
+		return 0;
+	return (int64_t)ts.tv_sec * 1000 + ts.tv_nsec / 1000000;
+}
+
+}  // namespace
+
+
 int32
 LinuxKMSHWInterface::FlipLoop()
 {
+	// CLOCK_MONOTONIC stops across suspend. CLOCK_BOOTTIME does not.
+	// A gap larger than the poll wait means the machine just woke.
+	int64_t lastMono = ClockMs(CLOCK_MONOTONIC);
+	int64_t lastBoot = ClockMs(CLOCK_BOOTTIME);
+
 	while (!fFlipQuit.load()) {
 		struct pollfd pfd[2];
 		int nfds = 0;
@@ -699,7 +741,7 @@ LinuxKMSHWInterface::FlipLoop()
 		int wakeSlot = nfds;
 		nfds++;
 
-		int rc = poll(pfd, nfds, -1);
+		int rc = poll(pfd, nfds, 500);
 		if (fFlipQuit.load())
 			break;
 		if (rc < 0) {
@@ -707,6 +749,17 @@ LinuxKMSHWInterface::FlipLoop()
 				continue;
 			break;
 		}
+
+		int64_t mono = ClockMs(CLOCK_MONOTONIC);
+		int64_t boot = ClockMs(CLOCK_BOOTTIME);
+		int64_t monoDelta = mono - lastMono;
+		int64_t bootDelta = boot - lastBoot;
+		lastMono = mono;
+		lastBoot = boot;
+		bool resumed = bootDelta > monoDelta + 1000;
+
+		if (rc == 0 && !resumed)
+			continue;
 		if (pfd[wakeSlot].revents & POLLIN) {
 			char buf[32];
 			while (read(fWakeRead, buf, sizeof(buf)) > 0) {
@@ -716,7 +769,8 @@ LinuxKMSHWInterface::FlipLoop()
 			&& (pfd[drmSlot].revents & (POLLERR | POLLHUP | POLLNVAL)) != 0
 			&& (pfd[drmSlot].revents & POLLIN) == 0)
 			break;
-		if (drmSlot < 0 || (pfd[drmSlot].revents & POLLIN) == 0)
+		bool drmEvent = drmSlot >= 0 && (pfd[drmSlot].revents & POLLIN) != 0;
+		if (!drmEvent && !resumed)
 			continue;
 		if (!LockExclusiveAccess())
 			continue;
@@ -726,7 +780,9 @@ LinuxKMSHWInterface::FlipLoop()
 		pthread_mutex_lock(&fPresentLock);
 		if (fInitStatus == B_OK && !fFlipQuit.load()) {
 			fDevice.DrainFlip(0);
-			if (!fDevice.ScanningImported() && !fDevice.FlipPending()
+			if (resumed)
+				RepaintAfterResume();
+			else if (!fDevice.ScanningImported() && !fDevice.FlipPending()
 				&& fPending.CountRects() > 0) {
 				BRegion neu(fPending);
 				Present(neu);

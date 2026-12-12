@@ -1,5 +1,6 @@
 file(GLOB SOURCES CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/*.cpp")
-add_library(kanso_deskbar STATIC ${SOURCES})
+set(DESKBAR_POWER ${KANSO_SOURCE_DIR}/servers/registrar/InitControl.cpp)
+add_library(kanso_deskbar STATIC ${SOURCES} ${DESKBAR_POWER})
 target_include_directories(kanso_deskbar PRIVATE
 	${CMAKE_CURRENT_SOURCE_DIR}
 	${KANSO_SOURCE_DIR}/libs/include/flat
@@ -21,7 +22,7 @@ kanso_configure_kit(kanso_deskbar)
 target_link_libraries(kanso_deskbar PUBLIC kanso_tracker kanso_interface kanso_shared)
 
 if(KANSO_LINK_PROGRAMS)
-	add_executable(Deskbar ${SOURCES})
+	add_executable(Deskbar ${SOURCES} ${DESKBAR_POWER})
 	target_include_directories(Deskbar PRIVATE
 		${CMAKE_CURRENT_SOURCE_DIR}
 		${KANSO_SOURCE_DIR}/libs/include/flat

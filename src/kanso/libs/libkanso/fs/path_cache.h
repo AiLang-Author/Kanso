@@ -2,7 +2,9 @@
 // Linux cannot open by inode without CAP_DAC_READ_SEARCH. Paths are recorded
 // when this process sees them, checked with lstat before use, and if the
 // cached path is stale the parent directory is scanned for the same inode.
-// A path is never returned unless lstat shows that exact dev and inode.
+// A host path is never returned unless lstat shows that exact dev and inode.
+// A document node (vfs_node_dev) has no host inode, so its cached path is
+// returned as stored.
 //
 // Limits (also documented in docs/plan/FILESYSTEM_LAYOUT.md):
 // - kPathCacheLimit entries, least-recently used eviction.

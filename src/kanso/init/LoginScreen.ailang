@@ -1,10 +1,12 @@
 // LoginScreen.ailang
-// The login picture only. Credentials stay in vfs/Login.ailang.
-// The glass is the framebuffer the OS opened. UIScale turns that size
-// into the token sizes. Artwork is the SVG tree under
-// /usr/share/kanso/login, rasterised at that size. Enter or Escape
-// leaves. The password is not checked. This program does not change
-// the video mode.
+// The login picture. The glass is the framebuffer the OS opened.
+// UIScale turns that size into the token sizes. Artwork is the SVG
+// tree under /usr/share/kanso/login, rasterised at that size.
+// Sign In and Guest write /run/kanso/login-offer and exit. PID 1
+// checks the password. This program does not open PostgreSQL and
+// does not change the video mode. The seed-key algorithm is read
+// from /run/kanso/seed and echoed to /run/kanso/seed-seen. Nothing
+// here encrypts.
 // Copyright © 2026 Sean Collins, 2 Paws Machine and Engineering. All rights reserved. SCSL.
 
 LibraryImport.Arena
@@ -18,6 +20,7 @@ LibraryImport.Display.Render.Fonts
 LibraryImport.Display.Render.VIF
 
 Import.Util
+Import.Seed
 Import.ScreenKeys
 
 Function.DebugLog_Push {
@@ -122,6 +125,8 @@ FixedPool.Login {
     "hot_ay": Initialize=0, CanChange=True
     "hot_bx": Initialize=0, CanChange=True
     "hot_by": Initialize=0, CanChange=True
+    "lock": Initialize=0, CanChange=True
+    "settle": Initialize=0, CanChange=True
 }
 
 Function.Login_Quiet {
@@ -250,7 +255,8 @@ Function.Login_Present {
 Function.Login_Hold {
     Body: {
         ms = Rk_EnvInt("KANSO_LOGIN_HOLD", 5000)
-        IfCondition LessEqual(ms, 0) ThenBlock: {
+        IfCondition EqualTo(ms, 0) ThenBlock: { ReturnValue(0) }
+        IfCondition LessThan(ms, 0) ThenBlock: {
             ms = 5000
         }
         start = Rk_NowMs()
@@ -991,6 +997,85 @@ Function.Login_Power {
     }
 }
 
+Function.Login_NoteSeed {
+    Body: {
+        path = Rk_EnvOr("KANSO_SEED_FILE", "/run/kanso/seed")
+        got = Seed_LoadFile(path)
+        IfCondition EqualTo(got, 0) ThenBlock: {
+            env_alg = Rk_EnvOr("KANSO_SEED_ALG", "none")
+            IfCondition EqualTo(Seed_AlgOk(env_alg), 1) ThenBlock: {
+                SeedBox.alg = env_alg
+                SeedBox.key = ""
+            }
+        }
+        n = StringLength(Seed_Key())
+        num = Allocate(16)
+        MemorySet(num, 0, 16)
+        Login_PutDec(num, n)
+        msg = StringConcat("kanso-login: seed alg ", Seed_Alg())
+        msg = StringConcat(msg, " key ")
+        msg = StringConcat(msg, num)
+        msg = StringConcat(msg, "\n")
+        Login_Mark(msg)
+        Deallocate(num, 16)
+    }
+}
+
+Function.Login_WriteOffer {
+    Input: user: Address
+    Input: pass: Address
+    Body: {
+        Rk_Mkdir("/run")
+        Rk_Mkdir("/run/kanso")
+        line = StringConcat(user, "\n")
+        line = StringConcat(line, pass)
+        line = StringConcat(line, "\n")
+        Seed_WriteText("/run/kanso/login-offer", line)
+        Seed_Wipe(line)
+        Seed_Wipe(Login.pbuf)
+        seen = StringConcat(Seed_Alg(), "\n")
+        Seed_WriteText("/run/kanso/seed-seen", seen)
+        note = StringConcat("kanso-login: offer ", user)
+        note = StringConcat(note, "\n")
+        Login_Mark(note)
+        Login.done = 1
+    }
+}
+
+Function.Login_SubmitSign {
+    Body: {
+        IfCondition EqualTo(Login.ulen, 0) ThenBlock: {
+            Login.field = 0
+            ReturnValue(0)
+        }
+        IfCondition EqualTo(Login.plen, 0) ThenBlock: {
+            Login.field = 1
+            ReturnValue(0)
+        }
+        Login_WriteOffer(Login.ubuf, Login.pbuf)
+    }
+}
+
+Function.Login_SubmitGuest {
+    Body: {
+        Login_WriteOffer("guest", "guest")
+    }
+}
+
+Function.Login_Enter {
+    Body: {
+        IfCondition EqualTo(Login.field, 0) ThenBlock: {
+            IfCondition GreaterThan(Login.ulen, 0) ThenBlock: { Login.field = 1 }
+            ReturnValue(0)
+        }
+        IfCondition EqualTo(Login.field, 3) ThenBlock: {
+            Login_SubmitGuest()
+            ReturnValue(0)
+        }
+        Login_SubmitSign()
+    }
+}
+
 Function.Login_Fire {
     Input: hit: Integer
     Body: {
@@ -1006,8 +1091,8 @@ Function.Login_Fire {
             Login.reveal = Subtract(1, Login.reveal)
             Login.field = 1
         }
-        IfCondition EqualTo(hit, 4) ThenBlock: { Login.done = 1 }
-        IfCondition EqualTo(hit, 5) ThenBlock: { Login.done = 1 }
+        IfCondition EqualTo(hit, 4) ThenBlock: { Login_SubmitSign() }
+        IfCondition EqualTo(hit, 5) ThenBlock: { Login_SubmitGuest() }
         IfCondition EqualTo(hit, 6) ThenBlock: {
             Login.menu = Subtract(1, Login.menu)
         }
@@ -1153,15 +1238,11 @@ Function.Login_Type {
             ReturnValue(0)
         }
         IfCondition EqualTo(ch, 10) ThenBlock: {
-            Login.done = 1
+            Login_Enter()
             ReturnValue(0)
         }
         IfCondition EqualTo(ch, 27) ThenBlock: {
-            IfCondition EqualTo(Login.menu, 1) ThenBlock: {
-                Login.menu = 0
-                ReturnValue(0)
-            }
-            Login.done = 1
+            Login.menu = 0
             ReturnValue(0)
         }
         IfCondition GreaterEqual(Login.field, 2) ThenBlock: { ReturnValue(0) }
@@ -1198,6 +1279,33 @@ Function.Login_Edit {
             ReturnValue(0)
         }
         Login_Mark("kanso-login: keys\n")
+        IfCondition EqualTo(Login.settle, 1) ThenBlock: {
+            st = 0
+            WhileLoop LessThan(st, 8) {
+                IfCondition EqualTo(Login.ptr, 1) ThenBlock: {
+                    Evdev_Poll()
+                    Login.mx = MouseState.x
+                    Login.my = MouseState.y
+                }
+                Keys_Poll(kbd)
+                dch = Keys_Take()
+                WhileLoop GreaterEqual(dch, 0) {
+                    dch = Keys_Take()
+                }
+                Login_Paint()
+                Rk_SleepMs(40)
+                st = Add(st, 1)
+            }
+            IfCondition EqualTo(Login.ptr, 1) ThenBlock: {
+                Evdev_Poll()
+                Login.mx = MouseState.x
+                Login.my = MouseState.y
+                Login.prev_btn = BitwiseAnd(MouseState.buttons, 1)
+            }
+            Login.arm = 0
+            Login.settle = 0
+            Login_Mark("kanso-login: settle done\n")
+        }
         WhileLoop EqualTo(Login.done, 0) {
             IfCondition EqualTo(Login.ptr, 1) ThenBlock: {
                 Evdev_Poll()
@@ -1289,10 +1397,28 @@ SubRoutine.Main {
     Login.cache_n = 0
     Login_LoadArt()
     Login_Host()
+    Login_NoteSeed()
     IfCondition EqualTo(Login.word, 0) ThenBlock: {
         Login_Mark("kanso-login: no art\n")
     }
     Login.menu = Rk_EnvInt("KANSO_LOGIN_MENU", 0)
+    Login.lock = Rk_EnvInt("KANSO_LOGIN_LOCK", 0)
+    IfCondition EqualTo(Login.lock, 1) ThenBlock: {
+        luser = Rk_EnvOr("KANSO_LOGIN_USER", "")
+        lulen = Login_Len(luser)
+        IfCondition GreaterThan(lulen, 31) ThenBlock: { lulen = 31 }
+        li = 0
+        WhileLoop LessThan(li, lulen) {
+            lb = RDMEM_8(luser, li)
+            WRMEM_8(Login.ubuf, li, lb)
+            li = Add(li, 1)
+        }
+        WRMEM_8(Login.ubuf, lulen, 0)
+        Login.ulen = lulen
+        Login.field = 1
+        Login.settle = 1
+        Login_Mark("kanso-login: lock mode\n")
+    }
     IfCondition EqualTo(headless, 1) ThenBlock: {
         Login.field = Rk_EnvInt("KANSO_LOGIN_FIELD", 0)
         IfCondition EqualTo(Rk_EnvInt("KANSO_LOGIN_PTR", 0), 1) ThenBlock: {
@@ -1315,7 +1441,12 @@ SubRoutine.Main {
     Login_Present(glass)
     Login_Mark("kanso-login: showing\n")
     Login_Edit()
-    Login_Mark("kanso-login: done\n")
+    IfCondition EqualTo(Login.done, 1) ThenBlock: {
+        Login_Mark("kanso-login: done\n")
+    }
+    IfCondition EqualTo(Login.done, 0) ThenBlock: {
+        Login_Mark("kanso-login: no offer\n")
+    }
     SystemCall(60, 0)
 }
 

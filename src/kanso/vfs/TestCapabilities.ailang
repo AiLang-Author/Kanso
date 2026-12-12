@@ -169,13 +169,14 @@ SubRoutine.Main {
 
     exists = TC_Count(conn, "SELECT count(*) AS n FROM information_schema.tables WHERE table_schema='public' AND table_name='capabilities'")
     TC_Is(exists, 1, "capabilities table exists")
-    TC_Expect(conn, "SELECT count(*) AS n FROM capabilities", 7, "seven default grants")
+    TC_Expect(conn, "SELECT count(*) AS n FROM capabilities", 12, "twelve default grants")
     TC_Expect(conn, "SELECT count(*) AS n FROM capabilities WHERE principal='chrome'", 3, "chrome has three grants")
     TC_Expect(conn, "SELECT count(*) AS n FROM capabilities WHERE principal='grok'", 4, "grok has four grants")
+    TC_Expect(conn, "SELECT count(*) AS n FROM capabilities WHERE principal='iceweasel'", 5, "iceweasel has five grants")
 
     b3 = VFS_Schema_Bootstrap(conn)
     TC_Is(b3, 1, "third bootstrap")
-    TC_Expect(conn, "SELECT count(*) AS n FROM capabilities", 7, "re-seed does not duplicate")
+    TC_Expect(conn, "SELECT count(*) AS n FROM capabilities", 12, "re-seed does not duplicate")
 
     g = Cap_Grant(conn, "chrome", "path_prefix", "/shared/Downloads/", "read")
     TC_Is(g, 1, "grant chrome read on /shared/Downloads/")
@@ -211,6 +212,19 @@ SubRoutine.Main {
     TC_Is(grok_other, 0, "grok cannot read chrome private")
     chrome_priv = Cap_Check(conn, "chrome", "path_prefix", "/sandboxes/chrome/private/x", "write")
     TC_Is(chrome_priv, 1, "chrome can write its private tree")
+
+    iw_read = Cap_Check(conn, "iceweasel", "path_prefix", "/users/user/Downloads/5MB.zip", "read")
+    TC_Is(iw_read, 1, "iceweasel can read a user download")
+    iw_write = Cap_Check(conn, "iceweasel", "path_prefix", "/users/user/Downloads/5MB.zip", "write")
+    TC_Is(iw_write, 1, "iceweasel can write a user download")
+    iw_exec = Cap_Check(conn, "iceweasel", "path_prefix", "/users/user/Downloads/5MB.zip", "execute")
+    TC_Is(iw_exec, 0, "iceweasel cannot execute a download")
+    iw_sh = Cap_Check(conn, "iceweasel", "path_prefix", "/bin/sh", "execute")
+    TC_Is(iw_sh, 0, "iceweasel cannot execute a shell")
+    iw_bin = Cap_Check(conn, "iceweasel", "path_prefix", "/usr/lib/iceweasel/iceweasel", "execute")
+    TC_Is(iw_bin, 1, "iceweasel can execute its engine")
+    iw_priv = Cap_Check(conn, "iceweasel", "path_prefix", "/sandboxes/iceweasel/private/cache", "write")
+    TC_Is(iw_priv, 1, "iceweasel can write its private tree")
 
     before = TC_Count(conn, "SELECT count(*) AS n FROM capabilities WHERE principal='chrome' AND object='/shared/Downloads/' AND verb='read'")
     g2 = Cap_Grant(conn, "chrome", "path_prefix", "/shared/Downloads/", "read")
@@ -256,7 +270,7 @@ SubRoutine.Main {
     TC_Check(usr_ok, "connect as user_user")
     IfCondition GreaterThan(usr, 0) ThenBlock: {
         seen = TC_Count(usr, "SELECT count(*) AS n FROM capabilities")
-        TC_Is(seen, 7, "user can read the capability catalog")
+        TC_Is(seen, 12, "user can read the capability catalog")
         denied = PG_Query(usr, "INSERT INTO capabilities (principal, object_kind, object, verb) VALUES ('user', 'path_prefix', '/tmp/', 'read')")
         deny_ok = EqualTo(denied, 0)
         TC_Check(deny_ok, "user cannot insert a capability")
@@ -273,7 +287,7 @@ SubRoutine.Main {
         IfCondition NotEqual(setr, 0) ThenBlock: { PG_DestroyResult(setr) }
         TC_Check(set_ok, "SET ROLE ailang_system_role")
         sys_n = TC_Count(sys, "SELECT count(*) AS n FROM capabilities")
-        TC_Is(sys_n, 7, "system role sees every grant")
+        TC_Is(sys_n, 12, "system role sees every grant")
         PG_Disconnect(sys)
     }
 
@@ -296,7 +310,7 @@ SubRoutine.Main {
     }
 
     TC_Cleanup(conn)
-    TC_Expect(conn, "SELECT count(*) AS n FROM capabilities", 7, "probes removed")
+    TC_Expect(conn, "SELECT count(*) AS n FROM capabilities", 12, "probes removed")
     PG_Disconnect(conn)
 
     IfCondition GreaterThan(TC.fails, 0) ThenBlock: {

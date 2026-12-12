@@ -17,12 +17,12 @@
 // Copyright © 2025 Sean Collins, 2 Paws Machine and Engineering. All rights reserved. SCSL.
 //
 // Kanso fork (INIT-001). Dropped from the AOS boot path: the AOS display
-// server, wifi, and the blob store. kanso-screen paints boot-screen.svg
-// and boot-ready.svg on the VESA framebuffer before GPU modules load. It
-// does not set a video mode. Login is a later step, after PostgreSQL is
-// up and before app_server, and it blocks on the AOS framebuffer loop
-// until crypt() accepts the password. Init creates the host sandbox
-// directories and writes
+// server and wifi. kanso-bootsplash and kanso-login paint the framebuffer
+// and do not set a video mode. Login runs after the schema seed and
+// before the file session. The seed-key algorithm comes from the kernel
+// command line and is passed to login. This boot does not encrypt.
+// File bytes still land in /data/blobs. Init creates that
+// directory, the host sandbox directories, and writes
 // /run/kanso/sandboxes.tab for load_image. The USB image grows its root
 // from kanso-boot.sh, not from the old AOS growroot. This process still
 // mounts filesystems, coldplugs kernel modules (there is no udev), starts
@@ -42,9 +42,12 @@ LibraryImport.PostgreSQL_Complete
 
 Import.Syscalls
 Import.Util
+Import.Seed
 Import.Control
+Import.FileTreeServe
 Import.Schema
 Import.VFS_Schema
+Import.Login
 
 FixedPool.InitRun {
     "stopping":    Initialize=0, CanChange=True
@@ -55,12 +58,18 @@ FixedPool.InitRun {
     "pg_restarts": Initialize=0, CanChange=True
     "svc_restarts": Initialize=0, CanChange=True
     "ctrl_fd":     Initialize=0, CanChange=True
+    "ft_fd":       Initialize=0, CanChange=True
     "registrar":   Initialize=0, CanChange=True
     "pg_uid":      Initialize=0, CanChange=True
     "pg_gid":      Initialize=0, CanChange=True
     "have_pg":     Initialize=0, CanChange=True
     "sys_conn":    Initialize=0, CanChange=True
     "screen_hold": Initialize=1200, CanChange=True
+    "session":     Initialize=0, CanChange=True
+    "offer_user":  Initialize=0, CanChange=True
+    "offer_pass":  Initialize=0, CanChange=True
+    "login_ok":    Initialize=0, CanChange=True
+    "lock_armed":  Initialize=0, CanChange=True
 }
 
 Function.Init_Mount {
@@ -266,33 +275,45 @@ Function.Init_BootSplash {
     }
 }
 
-// Login picture. Separate program from the splash. Holds 5 seconds, then
-// returns so the desktop still starts. No username or password yet.
-// A missing binary does not stop the desktop.
+// Login picture. The child collects a username and a password, then
+// exits. PID 1 checks them. The seed algorithm is passed in the
+// environment. The key stays in /run/kanso/seed. Returns the child's
+// exit code, or 2 when this boot does not show the picture.
 Function.Init_LoginScreen {
+    Output: Integer
     Body: {
-        IfCondition EqualTo(InitRun.test_mode, 1) ThenBlock: { ReturnValue(0) }
+        IfCondition EqualTo(InitRun.test_mode, 1) ThenBlock: { ReturnValue(2) }
         me = SystemCall(RkSys.SYS_GETPID, 0, 0, 0)
-        IfCondition NotEqual(me, 1) ThenBlock: { ReturnValue(0) }
+        IfCondition NotEqual(me, 1) ThenBlock: { ReturnValue(2) }
         skip = Rk_EnvSet("KANSO_SKIP_SCREEN")
-        IfCondition EqualTo(skip, 1) ThenBlock: { ReturnValue(0) }
+        IfCondition EqualTo(skip, 1) ThenBlock: { ReturnValue(2) }
         path = "/usr/lib/kanso/kanso-login"
         acc = Rk_Access(path)
         IfCondition EqualTo(acc, 0) ThenBlock: {
             PrintMessage("[INIT] no login screen\n")
-            ReturnValue(0)
+            ReturnValue(2)
         }
         PrintMessage("[INIT] login screen\n")
         argv = Allocate(16)
         MemorySet(argv, 0, 16)
         WRMEM_64(argv, 0, path)
-        envp = Allocate(32)
-        MemorySet(envp, 0, 32)
+        envp = Allocate(64)
+        MemorySet(envp, 0, 64)
         WRMEM_64(envp, 0, "PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin")
         WRMEM_64(envp, 8, "HOME=/root")
-        WRMEM_64(envp, 16, "KANSO_LOGIN_HOLD=5000")
-        Init_Exec(path, argv, envp, -1, 0, -1)
-        PrintMessage("[INIT] login done\n")
+        WRMEM_64(envp, 16, "KANSO_SEED_FILE=/run/kanso/seed")
+        alg_env = StringConcat("KANSO_SEED_ALG=", Seed_Alg())
+        WRMEM_64(envp, 24, alg_env)
+        hold = "KANSO_LOGIN_HOLD=5000"
+        IfCondition EqualTo(InitRun.screen_hold, 0) ThenBlock: {
+            hold = "KANSO_LOGIN_HOLD=0"
+        }
+        WRMEM_64(envp, 32, hold)
+        code = Init_Exec(path, argv, envp, -1, 0, -1)
+        PrintMessage("[INIT] login child ")
+        PrintNumber(code)
+        PrintMessage("\n")
+        ReturnValue(code)
     }
 }
 
@@ -747,34 +768,253 @@ Function.Init_DaemonEnv {
     }
 }
 
-// Drop the bootstrap superuser connection. Reconnect as display_server
-// and SET ROLE ailang_system_role. That role is NOLOGIN, so it cannot
-// be the startup user. Returns the system connection, or 0.
-Function.Init_Handoff {
-    Input: conn: Integer
+// Count files of one owner_role on a fresh connection as role.
+// Returns -1 when the connection or the query fails. The session user
+// is the role, so row security applies. A superuser SET ROLE would not.
+Function.Init_CountRole {
+    Input: role: Address
+    Input: owner: Address
     Output: Integer
     Body: {
-        IfCondition NotEqual(conn, 0) ThenBlock: {
-            PG_Disconnect(conn)
-        }
-        PrintMessage("[INIT] superuser connection closed\n")
         host = Rk_EnvOr("KANSO_PG_HOST", "127.0.0.1")
         db = Rk_EnvOr("KANSO_PG_DB", "kanso")
         pass = ""
         port = Rk_EnvInt("KANSO_PG_PORT", 5432)
-        c = PG_Connect(host, port, db, "display_server", pass)
-        IfCondition EqualTo(c, 0) ThenBlock: {
-            PrintMessage("[INIT] display_server connect failed\n")
-            ReturnValue(0)
-        }
-        r = PG_Query(c, "SET ROLE ailang_system_role")
+        c = PG_Connect(host, port, db, role, pass)
+        IfCondition EqualTo(c, 0) ThenBlock: { ReturnValue(-1) }
+        params = Array.Create(1)
+        Array.Push(params, owner)
+        r = PG_QueryParamsText(c, "SELECT count(*) AS n FROM files WHERE owner_role=$1", 1, params)
+        Array.Destroy(params)
         IfCondition EqualTo(r, 0) ThenBlock: {
-            PrintMessage("[INIT] SET ROLE ailang_system_role failed\n")
             PG_Disconnect(c)
-            ReturnValue(0)
+            ReturnValue(-1)
+        }
+        n = 0
+        cnt = Array.Size(r)
+        IfCondition GreaterThan(cnt, 0) ThenBlock: {
+            row = Array.Get(r, 0)
+            ns = Hash.Get(row, "n")
+            n = StringToNumber(ns)
         }
         PG_DestroyResult(r)
-        PrintMessage("[INIT] system role ailang_system_role\n")
+        PG_Disconnect(c)
+        ReturnValue(n)
+    }
+}
+
+// admin (user) sees guest's private tree. guest sees shared and its own
+// tree, and does not see user's private tree.
+Function.Init_ReportAccess {
+    Body: {
+        admin_guest = Init_CountRole("user_user", "guest")
+        guest_user = Init_CountRole("guest_user", "user")
+        guest_shared = Init_CountRole("guest_user", "shared")
+        guest_own = Init_CountRole("guest_user", "guest")
+        PrintMessage("[INIT] access admin_sees_guest ")
+        PrintNumber(admin_guest)
+        PrintMessage(" guest_sees_user ")
+        PrintNumber(guest_user)
+        PrintMessage(" guest_sees_shared ")
+        PrintNumber(guest_shared)
+        PrintMessage(" guest_sees_own ")
+        PrintNumber(guest_own)
+        PrintMessage("\n")
+        ok = 1
+        IfCondition LessThan(admin_guest, 1) ThenBlock: { ok = 0 }
+        IfCondition NotEqual(guest_user, 0) ThenBlock: { ok = 0 }
+        IfCondition LessThan(guest_shared, 1) ThenBlock: { ok = 0 }
+        IfCondition LessThan(guest_own, 1) ThenBlock: { ok = 0 }
+        IfCondition EqualTo(ok, 0) ThenBlock: {
+            PrintMessage("[INIT] access FAIL\n")
+        }
+        IfCondition EqualTo(ok, 1) ThenBlock: {
+            PrintMessage("[INIT] access OK\n")
+        }
+    }
+}
+
+// The picture runs on a real PID 1 boot. Test mode, KANSO_SKIP_SCREEN,
+// KANSO_BOOTSTRAP_ONLY, and KANSO_SESSION_USER keep the env account.
+Function.Init_LoginWanted {
+    Output: Integer
+    Body: {
+        IfCondition EqualTo(InitRun.test_mode, 1) ThenBlock: { ReturnValue(0) }
+        me = SystemCall(RkSys.SYS_GETPID, 0, 0, 0)
+        IfCondition NotEqual(me, 1) ThenBlock: { ReturnValue(0) }
+        skip = Rk_EnvSet("KANSO_SKIP_SCREEN")
+        IfCondition EqualTo(skip, 1) ThenBlock: { ReturnValue(0) }
+        boot_only = Rk_EnvSet("KANSO_BOOTSTRAP_ONLY")
+        IfCondition EqualTo(boot_only, 1) ThenBlock: { ReturnValue(0) }
+        named = Rk_EnvSet("KANSO_SESSION_USER")
+        IfCondition EqualTo(named, 1) ThenBlock: { ReturnValue(0) }
+        ReturnValue(1)
+    }
+}
+
+// /run/kanso/login-offer is two lines, username then password. The file
+// is wiped as soon as the lines are copied. Returns 1 when both lines
+// are present.
+Function.Init_ReadOffer {
+    Output: Integer
+    Body: {
+        path = "/run/kanso/login-offer"
+        text = Seed_ReadFile(path, 256)
+        Seed_Drop(path)
+        IfCondition EqualTo(text, 0) ThenBlock: { ReturnValue(0) }
+        user = Seed_FirstLine(text, 48)
+        pass = Seed_SecondLine(text, 64)
+        Seed_Wipe(text)
+        Deallocate(text, 256)
+        IfCondition EqualTo(user, 0) ThenBlock: { ReturnValue(0) }
+        IfCondition EqualTo(pass, 0) ThenBlock: { ReturnValue(0) }
+        IfCondition EqualTo(StringLength(user), 0) ThenBlock: { ReturnValue(0) }
+        IfCondition EqualTo(StringLength(pass), 0) ThenBlock: { ReturnValue(0) }
+        InitRun.offer_user = user
+        InitRun.offer_pass = pass
+        ReturnValue(1)
+    }
+}
+
+// The login child writes the algorithm it saw. A match means the name
+// travelled from this process into the picture and back.
+Function.Init_SeedSeen {
+    Body: {
+        path = "/run/kanso/seed-seen"
+        text = Seed_ReadFile(path, 64)
+        Seed_Drop(path)
+        IfCondition EqualTo(text, 0) ThenBlock: {
+            PrintMessage("[INIT] seed seen missing\n")
+            ReturnValue(0)
+        }
+        seen = Seed_FirstLine(text, 32)
+        Seed_Wipe(text)
+        Deallocate(text, 64)
+        IfCondition EqualTo(seen, 0) ThenBlock: {
+            PrintMessage("[INIT] seed seen missing\n")
+            ReturnValue(0)
+        }
+        same = Rk_StrEq(seen, Seed_Alg())
+        IfCondition EqualTo(same, 1) ThenBlock: {
+            PrintMessage("[INIT] seed path ok\n")
+            ReturnValue(0)
+        }
+        PrintMessage("[INIT] seed seen ")
+        PrintString(seen)
+        PrintMessage("\n")
+    }
+}
+
+// Show the picture until the password matches, or until the picture
+// cannot collect one. A missing offer keeps the env account, which is
+// the admin "user" during the factory test. A wrong password shows the
+// picture again. Setup_Finish is not called, so the factory passwords
+// stay valid.
+Function.Init_LoginGate {
+    Input: conn: Integer
+    Output: Address
+    Body: {
+        InitRun.session = Init_SessionUser()
+        InitRun.login_ok = 0
+        again = 1
+        WhileLoop EqualTo(again, 1) {
+            code = Init_LoginScreen()
+            IfCondition NotEqual(code, 0) ThenBlock: {
+                PrintMessage("[INIT] login screen failed\n")
+                again = 0
+            }
+            IfCondition EqualTo(again, 1) ThenBlock: {
+                got = Init_ReadOffer()
+                IfCondition EqualTo(got, 0) ThenBlock: {
+                    PrintMessage("[INIT] login had no offer\n")
+                    again = 0
+                }
+            }
+            IfCondition EqualTo(again, 1) ThenBlock: {
+                user = InitRun.offer_user
+                pass = InitRun.offer_pass
+                InitRun.login_ok = 0
+                ident = VFS_Schema_IdentOk(user)
+                IfCondition EqualTo(ident, 1) ThenBlock: {
+                    InitRun.login_ok = Login_Validate(conn, user, pass)
+                }
+                Seed_Wipe(pass)
+                InitRun.offer_pass = 0
+                IfCondition EqualTo(InitRun.login_ok, 1) ThenBlock: {
+                    InitRun.session = user
+                    again = 0
+                }
+            }
+            IfCondition EqualTo(again, 1) ThenBlock: {
+                PrintMessage("[INIT] login rejected\n")
+            }
+        }
+        IfCondition EqualTo(InitRun.login_ok, 1) ThenBlock: {
+            PrintMessage("[INIT] login accepted ")
+            PrintString(InitRun.session)
+            PrintMessage("\n")
+            Init_SeedSeen()
+            ReturnValue(InitRun.session)
+        }
+        PrintMessage("[INIT] login using ")
+        PrintString(InitRun.session)
+        PrintMessage("\n")
+        ReturnValue(InitRun.session)
+    }
+}
+
+// KANSO_SESSION_USER names the account. The default is the admin "user".
+// An unsafe value falls back to that account. Apps do not read this env.
+Function.Init_SessionUser {
+    Output: Address
+    Body: {
+        name = Rk_EnvOr("KANSO_SESSION_USER", "user")
+        ok = VFS_Schema_IdentOk(name)
+        IfCondition EqualTo(ok, 1) ThenBlock: {
+            ReturnValue(name)
+        }
+        ReturnValue("user")
+    }
+}
+
+// One ident, no newline. Written only after the role connection is open.
+Function.Init_WriteSessionUser {
+    Input: name: Address
+    Body: {
+        Rk_Mkdir("/run/kanso")
+        wrote = Rk_WriteFile("/run/kanso/session-user", name)
+        IfCondition EqualTo(wrote, 0) ThenBlock: {
+            PrintMessage("[INIT] session file write failed\n")
+        }
+    }
+}
+
+// Document socket for every native app. The connection is the session
+// user. Admin sees every tree. A non-admin connection sees its own
+// /users/<name> plus /shared. /run/kanso/session-user is that name, and
+// find_directory reads the file. Disk decryption and the pgcrypto unwrap
+// run before this connection is opened. They are not in this boot.
+Function.Init_FileSession {
+    Output: Integer
+    Body: {
+        host = Rk_EnvOr("KANSO_PG_HOST", "127.0.0.1")
+        db = Rk_EnvOr("KANSO_PG_DB", "kanso")
+        port = Rk_EnvInt("KANSO_PG_PORT", 5432)
+        name = InitRun.session
+        IfCondition EqualTo(name, 0) ThenBlock: {
+            name = Init_SessionUser()
+        }
+        // The seed record is already loaded. Decryption is not in this boot.
+        Seed_Hold()
+        c = Login_OpenSession(host, port, db, name)
+        IfCondition EqualTo(c, 0) ThenBlock: {
+            PrintMessage("[INIT] filetree session failed\n")
+            ReturnValue(0)
+        }
+        Init_WriteSessionUser(name)
+        PrintMessage("[INIT] filetree session ")
+        PrintString(name)
+        PrintMessage("\n")
         ReturnValue(c)
     }
 }
@@ -900,20 +1140,145 @@ Function.Init_Reap {
     }
 }
 
+// Run kanso-login in lock mode. The session stays. The username is
+// prefilled from /run/kanso/session-user. The wake event drain runs
+// inside the login program. Returns the child exit code.
+Function.Init_LockScreen {
+    Output: Integer
+    Body: {
+        path = "/usr/lib/kanso/kanso-login"
+        acc = Rk_Access(path)
+        IfCondition EqualTo(acc, 0) ThenBlock: {
+            PrintMessage("[INIT] no login screen for lock\n")
+            ReturnValue(2)
+        }
+        PrintMessage("[INIT] lock screen\n")
+        argv = Allocate(16)
+        MemorySet(argv, 0, 16)
+        WRMEM_64(argv, 0, path)
+        envp = Allocate(72)
+        MemorySet(envp, 0, 72)
+        WRMEM_64(envp, 0, "PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin")
+        WRMEM_64(envp, 8, "HOME=/root")
+        WRMEM_64(envp, 16, "KANSO_SEED_FILE=/run/kanso/seed")
+        alg_env = StringConcat("KANSO_SEED_ALG=", Seed_Alg())
+        WRMEM_64(envp, 24, alg_env)
+        WRMEM_64(envp, 32, "KANSO_LOGIN_HOLD=0")
+        WRMEM_64(envp, 40, "KANSO_LOGIN_LOCK=1")
+        name = InitRun.session
+        IfCondition EqualTo(name, 0) ThenBlock: { name = "user" }
+        user_env = StringConcat("KANSO_LOGIN_USER=", name)
+        WRMEM_64(envp, 48, user_env)
+        code = Init_Exec(path, argv, envp, -1, 0, -1)
+        PrintMessage("[INIT] lock child ")
+        PrintNumber(code)
+        PrintMessage("\n")
+        ReturnValue(code)
+    }
+}
+
+// Lock the screen on resume. Opens a fresh PG connection for
+// validation, runs kanso-login in lock mode, and loops until the
+// password matches or the login child fails. The file session is
+// not destroyed.
+Function.Init_ResumeLock {
+    Body: {
+        host = Rk_EnvOr("KANSO_PG_HOST", "127.0.0.1")
+        user = Rk_EnvOr("KANSO_PG_USER", "postgres")
+        pass = Rk_EnvOr("KANSO_PG_PASS", "")
+        port = Rk_EnvInt("KANSO_PG_PORT", 5432)
+        db = Rk_EnvOr("KANSO_PG_DB", "kanso")
+        conn = 0
+        ci = 0
+        WhileLoop LessThan(ci, 10) {
+            conn = PG_Connect(host, port, db, user, pass)
+            IfCondition NotEqual(conn, 0) ThenBlock: { ci = 10 }
+            IfCondition EqualTo(conn, 0) ThenBlock: {
+                Rk_SleepMs(200)
+                ci = Add(ci, 1)
+            }
+        }
+        IfCondition EqualTo(conn, 0) ThenBlock: {
+            PrintMessage("[INIT] lock: no pg connection\n")
+        }
+        again = 1
+        WhileLoop EqualTo(again, 1) {
+            code = Init_LockScreen()
+            IfCondition NotEqual(code, 0) ThenBlock: {
+                PrintMessage("[INIT] lock screen failed\n")
+                again = 0
+            }
+            IfCondition EqualTo(again, 1) ThenBlock: {
+                got = Init_ReadOffer()
+                IfCondition EqualTo(got, 0) ThenBlock: {
+                    PrintMessage("[INIT] lock had no offer\n")
+                    again = 0
+                }
+            }
+            IfCondition EqualTo(again, 1) ThenBlock: {
+                ouser = InitRun.offer_user
+                opass = InitRun.offer_pass
+                valid = 0
+                IfCondition NotEqual(conn, 0) ThenBlock: {
+                    ident = VFS_Schema_IdentOk(ouser)
+                    IfCondition EqualTo(ident, 1) ThenBlock: {
+                        valid = Login_Validate(conn, ouser, opass)
+                    }
+                }
+                Seed_Wipe(opass)
+                InitRun.offer_pass = 0
+                IfCondition EqualTo(valid, 1) ThenBlock: {
+                    PrintMessage("[INIT] lock accepted\n")
+                    again = 0
+                }
+                IfCondition EqualTo(valid, 0) ThenBlock: {
+                    IfCondition EqualTo(again, 1) ThenBlock: {
+                        PrintMessage("[INIT] lock rejected\n")
+                    }
+                }
+            }
+        }
+        IfCondition NotEqual(conn, 0) ThenBlock: {
+            PG_Disconnect(conn)
+        }
+        InitRun.lock_armed = 0
+    }
+}
+
 Function.Init_Watchdog {
     Body: {
         WhileLoop EqualTo(InitRun.stopping, 0) {
-            act = 0
-            IfCondition GreaterThan(InitRun.ctrl_fd, 0) ThenBlock: {
-                hit = Ctrl_Poll(InitRun.ctrl_fd, 200)
-                IfCondition EqualTo(hit, 1) ThenBlock: {
-                    act = Ctrl_Handle(InitRun.ctrl_fd, InitRun.registrar)
-                }
+            IfCondition EqualTo(InitRun.lock_armed, 1) ThenBlock: {
+                Init_ResumeLock()
             }
-            IfCondition LessEqual(InitRun.ctrl_fd, 0) ThenBlock: {
+            act = 0
+            live = 0
+            IfCondition GreaterThan(InitRun.ctrl_fd, 0) ThenBlock: {
+                live = 1
+            }
+            IfCondition GreaterThan(InitRun.ft_fd, 0) ThenBlock: {
+                live = 1
+            }
+            IfCondition EqualTo(live, 0) ThenBlock: {
                 Rk_SleepMs(200)
             }
-            IfCondition GreaterThan(act, 0) ThenBlock: {
+            IfCondition EqualTo(live, 1) ThenBlock: {
+                bits = FtSrv_Poll2(InitRun.ctrl_fd, InitRun.ft_fd, 200)
+                ctrl = BitwiseAnd(bits, 1)
+                file = BitwiseAnd(bits, 2)
+                IfCondition EqualTo(ctrl, 1) ThenBlock: {
+                    act = Ctrl_Handle(InitRun.ctrl_fd, InitRun.registrar)
+                }
+                IfCondition EqualTo(act, 0) ThenBlock: {
+                    IfCondition EqualTo(file, 2) ThenBlock: {
+                        FtSrv_Accept(InitRun.ft_fd, InitRun.sys_conn)
+                    }
+                }
+            }
+            IfCondition EqualTo(act, 3) ThenBlock: {
+                InitRun.lock_armed = 1
+            }
+            IfCondition And(GreaterThan(act, 0), LessThan(act, 3)) ThenBlock: {
                 Init_Shutdown(act)
             }
             Init_Reap()
@@ -943,13 +1308,227 @@ Function.Init_SandboxDirs {
     }
 }
 
-// /run/kanso/sandboxes.tab is what load_image reads. A row is
+// 1 when text begins with prefix.
+Function.Init_Prefix {
+    Input: text: Address
+    Input: prefix: Address
+    Output: Integer
+    Body: {
+        IfCondition EqualTo(text, 0) ThenBlock: { ReturnValue(0) }
+        IfCondition EqualTo(prefix, 0) ThenBlock: { ReturnValue(0) }
+        n = StringLength(text)
+        p = StringLength(prefix)
+        IfCondition LessThan(n, p) ThenBlock: { ReturnValue(0) }
+        i = 0
+        WhileLoop LessThan(i, p) {
+            a = RDMEM_8(text, i)
+            b = RDMEM_8(prefix, i)
+            IfCondition NotEqual(a, b) ThenBlock: { ReturnValue(0) }
+            i = Add(i, 1)
+        }
+        ReturnValue(1)
+    }
+}
+
+// 1 when text ends with suffix.
+Function.Init_Suffix {
+    Input: text: Address
+    Input: suffix: Address
+    Output: Integer
+    Body: {
+        IfCondition EqualTo(text, 0) ThenBlock: { ReturnValue(0) }
+        IfCondition EqualTo(suffix, 0) ThenBlock: { ReturnValue(0) }
+        n = StringLength(text)
+        p = StringLength(suffix)
+        IfCondition LessThan(n, p) ThenBlock: { ReturnValue(0) }
+        off = Subtract(n, p)
+        i = 0
+        WhileLoop LessThan(i, p) {
+            a = RDMEM_8(text, Add(off, i))
+            b = RDMEM_8(suffix, i)
+            IfCondition NotEqual(a, b) ThenBlock: { ReturnValue(0) }
+            i = Add(i, 1)
+        }
+        ReturnValue(1)
+    }
+}
+
+// 1 when object is /users/<name>/Downloads/ and <name> is one role ident.
+Function.Init_DownloadUser {
+    Input: object: Address
+    Output: Integer
+    Body: {
+        pre = Init_Prefix(object, "/users/")
+        IfCondition EqualTo(pre, 0) ThenBlock: { ReturnValue(0) }
+        suf = Init_Suffix(object, "/Downloads/")
+        IfCondition EqualTo(suf, 0) ThenBlock: { ReturnValue(0) }
+        n = StringLength(object)
+        IfCondition LessEqual(n, 18) ThenBlock: { ReturnValue(0) }
+        mid = Subtract(n, 18)
+        IfCondition GreaterThan(mid, 48) ThenBlock: { ReturnValue(0) }
+        room = Add(mid, 1)
+        buf = Allocate(room)
+        i = 0
+        WhileLoop LessThan(i, mid) {
+            b = RDMEM_8(object, Add(7, i))
+            WRMEM_8(buf, i, b)
+            i = Add(i, 1)
+        }
+        WRMEM_8(buf, mid, 0)
+        ok = VFS_Schema_IdentOk(buf)
+        Deallocate(buf, room)
+        ReturnValue(ok)
+    }
+}
+
+// Kernel directory for a user Downloads grant. /users/user/Downloads/
+// becomes /data/users/user/Downloads. Returns 0 when the grant is not
+// that shape. The caller frees the path.
+Function.Init_KernelDownload {
+    Input: object: Address
+    Output: Address
+    Body: {
+        ok = Init_DownloadUser(object)
+        IfCondition EqualTo(ok, 0) ThenBlock: { ReturnValue(0) }
+        n = StringLength(object)
+        keep = Subtract(n, 1)
+        room = Add(keep, 6)
+        IfCondition GreaterThan(room, 240) ThenBlock: { ReturnValue(0) }
+        dest = Allocate(room)
+        mark = "/data"
+        plen = StringLength(mark)
+        p = 0
+        WhileLoop LessThan(p, plen) {
+            b = RDMEM_8(mark, p)
+            WRMEM_8(dest, p, b)
+            p = Add(p, 1)
+        }
+        j = 0
+        WhileLoop LessThan(j, keep) {
+            c = RDMEM_8(object, j)
+            WRMEM_8(dest, Add(plen, j), c)
+            j = Add(j, 1)
+        }
+        WRMEM_8(dest, Add(plen, keep), 0)
+        ReturnValue(dest)
+    }
+}
+
+// Create each directory in an absolute path. Rk_Mkdir does not walk parents.
+Function.Init_MkdirTree {
+    Input: path: Address
+    Body: {
+        IfCondition EqualTo(path, 0) ThenBlock: { ReturnValue(0) }
+        n = StringLength(path)
+        IfCondition LessThan(n, 2) ThenBlock: { ReturnValue(0) }
+        room = Add(n, 1)
+        buf = Allocate(room)
+        i = 0
+        WhileLoop LessThan(i, n) {
+            b = RDMEM_8(path, i)
+            WRMEM_8(buf, i, b)
+            i = Add(i, 1)
+        }
+        WRMEM_8(buf, n, 0)
+        k = 1
+        WhileLoop LessThan(k, n) {
+            c = RDMEM_8(buf, k)
+            IfCondition EqualTo(c, 47) ThenBlock: {
+                WRMEM_8(buf, k, 0)
+                Rk_Mkdir(buf)
+                WRMEM_8(buf, k, 47)
+            }
+            k = Add(k, 1)
+        }
+        Rk_Mkdir(buf)
+        Deallocate(buf, room)
+        ReturnValue(1)
+    }
+}
+
+// Bind the directory onto itself and remount it noexec.
+// MS_BIND is 4096. The remount flags are
+// MS_BIND|MS_REMOUNT|MS_NOSUID|MS_NODEV|MS_NOEXEC = 4142.
+// A failure is printed and ignored. The jail sets noexec again, and a
+// test run of init is not PID 1.
+Function.Init_NoexecTree {
+    Input: path: Address
+    Body: {
+        IfCondition EqualTo(path, 0) ThenBlock: { ReturnValue(0) }
+        SystemCall(RkSys.SYS_MOUNT, path, path, 0, 4096, 0)
+        rc = SystemCall(RkSys.SYS_MOUNT, 0, path, 0, 4142, 0)
+        IfCondition LessThan(rc, 0) ThenBlock: {
+            PrintMessage("[INIT] download noexec mount failed for ")
+            PrintString(path)
+            PrintMessage("\n")
+        }
+        ReturnValue(1)
+    }
+}
+
+// Catalog mount rows for write grants on /users/<name>/Downloads/.
+// Each row is: id, @, /data/users/<name>/Downloads, /root/Downloads, rw.
+// The jail mounts that directory noexec. Returns "" when there are none.
+Function.Init_AppendDownloadMounts {
+    Input: conn: Integer
+    Output: Address
+    Body: {
+        sql = "SELECT s.id AS id, c.object AS object FROM capabilities c JOIN sandboxes s ON s.id = c.principal JOIN packages p ON p.name = s.package WHERE c.object_kind='path_prefix' AND c.verb='write' AND c.object LIKE '/users/%/Downloads/' AND COALESCE(p.binary_path, '') <> '' ORDER BY s.id"
+        r = PG_Query(conn, sql)
+        IfCondition EqualTo(r, 0) ThenBlock: {
+            PrintMessage("[INIT] download grant query failed\n")
+            ReturnValue("")
+        }
+        tab = Allocate(2)
+        WRMEM_8(tab, 0, 9)
+        WRMEM_8(tab, 1, 0)
+        text = ""
+        n = Array.Size(r)
+        i = 0
+        WhileLoop LessThan(i, n) {
+            row = Array.Get(r, i)
+            id = Hash.Get(row, "id")
+            object = Hash.Get(row, "object")
+            id_ok = VFS_Schema_IdentOk(id)
+            IfCondition EqualTo(id_ok, 1) ThenBlock: {
+                kernel = Init_KernelDownload(object)
+                IfCondition NotEqual(kernel, 0) ThenBlock: {
+                    Init_MkdirTree(kernel)
+                    Init_NoexecTree(kernel)
+                    line = StringConcat(id, tab)
+                    line = StringConcat(line, "@")
+                    line = StringConcat(line, tab)
+                    line = StringConcat(line, kernel)
+                    line = StringConcat(line, tab)
+                    line = StringConcat(line, "/root/Downloads")
+                    line = StringConcat(line, tab)
+                    line = StringConcat(line, "rw\n")
+                    text = StringConcat(text, line)
+                    PrintMessage("[INIT] download mount ")
+                    PrintString(kernel)
+                    PrintMessage("\n")
+                    klen = StringLength(kernel)
+                    Deallocate(kernel, Add(klen, 1))
+                }
+            }
+            i = Add(i, 1)
+        }
+        PG_DestroyResult(r)
+        Deallocate(tab, 2)
+        ReturnValue(text)
+    }
+}
+
+// /run/kanso/sandboxes.tab is what load_image reads. A program row is
 // id, binary, root, separated by tabs. An empty binary is a VFS
 // sandbox with no program (chrome, grok) and is not jailed.
+// A mount row is id, @, kernel source, jail target, rw. The jail mounts
+// that row noexec. A catalog flag cannot turn execute on.
 Function.Init_PrepareSandboxes {
     Input: conn: Integer
     Body: {
         Rk_Mkdir("/data")
+        Rk_Mkdir("/data/blobs")
         Rk_Mkdir("/data/sandboxes")
         Rk_Mkdir("/run/kanso")
         r = PG_Query(conn, "SELECT s.id AS id, COALESCE(p.binary_path, '') AS binary_path, s.root_path AS root_path FROM sandboxes s LEFT JOIN packages p ON p.name = s.package ORDER BY s.id")
@@ -991,6 +1570,8 @@ Function.Init_PrepareSandboxes {
             i = Add(i, 1)
         }
         PG_DestroyResult(r)
+        extra = Init_AppendDownloadMounts(conn)
+        text = StringConcat(text, extra)
         path = "/run/kanso/sandboxes.tab"
         wrote = Rk_WriteFile(path, text)
         IfCondition EqualTo(wrote, 1) ThenBlock: {
@@ -1025,6 +1606,7 @@ Function.Init_Boot {
         }
         IfCondition EqualTo(real_pid1, 1) ThenBlock: {
             Init_MountAll()
+            Seed_Load()
             // Boot splash is its own program. It uses the display system
             // on the firmware framebuffer, then again after the GPU module
             // replaces that framebuffer. Login is not this program.
@@ -1034,6 +1616,9 @@ Function.Init_Boot {
             Init_Hostname()
             Init_Bringup()
             Init_BootAttrs()
+        }
+        IfCondition EqualTo(real_pid1, 0) ThenBlock: {
+            Seed_Load()
         }
         Init_ResolveRegistrar()
         IfCondition EqualTo(InitRun.external, 0) ThenBlock: {
@@ -1048,22 +1633,37 @@ Function.Init_Boot {
             VFS_Schema_Bootstrap(conn)
             VFS_Schema_SeedData(conn)
             Init_PrepareSandboxes(conn)
-            InitRun.sys_conn = Init_Handoff(conn)
+            Init_ReportAccess()
+            name = Init_SessionUser()
+            want = Init_LoginWanted()
+            IfCondition EqualTo(want, 1) ThenBlock: {
+                name = Init_LoginGate(conn)
+            }
+            InitRun.session = name
+            InitRun.sys_conn = Init_FileSession()
+            PG_Disconnect(conn)
+            PrintMessage("[INIT] superuser connection closed\n")
         }
         boot_only = Rk_EnvSet("KANSO_BOOTSTRAP_ONLY")
         IfCondition EqualTo(boot_only, 1) ThenBlock: {
             PrintMessage("[INIT] bootstrap only\n")
             SystemCall(RkSys.SYS_EXIT, 0, 0, 0)
         }
-        // Login is its own program. It paints after the machine is up,
-        // holds for 5 seconds, then the desktop starts. Call it directly:
-        // real_pid1 does not survive the schema work above. The function
-        // itself checks pid 1, test mode, and KANSO_SKIP_SCREEN.
-        Init_LoginScreen()
         fd = Ctrl_Listen("@kanso/init/control")
         InitRun.ctrl_fd = fd
         IfCondition LessThan(fd, 0) ThenBlock: {
             PrintMessage("[INIT] control socket listen failed\n")
+        }
+        IfCondition NotEqual(InitRun.sys_conn, 0) ThenBlock: {
+            ffd = Ctrl_Listen("@kanso/filetree")
+            IfCondition LessThan(ffd, 0) ThenBlock: {
+                PrintMessage("[INIT] filetree socket listen failed\n")
+                ffd = 0
+            }
+            IfCondition GreaterThan(ffd, 0) ThenBlock: {
+                PrintMessage("[INIT] filetree socket\n")
+            }
+            InitRun.ft_fd = ffd
         }
         skip = Rk_EnvSet("KANSO_SKIP_DAEMON")
         IfCondition EqualTo(skip, 0) ThenBlock: {

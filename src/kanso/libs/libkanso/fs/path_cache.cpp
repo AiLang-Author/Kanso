@@ -1,8 +1,8 @@
 #include "fs/path_cache.h"
 
 #include "fs/compat_types.h"
-
 #include "fs/posix_status.h"
+#include "fs/vfs_session.h"
 
 #include <errno.h>
 #include <fcntl.h>
@@ -266,6 +266,12 @@ resolve_node(dev_t dev, ino_t ino, std::string& path)
 			return B_ENTRY_NOT_FOUND;
 		cached = it->second;
 		touch_locked(Key{dev, ino});
+	}
+
+	// A document node has no host inode. lstat would drop the cache entry.
+	if (dev == vfs_node_dev()) {
+		path = cached;
+		return B_OK;
 	}
 
 	struct stat st;

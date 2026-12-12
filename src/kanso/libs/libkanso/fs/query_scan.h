@@ -41,6 +41,9 @@ public:
 	bool Next(QueryHit* hit);
 	// Put a hit back when the caller's dirent buffer cannot hold it.
 	void PushBack(QueryHit hit);
+	// Returned after the directory walk. A snapshot cursor returns these
+	// from Next along with the hits passed to InitHits.
+	void AppendHits(std::vector<QueryHit> hits);
 	void Rewind();
 
 private:

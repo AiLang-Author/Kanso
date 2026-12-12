@@ -1,0 +1,1441 @@
+// FileTreeServe.ailang
+// PID 1 serves FileTree on the abstract socket \0kanso/filetree.
+// One request per connection, then the socket closes. The text line
+// is the operation. A body, when the line names a size, follows the
+// newline as raw bytes.
+//
+//   RESOLVE path                 -> ID n
+//   LIST id                      -> COUNT n / ENT dir|file id name / END
+//   STAT id                      -> STAT file|dir size parent
+//   READ id offset max           -> DATA n + bytes
+//   WRITE id size + bytes        -> OK     (replaces the whole blob)
+//   CREATE parent size name + bytes -> ID n
+//   MKDIR parent name            -> ID n
+//   GETATTR id name              -> ATTR type n + bytes
+//   SETATTR id type size name + bytes -> OK
+//   STATATTR id name             -> ATTR type size
+//   LISTATTR id                  -> NAME type size name / END
+//   DELATTR id name              -> OK
+//   DELETE id                    -> OK
+//   RENAME id newParent newName  -> OK
+//   QUERY op attr value          -> COUNT n / HIT id parent path / END
+//
+// ID 0 is "no row". ERR is a failure. Names are the rest of the line
+// and may contain spaces. A blob or attribute above 1 MiB is ERR.
+// A directory listing stops at 4096 children.
+//
+// The peer must be uid 0 and in this process's mount namespace. A
+// jailed process is uid 0 too, and this connection is the system role,
+// so a different mount namespace is refused.
+//
+// Disk decryption and pgcrypto unwrap are not this file. Init_Handoff
+// is the seam. They run before the connection this server uses.
+
+LibraryImport.Arena
+LibraryImport.Arrays
+LibraryImport.Hash
+LibraryImport.StringUtils
+
+Import.Syscalls
+Import.Util
+Import.OS.FileTree
+
+Function.FtSrv_Utoa {
+    Input: n: Integer
+    Input: dest: Address
+    Output: Integer
+    Body: {
+        IfCondition LessThan(n, 0) ThenBlock: {
+            WRMEM_8(dest, 0, 45)
+            WRMEM_8(dest, 1, 49)
+            ReturnValue(2)
+        }
+        IfCondition EqualTo(n, 0) ThenBlock: {
+            WRMEM_8(dest, 0, 48)
+            ReturnValue(1)
+        }
+        tmp = Allocate(24)
+        MemorySet(tmp, 0, 24)
+        nd = 0
+        x = n
+        WhileLoop GreaterThan(x, 0) {
+            dig = Modulo(x, 10)
+            WRMEM_8(tmp, nd, Add(48, dig))
+            nd = Add(nd, 1)
+            x = Divide(x, 10)
+        }
+        i = 0
+        WhileLoop LessThan(i, nd) {
+            src = Subtract(Subtract(nd, i), 1)
+            b = RDMEM_8(tmp, src)
+            WRMEM_8(dest, i, b)
+            i = Add(i, 1)
+        }
+        Deallocate(tmp, 24)
+        ReturnValue(nd)
+    }
+}
+
+Function.FtSrv_WriteAll {
+    Input: fd: Integer
+    Input: buf: Address
+    Input: n: Integer
+    Output: Integer
+    Body: {
+        off = 0
+        WhileLoop LessThan(off, n) {
+            left = Subtract(n, off)
+            dest = Add(buf, off)
+            got = SystemCall(RkSys.SYS_WRITE, fd, dest, left)
+            IfCondition LessEqual(got, 0) ThenBlock: {
+                ReturnValue(0)
+            }
+            off = Add(off, got)
+        }
+        ReturnValue(1)
+    }
+}
+
+Function.FtSrv_Write {
+    Input: fd: Integer
+    Input: text: Address
+    Body: {
+        n = StringLength(text)
+        FtSrv_WriteAll(fd, text, n)
+    }
+}
+
+Function.FtSrv_WriteNum {
+    Input: fd: Integer
+    Input: n: Integer
+    Body: {
+        buf = Allocate(32)
+        MemorySet(buf, 0, 32)
+        len = FtSrv_Utoa(n, buf)
+        FtSrv_WriteAll(fd, buf, len)
+        Deallocate(buf, 32)
+    }
+}
+
+Function.FtSrv_SayNum {
+    Input: fd: Integer
+    Input: prefix: Address
+    Input: n: Integer
+    Input: suffix: Address
+    Body: {
+        FtSrv_Write(fd, prefix)
+        FtSrv_WriteNum(fd, n)
+        FtSrv_Write(fd, suffix)
+    }
+}
+
+Function.FtSrv_ReadExact {
+    Input: fd: Integer
+    Input: buf: Address
+    Input: n: Integer
+    Output: Integer
+    Body: {
+        off = 0
+        WhileLoop LessThan(off, n) {
+            left = Subtract(n, off)
+            dest = Add(buf, off)
+            got = SystemCall(RkSys.SYS_READ, fd, dest, left)
+            IfCondition LessEqual(got, 0) ThenBlock: {
+                ReturnValue(0)
+            }
+            off = Add(off, got)
+        }
+        ReturnValue(1)
+    }
+}
+
+Function.FtSrv_ReadLine {
+    Input: fd: Integer
+    Output: Address
+    Body: {
+        buf = Allocate(4096)
+        MemorySet(buf, 0, 4096)
+        i = 0
+        WhileLoop LessThan(i, 4095) {
+            one = Allocate(1)
+            n = SystemCall(RkSys.SYS_READ, fd, one, 1)
+            IfCondition LessEqual(n, 0) ThenBlock: {
+                Deallocate(one, 1)
+                Deallocate(buf, 4096)
+                ReturnValue(0)
+            }
+            b = RDMEM_8(one, 0)
+            Deallocate(one, 1)
+            IfCondition EqualTo(b, 10) ThenBlock: {
+                WRMEM_8(buf, i, 0)
+                ReturnValue(buf)
+            }
+            IfCondition NotEqual(b, 13) ThenBlock: {
+                WRMEM_8(buf, i, b)
+                i = Add(i, 1)
+            }
+        }
+        Deallocate(buf, 4096)
+        ReturnValue(0)
+    }
+}
+
+Function.FtSrv_Arm {
+    Input: fd: Integer
+    Body: {
+        tv = Allocate(16)
+        MemorySet(tv, 0, 16)
+        WRMEM_64(tv, 0, 5)
+        WRMEM_64(tv, 8, 0)
+        SystemCall(RkSys.SYS_SETSOCKOPT, fd, RkConst.SOL_SOCKET, RkConst.SO_RCVTIMEO, tv, 16)
+        SystemCall(RkSys.SYS_SETSOCKOPT, fd, RkConst.SOL_SOCKET, RkConst.SO_SNDTIMEO, tv, 16)
+        Deallocate(tv, 16)
+    }
+}
+
+Function.FtSrv_Token {
+    Input: line: Address
+    Input: at: Integer
+    Input: dest: Address
+    Input: cap: Integer
+    Output: Integer
+    Body: {
+        n = StringLength(line)
+        i = at
+        WhileLoop LessThan(i, n) {
+            c = RDMEM_8(line, i)
+            IfCondition NotEqual(c, 32) ThenBlock: {
+                BreakLoop
+            }
+            i = Add(i, 1)
+        }
+        IfCondition GreaterEqual(i, n) ThenBlock: {
+            ReturnValue(-1)
+        }
+        start = i
+        WhileLoop LessThan(i, n) {
+            c2 = RDMEM_8(line, i)
+            IfCondition EqualTo(c2, 32) ThenBlock: {
+                BreakLoop
+            }
+            i = Add(i, 1)
+        }
+        len = Subtract(i, start)
+        IfCondition GreaterEqual(len, cap) ThenBlock: {
+            ReturnValue(-1)
+        }
+        j = 0
+        WhileLoop LessThan(j, len) {
+            b = RDMEM_8(line, Add(start, j))
+            WRMEM_8(dest, j, b)
+            j = Add(j, 1)
+        }
+        WRMEM_8(dest, len, 0)
+        ReturnValue(i)
+    }
+}
+
+Function.FtSrv_Rest {
+    Input: line: Address
+    Input: at: Integer
+    Input: dest: Address
+    Input: cap: Integer
+    Output: Integer
+    Body: {
+        n = StringLength(line)
+        i = at
+        WhileLoop LessThan(i, n) {
+            c = RDMEM_8(line, i)
+            IfCondition NotEqual(c, 32) ThenBlock: {
+                BreakLoop
+            }
+            i = Add(i, 1)
+        }
+        IfCondition GreaterEqual(i, n) ThenBlock: {
+            ReturnValue(-1)
+        }
+        len = Subtract(n, i)
+        room = Subtract(cap, 1)
+        IfCondition GreaterThan(len, room) ThenBlock: {
+            ReturnValue(-1)
+        }
+        j = 0
+        WhileLoop LessThan(j, len) {
+            b = RDMEM_8(line, Add(i, j))
+            WRMEM_8(dest, j, b)
+            j = Add(j, 1)
+        }
+        WRMEM_8(dest, len, 0)
+        ReturnValue(len)
+    }
+}
+
+Function.FtSrv_Num {
+    Input: line: Address
+    Input: at: Integer
+    Input: outp: Address
+    Output: Integer
+    Body: {
+        tok = Allocate(32)
+        MemorySet(tok, 0, 32)
+        nxt = FtSrv_Token(line, at, tok, 32)
+        IfCondition LessThan(nxt, 0) ThenBlock: {
+            Deallocate(tok, 32)
+            ReturnValue(-1)
+        }
+        val = StringToNumber(tok)
+        WRMEM_64(outp, val)
+        Deallocate(tok, 32)
+        ReturnValue(nxt)
+    }
+}
+
+Function.FtSrv_Plain {
+    Input: text: Address
+    Output: Integer
+    Body: {
+        IfCondition EqualTo(text, 0) ThenBlock: {
+            ReturnValue(0)
+        }
+        n = StringLength(text)
+        IfCondition EqualTo(n, 0) ThenBlock: {
+            ReturnValue(0)
+        }
+        i = 0
+        WhileLoop LessThan(i, n) {
+            c = RDMEM_8(text, i)
+            IfCondition EqualTo(c, 10) ThenBlock: {
+                ReturnValue(0)
+            }
+            IfCondition EqualTo(c, 13) ThenBlock: {
+                ReturnValue(0)
+            }
+            i = Add(i, 1)
+        }
+        ReturnValue(1)
+    }
+}
+
+Function.FtSrv_Peer {
+    Input: fd: Integer
+    Input: outp: Address
+    Output: Integer
+    Body: {
+        buf = Allocate(16)
+        MemorySet(buf, 0, 16)
+        lenp = Allocate(8)
+        MemorySet(lenp, 0, 8)
+        WRMEM_32(lenp, 0, 12)
+        rc = SystemCall(RkSys.SYS_GETSOCKOPT, fd, RkConst.SOL_SOCKET, RkConst.SO_PEERCRED, buf, lenp)
+        pid = RDMEM_32(buf, 0)
+        uid = RDMEM_32(buf, 4)
+        Deallocate(buf, 16)
+        Deallocate(lenp, 8)
+        IfCondition LessThan(rc, 0) ThenBlock: {
+            ReturnValue(0)
+        }
+        WRMEM_32(outp, 0, pid)
+        WRMEM_32(outp, 4, uid)
+        ReturnValue(1)
+    }
+}
+
+Function.FtSrv_Link {
+    Input: path: Address
+    Input: buf: Address
+    Input: cap: Integer
+    Output: Integer
+    Body: {
+        n = SystemCall(RkSys.SYS_READLINK, path, buf, cap)
+        IfCondition LessThan(n, 0) ThenBlock: {
+            ReturnValue(-1)
+        }
+        IfCondition GreaterEqual(n, cap) ThenBlock: {
+            ReturnValue(-1)
+        }
+        WRMEM_8(buf, n, 0)
+        ReturnValue(n)
+    }
+}
+
+// Copies src at dest[at] and returns the new end. The loop variable is
+// the only index: a second counter in the same loop is not written back,
+// so every byte would land on the first slot and the path would stay
+// "/proc/". readlink of that is EINVAL and the mount check refuses
+// everyone.
+Function.FtSrv_Append {
+    Input: dest: Address
+    Input: at: Integer
+    Input: src: Address
+    Output: Integer
+    Body: {
+        n = StringLength(src)
+        i = 0
+        WhileLoop LessThan(i, n) {
+            WRMEM_8(dest, Add(at, i), RDMEM_8(src, i))
+            i = Add(i, 1)
+        }
+        ReturnValue(Add(at, n))
+    }
+}
+
+Function.FtSrv_ProcNs {
+    Input: pid: Integer
+    Input: buf: Address
+    Body: {
+        MemorySet(buf, 0, 64)
+        at = FtSrv_Append(buf, 0, "/proc/")
+        digs = Allocate(24)
+        MemorySet(digs, 0, 24)
+        nd = FtSrv_Utoa(pid, digs)
+        WRMEM_8(digs, nd, 0)
+        at = FtSrv_Append(buf, at, digs)
+        Deallocate(digs, 24)
+        at = FtSrv_Append(buf, at, "/ns/mnt")
+        WRMEM_8(buf, at, 0)
+    }
+}
+
+Function.FtSrv_SameMount {
+    Input: pid: Integer
+    Output: Integer
+    Body: {
+        selfb = Allocate(64)
+        peerb = Allocate(64)
+        path = Allocate(64)
+        MemorySet(selfb, 0, 64)
+        MemorySet(peerb, 0, 64)
+        MemorySet(path, 0, 64)
+        sn = FtSrv_Link("/proc/self/ns/mnt", selfb, 63)
+        FtSrv_ProcNs(pid, path)
+        pn = FtSrv_Link(path, peerb, 63)
+        same = 0
+        IfCondition GreaterThan(sn, 0) ThenBlock: {
+            IfCondition EqualTo(sn, pn) ThenBlock: {
+                same = Rk_StrEq(selfb, peerb)
+            }
+        }
+        Deallocate(selfb, 64)
+        Deallocate(peerb, 64)
+        Deallocate(path, 64)
+        ReturnValue(same)
+    }
+}
+
+// Bit 1 is the control socket, bit 2 is the filetree socket.
+// An fd of 0 or less is ignored. Both missing returns 0.
+Function.FtSrv_Poll2 {
+    Input: ctrl: Integer
+    Input: ft: Integer
+    Input: timeout_ms: Integer
+    Output: Integer
+    Body: {
+        cfd = ctrl
+        ffd = ft
+        IfCondition LessEqual(cfd, 0) ThenBlock: {
+            cfd = -1
+        }
+        IfCondition LessEqual(ffd, 0) ThenBlock: {
+            ffd = -1
+        }
+        IfCondition LessThan(cfd, 0) ThenBlock: {
+            IfCondition LessThan(ffd, 0) ThenBlock: {
+                ReturnValue(0)
+            }
+        }
+        pfd = Allocate(16)
+        MemorySet(pfd, 0, 16)
+        WRMEM_32(pfd, 0, cfd)
+        WRMEM_16(pfd, 4, 1)
+        WRMEM_32(pfd, 8, ffd)
+        WRMEM_16(pfd, 12, 1)
+        rc = SystemCall(RkSys.SYS_POLL, pfd, 2, timeout_ms)
+        crev = RDMEM_16(pfd, 6)
+        frev = RDMEM_16(pfd, 14)
+        Deallocate(pfd, 16)
+        IfCondition LessEqual(rc, 0) ThenBlock: {
+            ReturnValue(0)
+        }
+        bits = 0
+        IfCondition NotEqual(crev, 0) ThenBlock: {
+            bits = 1
+        }
+        IfCondition NotEqual(frev, 0) ThenBlock: {
+            bits = Add(bits, 2)
+        }
+        ReturnValue(bits)
+    }
+}
+
+Function.FtSrv_DoResolve {
+    Input: fd: Integer
+    Input: conn: Integer
+    Input: line: Address
+    Input: at: Integer
+    Body: {
+        path = Allocate(4096)
+        MemorySet(path, 0, 4096)
+        n = FtSrv_Rest(line, at, path, 4096)
+        IfCondition LessThan(n, 0) ThenBlock: {
+            Deallocate(path, 4096)
+            FtSrv_Write(fd, "ERR\n")
+            ReturnValue(0)
+        }
+        id = FileTree_Resolve(conn, path)
+        Deallocate(path, 4096)
+        FtSrv_SayNum(fd, "ID ", id, "\n")
+        ReturnValue(0)
+    }
+}
+
+Function.FtSrv_DoStat {
+    Input: fd: Integer
+    Input: conn: Integer
+    Input: line: Address
+    Input: at: Integer
+    Body: {
+        slot = Allocate(8)
+        MemorySet(slot, 0, 8)
+        nxt = FtSrv_Num(line, at, slot)
+        id = RDMEM_64(slot, 0)
+        Deallocate(slot, 8)
+        IfCondition LessThan(nxt, 0) ThenBlock: {
+            FtSrv_Write(fd, "ERR\n")
+            ReturnValue(0)
+        }
+        IfCondition LessEqual(id, 0) ThenBlock: {
+            FtSrv_Write(fd, "ERR\n")
+            ReturnValue(0)
+        }
+        r = FileTree_GetInfo(conn, id)
+        IfCondition EqualTo(r, 0) ThenBlock: {
+            FtSrv_Write(fd, "ERR\n")
+            ReturnValue(0)
+        }
+        cnt = Array.Size(r)
+        IfCondition EqualTo(cnt, 0) ThenBlock: {
+            PG_DestroyResult(r)
+            FtSrv_Write(fd, "ERR\n")
+            ReturnValue(0)
+        }
+        row = Array.Get(r, 0)
+        kind = Hash.Get(row, "type")
+        szs = Hash.Get(row, "blob_size")
+        pars = Hash.Get(row, "parent_id")
+        isdir = 0
+        IfCondition NotEqual(kind, 0) ThenBlock: {
+            isdir = StringStartsWith(kind, "dir")
+        }
+        sz = 0
+        IfCondition NotEqual(szs, 0) ThenBlock: {
+            sz = StringToNumber(szs)
+        }
+        parent = 0
+        IfCondition NotEqual(pars, 0) ThenBlock: {
+            parent = StringToNumber(pars)
+        }
+        word = "file"
+        IfCondition EqualTo(isdir, 1) ThenBlock: {
+            word = "dir"
+        }
+        FtSrv_Write(fd, "STAT ")
+        FtSrv_Write(fd, word)
+        FtSrv_Write(fd, " ")
+        FtSrv_WriteNum(fd, sz)
+        FtSrv_Write(fd, " ")
+        FtSrv_WriteNum(fd, parent)
+        FtSrv_Write(fd, "\n")
+        PG_DestroyResult(r)
+        ReturnValue(0)
+    }
+}
+
+Function.FtSrv_DoList {
+    Input: fd: Integer
+    Input: conn: Integer
+    Input: line: Address
+    Input: at: Integer
+    Body: {
+        slot = Allocate(8)
+        MemorySet(slot, 0, 8)
+        nxt = FtSrv_Num(line, at, slot)
+        id = RDMEM_64(slot, 0)
+        Deallocate(slot, 8)
+        IfCondition LessThan(nxt, 0) ThenBlock: {
+            FtSrv_Write(fd, "ERR\n")
+            ReturnValue(0)
+        }
+        r = FileTree_ListDir(conn, id)
+        IfCondition EqualTo(r, 0) ThenBlock: {
+            FtSrv_Write(fd, "ERR\n")
+            ReturnValue(0)
+        }
+        n = Array.Size(r)
+        shown = n
+        IfCondition GreaterThan(shown, 4096) ThenBlock: {
+            shown = 4096
+        }
+        FtSrv_SayNum(fd, "COUNT ", shown, "\n")
+        i = 0
+        WhileLoop LessThan(i, shown) {
+            row = Array.Get(r, i)
+            id_s = Hash.Get(row, "id")
+            name = Hash.Get(row, "name")
+            kind = Hash.Get(row, "type")
+            plain = FtSrv_Plain(name)
+            IfCondition EqualTo(plain, 1) ThenBlock: {
+                IfCondition NotEqual(id_s, 0) ThenBlock: {
+                    word = "file"
+                    IfCondition NotEqual(kind, 0) ThenBlock: {
+                        hit = StringStartsWith(kind, "dir")
+                        IfCondition EqualTo(hit, 1) ThenBlock: {
+                            word = "dir"
+                        }
+                    }
+                    FtSrv_Write(fd, "ENT ")
+                    FtSrv_Write(fd, word)
+                    FtSrv_Write(fd, " ")
+                    FtSrv_Write(fd, id_s)
+                    FtSrv_Write(fd, " ")
+                    FtSrv_Write(fd, name)
+                    FtSrv_Write(fd, "\n")
+                }
+            }
+            i = Add(i, 1)
+        }
+        FtSrv_Write(fd, "END\n")
+        PG_DestroyResult(r)
+        ReturnValue(0)
+    }
+}
+
+Function.FtSrv_DoRead {
+    Input: fd: Integer
+    Input: conn: Integer
+    Input: line: Address
+    Input: at: Integer
+    Body: {
+        slot = Allocate(24)
+        MemorySet(slot, 0, 24)
+        nxt = FtSrv_Num(line, at, slot)
+        IfCondition GreaterEqual(nxt, 0) ThenBlock: {
+            nxt = FtSrv_Num(line, nxt, Add(slot, 8))
+        }
+        IfCondition GreaterEqual(nxt, 0) ThenBlock: {
+            nxt = FtSrv_Num(line, nxt, Add(slot, 16))
+        }
+        id = RDMEM_64(slot, 0)
+        offset = RDMEM_64(slot, 8)
+        len = RDMEM_64(slot, 16)
+        Deallocate(slot, 24)
+        IfCondition LessThan(nxt, 0) ThenBlock: {
+            FtSrv_Write(fd, "ERR\n")
+            ReturnValue(0)
+        }
+        IfCondition LessEqual(id, 0) ThenBlock: {
+            FtSrv_Write(fd, "ERR\n")
+            ReturnValue(0)
+        }
+        IfCondition LessThan(offset, 0) ThenBlock: {
+            FtSrv_Write(fd, "ERR\n")
+            ReturnValue(0)
+        }
+        IfCondition LessThan(len, 0) ThenBlock: {
+            FtSrv_Write(fd, "ERR\n")
+            ReturnValue(0)
+        }
+        need = Add(offset, len)
+        IfCondition GreaterThan(need, 1048576) ThenBlock: {
+            FtSrv_Write(fd, "ERR\n")
+            ReturnValue(0)
+        }
+        IfCondition EqualTo(need, 0) ThenBlock: {
+            FtSrv_Write(fd, "DATA 0\n")
+            ReturnValue(0)
+        }
+        buf = Allocate(need)
+        MemorySet(buf, 0, need)
+        got = FileTree_ReadFile(conn, id, buf, need)
+        IfCondition LessThan(got, 0) ThenBlock: {
+            Deallocate(buf, need)
+            FtSrv_Write(fd, "ERR\n")
+            ReturnValue(0)
+        }
+        sendn = 0
+        IfCondition GreaterThan(got, offset) ThenBlock: {
+            sendn = Subtract(got, offset)
+        }
+        IfCondition GreaterThan(sendn, len) ThenBlock: {
+            sendn = len
+        }
+        FtSrv_SayNum(fd, "DATA ", sendn, "\n")
+        IfCondition GreaterThan(sendn, 0) ThenBlock: {
+            FtSrv_WriteAll(fd, Add(buf, offset), sendn)
+        }
+        Deallocate(buf, need)
+        ReturnValue(0)
+    }
+}
+
+Function.FtSrv_DoWrite {
+    Input: fd: Integer
+    Input: conn: Integer
+    Input: line: Address
+    Input: at: Integer
+    Body: {
+        slot = Allocate(16)
+        MemorySet(slot, 0, 16)
+        nxt = FtSrv_Num(line, at, slot)
+        IfCondition GreaterEqual(nxt, 0) ThenBlock: {
+            nxt = FtSrv_Num(line, nxt, Add(slot, 8))
+        }
+        id = RDMEM_64(slot, 0)
+        sz = RDMEM_64(slot, 8)
+        Deallocate(slot, 16)
+        IfCondition LessThan(nxt, 0) ThenBlock: {
+            FtSrv_Write(fd, "ERR\n")
+            ReturnValue(0)
+        }
+        IfCondition LessEqual(id, 0) ThenBlock: {
+            FtSrv_Write(fd, "ERR\n")
+            ReturnValue(0)
+        }
+        IfCondition LessThan(sz, 0) ThenBlock: {
+            FtSrv_Write(fd, "ERR\n")
+            ReturnValue(0)
+        }
+        IfCondition GreaterThan(sz, 1048576) ThenBlock: {
+            FtSrv_Write(fd, "ERR\n")
+            ReturnValue(0)
+        }
+        hold = sz
+        IfCondition EqualTo(hold, 0) ThenBlock: {
+            hold = 1
+        }
+        buf = Allocate(hold)
+        MemorySet(buf, 0, hold)
+        IfCondition GreaterThan(sz, 0) ThenBlock: {
+            ok = FtSrv_ReadExact(fd, buf, sz)
+            IfCondition EqualTo(ok, 0) ThenBlock: {
+                Deallocate(buf, hold)
+                FtSrv_Write(fd, "ERR\n")
+                ReturnValue(0)
+            }
+        }
+        rc = FileTree_UpdateFile(conn, id, buf, sz)
+        Deallocate(buf, hold)
+        IfCondition EqualTo(rc, 0) ThenBlock: {
+            FtSrv_Write(fd, "OK\n")
+            ReturnValue(0)
+        }
+        FtSrv_Write(fd, "ERR\n")
+        ReturnValue(0)
+    }
+}
+
+Function.FtSrv_DoCreate {
+    Input: fd: Integer
+    Input: conn: Integer
+    Input: line: Address
+    Input: at: Integer
+    Body: {
+        slot = Allocate(16)
+        MemorySet(slot, 0, 16)
+        nxt = FtSrv_Num(line, at, slot)
+        IfCondition GreaterEqual(nxt, 0) ThenBlock: {
+            nxt = FtSrv_Num(line, nxt, Add(slot, 8))
+        }
+        parent = RDMEM_64(slot, 0)
+        sz = RDMEM_64(slot, 8)
+        Deallocate(slot, 16)
+        IfCondition LessThan(nxt, 0) ThenBlock: {
+            FtSrv_Write(fd, "ERR\n")
+            ReturnValue(0)
+        }
+        name = Allocate(1024)
+        MemorySet(name, 0, 1024)
+        nlen = FtSrv_Rest(line, nxt, name, 1024)
+        plain = FtSrv_Plain(name)
+        IfCondition LessEqual(parent, 0) ThenBlock: {
+            plain = 0
+        }
+        IfCondition LessThan(sz, 0) ThenBlock: {
+            plain = 0
+        }
+        IfCondition GreaterThan(sz, 1048576) ThenBlock: {
+            plain = 0
+        }
+        IfCondition LessThan(nlen, 1) ThenBlock: {
+            plain = 0
+        }
+        IfCondition EqualTo(plain, 0) ThenBlock: {
+            Deallocate(name, 1024)
+            FtSrv_Write(fd, "ERR\n")
+            ReturnValue(0)
+        }
+        hold = sz
+        IfCondition EqualTo(hold, 0) ThenBlock: {
+            hold = 1
+        }
+        buf = Allocate(hold)
+        MemorySet(buf, 0, hold)
+        IfCondition GreaterThan(sz, 0) ThenBlock: {
+            ok = FtSrv_ReadExact(fd, buf, sz)
+            IfCondition EqualTo(ok, 0) ThenBlock: {
+                Deallocate(buf, hold)
+                Deallocate(name, 1024)
+                FtSrv_Write(fd, "ERR\n")
+                ReturnValue(0)
+            }
+        }
+        id = FileTree_CreateFile(conn, parent, name, buf, sz, 0)
+        Deallocate(buf, hold)
+        Deallocate(name, 1024)
+        FtSrv_SayNum(fd, "ID ", id, "\n")
+        ReturnValue(0)
+    }
+}
+
+Function.FtSrv_DoMkdir {
+    Input: fd: Integer
+    Input: conn: Integer
+    Input: line: Address
+    Input: at: Integer
+    Body: {
+        slot = Allocate(8)
+        MemorySet(slot, 0, 8)
+        nxt = FtSrv_Num(line, at, slot)
+        parent = RDMEM_64(slot, 0)
+        Deallocate(slot, 8)
+        name = Allocate(1024)
+        MemorySet(name, 0, 1024)
+        nlen = FtSrv_Rest(line, nxt, name, 1024)
+        plain = FtSrv_Plain(name)
+        IfCondition LessEqual(parent, 0) ThenBlock: {
+            plain = 0
+        }
+        IfCondition LessThan(nlen, 1) ThenBlock: {
+            plain = 0
+        }
+        IfCondition EqualTo(plain, 0) ThenBlock: {
+            Deallocate(name, 1024)
+            FtSrv_Write(fd, "ERR\n")
+            ReturnValue(0)
+        }
+        id = FileTree_CreateDir(conn, parent, name, 0)
+        Deallocate(name, 1024)
+        FtSrv_SayNum(fd, "ID ", id, "\n")
+        ReturnValue(0)
+    }
+}
+
+Function.FtSrv_DoDelete {
+    Input: fd: Integer
+    Input: conn: Integer
+    Input: line: Address
+    Input: at: Integer
+    Body: {
+        slot = Allocate(8)
+        MemorySet(slot, 0, 8)
+        nxt = FtSrv_Num(line, at, slot)
+        id = RDMEM_64(slot, 0)
+        Deallocate(slot, 8)
+        IfCondition LessEqual(id, 0) ThenBlock: {
+            FtSrv_Write(fd, "ERR\n")
+            ReturnValue(0)
+        }
+        IfCondition LessThan(nxt, 0) ThenBlock: {
+            FtSrv_Write(fd, "ERR\n")
+            ReturnValue(0)
+        }
+        rc = FileTree_Delete(conn, id)
+        IfCondition EqualTo(rc, 0) ThenBlock: {
+            FtSrv_Write(fd, "OK\n")
+            ReturnValue(0)
+        }
+        FtSrv_Write(fd, "ERR\n")
+        ReturnValue(0)
+    }
+}
+
+Function.FtSrv_DoRename {
+    Input: fd: Integer
+    Input: conn: Integer
+    Input: line: Address
+    Input: at: Integer
+    Body: {
+        slot = Allocate(16)
+        MemorySet(slot, 0, 16)
+        nxt = FtSrv_Num(line, at, slot)
+        IfCondition GreaterEqual(nxt, 0) ThenBlock: {
+            nxt = FtSrv_Num(line, nxt, Add(slot, 8))
+        }
+        id = RDMEM_64(slot, 0)
+        parent = RDMEM_64(slot, 8)
+        Deallocate(slot, 16)
+        IfCondition LessThan(nxt, 0) ThenBlock: {
+            FtSrv_Write(fd, "ERR\n")
+            ReturnValue(0)
+        }
+        name = Allocate(1024)
+        MemorySet(name, 0, 1024)
+        nlen = FtSrv_Rest(line, nxt, name, 1024)
+        plain = FtSrv_Plain(name)
+        IfCondition LessEqual(id, 0) ThenBlock: {
+            plain = 0
+        }
+        IfCondition LessEqual(parent, 0) ThenBlock: {
+            plain = 0
+        }
+        IfCondition LessThan(nlen, 1) ThenBlock: {
+            plain = 0
+        }
+        IfCondition EqualTo(plain, 0) ThenBlock: {
+            Deallocate(name, 1024)
+            FtSrv_Write(fd, "ERR\n")
+            ReturnValue(0)
+        }
+        rc = FileTree_Move(conn, id, parent, name)
+        Deallocate(name, 1024)
+        IfCondition EqualTo(rc, 0) ThenBlock: {
+            FtSrv_Write(fd, "OK\n")
+            ReturnValue(0)
+        }
+        FtSrv_Write(fd, "ERR\n")
+        ReturnValue(0)
+    }
+}
+
+Function.FtSrv_DoStatAttr {
+    Input: fd: Integer
+    Input: conn: Integer
+    Input: line: Address
+    Input: at: Integer
+    Body: {
+        slot = Allocate(8)
+        MemorySet(slot, 0, 8)
+        nxt = FtSrv_Num(line, at, slot)
+        id = RDMEM_64(slot, 0)
+        Deallocate(slot, 8)
+        name = Allocate(1024)
+        MemorySet(name, 0, 1024)
+        nlen = FtSrv_Rest(line, nxt, name, 1024)
+        plain = FtSrv_Plain(name)
+        IfCondition LessEqual(id, 0) ThenBlock: {
+            plain = 0
+        }
+        IfCondition LessThan(nlen, 1) ThenBlock: {
+            plain = 0
+        }
+        IfCondition EqualTo(plain, 0) ThenBlock: {
+            Deallocate(name, 1024)
+            FtSrv_Write(fd, "ERR\n")
+            ReturnValue(0)
+        }
+        info = Allocate(16)
+        MemorySet(info, 0, 16)
+        rc = FileTree_StatAttr(conn, id, name, info, Add(info, 8))
+        Deallocate(name, 1024)
+        IfCondition NotEqual(rc, 0) ThenBlock: {
+            Deallocate(info, 16)
+            FtSrv_Write(fd, "ERR\n")
+            ReturnValue(0)
+        }
+        tc = RDMEM_64(info, 0)
+        sz = RDMEM_64(info, 8)
+        Deallocate(info, 16)
+        FtSrv_Write(fd, "ATTR ")
+        FtSrv_WriteNum(fd, tc)
+        FtSrv_Write(fd, " ")
+        FtSrv_WriteNum(fd, sz)
+        FtSrv_Write(fd, "\n")
+        ReturnValue(0)
+    }
+}
+
+Function.FtSrv_DoGetAttr {
+    Input: fd: Integer
+    Input: conn: Integer
+    Input: line: Address
+    Input: at: Integer
+    Body: {
+        slot = Allocate(8)
+        MemorySet(slot, 0, 8)
+        nxt = FtSrv_Num(line, at, slot)
+        id = RDMEM_64(slot, 0)
+        Deallocate(slot, 8)
+        name = Allocate(1024)
+        MemorySet(name, 0, 1024)
+        nlen = FtSrv_Rest(line, nxt, name, 1024)
+        plain = FtSrv_Plain(name)
+        IfCondition LessEqual(id, 0) ThenBlock: {
+            plain = 0
+        }
+        IfCondition LessThan(nlen, 1) ThenBlock: {
+            plain = 0
+        }
+        IfCondition EqualTo(plain, 0) ThenBlock: {
+            Deallocate(name, 1024)
+            FtSrv_Write(fd, "ERR\n")
+            ReturnValue(0)
+        }
+        info = Allocate(16)
+        MemorySet(info, 0, 16)
+        rc = FileTree_StatAttr(conn, id, name, info, Add(info, 8))
+        IfCondition NotEqual(rc, 0) ThenBlock: {
+            Deallocate(info, 16)
+            Deallocate(name, 1024)
+            FtSrv_Write(fd, "ERR\n")
+            ReturnValue(0)
+        }
+        tc = RDMEM_64(info, 0)
+        sz = RDMEM_64(info, 8)
+        Deallocate(info, 16)
+        IfCondition GreaterThan(sz, 1048576) ThenBlock: {
+            Deallocate(name, 1024)
+            FtSrv_Write(fd, "ERR\n")
+            ReturnValue(0)
+        }
+        hold = sz
+        IfCondition EqualTo(hold, 0) ThenBlock: {
+            hold = 1
+        }
+        buf = Allocate(hold)
+        MemorySet(buf, 0, hold)
+        got = 0
+        IfCondition GreaterThan(sz, 0) ThenBlock: {
+            got = FileTree_GetAttr(conn, id, name, buf, sz, 0)
+        }
+        Deallocate(name, 1024)
+        IfCondition LessThan(got, 0) ThenBlock: {
+            Deallocate(buf, hold)
+            FtSrv_Write(fd, "ERR\n")
+            ReturnValue(0)
+        }
+        FtSrv_Write(fd, "ATTR ")
+        FtSrv_WriteNum(fd, tc)
+        FtSrv_Write(fd, " ")
+        FtSrv_WriteNum(fd, got)
+        FtSrv_Write(fd, "\n")
+        IfCondition GreaterThan(got, 0) ThenBlock: {
+            FtSrv_WriteAll(fd, buf, got)
+        }
+        Deallocate(buf, hold)
+        ReturnValue(0)
+    }
+}
+
+Function.FtSrv_DoSetAttr {
+    Input: fd: Integer
+    Input: conn: Integer
+    Input: line: Address
+    Input: at: Integer
+    Body: {
+        slot = Allocate(24)
+        MemorySet(slot, 0, 24)
+        nxt = FtSrv_Num(line, at, slot)
+        IfCondition GreaterEqual(nxt, 0) ThenBlock: {
+            nxt = FtSrv_Num(line, nxt, Add(slot, 8))
+        }
+        IfCondition GreaterEqual(nxt, 0) ThenBlock: {
+            nxt = FtSrv_Num(line, nxt, Add(slot, 16))
+        }
+        id = RDMEM_64(slot, 0)
+        tc = RDMEM_64(slot, 8)
+        sz = RDMEM_64(slot, 16)
+        Deallocate(slot, 24)
+        IfCondition LessThan(nxt, 0) ThenBlock: {
+            FtSrv_Write(fd, "ERR\n")
+            ReturnValue(0)
+        }
+        name = Allocate(1024)
+        MemorySet(name, 0, 1024)
+        nlen = FtSrv_Rest(line, nxt, name, 1024)
+        plain = FtSrv_Plain(name)
+        IfCondition LessEqual(id, 0) ThenBlock: {
+            plain = 0
+        }
+        IfCondition LessThan(sz, 0) ThenBlock: {
+            plain = 0
+        }
+        IfCondition GreaterThan(sz, 1048576) ThenBlock: {
+            plain = 0
+        }
+        IfCondition LessThan(nlen, 1) ThenBlock: {
+            plain = 0
+        }
+        IfCondition EqualTo(plain, 0) ThenBlock: {
+            Deallocate(name, 1024)
+            FtSrv_Write(fd, "ERR\n")
+            ReturnValue(0)
+        }
+        hold = sz
+        IfCondition EqualTo(hold, 0) ThenBlock: {
+            hold = 1
+        }
+        buf = Allocate(hold)
+        MemorySet(buf, 0, hold)
+        IfCondition GreaterThan(sz, 0) ThenBlock: {
+            ok = FtSrv_ReadExact(fd, buf, sz)
+            IfCondition EqualTo(ok, 0) ThenBlock: {
+                Deallocate(buf, hold)
+                Deallocate(name, 1024)
+                FtSrv_Write(fd, "ERR\n")
+                ReturnValue(0)
+            }
+        }
+        rc = FileTree_SetAttr(conn, id, name, tc, buf, sz)
+        Deallocate(buf, hold)
+        Deallocate(name, 1024)
+        IfCondition EqualTo(rc, 0) ThenBlock: {
+            FtSrv_Write(fd, "OK\n")
+            ReturnValue(0)
+        }
+        FtSrv_Write(fd, "ERR\n")
+        ReturnValue(0)
+    }
+}
+
+Function.FtSrv_DoListAttr {
+    Input: fd: Integer
+    Input: conn: Integer
+    Input: line: Address
+    Input: at: Integer
+    Body: {
+        slot = Allocate(8)
+        MemorySet(slot, 0, 8)
+        nxt = FtSrv_Num(line, at, slot)
+        id = RDMEM_64(slot, 0)
+        Deallocate(slot, 8)
+        IfCondition LessEqual(id, 0) ThenBlock: {
+            FtSrv_Write(fd, "ERR\n")
+            ReturnValue(0)
+        }
+        IfCondition LessThan(nxt, 0) ThenBlock: {
+            FtSrv_Write(fd, "ERR\n")
+            ReturnValue(0)
+        }
+        r = FileTree_ListAttrs(conn, id)
+        IfCondition EqualTo(r, 0) ThenBlock: {
+            FtSrv_Write(fd, "ERR\n")
+            ReturnValue(0)
+        }
+        n = Array.Size(r)
+        shown = n
+        IfCondition GreaterThan(shown, 4096) ThenBlock: {
+            shown = 4096
+        }
+        i = 0
+        WhileLoop LessThan(i, shown) {
+            row = Array.Get(r, i)
+            name = Hash.Get(row, "name")
+            tc = Hash.Get(row, "type_code")
+            szs = Hash.Get(row, "vsize")
+            plain = FtSrv_Plain(name)
+            IfCondition EqualTo(plain, 1) ThenBlock: {
+                IfCondition EqualTo(tc, 0) ThenBlock: {
+                    tc = "0"
+                }
+                IfCondition EqualTo(szs, 0) ThenBlock: {
+                    szs = "0"
+                }
+                FtSrv_Write(fd, "NAME ")
+                FtSrv_Write(fd, tc)
+                FtSrv_Write(fd, " ")
+                FtSrv_Write(fd, szs)
+                FtSrv_Write(fd, " ")
+                FtSrv_Write(fd, name)
+                FtSrv_Write(fd, "\n")
+            }
+            i = Add(i, 1)
+        }
+        FtSrv_Write(fd, "END\n")
+        PG_DestroyResult(r)
+        ReturnValue(0)
+    }
+}
+
+Function.FtSrv_DoDelAttr {
+    Input: fd: Integer
+    Input: conn: Integer
+    Input: line: Address
+    Input: at: Integer
+    Body: {
+        slot = Allocate(8)
+        MemorySet(slot, 0, 8)
+        nxt = FtSrv_Num(line, at, slot)
+        id = RDMEM_64(slot, 0)
+        Deallocate(slot, 8)
+        name = Allocate(1024)
+        MemorySet(name, 0, 1024)
+        nlen = FtSrv_Rest(line, nxt, name, 1024)
+        plain = FtSrv_Plain(name)
+        IfCondition LessEqual(id, 0) ThenBlock: {
+            plain = 0
+        }
+        IfCondition LessThan(nlen, 1) ThenBlock: {
+            plain = 0
+        }
+        IfCondition EqualTo(plain, 0) ThenBlock: {
+            Deallocate(name, 1024)
+            FtSrv_Write(fd, "ERR\n")
+            ReturnValue(0)
+        }
+        info = Allocate(16)
+        MemorySet(info, 0, 16)
+        rc = FileTree_StatAttr(conn, id, name, info, Add(info, 8))
+        Deallocate(info, 16)
+        IfCondition NotEqual(rc, 0) ThenBlock: {
+            Deallocate(name, 1024)
+            FtSrv_Write(fd, "ERR\n")
+            ReturnValue(0)
+        }
+        gone = FileTree_RemoveAttr(conn, id, name)
+        Deallocate(name, 1024)
+        IfCondition EqualTo(gone, 0) ThenBlock: {
+            FtSrv_Write(fd, "OK\n")
+            ReturnValue(0)
+        }
+        FtSrv_Write(fd, "ERR\n")
+        ReturnValue(0)
+    }
+}
+
+// One comparison under the whole tree. op is = != < > <= >= LIKE.
+// The value is the rest of the line and may contain spaces.
+// COUNT is capped at 4096. A path with a newline is skipped.
+Function.FtSrv_DoQuery {
+    Input: fd: Integer
+    Input: conn: Integer
+    Input: line: Address
+    Input: at: Integer
+    Body: {
+        op = Allocate(16)
+        MemorySet(op, 0, 16)
+        at_op = FtSrv_Token(line, at, op, 16)
+        IfCondition LessThan(at_op, 0) ThenBlock: {
+            Deallocate(op, 16)
+            FtSrv_Write(fd, "ERR\n")
+            ReturnValue(0)
+        }
+        attr = Allocate(256)
+        MemorySet(attr, 0, 256)
+        at_attr = FtSrv_Token(line, at_op, attr, 256)
+        IfCondition LessThan(at_attr, 0) ThenBlock: {
+            Deallocate(op, 16)
+            Deallocate(attr, 256)
+            FtSrv_Write(fd, "ERR\n")
+            ReturnValue(0)
+        }
+        val = Allocate(4096)
+        MemorySet(val, 0, 4096)
+        vlen = FtSrv_Rest(line, at_attr, val, 4096)
+        IfCondition LessThan(vlen, 0) ThenBlock: {
+            Deallocate(op, 16)
+            Deallocate(attr, 256)
+            Deallocate(val, 4096)
+            FtSrv_Write(fd, "ERR\n")
+            ReturnValue(0)
+        }
+        r = FileTree_QueryPredicate(conn, attr, op, val, vlen, 1)
+        Deallocate(op, 16)
+        Deallocate(attr, 256)
+        Deallocate(val, 4096)
+        IfCondition EqualTo(r, 0) ThenBlock: {
+            FtSrv_Write(fd, "ERR\n")
+            ReturnValue(0)
+        }
+        n = Array.Size(r)
+        shown = n
+        IfCondition GreaterThan(shown, 4096) ThenBlock: {
+            shown = 4096
+        }
+        FtSrv_SayNum(fd, "COUNT ", shown, "\n")
+        i = 0
+        WhileLoop LessThan(i, shown) {
+            row = Array.Get(r, i)
+            id_s = Hash.Get(row, "id")
+            parent_s = Hash.Get(row, "parent_id")
+            IfCondition NotEqual(id_s, 0) ThenBlock: {
+                idn = StringToNumber(id_s)
+                path = FT_IdPath(conn, idn)
+                IfCondition NotEqual(path, 0) ThenBlock: {
+                    plain = FtSrv_Plain(path)
+                    IfCondition EqualTo(plain, 1) ThenBlock: {
+                        FtSrv_Write(fd, "HIT ")
+                        FtSrv_Write(fd, id_s)
+                        FtSrv_Write(fd, " ")
+                        IfCondition EqualTo(parent_s, 0) ThenBlock: {
+                            FtSrv_Write(fd, "0")
+                        }
+                        IfCondition NotEqual(parent_s, 0) ThenBlock: {
+                            FtSrv_Write(fd, parent_s)
+                        }
+                        FtSrv_Write(fd, " ")
+                        FtSrv_Write(fd, path)
+                        FtSrv_Write(fd, "\n")
+                    }
+                    FT_FreeStr(path)
+                }
+            }
+            i = Add(i, 1)
+        }
+        FtSrv_Write(fd, "END\n")
+        PG_DestroyResult(r)
+        ReturnValue(0)
+    }
+}
+
+Function.FtSrv_Dispatch {
+    Input: fd: Integer
+    Input: conn: Integer
+    Input: line: Address
+    Body: {
+        verb = Allocate(32)
+        MemorySet(verb, 0, 32)
+        at = FtSrv_Token(line, 0, verb, 32)
+        IfCondition LessThan(at, 0) ThenBlock: {
+            Deallocate(verb, 32)
+            FtSrv_Write(fd, "ERR\n")
+            ReturnValue(0)
+        }
+        hit = Rk_StrEq(verb, "RESOLVE")
+        IfCondition EqualTo(hit, 1) ThenBlock: {
+            Deallocate(verb, 32)
+            FtSrv_DoResolve(fd, conn, line, at)
+            ReturnValue(0)
+        }
+        hit = Rk_StrEq(verb, "LIST")
+        IfCondition EqualTo(hit, 1) ThenBlock: {
+            Deallocate(verb, 32)
+            FtSrv_DoList(fd, conn, line, at)
+            ReturnValue(0)
+        }
+        hit = Rk_StrEq(verb, "STAT")
+        IfCondition EqualTo(hit, 1) ThenBlock: {
+            Deallocate(verb, 32)
+            FtSrv_DoStat(fd, conn, line, at)
+            ReturnValue(0)
+        }
+        hit = Rk_StrEq(verb, "READ")
+        IfCondition EqualTo(hit, 1) ThenBlock: {
+            Deallocate(verb, 32)
+            FtSrv_DoRead(fd, conn, line, at)
+            ReturnValue(0)
+        }
+        hit = Rk_StrEq(verb, "WRITE")
+        IfCondition EqualTo(hit, 1) ThenBlock: {
+            Deallocate(verb, 32)
+            FtSrv_DoWrite(fd, conn, line, at)
+            ReturnValue(0)
+        }
+        hit = Rk_StrEq(verb, "CREATE")
+        IfCondition EqualTo(hit, 1) ThenBlock: {
+            Deallocate(verb, 32)
+            FtSrv_DoCreate(fd, conn, line, at)
+            ReturnValue(0)
+        }
+        hit = Rk_StrEq(verb, "MKDIR")
+        IfCondition EqualTo(hit, 1) ThenBlock: {
+            Deallocate(verb, 32)
+            FtSrv_DoMkdir(fd, conn, line, at)
+            ReturnValue(0)
+        }
+        hit = Rk_StrEq(verb, "GETATTR")
+        IfCondition EqualTo(hit, 1) ThenBlock: {
+            Deallocate(verb, 32)
+            FtSrv_DoGetAttr(fd, conn, line, at)
+            ReturnValue(0)
+        }
+        hit = Rk_StrEq(verb, "SETATTR")
+        IfCondition EqualTo(hit, 1) ThenBlock: {
+            Deallocate(verb, 32)
+            FtSrv_DoSetAttr(fd, conn, line, at)
+            ReturnValue(0)
+        }
+        hit = Rk_StrEq(verb, "STATATTR")
+        IfCondition EqualTo(hit, 1) ThenBlock: {
+            Deallocate(verb, 32)
+            FtSrv_DoStatAttr(fd, conn, line, at)
+            ReturnValue(0)
+        }
+        hit = Rk_StrEq(verb, "LISTATTR")
+        IfCondition EqualTo(hit, 1) ThenBlock: {
+            Deallocate(verb, 32)
+            FtSrv_DoListAttr(fd, conn, line, at)
+            ReturnValue(0)
+        }
+        hit = Rk_StrEq(verb, "DELATTR")
+        IfCondition EqualTo(hit, 1) ThenBlock: {
+            Deallocate(verb, 32)
+            FtSrv_DoDelAttr(fd, conn, line, at)
+            ReturnValue(0)
+        }
+        hit = Rk_StrEq(verb, "DELETE")
+        IfCondition EqualTo(hit, 1) ThenBlock: {
+            Deallocate(verb, 32)
+            FtSrv_DoDelete(fd, conn, line, at)
+            ReturnValue(0)
+        }
+        hit = Rk_StrEq(verb, "RENAME")
+        IfCondition EqualTo(hit, 1) ThenBlock: {
+            Deallocate(verb, 32)
+            FtSrv_DoRename(fd, conn, line, at)
+            ReturnValue(0)
+        }
+        hit = Rk_StrEq(verb, "QUERY")
+        IfCondition EqualTo(hit, 1) ThenBlock: {
+            Deallocate(verb, 32)
+            FtSrv_DoQuery(fd, conn, line, at)
+            ReturnValue(0)
+        }
+        Deallocate(verb, 32)
+        FtSrv_Write(fd, "ERR\n")
+        ReturnValue(0)
+    }
+}
+
+Function.FtSrv_Accept {
+    Input: listen_fd: Integer
+    Input: conn: Integer
+    Output: Integer
+    Body: {
+        client = SystemCall(RkSys.SYS_ACCEPT, listen_fd, 0, 0)
+        IfCondition LessThan(client, 0) ThenBlock: {
+            ReturnValue(0)
+        }
+        FtSrv_Arm(client)
+        cred = Allocate(8)
+        MemorySet(cred, 0, 8)
+        ok = FtSrv_Peer(client, cred)
+        pid = RDMEM_32(cred, 0)
+        uid = RDMEM_32(cred, 4)
+        Deallocate(cred, 8)
+        allowed = 0
+        IfCondition EqualTo(ok, 1) ThenBlock: {
+            IfCondition EqualTo(uid, 0) ThenBlock: {
+                allowed = FtSrv_SameMount(pid)
+            }
+        }
+        IfCondition EqualTo(allowed, 0) ThenBlock: {
+            FtSrv_Write(client, "ERR permission\n")
+            SystemCall(RkSys.SYS_CLOSE, client, 0, 0)
+            ReturnValue(0)
+        }
+        IfCondition EqualTo(conn, 0) ThenBlock: {
+            FtSrv_Write(client, "ERR\n")
+            SystemCall(RkSys.SYS_CLOSE, client, 0, 0)
+            ReturnValue(0)
+        }
+        line = FtSrv_ReadLine(client)
+        IfCondition EqualTo(line, 0) ThenBlock: {
+            FtSrv_Write(client, "ERR\n")
+            SystemCall(RkSys.SYS_CLOSE, client, 0, 0)
+            ReturnValue(0)
+        }
+        FtSrv_Dispatch(client, conn, line)
+        Deallocate(line, 4096)
+        SystemCall(RkSys.SYS_CLOSE, client, 0, 0)
+        ReturnValue(1)
+    }
+}

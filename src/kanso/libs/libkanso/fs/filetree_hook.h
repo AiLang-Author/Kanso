@@ -1,12 +1,11 @@
-// Process-wide FileTree linkage. Init (or a test) publishes the pool
-// pointer from FileTreeAPI_Init and the PG connection it should use.
-// A descriptor with vfs_file_id != 0 then uses these function pointers.
-// Host descriptors stay on xattrs.
-// The same caller installs queries with init_vfs_query_backend
-// (fs/vfs_query_backend.h) and registers the volume with
-// register_vfs_volume (fs/vfs_volume.h) after the PG connection is up.
-// Until those calls, indexes stay unsupported, queries walk xattrs,
-// and next_dev does not list the filetree volume.
+// In-process FileTree linkage used by the unit tests. The pointer from
+// FileTreeAPI_Init is not valid in another process, and Init does not
+// publish it. Ported apps reach FileTree through the abstract socket
+// \0kanso/filetree that PID 1 serves on its display_server connection
+// (fs/vfs_session.cpp). Host files stay on user.kanso xattrs.
+// Document queries still walk those xattrs: the query backend needs this
+// in-process pool. The filetree volume stays unregistered. Its mount
+// point is "/" and registering it would claim every absolute path.
 #ifndef KANSO_FS_FILETREE_HOOK_H
 #define KANSO_FS_FILETREE_HOOK_H
 

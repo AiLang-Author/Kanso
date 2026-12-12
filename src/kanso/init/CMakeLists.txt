@@ -13,6 +13,7 @@ if(EXISTS "${AILANG_COMPILER}")
     set(KANSO_SCREEN_BIN "${CMAKE_CURRENT_BINARY_DIR}/kanso-screen")
     set(KANSO_BOOTSPLASH_BIN "${CMAKE_CURRENT_BINARY_DIR}/kanso-bootsplash")
     set(KANSO_LOGIN_BIN "${CMAKE_CURRENT_BINARY_DIR}/kanso-login")
+    set(KANSO_ACCOUNTS_BIN "${CMAKE_CURRENT_BINARY_DIR}/kanso-accounts")
     set(KANSO_STUB_BIN "${CMAKE_CURRENT_BINARY_DIR}/kanso-svc-stub")
 
     add_custom_command(
@@ -56,8 +57,12 @@ if(EXISTS "${AILANG_COMPILER}")
             "${CMAKE_CURRENT_SOURCE_DIR}/../vfs/UUIDStore.ailang"
             "${CMAKE_CURRENT_SOURCE_DIR}/../vfs/Capabilities.ailang"
             Control.ailang
+            FileTreeServe.ailang
             Util.ailang
             Syscalls.ailang
+            Seed.ailang
+            Login.ailang
+            "${CMAKE_CURRENT_SOURCE_DIR}/../vfs/Login.ailang"
         VERBATIM
     )
     add_custom_command(
@@ -86,10 +91,30 @@ if(EXISTS "${AILANG_COMPILER}")
         DEPENDS
             LoginScreen.ailang
             Util.ailang
+            Seed.ailang
+        VERBATIM
+    )
+    add_custom_command(
+        OUTPUT "${KANSO_ACCOUNTS_BIN}"
+        COMMAND "${KANSO_INIT_DIR}/ailangc.sh" "${AILANG_COMPILER}" Accounts.ailang -o "${KANSO_ACCOUNTS_BIN}"
+        WORKING_DIRECTORY "${KANSO_INIT_DIR}"
+        DEPENDS
+            "${KANSO_LOGIN_BIN}"
+            Accounts.ailang
+            Setup.ailang
+            Login.ailang
+            OS/Schema.ailang
+            OS/Login.ailang
+            OS/Capabilities.ailang
+            Util.ailang
+            Syscalls.ailang
+            "${CMAKE_CURRENT_SOURCE_DIR}/../vfs/Setup.ailang"
+            "${CMAKE_CURRENT_SOURCE_DIR}/../vfs/Schema.ailang"
+            "${CMAKE_CURRENT_SOURCE_DIR}/../vfs/Login.ailang"
         VERBATIM
     )
     add_custom_target(kanso_init_bins ALL DEPENDS
-        "${KANSO_INIT_BIN}" "${KANSO_SVC_BIN}" "${KANSO_STUB_BIN}" "${KANSO_SCREEN_BIN}" "${KANSO_BOOTSPLASH_BIN}" "${KANSO_LOGIN_BIN}")
+        "${KANSO_INIT_BIN}" "${KANSO_SVC_BIN}" "${KANSO_STUB_BIN}" "${KANSO_SCREEN_BIN}" "${KANSO_BOOTSPLASH_BIN}" "${KANSO_LOGIN_BIN}" "${KANSO_ACCOUNTS_BIN}")
 
     if(KANSO_BUILD_TESTS)
         add_test(

@@ -183,12 +183,16 @@ Function.Ctrl_Handle {
         }
         is_off = Rk_StrEq(line, "POWEROFF")
         is_re = Rk_StrEq(line, "REBOOT")
+        is_lock = Rk_StrEq(line, "LOCK")
         act = 0
         IfCondition EqualTo(is_off, 1) ThenBlock: {
             act = 1
         }
         IfCondition EqualTo(is_re, 1) ThenBlock: {
             act = 2
+        }
+        IfCondition EqualTo(is_lock, 1) ThenBlock: {
+            act = 3
         }
         IfCondition EqualTo(act, 0) ThenBlock: {
             Ctrl_Write(client, "ERR unknown command\n")

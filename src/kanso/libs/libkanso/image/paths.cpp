@@ -2,6 +2,8 @@
 #define _GNU_SOURCE
 #endif
 
+#include "core/session_user.h"
+
 #include <FindDirectory.h>
 #include <image.h>
 
@@ -208,8 +210,28 @@ roots()
 		r.state = state_home + "/kanso";
 		r.state_np = r.state + "/non-packaged";
 	}
-	r.desktop = desktop_dir(config_home);
+	std::string session = kanso::SessionUserName();
+	if (!session.empty()) {
+		r.home = "/users/" + session;
+		r.desktop = r.home + "/Desktop";
+	} else {
+		r.desktop = desktop_dir(config_home);
+	}
 	return r;
+}
+
+// The file socket owns these trees. A kernel directory at the same path
+// is a different store.
+bool
+filetree_path(const std::string& path)
+{
+	auto under = [&](const char* prefix) {
+		size_t n = strlen(prefix);
+		if (path.size() < n || path.compare(0, n, prefix) != 0)
+			return false;
+		return path.size() == n || path[n] == '/';
+	};
+	return under("/users") || under("/shared") || under("/sandboxes");
 }
 
 std::string
@@ -1022,7 +1044,7 @@ find_directory_impl(directory_which which, dev_t volume, bool createIt,
 		return B_NOT_SUPPORTED;
 	if (static_cast<size_t>(length) < path.size() + 1)
 		return B_BUFFER_OVERFLOW;
-	if (createIt) {
+	if (createIt && !filetree_path(path)) {
 		struct stat st;
 		if (stat(path.c_str(), &st) != 0) {
 			error = mkdir_p(path);

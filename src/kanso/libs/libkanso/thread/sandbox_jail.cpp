@@ -57,6 +57,34 @@ bool UnderPrefix(const std::string& path, const std::string& prefix)
 		&& path[prefix.size()] == '/';
 }
 
+bool DirKind(JailBindKind kind)
+{
+	return kind == JailBindKind::kDirRo || kind == JailBindKind::kDirRw
+		|| kind == JailBindKind::kDirRoNoExec
+		|| kind == JailBindKind::kDirRwNoExec;
+}
+
+// A child of the prefix. The prefix directory itself would mount every tree.
+bool StrictUnder(const std::string& path, const std::string& prefix)
+{
+	return UnderPrefix(path, prefix) && path != prefix;
+}
+
+// Document trees the capability table exports. Nowhere else.
+bool ShareSource(const std::string& path)
+{
+	return StrictUnder(path, "/data/users") || StrictUnder(path, "/data/shared");
+}
+
+// Inside the jail home, and not the home directory itself. /root is the
+// private tree. A share replaces one directory under it.
+bool ShareTarget(const std::string& path)
+{
+	if (!AbsolutePath(path) || path == "/root")
+		return false;
+	return UnderPrefix(path, "/root");
+}
+
 bool CopyPath(char* dst, const std::string& src)
 {
 	if (src.size() + 1 > static_cast<size_t>(kJailPath))
@@ -120,7 +148,7 @@ int SourcesReady(JailPlan* plan, bool sandbox_tree)
 	std::vector<JailBind> kept;
 	kept.reserve(plan->binds.size());
 	for (const JailBind& bind : plan->binds) {
-		if (bind.kind != JailBindKind::kDirRo && bind.kind != JailBindKind::kDirRw)
+		if (!DirKind(bind.kind))
 			continue;
 		bool under_root = UnderPrefix(bind.source, plan->root) || bind.source == plan->root;
 		if (!sandbox_tree && under_root) {
@@ -147,6 +175,17 @@ bool EnsureTree(const std::string& path)
 		if (i != path.size() && path[i] != '/')
 			continue;
 		if (!EnsureDir(path.substr(0, i)))
+			return false;
+	}
+	return true;
+}
+
+bool PrepareShareDirs(const JailPlan& plan)
+{
+	for (const JailBind& bind : plan.binds) {
+		if (!ShareSource(bind.source))
+			continue;
+		if (!EnsureTree(bind.source))
 			return false;
 	}
 	return true;
@@ -190,16 +229,19 @@ void ScanDir(std::vector<std::string>* out, const char* dir)
 	closedir(dp);
 }
 
-bool SplitFields(const std::string& line, std::string* id, std::string* binary,
-	std::string* root, std::string* package)
+// False when the line has more than cap fields. *nout still receives the
+// fields that fit, so a share row with an extra column stays visible.
+bool SplitFields(const std::string& line, std::string* fields, int cap, int* nout)
 {
-	std::string fields[4];
 	int n = 0;
+	bool overflow = false;
 	std::string cur;
 	for (char c : line) {
 		if (c == '\t') {
-			if (n >= 4)
-				return false;
+			if (n >= cap) {
+				overflow = true;
+				break;
+			}
 			fields[n++] = cur;
 			cur.clear();
 			continue;
@@ -207,16 +249,15 @@ bool SplitFields(const std::string& line, std::string* id, std::string* binary,
 		if (c != '\r')
 			cur.push_back(c);
 	}
-	if (n >= 4)
-		return false;
-	fields[n++] = cur;
-	if (n < 3)
-		return false;
-	*id = fields[0];
-	*binary = fields[1];
-	*root = fields[2];
-	*package = n >= 4 ? fields[3] : std::string();
-	return true;
+	if (!overflow) {
+		if (n >= cap)
+			overflow = true;
+		else
+			fields[n++] = cur;
+	}
+	if (nout != nullptr)
+		*nout = n;
+	return !overflow && n > 0;
 }
 
 // --- child side. No malloc, no stdio, no libc path helpers. ---
@@ -315,7 +356,8 @@ int MkdirComponents(const char* path, bool file)
 	return 0;
 }
 
-int BindMount(const char* source, const char* target, bool readonly, bool file)
+int BindMount(const char* source, const char* target, bool readonly, bool file,
+	bool noexec)
 {
 	if (MkdirComponents(target, file) != 0)
 		return -1;
@@ -329,9 +371,13 @@ int BindMount(const char* source, const char* target, bool readonly, bool file)
 	if (Sys(SYS_mount, reinterpret_cast<long>(source),
 			reinterpret_cast<long>(target), 0, MS_BIND, 0) != 0)
 		return -1;
-	if (!readonly)
+	if (!readonly && !noexec)
 		return 0;
-	unsigned long flags = JailRoRemountFlags();
+	unsigned long flags = MS_BIND | MS_REMOUNT | MS_NOSUID | MS_NODEV;
+	if (readonly)
+		flags |= MS_RDONLY;
+	if (noexec)
+		flags |= MS_NOEXEC;
 	if (Sys(SYS_mount, 0, reinterpret_cast<long>(target), 0,
 			static_cast<long>(flags), 0) != 0)
 		return -1;
@@ -356,11 +402,15 @@ int ApplyBind(const char* newroot, const JailPodBind* bind)
 	}
 	auto kind = static_cast<JailBindKind>(bind->kind);
 	if (kind == JailBindKind::kDirRo)
-		return BindMount(bind->source, target, true, false);
+		return BindMount(bind->source, target, true, false, false);
 	if (kind == JailBindKind::kDirRw)
-		return BindMount(bind->source, target, false, false);
+		return BindMount(bind->source, target, false, false, false);
+	if (kind == JailBindKind::kDirRoNoExec)
+		return BindMount(bind->source, target, true, false, true);
+	if (kind == JailBindKind::kDirRwNoExec)
+		return BindMount(bind->source, target, false, false, true);
 	if (kind == JailBindKind::kFileRw)
-		return BindMount(bind->source, target, false, true);
+		return BindMount(bind->source, target, false, true, false);
 	if (kind == JailBindKind::kTmpfs) {
 		const char* data = "mode=755";
 		const char* shm = "/dev/shm";
@@ -523,9 +573,14 @@ bool JailBuildPlan(const JailRequest& request, JailPlan* plan, std::string* erro
 	plan->root = request.root;
 	plan->use_overlay = false;
 
-	const char* ro[] = {"/usr", "/lib", "/bin", "/sbin", "/etc", nullptr};
+	// /usr and /lib stay executable: the engine and the libraries live there.
+	// /bin, /sbin, and /usr/bin do not. busybox and the shell are on /bin.
+	const char* ro[] = {"/usr", "/lib", "/etc", nullptr};
 	for (int i = 0; ro[i] != nullptr; i++)
 		AddDir(&plan->binds, ro[i], ro[i], JailBindKind::kDirRo, false);
+	AddDir(&plan->binds, "/bin", "/bin", JailBindKind::kDirRoNoExec, false);
+	AddDir(&plan->binds, "/sbin", "/sbin", JailBindKind::kDirRoNoExec, false);
+	AddDir(&plan->binds, "/usr/bin", "/usr/bin", JailBindKind::kDirRoNoExec, true);
 	if (request.have_lib64)
 		AddDir(&plan->binds, "/lib64", "/lib64", JailBindKind::kDirRo, true);
 
@@ -543,10 +598,24 @@ bool JailBuildPlan(const JailRequest& request, JailPlan* plan, std::string* erro
 		}
 	}
 
+	// Private home and tmp are data. A file saved there cannot be executed.
 	AddDir(&plan->binds, JoinPath(request.root, "home"), "/root",
-		JailBindKind::kDirRw, false);
+		JailBindKind::kDirRwNoExec, false);
 	AddDir(&plan->binds, JoinPath(request.root, "tmp"), "/tmp",
-		JailBindKind::kDirRw, false);
+		JailBindKind::kDirRwNoExec, false);
+
+	// Shares are applied after /root so /root/Downloads covers the home tree.
+	for (const JailShare& share : request.shares) {
+		if (!AbsolutePath(share.source) || !ShareSource(share.source)
+			|| !ShareTarget(share.target)) {
+			if (error != nullptr)
+				*error = "bad document share";
+			return false;
+		}
+		JailBindKind kind = share.write ? JailBindKind::kDirRwNoExec
+			: JailBindKind::kDirRoNoExec;
+		AddDir(&plan->binds, share.source, share.target, kind, false);
+	}
 
 	for (const std::string& dev : request.devices) {
 		if (JailDeviceAllowed(dev))
@@ -661,10 +730,16 @@ JailMatch JailMatchBinary(const char* binary, const char* catalog_path,
 	FILE* file = fopen(catalog_path, "r");
 	if (file == nullptr)
 		return JailMatch::kNone;
+	struct CatalogShare {
+		std::string id;
+		JailShare share;
+		bool ok = false;
+	};
 	std::string matched_id;
 	std::string matched_root;
 	std::string matched_pkg;
 	bool found = false;
+	std::vector<CatalogShare> shares;
 	char line[1024];
 	while (fgets(line, sizeof(line), file) != nullptr) {
 		std::string text(line);
@@ -672,15 +747,38 @@ JailMatch JailMatchBinary(const char* binary, const char* catalog_path,
 			text.pop_back();
 		if (text.empty() || text[0] == '#')
 			continue;
-		std::string id, bin, root, pkg;
-		if (!SplitFields(text, &id, &bin, &root, &pkg))
+		std::string fields[5];
+		int n = 0;
+		if (!SplitFields(text, fields, 5, &n)) {
+			// Too many columns. A share row still fails closed.
+			if (n >= 2 && fields[1] == "@") {
+				CatalogShare row;
+				row.id = fields[0];
+				shares.push_back(row);
+			}
 			continue;
-		if (bin == binary) {
-			matched_id = id;
-			matched_root = root;
-			matched_pkg = pkg;
+		}
+		if (n >= 2 && fields[1] == "@") {
+			CatalogShare row;
+			row.id = fields[0];
+			if (n == 5) {
+				row.share.source = fields[2];
+				row.share.target = fields[3];
+				if (fields[4] == "rw" || fields[4] == "ro") {
+					row.share.write = fields[4] == "rw";
+					row.ok = true;
+				}
+			}
+			shares.push_back(row);
+			continue;
+		}
+		if (n < 3)
+			continue;
+		if (!found && fields[1] == binary) {
+			matched_id = fields[0];
+			matched_root = fields[2];
+			matched_pkg = n >= 4 ? fields[3] : std::string();
 			found = true;
-			break;
 		}
 	}
 	fclose(file);
@@ -693,10 +791,25 @@ JailMatch JailMatchBinary(const char* binary, const char* catalog_path,
 	request.root = matched_root;
 	request.package_dir = matched_pkg;
 	request.have_lib64 = DirExists("/lib64");
+	for (const CatalogShare& row : shares) {
+		if (row.id != matched_id)
+			continue;
+		if (!row.ok) {
+			if (posix_error != nullptr)
+				*posix_error = EINVAL;
+			return JailMatch::kBroken;
+		}
+		request.shares.push_back(row.share);
+	}
 	std::string error;
 	if (!JailBuildPlan(request, plan, &error)) {
 		if (posix_error != nullptr)
 			*posix_error = EINVAL;
+		return JailMatch::kBroken;
+	}
+	if (!PrepareShareDirs(*plan)) {
+		if (posix_error != nullptr)
+			*posix_error = errno != 0 ? errno : EIO;
 		return JailMatch::kBroken;
 	}
 	if (SourcesReady(plan, false) != 0) {
