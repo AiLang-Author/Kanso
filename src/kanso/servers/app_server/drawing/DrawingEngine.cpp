@@ -139,10 +139,12 @@ public:
 
 	~DrawTransaction()
 	{
-		if (fEngine->fCopyToFront)
-			fEngine->fGraphicsCard->InvalidateRegion(fDirty);
+		// Present locks the cursor lock again. Drop it first, or a cursor
+		// move that already holds this lock and wants the present lock stalls.
 		if (fOverlaysHidden)
 			fEngine->fGraphicsCard->ShowFloatingOverlays();
+		if (fEngine->fCopyToFront)
+			fEngine->fGraphicsCard->InvalidateRegion(fDirty);
 	}
 
 	bool IsDirty() const

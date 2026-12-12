@@ -395,18 +395,22 @@ HWInterface::CopyBackToFront(const BRect& frame)
 		// make sure we don't copy out of bounds
 		area = bufferClip & area;
 
-		bool cursorLocked = fFloatingOverlaysLock.Lock();
+		// Caller may already hold fPresentLock and the display read lock.
+		// Waiting here for the cursor lock deadlocks the thread that holds
+		// that lock and is itself waiting for fPresentLock. One skipped
+		// cursor update is delivered on the next frame.
+		bool cursorLocked = fFloatingOverlaysLock.LockWithTimeout(0) == B_OK;
 
 		BRegion region((BRect)area);
-		if (IsDoubleBuffered())
+		if (cursorLocked && IsDoubleBuffered())
 			region.Exclude((clipping_rect)_CursorFrame());
 
 		_CopyBackToFront(region);
 
-		_DrawCursor(area);
-
-		if (cursorLocked)
+		if (cursorLocked) {
+			_DrawCursor(area);
 			fFloatingOverlaysLock.Unlock();
+		}
 
 		return B_OK;
 	}
