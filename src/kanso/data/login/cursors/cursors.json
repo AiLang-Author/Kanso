@@ -1,0 +1,56 @@
+{
+  "gridSize": 32,
+  "baseSize": 24,
+  "note": "hotspot is in 32-grid units; scale with the cursor",
+  "cursors": {
+    "arrow": {
+      "file": "arrow.svg",
+      "hotspot": [
+        4,
+        3
+      ]
+    },
+    "ibeam": {
+      "file": "ibeam.svg",
+      "hotspot": [
+        16,
+        16
+      ]
+    },
+    "busy-0": {
+      "file": "busy-0.svg",
+      "hotspot": [
+        4,
+        3
+      ]
+    },
+    "busy-1": {
+      "file": "busy-1.svg",
+      "hotspot": [
+        4,
+        3
+      ]
+    },
+    "busy-2": {
+      "file": "busy-2.svg",
+      "hotspot": [
+        4,
+        3
+      ]
+    }
+  },
+  "busyFrames": [
+    "busy-0",
+    "busy-1",
+    "busy-2"
+  ],
+  "busyFrameMs": 180,
+  "map": {
+    "default": "arrow",
+    "textfield": "ibeam",
+    "button": "arrow",
+    "iconbutton": "arrow",
+    "eyeToggle": "arrow",
+    "authenticating": "busy"
+  }
+}

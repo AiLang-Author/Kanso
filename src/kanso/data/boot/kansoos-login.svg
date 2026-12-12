@@ -1,0 +1,82 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1672 941" width="1672" height="941">
+  <rect id="background" width="1672" height="941" fill="#000000"/>
+
+  <g id="logo" transform="translate(0, 10)">
+    <text x="580" y="130" font-size="120" font-weight="bold" fill="#FFFFFF">Kanso</text>
+    <text x="955" y="130" font-size="120" font-weight="bold" fill="#00A0FF">OS</text>
+    <g transform="translate(620, 155)">
+      <rect x="0" y="6" width="75" height="12" rx="1" fill="#FFFFFF"/>
+      <polygon points="15,12 22,6 29,12 22,18" fill="#000000"/>
+      <polygon points="35,12 42,6 49,12 42,18" fill="#000000"/>
+      <polygon points="55,12 62,6 69,12 62,18" fill="#000000"/>
+      <rect x="75" y="2" width="6" height="20" fill="#FFFFFF"/>
+      <path d="M81 12 C 200 12, 380 9, 480 5 L 520 1 L 520 6 C 480 9, 380 13, 200 15 L 81 17 Z" fill="#FFFFFF"/>
+    </g>
+  </g>
+
+  <g id="avatar" transform="translate(786, 300)">
+    <circle cx="0" cy="0" r="55" fill="none" stroke="#00A0FF" stroke-width="4"/>
+    <circle cx="0" cy="-12" r="14" fill="#FFFFFF"/>
+    <path d="M-22 18 Q 0 8 22 18 L 22 28 L -22 28 Z" fill="#FFFFFF"/>
+  </g>
+
+  <g id="username-field" transform="translate(536, 470)">
+    <rect x="0" y="0" width="600" height="56" rx="12" fill="none" stroke="#AAAAAA" stroke-width="1.5"/>
+    <g transform="translate(28, 28)">
+      <circle cx="0" cy="-6" r="6" fill="none" stroke="#FFFFFF" stroke-width="2"/>
+      <path d="M-10 10 Q 0 4 10 10" fill="none" stroke="#FFFFFF" stroke-width="2"/>
+    </g>
+    <text x="60" y="36" font-size="22" fill="#CCCCCC">Username</text>
+  </g>
+
+  <g id="password-field" transform="translate(536, 545)">
+    <rect x="0" y="0" width="600" height="56" rx="12" fill="none" stroke="#AAAAAA" stroke-width="1.5"/>
+    <g transform="translate(28, 28)">
+      <rect x="-7" y="-2" width="14" height="12" rx="2" fill="none" stroke="#FFFFFF" stroke-width="2"/>
+      <path d="M-4 -2 V -8 A 4 4 0 0 1 4 -8 V -2" fill="none" stroke="#FFFFFF" stroke-width="2"/>
+    </g>
+    <text x="60" y="36" font-size="22" fill="#CCCCCC">Password</text>
+    <g transform="translate(555, 28)">
+      <path d="M-12 0 Q 0 -8 12 0 Q 0 8 -12 0" fill="none" stroke="#FFFFFF" stroke-width="2"/>
+      <circle cx="0" cy="0" r="3" fill="none" stroke="#FFFFFF" stroke-width="2"/>
+    </g>
+  </g>
+
+  <g id="signin-button" transform="translate(536, 640)">
+    <rect x="0" y="0" width="280" height="60" rx="14" fill="#00A0FF"/>
+    <text x="105" y="38" font-size="22" font-weight="bold" fill="#FFFFFF">Sign In</text>
+  </g>
+
+  <g id="guest-button" transform="translate(836, 640)">
+    <rect x="0" y="0" width="280" height="60" rx="14" fill="none" stroke="#FFFFFF" stroke-width="1.5"/>
+    <text x="112" y="38" font-size="22" fill="#FFFFFF">Guest</text>
+  </g>
+
+  <g id="ready-status" transform="translate(786, 750)">
+    <circle cx="0" cy="0" r="6" fill="#00A0FF"/>
+    <text x="20" y="6" font-size="20" fill="#FFFFFF">Ready</text>
+  </g>
+
+  <g id="bottom-bar">
+    <line x1="0" y1="860" x2="1672" y2="860" stroke="#555555" stroke-width="1"/>
+    <g id="monitor-icon" transform="translate(50, 890)">
+      <rect x="-14" y="-12" width="28" height="18" rx="2" fill="none" stroke="#FFFFFF" stroke-width="2"/>
+      <path d="M-6 6 L 6 6" fill="none" stroke="#FFFFFF" stroke-width="2"/>
+      <path d="M0 6 L 0 10" fill="none" stroke="#FFFFFF" stroke-width="2"/>
+    </g>
+    <g id="a11y-icon" transform="translate(1450, 890)">
+      <circle cx="0" cy="-8" r="4" fill="none" stroke="#FFFFFF" stroke-width="2"/>
+      <path d="M-8 0 L 8 0" fill="none" stroke="#FFFFFF" stroke-width="2"/>
+      <path d="M0 0 L 0 10" fill="none" stroke="#FFFFFF" stroke-width="2"/>
+      <path d="M-6 10 L 6 10" fill="none" stroke="#FFFFFF" stroke-width="2"/>
+    </g>
+    <g id="settings-icon" transform="translate(1510, 890)">
+      <circle cx="0" cy="0" r="6" fill="none" stroke="#FFFFFF" stroke-width="2"/>
+      <path d="M0 -10 L 0 -6 M 0 6 L 0 10 M-10 0 L -6 0 M 6 0 L 10 0 M-7 -7 L -4 -4 M 4 4 L 7 7 M-7 7 L -4 4 M 4 -4 L 7 -7" fill="none" stroke="#FFFFFF" stroke-width="2"/>
+    </g>
+    <g id="power-icon" transform="translate(1570, 890)">
+      <path d="M0 -10 A 10 10 0 1 1 -7 7" fill="none" stroke="#FFFFFF" stroke-width="2"/>
+      <path d="M0 -10 L 0 2" fill="none" stroke="#FFFFFF" stroke-width="2"/>
+    </g>
+  </g>
+</svg>

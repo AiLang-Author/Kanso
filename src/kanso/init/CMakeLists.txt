@@ -10,6 +10,9 @@ if(EXISTS "${AILANG_COMPILER}")
     set(KANSO_INIT_DIR "${CMAKE_CURRENT_SOURCE_DIR}")
     set(KANSO_INIT_BIN "${CMAKE_CURRENT_BINARY_DIR}/kanso-init")
     set(KANSO_SVC_BIN "${CMAKE_CURRENT_BINARY_DIR}/kanso-svc")
+    set(KANSO_SCREEN_BIN "${CMAKE_CURRENT_BINARY_DIR}/kanso-screen")
+    set(KANSO_BOOTSPLASH_BIN "${CMAKE_CURRENT_BINARY_DIR}/kanso-bootsplash")
+    set(KANSO_LOGIN_BIN "${CMAKE_CURRENT_BINARY_DIR}/kanso-login")
     set(KANSO_STUB_BIN "${CMAKE_CURRENT_BINARY_DIR}/kanso-svc-stub")
 
     add_custom_command(
@@ -57,8 +60,36 @@ if(EXISTS "${AILANG_COMPILER}")
             Syscalls.ailang
         VERBATIM
     )
+    add_custom_command(
+        OUTPUT "${KANSO_SCREEN_BIN}"
+        COMMAND "${KANSO_INIT_DIR}/ailangc.sh" "${AILANG_COMPILER}" Screen.ailang -o "${KANSO_SCREEN_BIN}"
+        WORKING_DIRECTORY "${KANSO_INIT_DIR}"
+        DEPENDS
+            Screen.ailang
+            Util.ailang
+            Syscalls.ailang
+        VERBATIM
+    )
+    add_custom_command(
+        OUTPUT "${KANSO_BOOTSPLASH_BIN}"
+        COMMAND "${KANSO_INIT_DIR}/ailangc.sh" "${AILANG_COMPILER}" BootSplash.ailang -o "${KANSO_BOOTSPLASH_BIN}"
+        WORKING_DIRECTORY "${KANSO_INIT_DIR}"
+        DEPENDS
+            BootSplash.ailang
+            Util.ailang
+        VERBATIM
+    )
+    add_custom_command(
+        OUTPUT "${KANSO_LOGIN_BIN}"
+        COMMAND "${KANSO_INIT_DIR}/ailangc.sh" "${AILANG_COMPILER}" LoginScreen.ailang -o "${KANSO_LOGIN_BIN}"
+        WORKING_DIRECTORY "${KANSO_INIT_DIR}"
+        DEPENDS
+            LoginScreen.ailang
+            Util.ailang
+        VERBATIM
+    )
     add_custom_target(kanso_init_bins ALL DEPENDS
-        "${KANSO_INIT_BIN}" "${KANSO_SVC_BIN}" "${KANSO_STUB_BIN}")
+        "${KANSO_INIT_BIN}" "${KANSO_SVC_BIN}" "${KANSO_STUB_BIN}" "${KANSO_SCREEN_BIN}" "${KANSO_BOOTSPLASH_BIN}" "${KANSO_LOGIN_BIN}")
 
     if(KANSO_BUILD_TESTS)
         add_test(

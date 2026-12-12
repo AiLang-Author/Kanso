@@ -1,0 +1,439 @@
+// BootSplash.ailang
+// The boot picture only. Login is a different program.
+// Drawing is the display system: RenderFB, SysDisplay_InitTTY,
+// SVG_RasterFile, the VIF font, Surface_BlitOpaque.
+// Copyright © 2026 Sean Collins, 2 Paws Machine and Engineering. All rights reserved. SCSL.
+
+LibraryImport.Arena
+LibraryImport.Display.Render.DRenderFB
+LibraryImport.Display.Render.DDrawPixel
+LibraryImport.Display.Render.SurfaceBlit
+LibraryImport.SVG
+LibraryImport.Display.Render.Fonts
+LibraryImport.Display.Render.VIF
+
+Import.Util
+
+Function.DebugLog_Push {
+    Input: tag: Address
+    Input: len: Integer
+    Body: {
+        ReturnValue(0)
+    }
+}
+
+FixedPool.Boot {
+    "rw": Initialize=0, CanChange=True
+    "rh": Initialize=0, CanChange=True
+    "ox": Initialize=0, CanChange=True
+    "oy": Initialize=0, CanChange=True
+    "digits": Initialize=0, CanChange=True
+}
+
+Function.Boot_Quiet {
+    Body: {
+        null_fd = SystemCall(2, "/dev/null", 2, 0)
+        IfCondition GreaterEqual(null_fd, 0) ThenBlock: {
+            SystemCall(33, null_fd, 0)
+            IfCondition GreaterThan(null_fd, 2) ThenBlock: {
+                SystemCall(3, null_fd, 0, 0)
+            }
+        }
+        log_fd = SystemCall(2, "/tmp/kanso-boot.log", 577, 420)
+        IfCondition GreaterEqual(log_fd, 0) ThenBlock: {
+            SystemCall(33, log_fd, 1)
+            SystemCall(33, log_fd, 2)
+            IfCondition GreaterThan(log_fd, 2) ThenBlock: {
+                SystemCall(3, log_fd, 0, 0)
+            }
+        }
+    }
+}
+
+Function.Boot_Fit {
+    Body: {
+        fw = FB_GetWidth()
+        fh = FB_GetHeight()
+        left = Multiply(fw, 941)
+        right = Multiply(fh, 1672)
+        IfCondition LessEqual(left, right) ThenBlock: {
+            Boot.rw = fw
+            Boot.rh = Divide(Multiply(fw, 941), 1672)
+        }
+        IfCondition GreaterThan(left, right) ThenBlock: {
+            Boot.rh = fh
+            Boot.rw = Divide(Multiply(fh, 1672), 941)
+        }
+        IfCondition LessThan(Boot.rw, 16) ThenBlock: { Boot.rw = 16 }
+        IfCondition LessThan(Boot.rh, 16) ThenBlock: { Boot.rh = 16 }
+        Boot.ox = Divide(Subtract(fw, Boot.rw), 2)
+        Boot.oy = Divide(Subtract(fh, Boot.rh), 2)
+    }
+}
+
+Function.Boot_PresentPacked {
+    Input: surf: Integer
+    Body: {
+        data = Surface_GetData(surf)
+        pitch = Surface_GetPitch(surf)
+        w = Surface_GetWidth(surf)
+        h = Surface_GetHeight(surf)
+        y = 0
+        WhileLoop LessThan(y, h) {
+            x = 0
+            WhileLoop LessThan(x, w) {
+                off = Add(Multiply(y, pitch), Multiply(x, 4))
+                FB_SetPixel(x, y, RDMEM_32(data, off))
+                x = Add(x, 1)
+            }
+            y = Add(y, 1)
+        }
+        IfCondition EqualTo(FB.double_buffered, 1) ThenBlock: {
+            FB_FlipFast()
+        }
+    }
+}
+
+Function.Boot_TakeConsole {
+    Body: {
+        vpath = Allocate(48)
+        vi = 0
+        WhileLoop LessThan(vi, 8) {
+            prefix = "/sys/class/vtconsole/vtcon"
+            pi = 0
+            pc = RDMEM_8(prefix, pi)
+            WhileLoop NotEqual(pc, 0) {
+                WRMEM_8(vpath, pi, pc)
+                pi = Add(pi, 1)
+                pc = RDMEM_8(prefix, pi)
+            }
+            WRMEM_8(vpath, pi, Add(48, vi))
+            pi = Add(pi, 1)
+            suffix = "/bind"
+            si = 0
+            pc = RDMEM_8(suffix, si)
+            WhileLoop NotEqual(pc, 0) {
+                WRMEM_8(vpath, pi, pc)
+                pi = Add(pi, 1)
+                si = Add(si, 1)
+                pc = RDMEM_8(suffix, si)
+            }
+            WRMEM_8(vpath, pi, 0)
+            fd = SystemCall(2, vpath, 1, 0)
+            IfCondition GreaterEqual(fd, 0) ThenBlock: {
+                SystemCall(1, fd, "0", 1)
+                SystemCall(3, fd, 0, 0)
+            }
+            vi = Add(vi, 1)
+        }
+        Deallocate(vpath, 48)
+        tty_fd = SystemCall(2, "/dev/tty0", 2, 0)
+        IfCondition LessThan(tty_fd, 0) ThenBlock: {
+            tty_fd = SystemCall(2, "/dev/console", 2, 0)
+        }
+        IfCondition GreaterEqual(tty_fd, 0) ThenBlock: {
+            SystemCall(16, tty_fd, 19258, 1)
+            SystemCall(3, tty_fd, 0, 0)
+        }
+        MemorySet(FB.fb_ptr, 0, FB.size)
+        IfCondition EqualTo(FB.double_buffered, 1) ThenBlock: {
+            MemorySet(FB.back_buffer, 0, FB.size)
+        }
+    }
+}
+
+Function.Boot_Present {
+    Input: surf: Integer
+    Body: {
+        IfCondition EqualTo(FB.bpp, 32) ThenBlock: {
+            RenderFB_Flush(surf)
+            ReturnValue(0)
+        }
+        Boot_PresentPacked(surf)
+    }
+}
+
+// ease-in-out. u is 0..256. smoothstep(u) = 3u^2 - 2u^3.
+Function.Boot_Smooth {
+    Input: u: Integer
+    Output: Integer
+    Body: {
+        IfCondition LessEqual(u, 0) ThenBlock: { ReturnValue(0) }
+        IfCondition GreaterEqual(u, 256) ThenBlock: { ReturnValue(256) }
+        uu = Multiply(u, u)
+        e = Divide(Multiply(uu, Subtract(768, Multiply(2, u))), 65536)
+        ReturnValue(e)
+    }
+}
+
+// Stylesheet pulse: 2.2s, silver #E4E7EC at rest, strong gold #FFCB05 at the peak.
+// A positive delay holds the silver until the sweep reaches that dot.
+// mix is 0 (silver) .. 256 (gold).
+Function.Boot_DotMix {
+    Input: elapsed: Integer
+    Input: delay: Integer
+    Output: Integer
+    Body: {
+        local = Subtract(elapsed, delay)
+        IfCondition LessThan(local, 0) ThenBlock: { ReturnValue(0) }
+        local = Modulo(local, 2200)
+        IfCondition LessThan(local, 550) ThenBlock: {
+            u = Divide(Multiply(local, 256), 550)
+            ReturnValue(Boot_Smooth(u))
+        }
+        IfCondition LessThan(local, 1320) ThenBlock: {
+            u = Divide(Multiply(Subtract(local, 550), 256), 770)
+            ReturnValue(Subtract(256, Boot_Smooth(u)))
+        }
+        ReturnValue(0)
+    }
+}
+
+Function.Boot_HexNib {
+    Input: n: Integer
+    Output: Integer
+    Body: {
+        IfCondition LessThan(n, 10) ThenBlock: { ReturnValue(Add(48, n)) }
+        ReturnValue(Add(55, n))
+    }
+}
+
+// dest points at six hex digits inside fill='#XXXXXX'.
+Function.Boot_WriteFill {
+    Input: dest: Address
+    Input: mix: Integer
+    Body: {
+        r = Add(228, Divide(Multiply(27, mix), 256))
+        g = Subtract(231, Divide(Multiply(28, mix), 256))
+        b = Subtract(236, Divide(Multiply(231, mix), 256))
+        WRMEM_8(dest, 0, Boot_HexNib(Divide(r, 16)))
+        WRMEM_8(dest, 1, Boot_HexNib(Modulo(r, 16)))
+        WRMEM_8(dest, 2, Boot_HexNib(Divide(g, 16)))
+        WRMEM_8(dest, 3, Boot_HexNib(Modulo(g, 16)))
+        WRMEM_8(dest, 4, Boot_HexNib(Divide(b, 16)))
+        WRMEM_8(dest, 5, Boot_HexNib(Modulo(b, 16)))
+        ReturnValue(0)
+    }
+}
+
+// The file already paints the six dots blue. Each frame covers them
+// with the stylesheet color so the highlight sweeps left to right.
+Function.Boot_Pulse {
+    Input: pic: Integer
+    Input: glass: Integer
+    Input: ms: Integer
+    Body: {
+        IfCondition EqualTo(pic, 0) ThenBlock: {
+            Boot_Present(glass)
+            IfCondition GreaterThan(ms, 0) ThenBlock: { Rk_SleepMs(ms) }
+            ReturnValue(0)
+        }
+        src = "<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 1672 941' width='1672' height='941'><circle cx='736' cy='776' r='8.5' fill='#E4E7EC'/><circle cx='776' cy='776' r='8.5' fill='#E4E7EC'/><circle cx='816' cy='776' r='8.5' fill='#E4E7EC'/><circle cx='856' cy='776' r='8.5' fill='#E4E7EC'/><circle cx='896' cy='776' r='8.5' fill='#E4E7EC'/><circle cx='936' cy='776' r='8.5' fill='#E4E7EC'/></svg>"
+        dlen = StringLength(src)
+        dots = Allocate(Add(dlen, 1))
+        IfCondition EqualTo(dots, 0) ThenBlock: {
+            Boot_Present(glass)
+            IfCondition GreaterThan(ms, 0) ThenBlock: { Rk_SleepMs(ms) }
+            ReturnValue(0)
+        }
+        MemoryCopy(dots, src, Add(dlen, 1))
+        mark = "fill='#"
+        slots = Allocate(48)
+        MemorySet(slots, 0, 48)
+        nfound = 0
+        i = 0
+        WhileLoop LessThan(i, Subtract(dlen, 6)) {
+            hit = 1
+            k = 0
+            WhileLoop LessThan(k, 7) {
+                IfCondition NotEqual(RDMEM_8(dots, Add(i, k)), RDMEM_8(mark, k)) ThenBlock: {
+                    hit = 0
+                }
+                k = Add(k, 1)
+            }
+            IfCondition EqualTo(hit, 1) ThenBlock: {
+                IfCondition LessThan(nfound, 6) ThenBlock: {
+                    WRMEM_64(slots, Multiply(nfound, 8), Add(i, 7))
+                    nfound = Add(nfound, 1)
+                }
+            }
+            i = Add(i, 1)
+        }
+        live = Surface_Create(SurfaceFormat.PIXEL_32, Boot.rw, Boot.rh)
+        IfCondition EqualTo(live, 0) ThenBlock: {
+            Boot_Present(glass)
+            IfCondition GreaterThan(ms, 0) ThenBlock: { Rk_SleepMs(ms) }
+            ReturnValue(0)
+        }
+        t0 = Rk_NowMs()
+        end = Add(t0, ms)
+        IfCondition LessEqual(ms, 0) ThenBlock: { end = t0 }
+        more = 1
+        WhileLoop EqualTo(more, 1) {
+            now = Rk_NowMs()
+            elapsed = Subtract(now, t0)
+            IfCondition LessThan(elapsed, 0) ThenBlock: { elapsed = 0 }
+            IfCondition GreaterEqual(nfound, 6) ThenBlock: {
+                Boot_WriteFill(Add(dots, RDMEM_64(slots, 0)), Boot_DotMix(elapsed, 0))
+                Boot_WriteFill(Add(dots, RDMEM_64(slots, 8)), Boot_DotMix(elapsed, 220))
+                Boot_WriteFill(Add(dots, RDMEM_64(slots, 16)), Boot_DotMix(elapsed, 440))
+                Boot_WriteFill(Add(dots, RDMEM_64(slots, 24)), Boot_DotMix(elapsed, 660))
+                Boot_WriteFill(Add(dots, RDMEM_64(slots, 32)), Boot_DotMix(elapsed, 880))
+                Boot_WriteFill(Add(dots, RDMEM_64(slots, 40)), Boot_DotMix(elapsed, 1100))
+            }
+            Surface_BlitOpaque(live, pic, 0, 0)
+            SVG_Render(dots, dlen, live, Boot.rw, Boot.rh)
+            Surface_BlitOpaque(glass, live, Boot.ox, Boot.oy)
+            Boot_Present(glass)
+            now = Rk_NowMs()
+            IfCondition GreaterEqual(now, end) ThenBlock: {
+                more = 0
+            }
+            IfCondition EqualTo(more, 1) ThenBlock: {
+                Rk_SleepMs(50)
+            }
+        }
+        ReturnValue(0)
+    }
+}
+
+Function.Boot_PutDec {
+    Input: buf: Address
+    Input: n: Integer
+    Output: Integer
+    Body: {
+        tmp = Allocate(16)
+        i = 0
+        v = n
+        IfCondition LessThan(v, 0) ThenBlock: { v = 0 }
+        IfCondition EqualTo(v, 0) ThenBlock: {
+            WRMEM_8(buf, 0, 48)
+            Deallocate(tmp, 16)
+            ReturnValue(1)
+        }
+        WhileLoop GreaterThan(v, 0) {
+            d = Modulo(v, 10)
+            WRMEM_8(tmp, i, Add(48, d))
+            i = Add(i, 1)
+            v = Divide(v, 10)
+        }
+        j = 0
+        WhileLoop GreaterThan(i, 0) {
+            i = Subtract(i, 1)
+            WRMEM_8(buf, j, RDMEM_8(tmp, i))
+            j = Add(j, 1)
+        }
+        Boot.digits = j
+        Deallocate(tmp, 16)
+        ReturnValue(Boot.digits)
+    }
+}
+
+Function.Boot_WritePPM {
+    Input: surf: Integer
+    Input: path: Address
+    Body: {
+        w = Surface_GetWidth(surf)
+        h = Surface_GetHeight(surf)
+        data = Surface_GetData(surf)
+        pitch = Surface_GetPitch(surf)
+        fd = SystemCall(2, path, 577, 420)
+        IfCondition LessThan(fd, 0) ThenBlock: { ReturnValue(0) }
+        hdr = Allocate(64)
+        WRMEM_8(hdr, 0, 80)
+        WRMEM_8(hdr, 1, 54)
+        WRMEM_8(hdr, 2, 10)
+        at = 3
+        Boot_PutDec(Add(hdr, at), w)
+        at = Add(at, Boot.digits)
+        WRMEM_8(hdr, at, 32)
+        at = Add(at, 1)
+        Boot_PutDec(Add(hdr, at), h)
+        at = Add(at, Boot.digits)
+        WRMEM_8(hdr, at, 10)
+        at = Add(at, 1)
+        WRMEM_8(hdr, at, 50)
+        WRMEM_8(hdr, Add(at, 1), 53)
+        WRMEM_8(hdr, Add(at, 2), 53)
+        WRMEM_8(hdr, Add(at, 3), 10)
+        at = Add(at, 4)
+        SystemCall(1, fd, hdr, at)
+        Deallocate(hdr, 64)
+        row = Allocate(Multiply(w, 3))
+        y = 0
+        WhileLoop LessThan(y, h) {
+            x = 0
+            WhileLoop LessThan(x, w) {
+                off = Add(Multiply(y, pitch), Multiply(x, 4))
+                px = RDMEM_32(data, off)
+                o = Multiply(x, 3)
+                WRMEM_8(row, o, BitwiseAnd(ShiftRight(px, 16), 255))
+                WRMEM_8(row, Add(o, 1), BitwiseAnd(ShiftRight(px, 8), 255))
+                WRMEM_8(row, Add(o, 2), BitwiseAnd(px, 255))
+                x = Add(x, 1)
+            }
+            SystemCall(1, fd, row, Multiply(w, 3))
+            y = Add(y, 1)
+        }
+        Deallocate(row, Multiply(w, 3))
+        SystemCall(3, fd, 0, 0)
+        ReturnValue(1)
+    }
+}
+
+SubRoutine.Main {
+    Arena_Init()
+    ppm = Rk_EnvOr("KANSO_BOOT_PPM", "")
+    headless = 0
+    IfCondition NotEqual(RDMEM_8(ppm, 0), 0) ThenBlock: {
+        headless = 1
+    }
+    IfCondition EqualTo(headless, 0) ThenBlock: {
+        Boot_Quiet()
+    }
+    VIF_Init()
+    VFont_Init()
+    SVG_Init()
+    svg = Rk_EnvOr("KANSO_BOOT_SVG", "/usr/share/kanso/boot/kansoos-boot.svg")
+    font = Rk_EnvOr("KANSO_BOOT_FONT", "/usr/share/kanso/boot/IBMPlexSans-Bold.vif")
+    IfCondition EqualTo(headless, 1) ThenBlock: {
+        Boot.rw = 1672
+        Boot.rh = 941
+    }
+    IfCondition EqualTo(headless, 0) ThenBlock: {
+        ok = RenderFB_InitDouble()
+        IfCondition EqualTo(ok, 0) ThenBlock: {
+            SystemCall(60, 1)
+        }
+        Boot_TakeConsole()
+        Boot_Fit()
+    }
+    face = VFont_LoadFace(font)
+    IfCondition GreaterEqual(face, 0) ThenBlock: {
+        fsz = Divide(Multiply(160, Boot.rw), 1672)
+        IfCondition LessThan(fsz, 16) ThenBlock: { fsz = 16 }
+        inst = VFont_CreateInstance(face, fsz)
+        IfCondition GreaterEqual(inst, 0) ThenBlock: {
+            SVGTextState.font_inst = inst
+            SVGTextState.font_face = face
+            SVGTextState.font_on = 1
+        }
+    }
+    pic = SVG_RasterFile(svg, Boot.rw, Boot.rh)
+    IfCondition EqualTo(headless, 1) ThenBlock: {
+        IfCondition NotEqual(pic, 0) ThenBlock: {
+            Boot_WritePPM(pic, ppm)
+        }
+        SystemCall(60, 0)
+    }
+    glass = Surface_Create(SurfaceFormat.PIXEL_32, FB_GetWidth(), FB_GetHeight())
+    Draw_Pix_FillRect(glass, 0, 0, FB_GetWidth(), FB_GetHeight(), 0)
+    IfCondition NotEqual(pic, 0) ThenBlock: {
+        Surface_BlitOpaque(glass, pic, Boot.ox, Boot.oy)
+    }
+    ms = Rk_EnvInt("KANSO_BOOT_HOLD", 4800)
+    Boot_Pulse(pic, glass, ms)
+    SystemCall(60, 0)
+}
+
+RunTask(Main)

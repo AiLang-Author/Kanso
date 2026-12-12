@@ -16,14 +16,18 @@
 //
 // Copyright © 2025 Sean Collins, 2 Paws Machine and Engineering. All rights reserved. SCSL.
 //
-// Kanso fork (INIT-001). Dropped from the AOS boot path: the AILang login
-// screen, the framebuffer UI, the AOS display server, wifi, and the blob
-// store. Init creates the host sandbox directories and writes
+// Kanso fork (INIT-001). Dropped from the AOS boot path: the AOS display
+// server, wifi, and the blob store. kanso-screen paints boot-screen.svg
+// and boot-ready.svg on the VESA framebuffer before GPU modules load. It
+// does not set a video mode. Login is a later step, after PostgreSQL is
+// up and before app_server, and it blocks on the AOS framebuffer loop
+// until crypt() accepts the password. Init creates the host sandbox
+// directories and writes
 // /run/kanso/sandboxes.tab for load_image. The USB image grows its root
-// from kanso-boot.sh, not from the old AOS growroot. Kanso's display is
-// app_server. This process still mounts filesystems, coldplugs kernel
-// modules (there is no udev), starts PostgreSQL, bootstraps the service
-// table, execs /usr/sbin/kanso-svc, and reaps children.
+// from kanso-boot.sh, not from the old AOS growroot. This process still
+// mounts filesystems, coldplugs kernel modules (there is no udev), starts
+// PostgreSQL, bootstraps the service table, execs /usr/sbin/kanso-svc, and
+// reaps children.
 //
 // Shutdown is the abstract socket \0kanso/init/control (POWEROFF / REBOOT).
 // reboot() runs only when getpid()==1 and KANSO_INIT_TEST is unset. Test
@@ -56,6 +60,7 @@ FixedPool.InitRun {
     "pg_gid":      Initialize=0, CanChange=True
     "have_pg":     Initialize=0, CanChange=True
     "sys_conn":    Initialize=0, CanChange=True
+    "screen_hold": Initialize=1200, CanChange=True
 }
 
 Function.Init_Mount {
@@ -166,8 +171,128 @@ Function.Init_Exec {
         IfCondition EqualTo(wait_tenths, 0) ThenBlock: {
             ReturnValue(pid)
         }
+        // Negative waits until the child exits. The login screen has no
+        // deadline. A positive count is still the tenths-of-a-second cap
+        // in Init_WaitPid, which kills the child.
+        IfCondition LessThan(wait_tenths, 0) ThenBlock: {
+            ws = Allocate(8)
+            MemorySet(ws, 0, 8)
+            SystemCall(RkSys.SYS_WAIT4, pid, ws, 0, 0)
+            st = RDMEM_32(ws, 0)
+            Deallocate(ws, 8)
+            code = Rk_ExitCode(st)
+            ReturnValue(code)
+        }
         code = Init_WaitPid(pid, wait_tenths)
         ReturnValue(code)
+    }
+}
+
+// Paint one boot SVG, or block on the login SVG. Missing binary, test
+// mode, and KANSO_SKIP_SCREEN leave the console alone. A failed paint
+// does not stop the boot. Escape from login returns here and the desktop
+// still starts.
+Function.Init_Screen {
+    Input: mode: Address
+    Body: {
+        IfCondition EqualTo(InitRun.test_mode, 1) ThenBlock: { ReturnValue(0) }
+        me = SystemCall(RkSys.SYS_GETPID, 0, 0, 0)
+        IfCondition NotEqual(me, 1) ThenBlock: { ReturnValue(0) }
+        skip = Rk_EnvSet("KANSO_SKIP_SCREEN")
+        IfCondition EqualTo(skip, 1) ThenBlock: { ReturnValue(0) }
+        path = "/usr/lib/kanso/kanso-screen"
+        acc = Rk_Access(path)
+        IfCondition EqualTo(acc, 0) ThenBlock: {
+            PrintMessage("[INIT] no kanso-screen\n")
+            ReturnValue(0)
+        }
+        argv = Allocate(16)
+        MemorySet(argv, 0, 16)
+        WRMEM_64(argv, 0, path)
+        envp = Allocate(40)
+        MemorySet(envp, 0, 40)
+        WRMEM_64(envp, 0, "PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin")
+        WRMEM_64(envp, 8, "HOME=/root")
+        slot = StringConcat("KANSO_SCREEN=", mode)
+        WRMEM_64(envp, 16, slot)
+        hold_s = "KANSO_SCREEN_HOLD=1200"
+        IfCondition EqualTo(InitRun.screen_hold, 0) ThenBlock: {
+            hold_s = "KANSO_SCREEN_HOLD=0"
+        }
+        IfCondition EqualTo(StringCompare(mode, "login"), 0) ThenBlock: {
+            hold_s = "KANSO_SCREEN_HOLD=0"
+        }
+        WRMEM_64(envp, 24, hold_s)
+        wait = 1800
+        IfCondition EqualTo(StringCompare(mode, "login"), 0) ThenBlock: {
+            wait = -1
+        }
+        PrintMessage("[INIT] screen ")
+        PrintString(mode)
+        PrintMessage("\n")
+        code = Init_Exec(path, argv, envp, -1, 0, wait)
+        IfCondition LessThan(code, 0) ThenBlock: {
+            PrintMessage("[INIT] screen failed\n")
+        }
+    }
+}
+
+Function.Init_BootSplash {
+    Body: {
+        IfCondition EqualTo(InitRun.test_mode, 1) ThenBlock: { ReturnValue(0) }
+        me = SystemCall(RkSys.SYS_GETPID, 0, 0, 0)
+        IfCondition NotEqual(me, 1) ThenBlock: { ReturnValue(0) }
+        skip = Rk_EnvSet("KANSO_SKIP_SCREEN")
+        IfCondition EqualTo(skip, 1) ThenBlock: { ReturnValue(0) }
+        path = "/usr/lib/kanso/kanso-bootsplash"
+        acc = Rk_Access(path)
+        IfCondition EqualTo(acc, 0) ThenBlock: {
+            PrintMessage("[INIT] no bootsplash\n")
+            ReturnValue(0)
+        }
+        argv = Allocate(16)
+        MemorySet(argv, 0, 16)
+        WRMEM_64(argv, 0, path)
+        envp = Allocate(32)
+        MemorySet(envp, 0, 32)
+        WRMEM_64(envp, 0, "PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin")
+        WRMEM_64(envp, 8, "HOME=/root")
+        hold_s = "KANSO_BOOT_HOLD=4800"
+        IfCondition EqualTo(InitRun.screen_hold, 0) ThenBlock: {
+            hold_s = "KANSO_BOOT_HOLD=0"
+        }
+        WRMEM_64(envp, 16, hold_s)
+        Init_Exec(path, argv, envp, -1, 0, 1800)
+    }
+}
+
+// Login picture. Separate program from the splash. Holds 5 seconds, then
+// returns so the desktop still starts. No username or password yet.
+// A missing binary does not stop the desktop.
+Function.Init_LoginScreen {
+    Body: {
+        IfCondition EqualTo(InitRun.test_mode, 1) ThenBlock: { ReturnValue(0) }
+        me = SystemCall(RkSys.SYS_GETPID, 0, 0, 0)
+        IfCondition NotEqual(me, 1) ThenBlock: { ReturnValue(0) }
+        skip = Rk_EnvSet("KANSO_SKIP_SCREEN")
+        IfCondition EqualTo(skip, 1) ThenBlock: { ReturnValue(0) }
+        path = "/usr/lib/kanso/kanso-login"
+        acc = Rk_Access(path)
+        IfCondition EqualTo(acc, 0) ThenBlock: {
+            PrintMessage("[INIT] no login screen\n")
+            ReturnValue(0)
+        }
+        PrintMessage("[INIT] login screen\n")
+        argv = Allocate(16)
+        MemorySet(argv, 0, 16)
+        WRMEM_64(argv, 0, path)
+        envp = Allocate(32)
+        MemorySet(envp, 0, 32)
+        WRMEM_64(envp, 0, "PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin")
+        WRMEM_64(envp, 8, "HOME=/root")
+        WRMEM_64(envp, 16, "KANSO_LOGIN_HOLD=5000")
+        Init_Exec(path, argv, envp, -1, 0, -1)
+        PrintMessage("[INIT] login done\n")
     }
 }
 
@@ -267,8 +392,6 @@ Function.Init_Bringup {
         }
         IfCondition NotEqual(gt, 0) ThenBlock: {
             Init_Spawn(gt, "-L", "ttyS0", "115200", "vt100", 0)
-            // Login on the graphics console too, so the QEMU window is usable.
-            Init_Spawn(gt, "38400", "tty1", 0, 0, 0)
         }
         }
     }
@@ -902,7 +1025,12 @@ Function.Init_Boot {
         }
         IfCondition EqualTo(real_pid1, 1) ThenBlock: {
             Init_MountAll()
+            // Boot splash is its own program. It uses the display system
+            // on the firmware framebuffer, then again after the GPU module
+            // replaces that framebuffer. Login is not this program.
+            Init_BootSplash()
             Init_Coldplug()
+            Init_BootSplash()
             Init_Hostname()
             Init_Bringup()
             Init_BootAttrs()
@@ -927,6 +1055,11 @@ Function.Init_Boot {
             PrintMessage("[INIT] bootstrap only\n")
             SystemCall(RkSys.SYS_EXIT, 0, 0, 0)
         }
+        // Login is its own program. It paints after the machine is up,
+        // holds for 5 seconds, then the desktop starts. Call it directly:
+        // real_pid1 does not survive the schema work above. The function
+        // itself checks pid 1, test mode, and KANSO_SKIP_SCREEN.
+        Init_LoginScreen()
         fd = Ctrl_Listen("@kanso/init/control")
         InitRun.ctrl_fd = fd
         IfCondition LessThan(fd, 0) ThenBlock: {

@@ -170,6 +170,28 @@ done
 
 put "$BUILD/kanso-init" /sbin/init
 put "$BUILD/kanso-svc" /usr/sbin/kanso-svc
+put "$BUILD/kanso-screen" /usr/lib/kanso/kanso-screen
+put "$BUILD/kanso-bootsplash" /usr/lib/kanso/kanso-bootsplash
+put "$BUILD/kanso-login" /usr/lib/kanso/kanso-login
+
+# Boot and login SVGs plus the VIF font Library.SVG's text path uses.
+ROOT=$(cd "$(dirname "$0")/.." && pwd)
+if [ -d "$ROOT/src/kanso/data/boot" ]; then
+	mkdir -p "$DEST/usr/share/kanso/boot"
+	for f in "$ROOT"/src/kanso/data/boot/*; do
+		[ -f "$f" ] || continue
+		install -m 0644 "$f" "$DEST/usr/share/kanso/boot/${f##*/}"
+	done
+fi
+
+# Login artwork is a tree (wordmark, avatar, icons, cursors). The login
+# program rasters these at the live framebuffer size.
+if [ -d "$ROOT/src/kanso/data/login" ]; then
+	find "$ROOT/src/kanso/data/login" -type f -print | while read -r f; do
+		rel=${f#"$ROOT/src/kanso/data/login/"}
+		install -D -m 0644 "$f" "$DEST/usr/share/kanso/login/$rel"
+	done
+fi
 
 # USB bring-up and the hand installer. These are scripts, not build products.
 STAGE_BIN=$(cd "$(dirname "$0")" && pwd)

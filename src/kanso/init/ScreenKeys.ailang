@@ -1,0 +1,304 @@
+// ScreenKeys.ailang
+// AOS login keyboard: evdev scancodes, the AOS shift table, ASCII out.
+// The tty raw path stays in Screen.ailang as the fallback when no
+// event node has KEY_A. This file does not grab the device.
+
+FixedPool.Keys {
+    "table":  Initialize=0, CanChange=True
+    "stable": Initialize=0, CanChange=True
+    "shift":  Initialize=0, CanChange=True
+    "caps":   Initialize=0, CanChange=True
+    "q":      Initialize=0, CanChange=True
+    "qn":     Initialize=0, CanChange=True
+}
+
+Function.Keys_Set {
+    Input: table: Address
+    Input: index: Integer
+    Input: ch: Integer
+    Body: {
+        WRMEM_8(table, index, ch)
+    }
+}
+
+Function.Keys_Init {
+    Body: {
+        t = Allocate(128)
+        s = Allocate(128)
+        MemorySet(t, 0, 128)
+        MemorySet(s, 0, 128)
+        Keys_Set(t, 2, 49)
+        Keys_Set(t, 3, 50)
+        Keys_Set(t, 4, 51)
+        Keys_Set(t, 5, 52)
+        Keys_Set(t, 6, 53)
+        Keys_Set(t, 7, 54)
+        Keys_Set(t, 8, 55)
+        Keys_Set(t, 9, 56)
+        Keys_Set(t, 10, 57)
+        Keys_Set(t, 11, 48)
+        Keys_Set(s, 2, 33)
+        Keys_Set(s, 3, 64)
+        Keys_Set(s, 4, 35)
+        Keys_Set(s, 5, 36)
+        Keys_Set(s, 6, 37)
+        Keys_Set(s, 7, 94)
+        Keys_Set(s, 8, 38)
+        Keys_Set(s, 9, 42)
+        Keys_Set(s, 10, 40)
+        Keys_Set(s, 11, 41)
+        Keys_Set(t, 12, 45)
+        Keys_Set(s, 12, 95)
+        Keys_Set(t, 13, 61)
+        Keys_Set(s, 13, 43)
+        Keys_Set(t, 16, 113)
+        Keys_Set(t, 17, 119)
+        Keys_Set(t, 18, 101)
+        Keys_Set(t, 19, 114)
+        Keys_Set(t, 20, 116)
+        Keys_Set(t, 21, 121)
+        Keys_Set(t, 22, 117)
+        Keys_Set(t, 23, 105)
+        Keys_Set(t, 24, 111)
+        Keys_Set(t, 25, 112)
+        Keys_Set(t, 26, 91)
+        Keys_Set(s, 26, 123)
+        Keys_Set(t, 27, 93)
+        Keys_Set(s, 27, 125)
+        Keys_Set(s, 16, 81)
+        Keys_Set(s, 17, 87)
+        Keys_Set(s, 18, 69)
+        Keys_Set(s, 19, 82)
+        Keys_Set(s, 20, 84)
+        Keys_Set(s, 21, 89)
+        Keys_Set(s, 22, 85)
+        Keys_Set(s, 23, 73)
+        Keys_Set(s, 24, 79)
+        Keys_Set(s, 25, 80)
+        Keys_Set(t, 30, 97)
+        Keys_Set(t, 31, 115)
+        Keys_Set(t, 32, 100)
+        Keys_Set(t, 33, 102)
+        Keys_Set(t, 34, 103)
+        Keys_Set(t, 35, 104)
+        Keys_Set(t, 36, 106)
+        Keys_Set(t, 37, 107)
+        Keys_Set(t, 38, 108)
+        Keys_Set(t, 39, 59)
+        Keys_Set(s, 39, 58)
+        Keys_Set(t, 40, 39)
+        Keys_Set(s, 40, 34)
+        Keys_Set(t, 41, 96)
+        Keys_Set(s, 41, 126)
+        Keys_Set(s, 30, 65)
+        Keys_Set(s, 31, 83)
+        Keys_Set(s, 32, 68)
+        Keys_Set(s, 33, 70)
+        Keys_Set(s, 34, 71)
+        Keys_Set(s, 35, 72)
+        Keys_Set(s, 36, 74)
+        Keys_Set(s, 37, 75)
+        Keys_Set(s, 38, 76)
+        Keys_Set(t, 43, 92)
+        Keys_Set(s, 43, 124)
+        Keys_Set(t, 44, 122)
+        Keys_Set(t, 45, 120)
+        Keys_Set(t, 46, 99)
+        Keys_Set(t, 47, 118)
+        Keys_Set(t, 48, 98)
+        Keys_Set(t, 49, 110)
+        Keys_Set(t, 50, 109)
+        Keys_Set(t, 51, 44)
+        Keys_Set(s, 51, 60)
+        Keys_Set(t, 52, 46)
+        Keys_Set(s, 52, 62)
+        Keys_Set(t, 53, 47)
+        Keys_Set(s, 53, 63)
+        Keys_Set(s, 44, 90)
+        Keys_Set(s, 45, 88)
+        Keys_Set(s, 46, 67)
+        Keys_Set(s, 47, 86)
+        Keys_Set(s, 48, 66)
+        Keys_Set(s, 49, 78)
+        Keys_Set(s, 50, 77)
+        Keys_Set(t, 57, 32)
+        Keys_Set(s, 57, 32)
+        Keys.table = t
+        Keys.stable = s
+        Keys.q = Allocate(32)
+        Keys.qn = 0
+        Keys.shift = 0
+        Keys.caps = 0
+    }
+}
+
+Function.Keys_Push {
+    Input: ch: Integer
+    Body: {
+        IfCondition LessEqual(ch, 0) ThenBlock: { ReturnValue(0) }
+        IfCondition GreaterEqual(Keys.qn, 32) ThenBlock: { ReturnValue(0) }
+        WRMEM_8(Keys.q, Keys.qn, ch)
+        Keys.qn = Add(Keys.qn, 1)
+    }
+}
+
+Function.Keys_Take {
+    Output: Integer
+    Body: {
+        IfCondition LessEqual(Keys.qn, 0) ThenBlock: { ReturnValue(-1) }
+        ch = RDMEM_8(Keys.q, 0)
+        i = 0
+        last = Subtract(Keys.qn, 1)
+        WhileLoop LessThan(i, last) {
+            WRMEM_8(Keys.q, i, RDMEM_8(Keys.q, Add(i, 1)))
+            i = Add(i, 1)
+        }
+        Keys.qn = last
+        ReturnValue(ch)
+    }
+}
+
+Function.Keys_Map {
+    Input: code: Integer
+    Output: Integer
+    Body: {
+        IfCondition LessThan(code, 0) ThenBlock: { ReturnValue(0) }
+        IfCondition GreaterEqual(code, 128) ThenBlock: { ReturnValue(0) }
+        use_shift = Keys.shift
+        plain = RDMEM_8(Keys.table, code)
+        IfCondition EqualTo(Keys.caps, 1) ThenBlock: {
+            IfCondition And(GreaterEqual(plain, 97), LessEqual(plain, 122)) ThenBlock: {
+                use_shift = Subtract(1, use_shift)
+            }
+        }
+        IfCondition EqualTo(use_shift, 1) ThenBlock: {
+            ReturnValue(RDMEM_8(Keys.stable, code))
+        }
+        ReturnValue(plain)
+    }
+}
+
+Function.Keys_On {
+    Input: code: Integer
+    Input: value: Integer
+    Body: {
+        IfCondition EqualTo(value, 0) ThenBlock: {
+            IfCondition EqualTo(code, 42) ThenBlock: { Keys.shift = 0 }
+            IfCondition EqualTo(code, 54) ThenBlock: { Keys.shift = 0 }
+            ReturnValue(0)
+        }
+        IfCondition EqualTo(code, 42) ThenBlock: {
+            Keys.shift = 1
+            ReturnValue(0)
+        }
+        IfCondition EqualTo(code, 54) ThenBlock: {
+            Keys.shift = 1
+            ReturnValue(0)
+        }
+        IfCondition EqualTo(code, 58) ThenBlock: {
+            IfCondition EqualTo(value, 1) ThenBlock: {
+                Keys.caps = Subtract(1, Keys.caps)
+            }
+            ReturnValue(0)
+        }
+        IfCondition EqualTo(code, 1) ThenBlock: {
+            Keys_Push(27)
+            ReturnValue(0)
+        }
+        IfCondition EqualTo(code, 15) ThenBlock: {
+            Keys_Push(9)
+            ReturnValue(0)
+        }
+        IfCondition EqualTo(code, 28) ThenBlock: {
+            Keys_Push(10)
+            ReturnValue(0)
+        }
+        IfCondition EqualTo(code, 96) ThenBlock: {
+            Keys_Push(10)
+            ReturnValue(0)
+        }
+        IfCondition EqualTo(code, 14) ThenBlock: {
+            Keys_Push(8)
+            ReturnValue(0)
+        }
+        Keys_Push(Keys_Map(code))
+    }
+}
+
+Function.Keys_Path {
+    Input: dev: Integer
+    Input: buf: Address
+    Body: {
+        prefix = "/dev/input/event"
+        i = 0
+        WhileLoop LessThan(i, 16) {
+            WRMEM_8(buf, i, RDMEM_8(prefix, i))
+            i = Add(i, 1)
+        }
+        IfCondition LessThan(dev, 10) ThenBlock: {
+            WRMEM_8(buf, 16, Add(48, dev))
+            WRMEM_8(buf, 17, 0)
+        }
+        IfCondition GreaterEqual(dev, 10) ThenBlock: {
+            tens = Divide(dev, 10)
+            ones = Subtract(dev, Multiply(tens, 10))
+            WRMEM_8(buf, 16, Add(48, tens))
+            WRMEM_8(buf, 17, Add(48, ones))
+            WRMEM_8(buf, 18, 0)
+        }
+    }
+}
+
+Function.Keys_Open {
+    Output: Integer
+    Body: {
+        path = Allocate(24)
+        bits = Allocate(96)
+        dev = 0
+        found = -1
+        WhileLoop LessThan(dev, 20) {
+            Keys_Path(dev, path)
+            fd = SystemCall(2, path, 2048, 0)
+            IfCondition GreaterEqual(fd, 0) ThenBlock: {
+                MemorySet(bits, 0, 96)
+                SystemCall(16, fd, 2153792801, bits)
+                has_a = BitwiseAnd(RDMEM_8(bits, 3), 64)
+                IfCondition GreaterThan(has_a, 0) ThenBlock: {
+                    PrintMessage("[SCREEN] keyboard ")
+                    PrintString(path)
+                    PrintMessage("\n")
+                    found = fd
+                    dev = 20
+                }
+                IfCondition LessEqual(has_a, 0) ThenBlock: {
+                    SystemCall(3, fd, 0, 0)
+                }
+            }
+            dev = Add(dev, 1)
+        }
+        Deallocate(bits, 96)
+        Deallocate(path, 24)
+        ReturnValue(found)
+    }
+}
+
+Function.Keys_Poll {
+    Input: fd: Integer
+    Body: {
+        IfCondition LessThan(fd, 0) ThenBlock: { ReturnValue(0) }
+        ev = Allocate(24)
+        WhileLoop EqualTo(1, 1) {
+            n = SystemCall(0, fd, ev, 24)
+            IfCondition NotEqual(n, 24) ThenBlock: {
+                BreakLoop
+            }
+            ev_type = Add(RDMEM_8(ev, 16), Multiply(RDMEM_8(ev, 17), 256))
+            ev_code = Add(RDMEM_8(ev, 18), Multiply(RDMEM_8(ev, 19), 256))
+            ev_val = RDMEM_8(ev, 20)
+            IfCondition EqualTo(ev_type, 1) ThenBlock: {
+                Keys_On(ev_code, ev_val)
+            }
+        }
+        Deallocate(ev, 24)
+    }
+}

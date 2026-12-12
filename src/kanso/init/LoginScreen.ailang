@@ -1,0 +1,1322 @@
+// LoginScreen.ailang
+// The login picture only. Credentials stay in vfs/Login.ailang.
+// The glass is the framebuffer the OS opened. UIScale turns that size
+// into the token sizes. Artwork is the SVG tree under
+// /usr/share/kanso/login, rasterised at that size. Enter or Escape
+// leaves. The password is not checked. This program does not change
+// the video mode.
+// Copyright © 2026 Sean Collins, 2 Paws Machine and Engineering. All rights reserved. SCSL.
+
+LibraryImport.Arena
+LibraryImport.Display.Render.DRenderFB
+LibraryImport.Display.Render.DDrawPixel
+LibraryImport.Display.Render.SurfaceBlit
+LibraryImport.Display.Theme.UIScale
+LibraryImport.Display.Input.DInputEvdev
+LibraryImport.SVG
+LibraryImport.Display.Render.Fonts
+LibraryImport.Display.Render.VIF
+
+Import.Util
+Import.ScreenKeys
+
+Function.DebugLog_Push {
+    Input: tag: Address
+    Input: len: Integer
+    Body: {
+        ReturnValue(0)
+    }
+}
+
+FixedPool.Login {
+    "sw": Initialize=0, CanChange=True
+    "sh": Initialize=0, CanChange=True
+    "col_x": Initialize=0, CanChange=True
+    "col_w": Initialize=0, CanChange=True
+    "logo_y": Initialize=0, CanChange=True
+    "wm_x": Initialize=0, CanChange=True
+    "wm_y": Initialize=0, CanChange=True
+    "wm_w": Initialize=0, CanChange=True
+    "wm_h": Initialize=0, CanChange=True
+    "av_x": Initialize=0, CanChange=True
+    "av_y": Initialize=0, CanChange=True
+    "av_s": Initialize=0, CanChange=True
+    "f_x": Initialize=0, CanChange=True
+    "f_w": Initialize=0, CanChange=True
+    "f_h": Initialize=0, CanChange=True
+    "u_y": Initialize=0, CanChange=True
+    "p_y": Initialize=0, CanChange=True
+    "b_y": Initialize=0, CanChange=True
+    "b_w": Initialize=0, CanChange=True
+    "b_h": Initialize=0, CanChange=True
+    "gap": Initialize=0, CanChange=True
+    "st_y": Initialize=0, CanChange=True
+    "st_h": Initialize=0, CanChange=True
+    "bar_y": Initialize=0, CanChange=True
+    "bar_h": Initialize=0, CanChange=True
+    "icon": Initialize=0, CanChange=True
+    "pad": Initialize=0, CanChange=True
+    "igap": Initialize=0, CanChange=True
+    "font_px": Initialize=0, CanChange=True
+    "digits": Initialize=0, CanChange=True
+    "flen": Initialize=0, CanChange=True
+    "falloc": Initialize=0, CanChange=True
+    "glass": Initialize=0, CanChange=True
+    "word": Initialize=0, CanChange=True
+    "avatar": Initialize=0, CanChange=True
+    "ic_user": Initialize=0, CanChange=True
+    "ic_user_on": Initialize=0, CanChange=True
+    "ic_lock": Initialize=0, CanChange=True
+    "ic_lock_on": Initialize=0, CanChange=True
+    "ic_eye": Initialize=0, CanChange=True
+    "ic_eye_off": Initialize=0, CanChange=True
+    "ic_mon": Initialize=0, CanChange=True
+    "ic_a11y": Initialize=0, CanChange=True
+    "ic_set": Initialize=0, CanChange=True
+    "ic_pow": Initialize=0, CanChange=True
+    "cache": Initialize=0, CanChange=True
+    "cache_n": Initialize=0, CanChange=True
+    "root": Initialize=0, CanChange=True
+    "inst": Initialize=0, CanChange=True
+    "font_on": Initialize=0, CanChange=True
+    "field": Initialize=0, CanChange=True
+    "ulen": Initialize=0, CanChange=True
+    "plen": Initialize=0, CanChange=True
+    "ubuf": Initialize=0, CanChange=True
+    "pbuf": Initialize=0, CanChange=True
+    "stars": Initialize=0, CanChange=True
+    "done": Initialize=0, CanChange=True
+    "host": Initialize=0, CanChange=True
+    "host_n": Initialize=0, CanChange=True
+    "c_bg": Initialize=0, CanChange=True
+    "c_surface": Initialize=0, CanChange=True
+    "c_border": Initialize=0, CanChange=True
+    "c_text": Initialize=0, CanChange=True
+    "c_muted": Initialize=0, CanChange=True
+    "c_place": Initialize=0, CanChange=True
+    "c_accent": Initialize=0, CanChange=True
+    "c_on": Initialize=0, CanChange=True
+    "c_hover": Initialize=0, CanChange=True
+    "c_silver": Initialize=0, CanChange=True
+    "frame": Initialize=3, CanChange=True
+    "reveal": Initialize=0, CanChange=True
+    "menu": Initialize=0, CanChange=True
+    "ptr": Initialize=0, CanChange=True
+    "mx": Initialize=0, CanChange=True
+    "my": Initialize=0, CanChange=True
+    "arm": Initialize=0, CanChange=True
+    "prev_btn": Initialize=0, CanChange=True
+    "pow_x": Initialize=0, CanChange=True
+    "pow_y": Initialize=0, CanChange=True
+    "pow_s": Initialize=0, CanChange=True
+    "pow_px": Initialize=0, CanChange=True
+    "menu_x": Initialize=0, CanChange=True
+    "menu_y": Initialize=0, CanChange=True
+    "menu_w": Initialize=0, CanChange=True
+    "menu_h": Initialize=0, CanChange=True
+    "row_h": Initialize=0, CanChange=True
+    "cur_arrow": Initialize=0, CanChange=True
+    "cur_beam": Initialize=0, CanChange=True
+    "cur_px": Initialize=0, CanChange=True
+    "hot_ax": Initialize=0, CanChange=True
+    "hot_ay": Initialize=0, CanChange=True
+    "hot_bx": Initialize=0, CanChange=True
+    "hot_by": Initialize=0, CanChange=True
+}
+
+Function.Login_Quiet {
+    Body: {
+        null_fd = SystemCall(2, "/dev/null", 2, 0)
+        IfCondition GreaterEqual(null_fd, 0) ThenBlock: {
+            SystemCall(33, null_fd, 0)
+            IfCondition GreaterThan(null_fd, 2) ThenBlock: {
+                SystemCall(3, null_fd, 0, 0)
+            }
+        }
+        log_fd = SystemCall(2, "/root/kanso-login.log", 577, 420)
+        IfCondition GreaterEqual(log_fd, 0) ThenBlock: {
+            SystemCall(33, log_fd, 1)
+            SystemCall(33, log_fd, 2)
+            IfCondition GreaterThan(log_fd, 2) ThenBlock: {
+                SystemCall(3, log_fd, 0, 0)
+            }
+        }
+    }
+}
+
+Function.Login_Mark {
+    Input: msg: Address
+    Body: {
+        n = 0
+        c = RDMEM_8(msg, 0)
+        WhileLoop NotEqual(c, 0) {
+            n = Add(n, 1)
+            c = RDMEM_8(msg, n)
+        }
+        fd = SystemCall(2, "/dev/kmsg", 1, 0)
+        IfCondition GreaterEqual(fd, 0) ThenBlock: {
+            SystemCall(1, fd, msg, n)
+            SystemCall(3, fd, 0, 0)
+        }
+    }
+}
+
+Function.Login_PresentPacked {
+    Input: surf: Integer
+    Body: {
+        data = Surface_GetData(surf)
+        pitch = Surface_GetPitch(surf)
+        w = Surface_GetWidth(surf)
+        h = Surface_GetHeight(surf)
+        y = 0
+        WhileLoop LessThan(y, h) {
+            x = 0
+            WhileLoop LessThan(x, w) {
+                off = Add(Multiply(y, pitch), Multiply(x, 4))
+                FB_SetPixel(x, y, RDMEM_32(data, off))
+                x = Add(x, 1)
+            }
+            y = Add(y, 1)
+        }
+        IfCondition EqualTo(FB.double_buffered, 1) ThenBlock: {
+            FB_FlipFast()
+        }
+    }
+}
+
+Function.Login_TakeConsole {
+    Body: {
+        vpath = Allocate(48)
+        vi = 0
+        WhileLoop LessThan(vi, 8) {
+            prefix = "/sys/class/vtconsole/vtcon"
+            pi = 0
+            pc = RDMEM_8(prefix, pi)
+            WhileLoop NotEqual(pc, 0) {
+                WRMEM_8(vpath, pi, pc)
+                pi = Add(pi, 1)
+                pc = RDMEM_8(prefix, pi)
+            }
+            WRMEM_8(vpath, pi, Add(48, vi))
+            pi = Add(pi, 1)
+            suffix = "/bind"
+            si = 0
+            pc = RDMEM_8(suffix, si)
+            WhileLoop NotEqual(pc, 0) {
+                WRMEM_8(vpath, pi, pc)
+                pi = Add(pi, 1)
+                si = Add(si, 1)
+                pc = RDMEM_8(suffix, si)
+            }
+            WRMEM_8(vpath, pi, 0)
+            fd = SystemCall(2, vpath, 1, 0)
+            IfCondition GreaterEqual(fd, 0) ThenBlock: {
+                SystemCall(1, fd, "0", 1)
+                SystemCall(3, fd, 0, 0)
+            }
+            vi = Add(vi, 1)
+        }
+        Deallocate(vpath, 48)
+        tty_fd = SystemCall(2, "/dev/tty0", 2, 0)
+        IfCondition LessThan(tty_fd, 0) ThenBlock: {
+            tty_fd = SystemCall(2, "/dev/console", 2, 0)
+        }
+        IfCondition GreaterEqual(tty_fd, 0) ThenBlock: {
+            SystemCall(16, tty_fd, 19258, 1)
+            SystemCall(3, tty_fd, 0, 0)
+        }
+        MemorySet(FB.fb_ptr, 0, FB.size)
+        IfCondition EqualTo(FB.double_buffered, 1) ThenBlock: {
+            MemorySet(FB.back_buffer, 0, FB.size)
+        }
+    }
+}
+
+Function.Login_Present {
+    Input: surf: Integer
+    Body: {
+        IfCondition EqualTo(FB.bpp, 32) ThenBlock: {
+            RenderFB_Flush(surf)
+        }
+        IfCondition NotEqual(FB.bpp, 32) ThenBlock: {
+            Login_PresentPacked(surf)
+        }
+        IfCondition NotEqual(FBInfo.struct_ptr, 0) ThenBlock: {
+            SystemCall(16, FB.fd, 17926, FBInfo.struct_ptr)
+        }
+    }
+}
+
+Function.Login_Hold {
+    Body: {
+        ms = Rk_EnvInt("KANSO_LOGIN_HOLD", 5000)
+        IfCondition LessEqual(ms, 0) ThenBlock: {
+            ms = 5000
+        }
+        start = Rk_NowMs()
+        now = start
+        WhileLoop LessThan(Subtract(now, start), ms) {
+            Login_Present(Login.glass)
+            Rk_SleepMs(80)
+            now = Rk_NowMs()
+        }
+    }
+}
+
+Function.Login_PutDec {
+    Input: buf: Address
+    Input: n: Integer
+    Output: Integer
+    Body: {
+        tmp = Allocate(16)
+        i = 0
+        v = n
+        IfCondition LessThan(v, 0) ThenBlock: { v = 0 }
+        IfCondition EqualTo(v, 0) ThenBlock: {
+            WRMEM_8(buf, 0, 48)
+            Deallocate(tmp, 16)
+            Login.digits = 1
+            ReturnValue(0)
+        }
+        WhileLoop GreaterThan(v, 0) {
+            d = Modulo(v, 10)
+            WRMEM_8(tmp, i, Add(48, d))
+            i = Add(i, 1)
+            v = Divide(v, 10)
+        }
+        j = 0
+        WhileLoop GreaterThan(i, 0) {
+            i = Subtract(i, 1)
+            WRMEM_8(buf, j, RDMEM_8(tmp, i))
+            j = Add(j, 1)
+        }
+        Deallocate(tmp, 16)
+        Login.digits = j
+        ReturnValue(0)
+    }
+}
+
+Function.Login_WritePPM {
+    Input: surf: Integer
+    Input: path: Address
+    Body: {
+        w = Surface_GetWidth(surf)
+        h = Surface_GetHeight(surf)
+        data = Surface_GetData(surf)
+        pitch = Surface_GetPitch(surf)
+        fd = SystemCall(2, path, 577, 420)
+        IfCondition LessThan(fd, 0) ThenBlock: { ReturnValue(0) }
+        hdr = Allocate(64)
+        WRMEM_8(hdr, 0, 80)
+        WRMEM_8(hdr, 1, 54)
+        WRMEM_8(hdr, 2, 10)
+        at = 3
+        Login_PutDec(Add(hdr, at), w)
+        at = Add(at, Login.digits)
+        WRMEM_8(hdr, at, 32)
+        at = Add(at, 1)
+        Login_PutDec(Add(hdr, at), h)
+        at = Add(at, Login.digits)
+        WRMEM_8(hdr, at, 10)
+        at = Add(at, 1)
+        WRMEM_8(hdr, at, 50)
+        WRMEM_8(hdr, Add(at, 1), 53)
+        WRMEM_8(hdr, Add(at, 2), 53)
+        WRMEM_8(hdr, Add(at, 3), 10)
+        at = Add(at, 4)
+        SystemCall(1, fd, hdr, at)
+        Deallocate(hdr, 64)
+        row = Allocate(Multiply(w, 3))
+        y = 0
+        WhileLoop LessThan(y, h) {
+            x = 0
+            WhileLoop LessThan(x, w) {
+                off = Add(Multiply(y, pitch), Multiply(x, 4))
+                px = RDMEM_32(data, off)
+                o = Multiply(x, 3)
+                WRMEM_8(row, o, BitwiseAnd(ShiftRight(px, 16), 255))
+                WRMEM_8(row, Add(o, 1), BitwiseAnd(ShiftRight(px, 8), 255))
+                WRMEM_8(row, Add(o, 2), BitwiseAnd(px, 255))
+                x = Add(x, 1)
+            }
+            SystemCall(1, fd, row, Multiply(w, 3))
+            y = Add(y, 1)
+        }
+        Deallocate(row, Multiply(w, 3))
+        SystemCall(3, fd, 0, 0)
+        ReturnValue(1)
+    }
+}
+
+Function.Login_Len {
+    Input: s: Address
+    Output: Integer
+    Body: {
+        n = 0
+        c = RDMEM_8(s, 0)
+        WhileLoop NotEqual(c, 0) {
+            n = Add(n, 1)
+            c = RDMEM_8(s, n)
+        }
+        ReturnValue(n)
+    }
+}
+
+// tokens.json colours, packed BGRA. Names match the file.
+Function.Login_Colors {
+    Body: {
+        Login.c_bg = TVG_PackColor(3, 5, 11, 255)
+        Login.c_surface = TVG_PackColor(11, 16, 25, 255)
+        Login.c_border = TVG_PackColor(38, 46, 59, 255)
+        Login.c_text = TVG_PackColor(244, 244, 242, 255)
+        Login.c_muted = TVG_PackColor(138, 148, 166, 255)
+        Login.c_place = TVG_PackColor(107, 117, 134, 255)
+        Login.c_accent = TVG_PackColor(10, 155, 245, 255)
+        Login.c_on = TVG_PackColor(3, 5, 11, 255)
+        Login.c_hover = TVG_PackColor(126, 200, 255, 255)
+        Login.c_silver = TVG_PackColor(228, 231, 236, 255)
+    }
+}
+
+// Column from the token sizes, scaled by UIScale, centred on the live
+// framebuffer. The bottom bar stays pinned to the bottom edge.
+Function.Login_Layout {
+    Body: {
+        cap = UIScale_Val(56)
+        g1 = UIScale_Val(50)
+        av = UIScale_Val(100)
+        g2 = UIScale_Val(32)
+        fh = UIScale_Val(52)
+        g3 = UIScale_Val(12)
+        g4 = UIScale_Val(24)
+        bh = UIScale_Val(52)
+        g5 = UIScale_Val(30)
+        sth = UIScale_Val(24)
+        bar = UIScale_Val(92)
+        stack = cap
+        stack = Add(stack, g1)
+        stack = Add(stack, av)
+        stack = Add(stack, g2)
+        stack = Add(stack, fh)
+        stack = Add(stack, g3)
+        stack = Add(stack, fh)
+        stack = Add(stack, g4)
+        stack = Add(stack, bh)
+        stack = Add(stack, g5)
+        stack = Add(stack, sth)
+        left = Subtract(Subtract(Login.sh, stack), bar)
+        IfCondition LessThan(left, 0) ThenBlock: { left = 0 }
+        top = Divide(Multiply(left, 56), 100)
+        y = top
+        Login.logo_y = y
+        y = Add(y, Add(cap, g1))
+        Login.av_y = y
+        y = Add(y, Add(av, g2))
+        Login.u_y = y
+        y = Add(y, Add(fh, g3))
+        Login.p_y = y
+        y = Add(y, Add(fh, g4))
+        Login.b_y = y
+        y = Add(y, Add(bh, g5))
+        Login.st_y = y
+        Login.st_h = sth
+        Login.bar_h = bar
+        Login.bar_y = Subtract(Login.sh, bar)
+        Login.f_h = fh
+        Login.b_h = bh
+        Login.av_s = av
+        Login.gap = g3
+        col = UIScale_Val(440)
+        mn = UIScale_Val(320)
+        mx = UIScale_Val(560)
+        IfCondition LessThan(col, mn) ThenBlock: { col = mn }
+        IfCondition GreaterThan(col, mx) ThenBlock: { col = mx }
+        room = Subtract(Login.sw, Multiply(UIScale_Val(24), 2))
+        IfCondition LessThan(room, 16) ThenBlock: { room = Login.sw }
+        IfCondition GreaterThan(col, room) ThenBlock: { col = room }
+        IfCondition LessThan(col, 16) ThenBlock: { col = 16 }
+        Login.col_w = col
+        Login.col_x = Divide(Subtract(Login.sw, col), 2)
+        Login.f_x = Login.col_x
+        Login.f_w = col
+        bw = Divide(Subtract(col, g3), 2)
+        IfCondition LessThan(bw, 1) ThenBlock: { bw = 1 }
+        Login.b_w = bw
+        Login.icon = UIScale_Val(24)
+        Login.pad = UIScale_Val(16)
+        Login.igap = UIScale_Val(12)
+        Login.font_px = UIScale_Val(17)
+        Login.av_x = Divide(Subtract(Login.sw, av), 2)
+        // Wordmark viewBox is 800 by 160. Cap height is 120 of that,
+        // and x = 0 is the optical centre, which is the raster centre.
+        wm_h = Divide(Multiply(cap, 160), 120)
+        wm_w = Divide(Multiply(cap, 800), 120)
+        IfCondition LessThan(wm_h, 1) ThenBlock: { wm_h = 1 }
+        IfCondition LessThan(wm_w, 1) ThenBlock: { wm_w = 1 }
+        Login.wm_w = wm_w
+        Login.wm_h = wm_h
+        Login.wm_x = Divide(Subtract(Login.sw, wm_w), 2)
+        Login.wm_y = Subtract(Login.logo_y, Divide(Multiply(wm_h, 5), 160))
+        Login.frame = UIScale_Val(3)
+        IfCondition LessThan(Login.frame, 3) ThenBlock: { Login.frame = 3 }
+        padx = UIScale_Val(40)
+        ib = UIScale_Val(56)
+        Login.pow_s = ib
+        Login.pow_px = UIScale_Val(48)
+        IfCondition LessThan(Login.pow_px, 32) ThenBlock: { Login.pow_px = 32 }
+        Login.pow_x = Subtract(Subtract(Login.sw, padx), ib)
+        Login.pow_y = Add(Login.bar_y, Divide(Subtract(Login.bar_h, ib), 2))
+        Login.row_h = UIScale_Val(36)
+        IfCondition LessThan(Login.row_h, 28) ThenBlock: { Login.row_h = 28 }
+        Login.menu_w = UIScale_Val(132)
+        IfCondition LessThan(Login.menu_w, 108) ThenBlock: { Login.menu_w = 108 }
+        Login.menu_h = Add(Multiply(Login.row_h, 2), Multiply(Login.frame, 2))
+        Login.menu_x = Subtract(Add(Login.pow_x, Login.pow_s), Login.menu_w)
+        IfCondition LessThan(Login.menu_x, 8) ThenBlock: { Login.menu_x = 8 }
+        Login.menu_y = Subtract(Login.pow_y, Add(Login.menu_h, UIScale_Val(8)))
+        IfCondition LessThan(Login.menu_y, 8) ThenBlock: { Login.menu_y = 8 }
+        Login.cur_px = UIScale_Val(24)
+        Login.hot_ax = Divide(Multiply(4, Login.cur_px), 32)
+        Login.hot_ay = Divide(Multiply(3, Login.cur_px), 32)
+        Login.hot_bx = Divide(Login.cur_px, 2)
+        Login.hot_by = Divide(Login.cur_px, 2)
+    }
+}
+
+Function.Login_MarkSize {
+    Body: {
+        buf = Allocate(48)
+        MemorySet(buf, 0, 48)
+        src = "kanso-login: "
+        i = 0
+        c = RDMEM_8(src, 0)
+        WhileLoop NotEqual(c, 0) {
+            WRMEM_8(buf, i, c)
+            i = Add(i, 1)
+            c = RDMEM_8(src, i)
+        }
+        Login_PutDec(Add(buf, i), Login.sw)
+        i = Add(i, Login.digits)
+        WRMEM_8(buf, i, 120)
+        i = Add(i, 1)
+        Login_PutDec(Add(buf, i), Login.sh)
+        i = Add(i, Login.digits)
+        WRMEM_8(buf, i, 10)
+        Login_Mark(buf)
+        Deallocate(buf, 48)
+    }
+}
+
+Function.Login_Join {
+    Input: root: Address
+    Input: rel: Address
+    Output: Address
+    Body: {
+        out = Allocate(256)
+        MemorySet(out, 0, 256)
+        i = 0
+        c = RDMEM_8(root, 0)
+        WhileLoop NotEqual(c, 0) {
+            WRMEM_8(out, i, c)
+            i = Add(i, 1)
+            c = RDMEM_8(root, i)
+        }
+        IfCondition GreaterThan(i, 0) ThenBlock: {
+            prev = RDMEM_8(out, Subtract(i, 1))
+            IfCondition NotEqual(prev, 47) ThenBlock: {
+                WRMEM_8(out, i, 47)
+                i = Add(i, 1)
+            }
+        }
+        j = 0
+        c = RDMEM_8(rel, 0)
+        WhileLoop NotEqual(c, 0) {
+            WRMEM_8(out, i, c)
+            i = Add(i, 1)
+            j = Add(j, 1)
+            c = RDMEM_8(rel, j)
+        }
+        WRMEM_8(out, i, 0)
+        ReturnValue(out)
+    }
+}
+
+Function.Login_Read {
+    Input: path: Address
+    Output: Address
+    Body: {
+        fd = SystemCall(2, path, 0, 0)
+        IfCondition LessThan(fd, 0) ThenBlock: {
+            Login.flen = 0
+            Login.falloc = 0
+            ReturnValue(0)
+        }
+        sz = SystemCall(8, fd, 0, 2)
+        SystemCall(8, fd, 0, 0)
+        IfCondition LessEqual(sz, 0) ThenBlock: {
+            SystemCall(3, fd, 0, 0)
+            Login.flen = 0
+            Login.falloc = 0
+            ReturnValue(0)
+        }
+        buf = Allocate(Add(sz, 1))
+        IfCondition EqualTo(buf, 0) ThenBlock: {
+            SystemCall(3, fd, 0, 0)
+            Login.flen = 0
+            Login.falloc = 0
+            ReturnValue(0)
+        }
+        got = SystemCall(0, fd, buf, sz)
+        SystemCall(3, fd, 0, 0)
+        IfCondition LessThan(got, 1) ThenBlock: {
+            Deallocate(buf, Add(sz, 1))
+            Login.flen = 0
+            Login.falloc = 0
+            ReturnValue(0)
+        }
+        WRMEM_8(buf, got, 0)
+        Login.flen = got
+        Login.falloc = Add(sz, 1)
+        ReturnValue(buf)
+    }
+}
+
+// "currentColor" is 12 bytes. The replacement is #RRGGBB plus spaces,
+// which the hex parser stops on.
+Function.Login_Tint {
+    Input: buf: Address
+    Input: n: Integer
+    Input: hex: Address
+    Body: {
+        IfCondition LessThan(n, 12) ThenBlock: { ReturnValue(0) }
+        needle = "currentColor"
+        i = 0
+        last = Subtract(n, 12)
+        WhileLoop LessEqual(i, last) {
+            k = 0
+            bad = 0
+            WhileLoop LessThan(k, 12) {
+                a = RDMEM_8(buf, Add(i, k))
+                b = RDMEM_8(needle, k)
+                IfCondition NotEqual(a, b) ThenBlock: { bad = 1 }
+                k = Add(k, 1)
+            }
+            IfCondition EqualTo(bad, 0) ThenBlock: {
+                k = 0
+                WhileLoop LessThan(k, 12) {
+                    WRMEM_8(buf, Add(i, k), RDMEM_8(hex, k))
+                    k = Add(k, 1)
+                }
+                i = Add(i, 11)
+            }
+            i = Add(i, 1)
+        }
+        ReturnValue(0)
+    }
+}
+
+Function.Login_RasterMem {
+    Input: buf: Address
+    Input: n: Integer
+    Input: w: Integer
+    Input: h: Integer
+    Output: Integer
+    Body: {
+        IfCondition Or(LessEqual(w, 0), LessEqual(h, 0)) ThenBlock: { ReturnValue(0) }
+        surf = Surface_Create(SurfaceFormat.PIXEL_32, w, h)
+        IfCondition EqualTo(surf, 0) ThenBlock: { ReturnValue(0) }
+        ok = SVG_Render(buf, n, surf, w, h)
+        IfCondition EqualTo(ok, 0) ThenBlock: {
+            Surface_Destroy(surf)
+            ReturnValue(0)
+        }
+        ReturnValue(surf)
+    }
+}
+
+Function.Login_Keep {
+    Input: surf: Integer
+    Body: {
+        IfCondition EqualTo(surf, 0) ThenBlock: { ReturnValue(0) }
+        IfCondition GreaterEqual(Login.cache_n, 32) ThenBlock: { ReturnValue(surf) }
+        off = Multiply(Login.cache_n, 8)
+        WRMEM_64(Login.cache, off, surf)
+        Login.cache_n = Add(Login.cache_n, 1)
+        ReturnValue(surf)
+    }
+}
+
+Function.Login_Svg {
+    Input: rel: Address
+    Input: w: Integer
+    Input: h: Integer
+    Output: Integer
+    Body: {
+        path = Login_Join(Login.root, rel)
+        surf = SVG_RasterFile(path, w, h)
+        Deallocate(path, 256)
+        Login_Keep(surf)
+        ReturnValue(surf)
+    }
+}
+
+Function.Login_IconSize {
+    Input: rel: Address
+    Input: hex: Address
+    Input: px: Integer
+    Output: Integer
+    Body: {
+        path = Login_Join(Login.root, rel)
+        buf = Login_Read(path)
+        Deallocate(path, 256)
+        IfCondition EqualTo(buf, 0) ThenBlock: { ReturnValue(0) }
+        n = Login.flen
+        alloc = Login.falloc
+        Login_Tint(buf, n, hex)
+        surf = Login_RasterMem(buf, n, px, px)
+        Deallocate(buf, alloc)
+        Login_Keep(surf)
+        ReturnValue(surf)
+    }
+}
+
+Function.Login_IconAt {
+    Input: rel: Address
+    Input: hex: Address
+    Output: Integer
+    Body: {
+        ReturnValue(Login_IconSize(rel, hex, Login.icon))
+    }
+}
+
+Function.Login_LoadArt {
+    Body: {
+        idle = "#9AA3B2     "
+        accent = "#0A9BF5     "
+        hot = "#F4F4F2     "
+        dim = "#4A5262     "
+        Login.word = Login_Svg("brand/wordmark.svg", Login.wm_w, Login.wm_h)
+        Login.avatar = Login_Svg("avatar/default.svg", Login.av_s, Login.av_s)
+        Login.ic_user = Login_IconAt("icons/user.svg", idle)
+        Login.ic_user_on = Login_IconAt("icons/user.svg", accent)
+        Login_IconAt("icons/user.svg", hot)
+        Login_IconAt("icons/user.svg", dim)
+        Login.ic_lock = Login_IconAt("icons/lock.svg", idle)
+        Login.ic_lock_on = Login_IconAt("icons/lock.svg", accent)
+        Login.ic_eye = Login_IconAt("icons/eye.svg", idle)
+        Login.ic_eye_off = Login_IconAt("icons/eye-off.svg", idle)
+        Login.ic_mon = Login_IconAt("icons/monitor.svg", idle)
+        Login.ic_pow = Login_IconSize("icons/power.svg", "#FF3B30     ", Login.pow_px)
+        Login_IconAt("icons/alert.svg", idle)
+        Login_IconAt("icons/arrow-right.svg", idle)
+        Login_IconAt("icons/caps-lock.svg", idle)
+        cpx = Login.cur_px
+        Login.cur_arrow = Login_Svg("cursors/arrow.svg", cpx, cpx)
+        Login.cur_beam = Login_Svg("cursors/ibeam.svg", cpx, cpx)
+        Login_Svg("cursors/busy-0.svg", cpx, cpx)
+        Login_Svg("cursors/busy-1.svg", cpx, cpx)
+        Login_Svg("cursors/busy-2.svg", cpx, cpx)
+    }
+}
+
+Function.Login_Host {
+    Body: {
+        Login.host = Allocate(64)
+        MemorySet(Login.host, 0, 64)
+        Login.host_n = 0
+        fd = SystemCall(2, "/etc/hostname", 0, 0)
+        IfCondition LessThan(fd, 0) ThenBlock: { ReturnValue(0) }
+        n = SystemCall(0, fd, Login.host, 63)
+        SystemCall(3, fd, 0, 0)
+        IfCondition LessThan(n, 1) ThenBlock: { ReturnValue(0) }
+        i = 0
+        WhileLoop LessThan(i, n) {
+            c = RDMEM_8(Login.host, i)
+            IfCondition Or(EqualTo(c, 10), EqualTo(c, 13)) ThenBlock: {
+                WRMEM_8(Login.host, i, 0)
+                n = i
+            }
+            i = Add(i, 1)
+        }
+        WRMEM_8(Login.host, n, 0)
+        Login.host_n = n
+        ReturnValue(n)
+    }
+}
+
+Function.Login_Blit {
+    Input: surf: Integer
+    Input: x: Integer
+    Input: y: Integer
+    Body: {
+        IfCondition EqualTo(surf, 0) ThenBlock: { ReturnValue(0) }
+        Surface_BlitAlpha(Login.glass, surf, x, y)
+        ReturnValue(0)
+    }
+}
+
+Function.Login_Box {
+    Input: x: Integer
+    Input: y: Integer
+    Input: w: Integer
+    Input: h: Integer
+    Input: fill: Integer
+    Input: edge: Integer
+    Body: {
+        // BeOS / Haiku frame is 3px at the 1080 reference. UIScale
+        // thickens it on a taller framebuffer and does not go under 3.
+        bw = Login.frame
+        IfCondition LessThan(bw, 3) ThenBlock: { bw = 3 }
+        Draw_Pix_FillRect(Login.glass, x, y, w, h, edge)
+        iw = Subtract(w, Multiply(bw, 2))
+        ih = Subtract(h, Multiply(bw, 2))
+        IfCondition LessThan(iw, 1) ThenBlock: { ReturnValue(0) }
+        IfCondition LessThan(ih, 1) ThenBlock: { ReturnValue(0) }
+        Draw_Pix_FillRect(Login.glass, Add(x, bw), Add(y, bw), iw, ih, fill)
+        ReturnValue(0)
+    }
+}
+
+Function.Login_FieldText {
+    Input: text: Address
+    Input: n: Integer
+    Input: x: Integer
+    Input: y: Integer
+    Input: color: Integer
+    Output: Integer
+    Body: {
+        IfCondition EqualTo(Login.font_on, 0) ThenBlock: { ReturnValue(0) }
+        IfCondition LessEqual(n, 0) ThenBlock: { ReturnValue(0) }
+        FontState.draw_color = color
+        VInst_DrawString(Login.inst, Login.glass, text, n, x, y)
+        ReturnValue(VInst_MeasureWidth(Login.inst, text, n))
+    }
+}
+
+Function.Login_Label {
+    Input: text: Address
+    Input: x: Integer
+    Input: y: Integer
+    Input: w: Integer
+    Input: h: Integer
+    Input: color: Integer
+    Body: {
+        IfCondition EqualTo(Login.font_on, 0) ThenBlock: { ReturnValue(0) }
+        n = Login_Len(text)
+        tw = VInst_MeasureWidth(Login.inst, text, n)
+        tx = Add(x, Divide(Subtract(w, tw), 2))
+        ty = Add(y, Divide(Subtract(h, Login.font_px), 2))
+        FontState.draw_color = color
+        VInst_DrawString(Login.inst, Login.glass, text, n, tx, ty)
+        ReturnValue(0)
+    }
+}
+
+Function.Login_Draw {
+    Body: {
+        Draw_Pix_FillRect(Login.glass, 0, 0, Login.sw, Login.sh, Login.c_bg)
+        Login_Blit(Login.word, Login.wm_x, Login.wm_y)
+        Login_Blit(Login.avatar, Login.av_x, Login.av_y)
+        ub = Login.c_border
+        pb = Login.c_border
+        IfCondition EqualTo(Login.field, 0) ThenBlock: { ub = Login.c_accent }
+        IfCondition EqualTo(Login.field, 1) ThenBlock: { pb = Login.c_accent }
+        Login_Box(Login.f_x, Login.u_y, Login.f_w, Login.f_h, Login.c_surface, ub)
+        Login_Box(Login.f_x, Login.p_y, Login.f_w, Login.f_h, Login.c_surface, pb)
+        iy_u = Add(Login.u_y, Divide(Subtract(Login.f_h, Login.icon), 2))
+        iy_p = Add(Login.p_y, Divide(Subtract(Login.f_h, Login.icon), 2))
+        ix = Add(Login.f_x, Login.pad)
+        uicon = Login.ic_user
+        licon = Login.ic_lock
+        IfCondition EqualTo(Login.field, 0) ThenBlock: { uicon = Login.ic_user_on }
+        IfCondition EqualTo(Login.field, 1) ThenBlock: { licon = Login.ic_lock_on }
+        Login_Blit(uicon, ix, iy_u)
+        Login_Blit(licon, ix, iy_p)
+        ex = Subtract(Add(Login.f_x, Login.f_w), Add(Login.pad, Login.icon))
+        eicon = Login.ic_eye
+        IfCondition EqualTo(Login.reveal, 1) ThenBlock: { eicon = Login.ic_eye_off }
+        Login_Blit(eicon, ex, iy_p)
+        tx = Add(ix, Add(Login.icon, Login.igap))
+        ty_u = Add(Login.u_y, Divide(Subtract(Login.f_h, Login.font_px), 2))
+        ty_p = Add(Login.p_y, Divide(Subtract(Login.f_h, Login.font_px), 2))
+        cw = 0
+        IfCondition EqualTo(Login.ulen, 0) ThenBlock: {
+            IfCondition NotEqual(Login.field, 0) ThenBlock: {
+                Login_FieldText("Username", 8, tx, ty_u, Login.c_place)
+            }
+        }
+        IfCondition GreaterThan(Login.ulen, 0) ThenBlock: {
+            cw = Login_FieldText(Login.ubuf, Login.ulen, tx, ty_u, Login.c_text)
+        }
+        IfCondition EqualTo(Login.field, 0) ThenBlock: {
+            Draw_Pix_FillRect(Login.glass, Add(tx, cw), ty_u, UIScale_Val(2), Login.font_px, Login.c_accent)
+        }
+        i = 0
+        WhileLoop LessThan(i, Login.plen) {
+            WRMEM_8(Login.stars, i, 42)
+            i = Add(i, 1)
+        }
+        WRMEM_8(Login.stars, Login.plen, 0)
+        cw = 0
+        IfCondition EqualTo(Login.plen, 0) ThenBlock: {
+            IfCondition NotEqual(Login.field, 1) ThenBlock: {
+                Login_FieldText("Password", 8, tx, ty_p, Login.c_place)
+            }
+        }
+        IfCondition GreaterThan(Login.plen, 0) ThenBlock: {
+            ptxt = Login.stars
+            IfCondition EqualTo(Login.reveal, 1) ThenBlock: { ptxt = Login.pbuf }
+            cw = Login_FieldText(ptxt, Login.plen, tx, ty_p, Login.c_text)
+        }
+        IfCondition EqualTo(Login.field, 1) ThenBlock: {
+            Draw_Pix_FillRect(Login.glass, Add(tx, cw), ty_p, UIScale_Val(2), Login.font_px, Login.c_accent)
+        }
+        sx = Login.f_x
+        gx = Add(Login.f_x, Add(Login.b_w, Login.gap))
+        sfill = Login.c_silver
+        gfill = Login.c_silver
+        hit = 0
+        IfCondition EqualTo(Login.ptr, 1) ThenBlock: { hit = Login_Hit(Login.mx, Login.my) }
+        IfCondition Or(EqualTo(hit, 4), EqualTo(Login.field, 2)) ThenBlock: { sfill = Login.c_accent }
+        IfCondition Or(EqualTo(hit, 5), EqualTo(Login.field, 3)) ThenBlock: { gfill = Login.c_accent }
+        Draw_Pix_FillRect(Login.glass, sx, Login.b_y, Login.b_w, Login.b_h, sfill)
+        Draw_Pix_FillRect(Login.glass, gx, Login.b_y, Login.b_w, Login.b_h, gfill)
+        Login_Label("Sign In", sx, Login.b_y, Login.b_w, Login.b_h, Login.c_on)
+        Login_Label("Guest", gx, Login.b_y, Login.b_w, Login.b_h, Login.c_on)
+        dot = UIScale_Val(8)
+        gapd = UIScale_Val(8)
+        tw = 0
+        IfCondition EqualTo(Login.font_on, 1) ThenBlock: {
+            tw = VInst_MeasureWidth(Login.inst, "Ready", 5)
+        }
+        gw = Add(dot, Add(gapd, tw))
+        gx2 = Divide(Subtract(Login.sw, gw), 2)
+        dy = Add(Login.st_y, Divide(Subtract(Login.st_h, dot), 2))
+        Draw_Pix_FillRect(Login.glass, gx2, dy, dot, dot, Login.c_accent)
+        IfCondition EqualTo(Login.font_on, 1) ThenBlock: {
+            ty = Add(Login.st_y, Divide(Subtract(Login.st_h, Login.font_px), 2))
+            FontState.draw_color = Login.c_text
+            VInst_DrawString(Login.inst, Login.glass, "Ready", 5, Add(gx2, Add(dot, gapd)), ty)
+        }
+        iy = Add(Login.bar_y, Divide(Subtract(Login.bar_h, Login.icon), 2))
+        padx = UIScale_Val(40)
+        Login_Blit(Login.ic_mon, padx, iy)
+        IfCondition And(GreaterThan(Login.host_n, 0), EqualTo(Login.font_on, 1)) ThenBlock: {
+            hy = Add(Login.bar_y, Divide(Subtract(Login.bar_h, Login.font_px), 2))
+            FontState.draw_color = Login.c_muted
+            VInst_DrawString(Login.inst, Login.glass, Login.host, Login.host_n, Add(padx, Add(Login.icon, Login.igap)), hy)
+        }
+        pix = Add(Login.pow_x, Divide(Subtract(Login.pow_s, Login.pow_px), 2))
+        piy = Add(Login.pow_y, Divide(Subtract(Login.pow_s, Login.pow_px), 2))
+        Login_Blit(Login.ic_pow, pix, piy)
+        Login_Menu()
+        Login_Cursor()
+    }
+}
+
+Function.Login_In {
+    Input: x: Integer
+    Input: y: Integer
+    Input: rx: Integer
+    Input: ry: Integer
+    Input: rw: Integer
+    Input: rh: Integer
+    Output: Integer
+    Body: {
+        IfCondition LessThan(x, rx) ThenBlock: { ReturnValue(0) }
+        IfCondition LessThan(y, ry) ThenBlock: { ReturnValue(0) }
+        IfCondition GreaterEqual(x, Add(rx, rw)) ThenBlock: { ReturnValue(0) }
+        IfCondition GreaterEqual(y, Add(ry, rh)) ThenBlock: { ReturnValue(0) }
+        ReturnValue(1)
+    }
+}
+
+Function.Login_Hit {
+    Input: x: Integer
+    Input: y: Integer
+    Output: Integer
+    Body: {
+        IfCondition EqualTo(Login.menu, 1) ThenBlock: {
+            i = 0
+            WhileLoop LessThan(i, 2) {
+                ry = Add(Add(Login.menu_y, Login.frame), Multiply(i, Login.row_h))
+                IfCondition EqualTo(Login_In(x, y, Login.menu_x, ry, Login.menu_w, Login.row_h), 1) ThenBlock: {
+                    ReturnValue(Add(7, i))
+                }
+                i = Add(i, 1)
+            }
+        }
+        ex = Subtract(Add(Login.f_x, Login.f_w), Add(Login.pad, Login.icon))
+        ey = Add(Login.p_y, Divide(Subtract(Login.f_h, Login.icon), 2))
+        IfCondition EqualTo(Login_In(x, y, ex, ey, Login.icon, Login.icon), 1) ThenBlock: {
+            ReturnValue(3)
+        }
+        IfCondition EqualTo(Login_In(x, y, Login.f_x, Login.u_y, Login.f_w, Login.f_h), 1) ThenBlock: {
+            ReturnValue(1)
+        }
+        IfCondition EqualTo(Login_In(x, y, Login.f_x, Login.p_y, Login.f_w, Login.f_h), 1) ThenBlock: {
+            ReturnValue(2)
+        }
+        IfCondition EqualTo(Login_In(x, y, Login.f_x, Login.b_y, Login.b_w, Login.b_h), 1) ThenBlock: {
+            ReturnValue(4)
+        }
+        gx = Add(Login.f_x, Add(Login.b_w, Login.gap))
+        IfCondition EqualTo(Login_In(x, y, gx, Login.b_y, Login.b_w, Login.b_h), 1) ThenBlock: {
+            ReturnValue(5)
+        }
+        IfCondition EqualTo(Login_In(x, y, Login.pow_x, Login.pow_y, Login.pow_s, Login.pow_s), 1) ThenBlock: {
+            ReturnValue(6)
+        }
+        ReturnValue(0)
+    }
+}
+
+Function.Login_Power {
+    Input: act: Integer
+    Body: {
+        // sync, then reboot(). Login is not pid 1. The kernel allows
+        // this from root. Same magic as Init_Shutdown.
+        SystemCall(162, 0, 0, 0)
+        cmd = 1126301404
+        IfCondition EqualTo(act, 2) ThenBlock: {
+            Login_Mark("kanso-login: restart\n")
+            cmd = 19088743
+        }
+        IfCondition NotEqual(act, 2) ThenBlock: {
+            Login_Mark("kanso-login: power off\n")
+        }
+        SystemCall(169, 4276215469, 672274793, cmd, 0)
+        Login_Mark("kanso-login: power stayed\n")
+        ReturnValue(0)
+    }
+}
+
+Function.Login_Fire {
+    Input: hit: Integer
+    Body: {
+        IfCondition EqualTo(hit, 1) ThenBlock: {
+            Login.field = 0
+            Login.menu = 0
+        }
+        IfCondition EqualTo(hit, 2) ThenBlock: {
+            Login.field = 1
+            Login.menu = 0
+        }
+        IfCondition EqualTo(hit, 3) ThenBlock: {
+            Login.reveal = Subtract(1, Login.reveal)
+            Login.field = 1
+        }
+        IfCondition EqualTo(hit, 4) ThenBlock: { Login.done = 1 }
+        IfCondition EqualTo(hit, 5) ThenBlock: { Login.done = 1 }
+        IfCondition EqualTo(hit, 6) ThenBlock: {
+            Login.menu = Subtract(1, Login.menu)
+        }
+        IfCondition EqualTo(hit, 7) ThenBlock: { Login_Power(1) }
+        IfCondition EqualTo(hit, 8) ThenBlock: { Login_Power(2) }
+        ReturnValue(0)
+    }
+}
+
+Function.Login_MenuRow {
+    Input: label: Address
+    Input: n: Integer
+    Input: i: Integer
+    Body: {
+        ry = Add(Add(Login.menu_y, Login.frame), Multiply(i, Login.row_h))
+        IfCondition EqualTo(Login.ptr, 1) ThenBlock: {
+            IfCondition EqualTo(Login_In(Login.mx, Login.my, Login.menu_x, ry, Login.menu_w, Login.row_h), 1) ThenBlock: {
+                Draw_Pix_FillRect(Login.glass, Add(Login.menu_x, Login.frame), ry, Subtract(Login.menu_w, Multiply(Login.frame, 2)), Login.row_h, Login.c_hover)
+            }
+        }
+        ty = Add(ry, Divide(Subtract(Login.row_h, Login.font_px), 2))
+        col = Login.c_text
+        IfCondition EqualTo(Login_Hit(Login.mx, Login.my), Add(7, i)) ThenBlock: { col = Login.c_on }
+        Login_FieldText(label, n, Add(Login.menu_x, UIScale_Val(16)), ty, col)
+        ReturnValue(0)
+    }
+}
+
+Function.Login_Menu {
+    Body: {
+        IfCondition EqualTo(Login.menu, 0) ThenBlock: { ReturnValue(0) }
+        Login_Box(Login.menu_x, Login.menu_y, Login.menu_w, Login.menu_h, Login.c_surface, Login.c_border)
+        Login_MenuRow("Power off", 9, 0)
+        Login_MenuRow("Restart", 7, 1)
+        ReturnValue(0)
+    }
+}
+
+Function.Login_Cursor {
+    Body: {
+        IfCondition EqualTo(Login.ptr, 0) ThenBlock: { ReturnValue(0) }
+        Login_Blit(Login.cur_arrow, Subtract(Login.mx, Login.hot_ax), Subtract(Login.my, Login.hot_ay))
+        ReturnValue(0)
+    }
+}
+
+Function.Login_MarkPtr {
+    Input: n: Integer
+    Body: {
+        buf = Allocate(32)
+        MemorySet(buf, 0, 32)
+        src = "kanso-login: pointer "
+        i = 0
+        WhileLoop NotEqual(RDMEM_8(src, i), 0) {
+            WRMEM_8(buf, i, RDMEM_8(src, i))
+            i = Add(i, 1)
+        }
+        IfCondition GreaterEqual(n, 10) ThenBlock: {
+            WRMEM_8(buf, i, Add(48, Divide(n, 10)))
+            i = Add(i, 1)
+            n = Modulo(n, 10)
+        }
+        WRMEM_8(buf, i, Add(48, n))
+        i = Add(i, 1)
+        WRMEM_8(buf, i, 10)
+        Login_Mark(buf)
+        Deallocate(buf, 32)
+        ReturnValue(0)
+    }
+}
+
+Function.Login_OpenPointer {
+    Body: {
+        // Every evdev node with a left button and REL_X or ABS_X.
+        // The window feeds the tablet. The PS/2 mouse is a later event
+        // node and does not see that motion. Opening only the highest
+        // node left the pointer stuck. The keyboard is not opened here.
+        path = Allocate(32)
+        keybits = Allocate(96)
+        relbits = Allocate(16)
+        absbits = Allocate(16)
+        opened = 0
+        dev = 0
+        WhileLoop LessThan(dev, 20) {
+            Keys_Path(dev, path)
+            fd = SystemCall(2, path, 2048, 0)
+            IfCondition GreaterEqual(fd, 0) ThenBlock: {
+                MemorySet(keybits, 0, 96)
+                SystemCall(16, fd, 2153792801, keybits)
+                has_btn = BitwiseAnd(RDMEM_8(keybits, 34), 1)
+                is_ptr = 0
+                IfCondition GreaterThan(has_btn, 0) ThenBlock: {
+                    MemorySet(relbits, 0, 16)
+                    SystemCall(16, fd, 2148549922, relbits)
+                    IfCondition GreaterThan(BitwiseAnd(RDMEM_8(relbits, 0), 1), 0) ThenBlock: { is_ptr = 1 }
+                    MemorySet(absbits, 0, 16)
+                    SystemCall(16, fd, 2148549923, absbits)
+                    IfCondition GreaterThan(BitwiseAnd(RDMEM_8(absbits, 0), 1), 0) ThenBlock: { is_ptr = 1 }
+                }
+                SystemCall(3, fd, 0, 0)
+                IfCondition EqualTo(is_ptr, 1) ThenBlock: {
+                    ofd = Evdev_OpenDevice(path, InputDevType.MOUSE)
+                    IfCondition GreaterEqual(ofd, 0) ThenBlock: {
+                        opened = Add(opened, 1)
+                        Login_MarkPtr(dev)
+                    }
+                }
+            }
+            dev = Add(dev, 1)
+        }
+        Deallocate(absbits, 16)
+        Deallocate(relbits, 16)
+        Deallocate(keybits, 96)
+        Deallocate(path, 32)
+        IfCondition EqualTo(opened, 0) ThenBlock: {
+            Login_Mark("kanso-login: no pointer\n")
+            ReturnValue(0)
+        }
+        Evdev_SetMouseBounds(Subtract(Login.sw, 1), Subtract(Login.sh, 1))
+        Login.ptr = 1
+        Login.mx = 64
+        Login.my = 64
+        MouseState.x = 64
+        MouseState.y = 64
+        ReturnValue(opened)
+    }
+}
+
+Function.Login_Paint {
+    Body: {
+        Login_Draw()
+        Login_Present(Login.glass)
+    }
+}
+
+Function.Login_Type {
+    Input: ch: Integer
+    Body: {
+        // 0 username, 1 password, 2 Sign In, 3 Guest.
+        IfCondition EqualTo(ch, 9) ThenBlock: {
+            Login.field = Add(Login.field, 1)
+            IfCondition GreaterEqual(Login.field, 4) ThenBlock: { Login.field = 0 }
+            ReturnValue(0)
+        }
+        IfCondition EqualTo(ch, 10) ThenBlock: {
+            Login.done = 1
+            ReturnValue(0)
+        }
+        IfCondition EqualTo(ch, 27) ThenBlock: {
+            IfCondition EqualTo(Login.menu, 1) ThenBlock: {
+                Login.menu = 0
+                ReturnValue(0)
+            }
+            Login.done = 1
+            ReturnValue(0)
+        }
+        IfCondition GreaterEqual(Login.field, 2) ThenBlock: { ReturnValue(0) }
+        buf = Login.ubuf
+        n = Login.ulen
+        IfCondition EqualTo(Login.field, 1) ThenBlock: {
+            buf = Login.pbuf
+            n = Login.plen
+        }
+        IfCondition EqualTo(ch, 8) ThenBlock: {
+            IfCondition GreaterThan(n, 0) ThenBlock: { n = Subtract(n, 1) }
+            WRMEM_8(buf, n, 0)
+        }
+        IfCondition And(GreaterEqual(ch, 32), LessEqual(ch, 126)) ThenBlock: {
+            IfCondition LessThan(n, 31) ThenBlock: {
+                WRMEM_8(buf, n, ch)
+                n = Add(n, 1)
+                WRMEM_8(buf, n, 0)
+            }
+        }
+        IfCondition EqualTo(Login.field, 0) ThenBlock: { Login.ulen = n }
+        IfCondition EqualTo(Login.field, 1) ThenBlock: { Login.plen = n }
+        ReturnValue(0)
+    }
+}
+
+Function.Login_Edit {
+    Body: {
+        Keys_Init()
+        kbd = Keys_Open()
+        IfCondition LessThan(kbd, 0) ThenBlock: {
+            Login_Mark("kanso-login: no keys\n")
+            Login_Hold()
+            ReturnValue(0)
+        }
+        Login_Mark("kanso-login: keys\n")
+        WhileLoop EqualTo(Login.done, 0) {
+            IfCondition EqualTo(Login.ptr, 1) ThenBlock: {
+                Evdev_Poll()
+                Login.mx = MouseState.x
+                Login.my = MouseState.y
+                btn = BitwiseAnd(MouseState.buttons, 1)
+                IfCondition And(EqualTo(btn, 1), EqualTo(Login.prev_btn, 0)) ThenBlock: {
+                    Login.arm = Login_Hit(Login.mx, Login.my)
+                }
+                IfCondition And(EqualTo(btn, 0), EqualTo(Login.prev_btn, 1)) ThenBlock: {
+                    hit = Login_Hit(Login.mx, Login.my)
+                    IfCondition And(GreaterThan(Login.arm, 0), EqualTo(hit, Login.arm)) ThenBlock: {
+                        Login_Fire(hit)
+                    }
+                    IfCondition EqualTo(hit, 0) ThenBlock: { Login.menu = 0 }
+                    Login.arm = 0
+                }
+                Login.prev_btn = btn
+            }
+            Keys_Poll(kbd)
+            ch = Keys_Take()
+            WhileLoop GreaterEqual(ch, 0) {
+                Login_Type(ch)
+                ch = Keys_Take()
+            }
+            Login_Paint()
+            Rk_SleepMs(40)
+        }
+        SystemCall(3, kbd, 0, 0)
+        ReturnValue(0)
+    }
+}
+
+SubRoutine.Main {
+    Arena_Init()
+    ppm = Rk_EnvOr("KANSO_LOGIN_PPM", "")
+    headless = 0
+    IfCondition NotEqual(RDMEM_8(ppm, 0), 0) ThenBlock: {
+        headless = 1
+    }
+    IfCondition EqualTo(headless, 0) ThenBlock: {
+        Login_Quiet()
+    }
+    VIF_Init()
+    VFont_Init()
+    SVG_Init()
+    Login_Colors()
+    IfCondition EqualTo(headless, 1) ThenBlock: {
+        Login.sw = Rk_EnvInt("KANSO_LOGIN_W", 0)
+        Login.sh = Rk_EnvInt("KANSO_LOGIN_H", 0)
+    }
+    IfCondition EqualTo(headless, 0) ThenBlock: {
+        ok = RenderFB_InitDouble()
+        IfCondition EqualTo(ok, 0) ThenBlock: {
+            Login_Mark("kanso-login: no fb\n")
+            SystemCall(60, 1)
+        }
+        Login_TakeConsole()
+        Login.sw = FB_GetWidth()
+        Login.sh = FB_GetHeight()
+    }
+    IfCondition Or(LessEqual(Login.sw, 0), LessEqual(Login.sh, 0)) ThenBlock: {
+        Login_Mark("kanso-login: no size\n")
+        SystemCall(60, 0)
+    }
+    UIScale_Init(Login.sw, Login.sh)
+    Login_Layout()
+    IfCondition EqualTo(headless, 0) ThenBlock: {
+        Login_MarkSize()
+    }
+    font = Rk_EnvOr("KANSO_LOGIN_FONT", "/usr/share/kanso/boot/IBMPlexSans-Bold.vif")
+    face = VFont_LoadFace(font)
+    IfCondition GreaterEqual(face, 0) ThenBlock: {
+        inst = VFont_CreateInstance(face, Login.font_px)
+        IfCondition GreaterEqual(inst, 0) ThenBlock: {
+            Login.inst = inst
+            Login.font_on = 1
+        }
+    }
+    Login.ubuf = Allocate(40)
+    Login.pbuf = Allocate(40)
+    Login.stars = Allocate(40)
+    MemorySet(Login.ubuf, 0, 40)
+    MemorySet(Login.pbuf, 0, 40)
+    MemorySet(Login.stars, 0, 40)
+    Login.root = Rk_EnvOr("KANSO_LOGIN_DIR", "/usr/share/kanso/login")
+    Login.cache = Allocate(256)
+    MemorySet(Login.cache, 0, 256)
+    Login.cache_n = 0
+    Login_LoadArt()
+    Login_Host()
+    IfCondition EqualTo(Login.word, 0) ThenBlock: {
+        Login_Mark("kanso-login: no art\n")
+    }
+    Login.menu = Rk_EnvInt("KANSO_LOGIN_MENU", 0)
+    IfCondition EqualTo(headless, 1) ThenBlock: {
+        Login.field = Rk_EnvInt("KANSO_LOGIN_FIELD", 0)
+        IfCondition EqualTo(Rk_EnvInt("KANSO_LOGIN_PTR", 0), 1) ThenBlock: {
+            Login.ptr = 1
+            Login.mx = Rk_EnvInt("KANSO_LOGIN_MX", Divide(Login.sw, 2))
+            Login.my = Rk_EnvInt("KANSO_LOGIN_MY", Divide(Login.sh, 2))
+        }
+    }
+    IfCondition EqualTo(headless, 0) ThenBlock: {
+        Ring1_Init()
+        Login_OpenPointer()
+    }
+    glass = Surface_Create(SurfaceFormat.PIXEL_32, Login.sw, Login.sh)
+    Login.glass = glass
+    Login_Draw()
+    IfCondition EqualTo(headless, 1) ThenBlock: {
+        Login_WritePPM(glass, ppm)
+        SystemCall(60, 0)
+    }
+    Login_Present(glass)
+    Login_Mark("kanso-login: showing\n")
+    Login_Edit()
+    Login_Mark("kanso-login: done\n")
+    SystemCall(60, 0)
+}
+
+RunTask(Main)

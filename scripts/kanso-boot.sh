@@ -82,7 +82,8 @@ case $mode in
 esac
 
 if have getty; then
-	getty 38400 tty1 &
+	# tty1 is the VESA console. kanso-screen paints the boot SVGs and the
+	# login screen there. A getty would draw over both.
 	if [ -c /dev/ttyS0 ]; then
 		getty -L ttyS0 115200 vt100 &
 	fi

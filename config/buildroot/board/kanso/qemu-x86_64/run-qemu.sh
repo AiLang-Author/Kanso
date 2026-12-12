@@ -250,7 +250,7 @@ exec qemu-system-x86_64 $ACCEL \
 	-kernel "$KERNEL" \
 	-drive file="$ROOTFS",format=raw,if=virtio \
 	$EXTRA_DRIVES \
-	-append "root=/dev/vda rw console=tty0 console=ttyS0 amdgpu.si_support=1 amdgpu.cik_support=1 radeon.si_support=0 radeon.cik_support=0" \
+	-append "root=/dev/vda rw console=ttyS0,115200 quiet loglevel=0 vt.global_cursor_default=0 amdgpu.si_support=1 amdgpu.cik_support=1 radeon.si_support=0 radeon.cik_support=0" \
 	$DISPLAY_OPTS \
 	-device virtio-keyboard-pci $POINTER \
 	$CD_OPTS \
