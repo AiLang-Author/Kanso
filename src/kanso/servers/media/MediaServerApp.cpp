@@ -392,8 +392,15 @@ handle_server(int32 code, void* buffer, ssize_t size)
 			server_get_live_nodes_reply reply;
 			memset(&reply, 0, sizeof(reply));
 			reply.area = -1;
+			int32 maxCount = MAX_LIVE_INFO;
+			if (size >= (ssize_t)sizeof(server_get_live_nodes_request)) {
+				int32 asked = reinterpret_cast<
+					server_get_live_nodes_request*>(buffer)->max_count;
+				if (asked > 0 && asked < maxCount)
+					maxCount = asked;
+			}
 			pthread_mutex_lock(&gLock);
-			for (int i = 0; i < kMaxNodes && reply.count < MAX_LIVE_INFO; i++) {
+			for (int i = 0; i < kMaxNodes && reply.count < maxCount; i++) {
 				if (!gNodes[i].used)
 					continue;
 				reply.live_info[reply.count].node = make_node(&gNodes[i]);

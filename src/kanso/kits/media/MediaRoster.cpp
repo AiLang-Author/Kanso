@@ -1720,13 +1720,25 @@ BMediaRoster::GetLiveNodes(live_node_info* liveNodes, int32* _totalCount,
 	else
 		info = reply.live_info;
 
-	for (int32 i = 0; i < reply.count; i++)
+	// *_totalCount is the caller's array length. The inline reply holds
+	// MAX_LIVE_INFO entries. Copying reply.count straight through writes
+	// past a one-node stack buffer (Activity Monitor does that).
+	int32 capacity = *_totalCount;
+	int32 count = reply.count;
+	if (count < 0 || info == NULL)
+		count = 0;
+	else if (reply.area < 0 && count > MAX_LIVE_INFO)
+		count = MAX_LIVE_INFO;
+	if (count > capacity)
+		count = capacity;
+
+	for (int32 i = 0; i < count; i++)
 		liveNodes[i] = info[i];
 
 	if (reply.area >= 0)
 		delete_area(reply.area);
 
-	*_totalCount = reply.count;
+	*_totalCount = count;
 	return B_OK;
 }
 
