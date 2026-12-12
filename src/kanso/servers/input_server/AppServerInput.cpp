@@ -5,6 +5,7 @@
 #include <string.h>
 #include <unistd.h>
 
+#include <poll.h>
 #include <sys/socket.h>
 
 
@@ -127,8 +128,26 @@ AppServerInput::Send(const kanso_input_event* events, int count)
 
 		size_t bytes = sizeof(body.header)
 			+ (size_t)batch * sizeof(kanso_input_event);
-		ssize_t wrote = send(fFd, &body, bytes, MSG_NOSIGNAL);
+		// app_server is the only reader. A blocking send here freezes the
+		// pointer for as long as that reader is stuck. Wait briefly, then
+		// keep the connection and let the next batch try again.
+		ssize_t wrote = send(fFd, &body, bytes, MSG_NOSIGNAL | MSG_DONTWAIT);
+		if (wrote < 0 && (errno == EAGAIN || errno == EWOULDBLOCK)) {
+			pollfd wait;
+			wait.fd = fFd;
+			wait.events = POLLOUT;
+			wait.revents = 0;
+			int ready = poll(&wait, 1, 20);
+			if (ready > 0) {
+				wrote = send(fFd, &body, bytes,
+					MSG_NOSIGNAL | MSG_DONTWAIT);
+			} else {
+				return B_TIMED_OUT;
+			}
+		}
 		if (wrote != (ssize_t)bytes) {
+			if (wrote < 0 && (errno == EAGAIN || errno == EWOULDBLOCK))
+				return B_TIMED_OUT;
 			int err = errno;
 			Close();
 			if (wrote < 0)

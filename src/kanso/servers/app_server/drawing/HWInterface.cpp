@@ -124,18 +124,24 @@ HWInterface::SetCursor(ServerCursor* cursor)
 		return;
 	}
 
+	BRect oldFrame;
+	BRect newFrame;
+	bool changed = false;
 	if (fCursor.Get() != cursor) {
-		BRect oldFrame = _CursorFrame();
-
+		oldFrame = _CursorFrame();
 		fCursor.SetTo(cursor);
-
-		Invalidate(oldFrame);
-
 		_AdoptDragBitmap();
-		Invalidate(_CursorFrame());
+		newFrame = _CursorFrame();
+		changed = true;
 	}
 
+	// Present takes fPresentLock, then this lock, to copy the cursor.
+	// Invalidating while this lock is held deadlocks that order.
 	fFloatingOverlaysLock.Unlock();
+	if (changed) {
+		Invalidate(oldFrame);
+		Invalidate(newFrame);
+	}
 	UnlockParallelAccess();
 }
 
@@ -172,6 +178,8 @@ HWInterface::SetCursorVisible(bool visible)
 		return;
 	}
 
+	IntRect damage;
+	bool flush = false;
 	if (fCursorVisible != visible) {
 		// NOTE: _CursorFrame() will
 		// return an invalid rect if
@@ -179,20 +187,20 @@ HWInterface::SetCursorVisible(bool visible)
 		if (visible) {
 			fCursorVisible = visible;
 			fCursorObscured = false;
-			IntRect r = _CursorFrame();
-
-			_DrawCursor(r);
-			Invalidate(r);
+			damage = _CursorFrame();
+			_DrawCursor(damage);
 		} else {
-			IntRect r = _CursorFrame();
+			damage = _CursorFrame();
 			fCursorVisible = visible;
-
 			_RestoreCursorArea();
-			Invalidate(r);
 		}
+		flush = true;
 	}
 
+	// Present takes fPresentLock, then this lock. Drop this lock first.
 	fFloatingOverlaysLock.Unlock();
+	if (flush)
+		Invalidate(damage);
 	UnlockParallelAccess();
 }
 
@@ -219,13 +227,17 @@ HWInterface::ObscureCursor()
 		return;
 	}
 
-	if (!fCursorObscured) {
-		SetCursorVisible(false);
+	// SetCursorVisible presents the screen. That takes fPresentLock and then
+	// this lock, so this lock cannot stay held across that call.
+	bool hide = !fCursorObscured;
+	if (hide)
 		fCursorObscured = true;
-	}
 
 	fFloatingOverlaysLock.Unlock();
 	UnlockExclusiveAccess();
+
+	if (hide)
+		SetCursorVisible(false);
 }
 
 
@@ -250,29 +262,47 @@ HWInterface::MoveCursorTo(float x, float y)
 
 			if (!LockParallelAccess())
 				return;
-			fFloatingOverlaysLock.Lock();
+			if (!fFloatingOverlaysLock.Lock()) {
+				UnlockParallelAccess();
+				return;
+			}
 		}
 
 		IntRect oldFrame = _CursorFrame();
 		fCursorLocation = p;
+		IntRect first;
+		IntRect second;
+		int damageCount = 0;
 		if (fCursorVisible) {
-			// Invalidate and _DrawCursor would not draw
-			// anything if the cursor is hidden
-			// (invalid cursor frame), but explicitly
-			// testing for it here saves us some cycles
+			// _DrawCursor would not draw anything if the cursor is hidden
+			// (invalid cursor frame), but explicitly testing for it here
+			// saves us some cycles.
 			if (fCursorAreaBackup.IsSet()) {
 				// means we have a software cursor which we need to draw
 				_RestoreCursorArea();
 				_DrawCursor(_CursorFrame());
 			}
 			IntRect newFrame = _CursorFrame();
-			if (newFrame.Intersects(oldFrame))
-				Invalidate(oldFrame | newFrame);
-			else {
-				Invalidate(oldFrame);
-				Invalidate(newFrame);
+			if (newFrame.Intersects(oldFrame)) {
+				first = oldFrame | newFrame;
+				damageCount = 1;
+			} else {
+				first = oldFrame;
+				second = newFrame;
+				damageCount = 2;
 			}
 		}
+
+		// Present takes fPresentLock, then this lock, to copy the cursor
+		// out of the back buffer. Holding this lock across Invalidate
+		// deadlocks with a drawing thread that is already inside Present.
+		fFloatingOverlaysLock.Unlock();
+		if (damageCount > 0)
+			Invalidate(first);
+		if (damageCount > 1)
+			Invalidate(second);
+		UnlockParallelAccess();
+		return;
 	}
 
 	fFloatingOverlaysLock.Unlock();
