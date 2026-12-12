@@ -25,6 +25,10 @@ struct DRMDisplayMode {
 // Userspace DRM/KMS on one primary node. Two XRGB8888 dumb buffers.
 // Open does not take master and does not modeset: the caller switches the
 // VT to KD_GRAPHICS first, then calls SetMaster and Modeset.
+//
+// ImportScanout turns a client dma-buf into a scanout framebuffer. The
+// dumb buffers stay. ShowScanout page-flips to that framebuffer only when
+// this fd is master, and it does not program the mode.
 class DRMDevice {
 public:
 	DRMDevice();
@@ -71,6 +75,25 @@ public:
 	// EOPNOTSUPP from drmModeDirtyFB are remembered and not retried.
 	int Publish(int x, int y, int right, int bottom);
 
+	// Import one linear dma-buf. *fb is the framebuffer id, and the caller
+	// closes dmabuf. format 0 is XRGB8888. Does not modeset or take master.
+	// Returns 0 or -errno. -EEXIST means this fd already has that buffer,
+	// and the handle is left open.
+	int ImportScanout(int dmabuf, uint32_t width, uint32_t height,
+		uint32_t stride, uint32_t format, uint32_t* fb);
+	// Page-flip to an imported framebuffer. -EPERM without master,
+	// -ENOTSUP when the driver rejected page flips. Never calls SetCrtc.
+	int ShowScanout(uint32_t fb);
+	// Page-flip back to the dumb buffer that was already showing. Does not
+	// swap the dumb-buffer indices.
+	int HideScanout();
+	// Drop an imported framebuffer. -EBUSY while it is scanning or the
+	// flip in flight targets it.
+	int ReleaseScanout(uint32_t fb);
+	// An imported framebuffer is on the CRTC, or a flip onto or off one
+	// has not finished. Desktop presents wait instead of covering it.
+	bool ScanningImported() const;
+
 	int WaitVBlank();
 
 	// Kanso DPMS bits (B_DPMS_ON and the rest). -ENOTSUP when the connector
@@ -93,9 +116,31 @@ private:
 		void* map;
 	};
 
+	struct Import {
+		uint32_t handle;
+		uint32_t fb;
+		uint32_t width;
+		uint32_t height;
+		uint32_t pitch;
+	};
+
+	// A flip completion swaps the dumb buffers only for kFlipDumb.
+	enum FlipKind {
+		kFlipNone = 0,
+		kFlipDumb = 1,
+		kFlipImport = 2,
+		kFlipRestore = 3
+	};
+
+	static constexpr int kImportCount = 4;
+
 	int ApplyMode(const DRMDisplayMode& mode, bool probeFlip);
 	void DestroyBuffers();
 	int CreateBuffers(uint32_t width, uint32_t height);
+	void ReleaseImports();
+	bool HandleInUse(uint32_t handle) const;
+	int FreeImport() const;
+	Import* FindImport(uint32_t fb);
 	void MarkDirty(int which, int x, int y, int right, int bottom);
 	void CopyBuffer(int from, int to);
 	void OnFlip();
@@ -119,6 +164,9 @@ private:
 	bool flipSupported_;
 	bool flipPending_;
 	bool flipIgnore_;
+	int flipKind_;
+	uint32_t flipTargetFb_;
+	uint32_t scanningFb_;
 	bool dirtyUnsupported_;
 	bool dirtyInvalidLogged_;
 	bool flipLogged_;
@@ -128,6 +176,7 @@ private:
 	pthread_mutex_t flipLock_;
 	char driver_[32];
 	Buf buf_[2];
+	Import import_[kImportCount];
 	uint32_t crtcIds_[16];
 	int crtcIdCount_;
 	DRMDisplayMode current_;

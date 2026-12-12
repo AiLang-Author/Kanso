@@ -30,6 +30,7 @@ if(KANSO_BUILD_TESTS)
 		tests/EventAssemblerTest.cpp
 		tests/PointerTrackerTest.cpp
 		tests/EvdevDrainTest.cpp
+		tests/DRMImportTest.cpp
 		tests/HW_HardwareTest.cpp
 	)
 	target_link_libraries(kanso_hw_tests PRIVATE kanso_hw GTest::gtest_main)

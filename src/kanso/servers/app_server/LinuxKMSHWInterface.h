@@ -59,6 +59,16 @@ public:
 	// Page-flip after the base class has drawn the software cursor.
 	virtual	status_t			CopyBackToFront(const BRect& frame);
 
+	// Client dma-buf scanout. These are not HWInterface virtuals: fbdev
+	// has no drm fd. The token is the framebuffer id from ImportScanout.
+	// Show page-flips only when the device is master.
+			status_t			ImportScanout(int dmabuf, uint32_t width,
+									uint32_t height, uint32_t stride,
+									uint32_t format, uint32_t* fb);
+			status_t			ShowScanout(uint32_t fb);
+			status_t			HideScanout();
+			status_t			ReleaseScanout(uint32_t fb);
+
 private:
 	class ExternalBuffer;
 

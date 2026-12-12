@@ -122,6 +122,9 @@ DRMDevice::DRMDevice()
 	flipSupported_(false),
 	flipPending_(false),
 	flipIgnore_(false),
+	flipKind_(kFlipNone),
+	flipTargetFb_(0),
+	scanningFb_(0),
 	dirtyUnsupported_(false),
 	dirtyInvalidLogged_(false),
 	flipLogged_(false),
@@ -129,6 +132,7 @@ DRMDevice::DRMDevice()
 	pthread_mutex_init(&flipLock_, nullptr);
 	std::memset(driver_, 0, sizeof(driver_));
 	std::memset(buf_, 0, sizeof(buf_));
+	std::memset(import_, 0, sizeof(import_));
 	std::memset(crtcIds_, 0, sizeof(crtcIds_));
 	std::memset(&current_, 0, sizeof(current_));
 	std::memset(modes_, 0, sizeof(modes_));
@@ -164,6 +168,7 @@ void DRMDevice::Close() {
 	if (fd_ < 0)
 		return;
 	DrainFlip(200);
+	ReleaseImports();
 	DestroyBuffers();
 	if (master_) {
 		drmDropMaster(fd_);
@@ -178,6 +183,9 @@ void DRMDevice::Close() {
 	flipSupported_ = false;
 	flipPending_ = false;
 	flipIgnore_ = false;
+	flipKind_ = kFlipNone;
+	flipTargetFb_ = 0;
+	scanningFb_ = 0;
 	dirtyUnsupported_ = false;
 	dirtyInvalidLogged_ = false;
 	std::memset(&current_, 0, sizeof(current_));
@@ -303,6 +311,11 @@ int DRMDevice::ApplyMode(const DRMDisplayMode& mode, bool probeFlip) {
 	target_ = 1;
 	flipSupported_ = false;
 	flipPending_ = false;
+	flipKind_ = kFlipNone;
+	flipTargetFb_ = 0;
+	// SetCrtc is now showing the new dumb buffer. An imported framebuffer
+	// is no longer scanning, and its slot stays until ReleaseScanout.
+	scanningFb_ = 0;
 	current_ = mode;
 	if (!probeFlip)
 		return 0;
@@ -320,6 +333,8 @@ int DRMDevice::ApplyMode(const DRMDisplayMode& mode, bool probeFlip) {
 	}
 	flipPending_ = true;
 	flipIgnore_ = false;
+	flipKind_ = kFlipDumb;
+	flipTargetFb_ = buf_[1].fb;
 	DrainFlip(2000);
 	if (flipPending_) {
 		// The ioctl was accepted, so the CRTC is on buffer 1 (or will be).
@@ -333,6 +348,8 @@ int DRMDevice::ApplyMode(const DRMDisplayMode& mode, bool probeFlip) {
 		flipSupported_ = false;
 		displayed_ = 1;
 		target_ = 1;
+		flipKind_ = kFlipNone;
+		flipTargetFb_ = 0;
 		return 0;
 	}
 	flipSupported_ = true;
@@ -489,12 +506,28 @@ void DRMDevice::OnFlip() {
 		// A probe that timed out already chose the buffer the ioctl
 		// targeted. Do not swap again when that event finally arrives.
 		flipIgnore_ = false;
+		flipKind_ = kFlipNone;
+		flipTargetFb_ = 0;
 		return;
 	}
 	flipPending_ = false;
+	if (flipKind_ == kFlipImport) {
+		scanningFb_ = flipTargetFb_;
+		flipKind_ = kFlipNone;
+		flipTargetFb_ = 0;
+		return;
+	}
+	if (flipKind_ == kFlipRestore) {
+		scanningFb_ = 0;
+		flipKind_ = kFlipNone;
+		flipTargetFb_ = 0;
+		return;
+	}
 	int previous = displayed_;
 	displayed_ = target_;
 	target_ = previous;
+	flipKind_ = kFlipNone;
+	flipTargetFb_ = 0;
 }
 
 void DRMDevice::DrainFlip(int timeoutMs) {
@@ -565,6 +598,10 @@ void DRMDevice::CopyBuffer(int from, int to) {
 int DRMDevice::Publish(int x, int y, int right, int bottom) {
 	if (fd_ < 0)
 		return -EBADF;
+	// -EBUSY would make the desktop retry this present and spin while an
+	// imported framebuffer is scanning. Refuse it instead.
+	if (scanningFb_ != 0)
+		return -EPERM;
 	int which = flipSupported_ ? target_ : displayed_;
 	MarkDirty(which, x, y, right, bottom);
 	if (!flipSupported_)
@@ -575,6 +612,8 @@ int DRMDevice::Publish(int x, int y, int right, int bottom) {
 		DRM_MODE_PAGE_FLIP_EVENT, this);
 	if (rc == 0) {
 		flipPending_ = true;
+		flipKind_ = kFlipDumb;
+		flipTargetFb_ = buf_[target_].fb;
 		return 0;
 	}
 	// EBUSY rejects this request. No flip-complete event is queued for it.
@@ -655,6 +694,196 @@ bool DRMDevice::CurrentMode(DRMDisplayMode* out) const {
 		return false;
 	*out = current_;
 	return true;
+}
+
+void DRMDevice::ReleaseImports() {
+	for (int i = 0; i < kImportCount; i++) {
+		if (fd_ >= 0 && import_[i].fb != 0)
+			drmModeRmFB(fd_, import_[i].fb);
+		if (fd_ >= 0 && import_[i].handle != 0)
+			drmCloseBufferHandle(fd_, import_[i].handle);
+		import_[i].handle = 0;
+		import_[i].fb = 0;
+		import_[i].width = 0;
+		import_[i].height = 0;
+		import_[i].pitch = 0;
+	}
+	scanningFb_ = 0;
+}
+
+bool DRMDevice::HandleInUse(uint32_t handle) const {
+	if (handle == 0)
+		return false;
+	for (int i = 0; i < 2; i++) {
+		if (buf_[i].handle == handle)
+			return true;
+	}
+	for (int i = 0; i < kImportCount; i++) {
+		if (import_[i].handle == handle)
+			return true;
+	}
+	return false;
+}
+
+int DRMDevice::FreeImport() const {
+	for (int i = 0; i < kImportCount; i++) {
+		if (import_[i].handle == 0 && import_[i].fb == 0)
+			return i;
+	}
+	return -1;
+}
+
+DRMDevice::Import* DRMDevice::FindImport(uint32_t fb) {
+	if (fb == 0)
+		return nullptr;
+	for (int i = 0; i < kImportCount; i++) {
+		if (import_[i].fb == fb)
+			return &import_[i];
+	}
+	return nullptr;
+}
+
+int DRMDevice::ImportScanout(int dmabuf, uint32_t width, uint32_t height,
+	uint32_t stride, uint32_t format, uint32_t* fb) {
+	if (fd_ < 0)
+		return -EBADF;
+	if (dmabuf < 0 || fb == nullptr)
+		return -EINVAL;
+	if (width == 0 || height == 0 || width > (0xffffffffu / 4u))
+		return -EINVAL;
+	if (stride < width * 4u)
+		return -EINVAL;
+	if (width_ != 0
+		&& ((uint32_t)width_ != width || (uint32_t)height_ != height))
+		return -EINVAL;
+	if (format == 0)
+		format = DRM_FORMAT_XRGB8888;
+	if (format != DRM_FORMAT_XRGB8888 && format != DRM_FORMAT_ARGB8888)
+		return -EINVAL;
+	int slotIndex = FreeImport();
+	if (slotIndex < 0)
+		return -ENOSPC;
+
+	// The caller's dma-buf stays open. The GEM handle is this fd's own
+	// name for that buffer, and it is not reference-counted: the same
+	// buffer imported again returns the same handle and must not be closed.
+	uint32_t handle = 0;
+	int rc = drmPrimeFDToHandle(fd_, dmabuf, &handle);
+	if (rc != 0)
+		return ErrnoOf(rc);
+	if (handle == 0)
+		return -EINVAL;
+	if (HandleInUse(handle))
+		return -EEXIST;
+
+	uint32_t handles[4] = { handle, 0, 0, 0 };
+	uint32_t pitches[4] = { stride, 0, 0, 0 };
+	uint32_t offsets[4] = { 0, 0, 0, 0 };
+	uint32_t id = 0;
+	rc = drmModeAddFB2(fd_, width, height, format, handles, pitches, offsets,
+		&id, 0);
+	if (rc != 0 || id == 0) {
+		drmCloseBufferHandle(fd_, handle);
+		if (rc != 0)
+			return ErrnoOf(rc);
+		return -EINVAL;
+	}
+
+	Import* slot = &import_[slotIndex];
+	slot->handle = handle;
+	slot->fb = id;
+	slot->width = width;
+	slot->height = height;
+	slot->pitch = stride;
+	*fb = id;
+	return 0;
+}
+
+int DRMDevice::ShowScanout(uint32_t fb) {
+	if (fd_ < 0)
+		return -EBADF;
+	Import* slot = FindImport(fb);
+	if (slot == nullptr)
+		return -ENOENT;
+	if (width_ != 0 && (slot->width != (uint32_t)width_
+		|| slot->height != (uint32_t)height_))
+		return -EINVAL;
+	// Master and the page-flip probe are required. A non-master fd must
+	// return before any ioctl that could change the CRTC.
+	if (!master_)
+		return -EPERM;
+	if (!flipSupported_)
+		return -ENOTSUP;
+	if (flipPending_)
+		return -EBUSY;
+	if (scanningFb_ == fb)
+		return 0;
+	int rc = drmModePageFlip(fd_, crtcId_, fb, DRM_MODE_PAGE_FLIP_EVENT, this);
+	if (rc == 0) {
+		flipPending_ = true;
+		flipKind_ = kFlipImport;
+		flipTargetFb_ = fb;
+		return 0;
+	}
+	if (rc == -EBUSY)
+		return -EBUSY;
+	return rc;
+}
+
+int DRMDevice::HideScanout() {
+	if (fd_ < 0)
+		return -EBADF;
+	if (!master_)
+		return -EPERM;
+	if (!flipSupported_)
+		return -ENOTSUP;
+	if (flipPending_)
+		return -EBUSY;
+	if (scanningFb_ == 0)
+		return 0;
+	if (displayed_ < 0 || displayed_ > 1 || buf_[displayed_].fb == 0)
+		return -EINVAL;
+	int rc = drmModePageFlip(fd_, crtcId_, buf_[displayed_].fb,
+		DRM_MODE_PAGE_FLIP_EVENT, this);
+	if (rc == 0) {
+		flipPending_ = true;
+		flipKind_ = kFlipRestore;
+		flipTargetFb_ = buf_[displayed_].fb;
+		return 0;
+	}
+	if (rc == -EBUSY)
+		return -EBUSY;
+	return rc;
+}
+
+int DRMDevice::ReleaseScanout(uint32_t fb) {
+	if (fd_ < 0)
+		return -EBADF;
+	Import* slot = FindImport(fb);
+	if (slot == nullptr)
+		return -ENOENT;
+	if (scanningFb_ == fb || (flipPending_ && flipTargetFb_ == fb))
+		return -EBUSY;
+	int rc = drmModeRmFB(fd_, slot->fb);
+	if (rc != 0)
+		return ErrnoOf(rc);
+	uint32_t handle = slot->handle;
+	slot->handle = 0;
+	slot->fb = 0;
+	slot->width = 0;
+	slot->height = 0;
+	slot->pitch = 0;
+	if (handle != 0) {
+		rc = drmCloseBufferHandle(fd_, handle);
+		if (rc != 0)
+			return ErrnoOf(rc);
+	}
+	return 0;
+}
+
+bool DRMDevice::ScanningImported() const {
+	return scanningFb_ != 0 || flipKind_ == kFlipImport
+		|| flipKind_ == kFlipRestore;
 }
 
 }  // namespace kanso

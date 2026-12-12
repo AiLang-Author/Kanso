@@ -596,7 +596,10 @@ LinuxKMSHWInterface::CopyBackToFront(const BRect& frame)
 	// The watch thread also drains. Whichever runs first under this lock
 	// takes the event. Do not block the drawing thread on vblank.
 	fDevice.DrainFlip(0);
-	if (fDevice.FlipPending()) {
+	// An imported framebuffer owns the CRTC. Keep the damage and present
+	// it after HideScanout flips the dumb buffer back. -EBUSY is the wrong
+	// signal here: the flip thread would retry Present and spin.
+	if (fDevice.ScanningImported() || fDevice.FlipPending()) {
 		fPending.Include(frame);
 		pthread_mutex_unlock(&fPresentLock);
 		return B_OK;
@@ -723,7 +726,8 @@ LinuxKMSHWInterface::FlipLoop()
 		pthread_mutex_lock(&fPresentLock);
 		if (fInitStatus == B_OK && !fFlipQuit.load()) {
 			fDevice.DrainFlip(0);
-			if (!fDevice.FlipPending() && fPending.CountRects() > 0) {
+			if (!fDevice.ScanningImported() && !fDevice.FlipPending()
+				&& fPending.CountRects() > 0) {
 				BRegion neu(fPending);
 				Present(neu);
 			}
@@ -732,4 +736,47 @@ LinuxKMSHWInterface::FlipLoop()
 		UnlockExclusiveAccess();
 	}
 	return 0;
+}
+
+
+status_t
+LinuxKMSHWInterface::ImportScanout(int dmabuf, uint32_t width, uint32_t height,
+	uint32_t stride, uint32_t format, uint32_t* fb)
+{
+	// The flip thread takes the exclusive HW lock, then this mutex.
+	// Do not take the HW lock here.
+	pthread_mutex_lock(&fPresentLock);
+	int rc = fDevice.ImportScanout(dmabuf, width, height, stride, format, fb);
+	pthread_mutex_unlock(&fPresentLock);
+	return rc;
+}
+
+
+status_t
+LinuxKMSHWInterface::ShowScanout(uint32_t fb)
+{
+	pthread_mutex_lock(&fPresentLock);
+	int rc = fDevice.ShowScanout(fb);
+	pthread_mutex_unlock(&fPresentLock);
+	return rc;
+}
+
+
+status_t
+LinuxKMSHWInterface::HideScanout()
+{
+	pthread_mutex_lock(&fPresentLock);
+	int rc = fDevice.HideScanout();
+	pthread_mutex_unlock(&fPresentLock);
+	return rc;
+}
+
+
+status_t
+LinuxKMSHWInterface::ReleaseScanout(uint32_t fb)
+{
+	pthread_mutex_lock(&fPresentLock);
+	int rc = fDevice.ReleaseScanout(fb);
+	pthread_mutex_unlock(&fPresentLock);
+	return rc;
 }
